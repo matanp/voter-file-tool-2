@@ -31,7 +31,6 @@ const createDateSchema = z.object({
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as unknown;
-    console.log(body);
     const parsed = createDateSchema.parse(body);
 
     const newDate = await prisma.electionDate.create({
