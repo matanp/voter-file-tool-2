@@ -7,6 +7,7 @@ const createJestConfig = nextJest({
 
 /** @type {import('jest').Config} */
 const config = {
+  // Use jsdom as default environment for frontend tests
   testEnvironment: "jsdom",
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
   testMatch: ["**/__tests__/**/*.[jt]s?(x)", "**/?(*.)+(spec|test).[jt]s?(x)"],
@@ -28,7 +29,7 @@ const config = {
 
     // Static assets
     "\\.(png|jpg|jpeg|gif|svg|woff|woff2|eot|ttf|otf)$":
-      "<rootDir>/__mocks__/fileMock.js",
+      "<rootDir>/__mocks__/fileMock.cjs",
   },
   collectCoverageFrom: [
     "src/**/*.{js,jsx,ts,tsx}",
