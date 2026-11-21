@@ -23,8 +23,12 @@ export const GlobalContext = React.createContext<GlobalContextType>({
 export function GlobalContextProvider({ children }: React.PropsWithChildren) {
   const { data: session, status } = useSession();
 
+  // Start from the session's role, which the server passes in (ticket 29), so
+  // role-gated UI is right on first paint instead of appearing a moment
+  // later. A Developer's cached acting privilege is in localStorage, which
+  // only the effect below can read without a hydration mismatch.
   const [actingPrivilege, setActingPrivilege] = React.useState<PrivilegeLevel>(
-    PrivilegeLevel.ReadAccess,
+    () => session?.user?.privilegeLevel ?? PrivilegeLevel.ReadAccess,
   );
 
   React.useEffect(() => {
