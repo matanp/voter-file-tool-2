@@ -2,7 +2,9 @@
 # Reset the persona-run database `vft_ust` to a pristine copy, in about a second.
 # Usage: reset-ust-db.sh [--rebuild-base] [--url URL] [--no-warm] [--db vft_ust] [--container frontend-postgres-1]
 #   (no option)     drop vft_ust and copy it from vft_ust_base (CREATE DATABASE ... TEMPLATE), then seed fixtures:
-#                   a fake Admin `ust-admin` and no sessions, so sign in again with session.sh after each reset
+#                   a fake Admin `ust-admin` and no sessions, so sign in again after each reset with
+#                   `session.sh --db vft_ust --user ust-admin Admin` (always name the user: a plain `Admin`
+#                   picks the first Admin by id, which can be a real one copied from postgres1)
 #   --rebuild-base  first rebuild vft_ust_base from $POSTGRES_DB (postgres1) with pg_dump | pg_restore (~12 s)
 #   --url URL       server to warm afterwards (default http://127.0.0.1:3003); skipped if nothing listens there.
 #                   The warm-up signs in as the Admin fixture, so it fails if the server can't reach vft_ust.
@@ -25,7 +27,7 @@ while [[ $# -gt 0 ]]; do
     --no-warm) WARM=; shift ;;
     --db) TARGET=${2:?--db needs a value}; shift 2 ;;
     --container) C=${2:?--container needs a value}; shift 2 ;;
-    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
 done
@@ -40,11 +42,14 @@ SRC=$(docker exec "$C" printenv POSTGRES_DB) || die "$C has no POSTGRES_DB"
 [[ $SRC == postgres1 ]] || die "$C has POSTGRES_DB '$SRC', expected postgres1; is it this project's container?"
 # Every DROP/CREATE goes through this, so it can only ever name vft_ust or vft_ust_base.
 guard() { [[ $1 == vft_ust || $1 == vft_ust_base ]] || die "refusing to drop/create '$1'"; }
-# -X: ignore any ~/.psqlrc. ON_ERROR_STOP: fail on the first bad statement.
-psql_in() { local db=$1; shift; docker exec -i -e PGOPTIONS="-c client_min_messages=warning" "$C" psql -X -q -v ON_ERROR_STOP=1 -U "$U" -d "$db" -tA "$@"; }
-admin() { psql_in postgres -c "$1"; }
+# -X: ignore any ~/.psqlrc. ON_ERROR_STOP: fail on the first bad statement. psql_in reads SQL on stdin
+# (docker exec -i); psql_c runs -c SQL and leaves the caller's stdin alone.
+PSQL=(psql -X -q -v ON_ERROR_STOP=1 -tA)
+psql_in() { local db=$1; shift; docker exec -i -e PGOPTIONS="-c client_min_messages=warning" "$C" "${PSQL[@]}" -U "$U" -d "$db" "$@"; }
+psql_c() { local db=$1; shift; docker exec -e PGOPTIONS="-c client_min_messages=warning" "$C" "${PSQL[@]}" -U "$U" -d "$db" "$@"; }
+admin() { psql_c postgres -c "$1"; }
 
-# A fixed, obviously fake Admin (ticket 03), so session.sh Admin has someone to sign in as. Fixed timestamps keep
+# A fixed, obviously fake Admin, so session.sh --db vft_ust --user ust-admin Admin has someone to sign in as. Fixed timestamps keep
 # every reset identical. Sessions copied from postgres1 are deleted, so a persona server never accepts the
 # developer's real localhost cookie; persona sign-ins come from session.sh after each reset.
 seed_fixtures() {
@@ -58,9 +63,8 @@ delete from "UserJurisdiction" where "userId" = 'ust-admin';
 SQL
 }
 
-start=$(date +%s)
-
 if [[ -n $REBUILD ]]; then
+  rebuild_start=$(date +%s)
   guard "$BASE"
   echo "reset-ust-db.sh: rebuilding $BASE from $SRC (read only)"
   admin "drop database if exists $BASE with (force)"
@@ -72,7 +76,9 @@ if [[ -n $REBUILD ]]; then
   # a finished build; a half-built base (interrupted rebuild) has none, and reset refuses it.
   admin "alter database $BASE allow_connections false"
   admin "comment on database $BASE is 'reset-ust-db complete'"
+  echo "reset-ust-db.sh: $BASE rebuilt in $(($(date +%s) - rebuild_start)) s"
 fi
+start=$(date +%s)
 
 ok=$(admin "select shobj_description(oid, 'pg_database') from pg_database where datname = '$BASE'")
 [[ $ok == 'reset-ust-db complete' ]] || die "$BASE is missing or incomplete; run with --rebuild-base"
@@ -85,7 +91,7 @@ admin "drop database if exists $TARGET with (force)"
 admin "create database $TARGET template $BASE"
 seed_fixtures "$TARGET"
 
-counts=$(psql_in "$TARGET" -F ' ' -c 'select (select count(*) from "VoterRecord"), (select count(*) from "CommitteeMembership"),
+counts=$(psql_c "$TARGET" -F ' ' -c 'select (select count(*) from "VoterRecord"), (select count(*) from "CommitteeMembership"),
   (select count(*) from _prisma_migrations), (select count(*) from "User")')
 read -r voters members migrations users <<<"$counts"
 echo "reset-ust-db.sh: $TARGET reset in $(($(date +%s) - start)) s: voters=$voters memberships=$members migrations=$migrations users=$users"
@@ -94,11 +100,11 @@ echo "reset-ust-db.sh: $TARGET reset in $(($(date +%s) - start)) s: voters=$vote
 # Without a session cookie /api/auth/session never queries the DB, so sign in as the Admin fixture: the reply
 # names that user only if the server read the Session row from the fresh vft_ust. Errors in the DB lookup still
 # return 200 with a null body, so check the body, not just the status. The token uses session.sh's prefix, so
-# session.sh --cleanup also removes it if this script is interrupted.
+# session.sh --db vft_ust --cleanup also removes it if this script is interrupted.
 tok="run-frontend-reset-warm-$(date +%s)"
-psql_in "$TARGET" -c "insert into \"Session\" (\"sessionToken\", \"userId\", expires, \"updatedAt\")
+psql_c "$TARGET" -c "insert into \"Session\" (\"sessionToken\", \"userId\", expires, \"updatedAt\")
   values ('$tok', 'ust-admin', now() + interval '10 minutes', now())" >/dev/null
-trap 'psql_in "$TARGET" -c "delete from \"Session\" where \"sessionToken\" = '"'"'$tok'"'"'" >/dev/null || true' EXIT
+trap 'psql_c "$TARGET" -c "delete from \"Session\" where \"sessionToken\" = '"'"'$tok'"'"'" >/dev/null || true' EXIT
 # Each pooled connection that FORCE ended fails one query ("Server has closed the connection"), and Prisma then
 # replaces it. Absorb those failures here, before the persona arrives: allow one failed try per ended connection,
 # and require two successes in a row.

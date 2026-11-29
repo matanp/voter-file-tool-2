@@ -6,13 +6,14 @@ description: Run, start, launch, or screenshot the voter-file-tool frontend (Nex
 # Run the frontend
 
 Runs `next dev` for `apps/frontend` against the **local** Docker Postgres, signs you in by inserting a
-database session and setting its cookie, and takes screenshots with a Playwright driver. It starts only
-Next.js; for the full stack, other services, gotchas and troubleshooting see [REFERENCE.md](REFERENCE.md).
+database session and setting its cookie, and takes screenshots with a Playwright driver. It starts
+Next.js, plus the report server with `serve.sh --with-report-server`; for other services, gotchas and
+troubleshooting see [REFERENCE.md](REFERENCE.md).
 Shell paths below are relative to `apps/frontend/`.
 
 Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh` (fake login),
-`driver.mjs` (screenshots + overflow check), `steps/*.mjs` (scripted flows).
-`reset-ust-db.sh` (resets `vft_ust` for simulated-user runs; `--help`).
+`driver.mjs` (screenshots + overflow check), `steps/*.mjs` (scripted flows), `reset-ust-db.sh` (resets
+`vft_ust` for simulated-user runs; `--help`).
 
 ## Two rules
 
@@ -40,16 +41,17 @@ Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh`
 
 ## Run
 
-1. Check port 3000 is free (`lsof -iTCP:3000 -sTCP:LISTEN`), then start the server in the background.
-   `--workspace` sets `COMMITTEES_WORKSPACE=1`, which production uses; without it the helper forces the
-   flag off and you get the legacy `/committees` page.
+1. Start the server in the background. `--workspace` sets `COMMITTEES_WORKSPACE=1`, which production
+   uses; without it the helper forces the flag off and you get the legacy `/committees` page.
    ```bash
    .claude/skills/run-frontend/serve.sh --workspace        # run_in_background
    curl -s -o /dev/null -w "%{http_code}\n" --retry 15 --retry-connrefused --retry-delay 2 --max-time 180 http://localhost:3000/
    ```
-   Confirm the log (`${TMPDIR:-/tmp}/run-frontend-dev.log`, or `$LOG`) shows your server, since a
-   response alone could come from another one. If 3000 is taken, add `--port 3100` and pass
-   `--base http://localhost:3100` to every driver call.
+   `serve.sh` exits if the port is taken (often another worktree's `next dev`); then add `--port 3100`
+   and pass `--base http://localhost:3100` to every driver call. Confirm the log's first line
+   (`${TMPDIR:-/tmp}/run-frontend-<port>.log`, or `$LOG`) names your server, since a response alone
+   could come from another one. `serve.sh --help` and `session.sh --help` list more options: another
+   database, host, the report server, and picking a user.
 2. Sign in. This prints a token for the first local user with that privilege:
    ```bash
    TOK=$(.claude/skills/run-frontend/session.sh Leader)    # or Developer / Admin
