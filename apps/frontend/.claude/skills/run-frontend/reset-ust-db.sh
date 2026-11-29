@@ -8,8 +8,6 @@
 #   --rebuild-base  first rebuild vft_ust_base from $POSTGRES_DB (postgres1) with pg_dump | pg_restore (~12 s)
 #   --url URL       server to warm afterwards (default http://127.0.0.1:3003); skipped if nothing listens there.
 #                   The warm-up signs in as the Admin fixture, so it fails if the server can't reach vft_ust.
-#                   It only warms next dev. A report server (serve.sh --with-report-server) has no endpoint to
-#                   warm, so the reset says how many of its connections it ended; each one fails one report job.
 #   --no-warm       skip the warm-up
 # --db and --container exist only so a wrong value is refused; nothing else is accepted.
 # LOCAL DB ONLY. Reads $POSTGRES_DB but never writes it. Drops and creates only vft_ust and vft_ust_base.
@@ -29,7 +27,7 @@ while [[ $# -gt 0 ]]; do
     --no-warm) WARM=; shift ;;
     --db) TARGET=${2:?--db needs a value}; shift 2 ;;
     --container) C=${2:?--container needs a value}; shift 2 ;;
-    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
 done
@@ -51,7 +49,7 @@ psql_in() { local db=$1; shift; docker exec -i -e PGOPTIONS="-c client_min_messa
 psql_c() { local db=$1; shift; docker exec -e PGOPTIONS="-c client_min_messages=warning" "$C" "${PSQL[@]}" -U "$U" -d "$db" "$@"; }
 admin() { psql_c postgres -c "$1"; }
 
-# A fixed, obviously fake Admin, so session.sh --user ust-admin Admin has someone to sign in as. Fixed timestamps keep
+# A fixed, obviously fake Admin, so session.sh --db vft_ust --user ust-admin Admin has someone to sign in as. Fixed timestamps keep
 # every reset identical. Sessions copied from postgres1 are deleted, so a persona server never accepts the
 # developer's real localhost cookie; persona sign-ins come from session.sh after each reset.
 seed_fixtures() {
@@ -87,9 +85,7 @@ ok=$(admin "select shobj_description(oid, 'pg_database') from pg_database where 
 
 guard "$TARGET"
 # FORCE also ends the running server's pooled connections; Prisma reconnects on the next query.
-# serve.sh tags the report server's connections, which the warm-up below can't reach.
-n=$(admin "select count(*) from pg_stat_activity where datname = '$TARGET' and application_name <> 'vft-report-server'")
-r=$(admin "select count(*) from pg_stat_activity where datname = '$TARGET' and application_name = 'vft-report-server'")
+n=$(admin "select count(*) from pg_stat_activity where datname = '$TARGET'")
 [[ $n == 0 ]] || echo "reset-ust-db.sh: ending $n connection(s) to $TARGET"
 admin "drop database if exists $TARGET with (force)"
 admin "create database $TARGET template $BASE"
@@ -99,7 +95,6 @@ counts=$(psql_c "$TARGET" -F ' ' -c 'select (select count(*) from "VoterRecord")
   (select count(*) from _prisma_migrations), (select count(*) from "User")')
 read -r voters members migrations users <<<"$counts"
 echo "reset-ust-db.sh: $TARGET reset in $(($(date +%s) - start)) s: voters=$voters memberships=$members migrations=$migrations users=$users"
-[[ $r == 0 ]] || echo "reset-ust-db.sh: WARNING: ended $r report-server connection(s); the next $r report job(s) may fail. Restart serve.sh to avoid that." >&2
 
 [[ -n $WARM ]] || exit 0
 # Without a session cookie /api/auth/session never queries the DB, so sign in as the Admin fixture: the reply

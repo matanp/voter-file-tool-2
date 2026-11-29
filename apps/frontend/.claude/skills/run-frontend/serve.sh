@@ -121,10 +121,8 @@ trap 'stop; exit 130' INT
 trap 'stop; exit 143' TERM
 # The report server reads its R2 settings from apps/report-server/.env. The process env wins over
 # the DB URL, port and callback there. Its scheduled BOE re-scan is off unless the env turns it
-# on, so it can't change the test DB in the middle of a run. application_name tags its DB connections,
-# so reset-ust-db.sh can tell them from next dev's.
+# on, so it can't change the test DB in the middle of a run.
 (cd ../report-server && PORT="$REPORT_PORT" CALLBACK_URL="$CALLBACK" \
-  POSTGRES_PRISMA_URL="$POSTGRES_PRISMA_URL?application_name=vft-report-server" \
   BOE_FLAGGING_RESCAN_ENABLED="${BOE_FLAGGING_RESCAN_ENABLED:-false}" exec pnpm dev) \
   </dev/null >>"$REPORT_LOG" 2>&1 &
 report_pid=$!
