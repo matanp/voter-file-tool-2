@@ -86,9 +86,10 @@ from `postgres1`, so sign in with `session.sh` after each reset.
   `postgres1`. The base then refuses connections, so `TEMPLATE` never fails because someone is connected to it.
   Reset refuses a base that a failed rebuild left half built.
 - After a reset it signs in to the persona server (`--url`, default `http://127.0.0.1:3003`) as the Admin fixture
-  with a throwaway session, requests `/api/auth/session` twice, and fails unless both return that user. That
-  proves the server reconnected to the new `vft_ust`. If it fails, restart the server. If nothing is listening it
-  skips the check, and `--no-warm` skips it too.
+  with a throwaway session and requests `/api/auth/session` until two replies in a row return that user. Each
+  pooled connection the reset ended fails one query ("Server has closed the connection") before Prisma replaces
+  it, so this uses those failures up before the persona arrives. If it still fails, restart the server. If
+  nothing is listening it skips the check, and `--no-warm` skips it too.
 - The reset ends every connection to `vft_ust`, including another session's server and its sign-in sessions.
   It prints how many connections it ends. To see who is connected before you reset:
   `docker exec frontend-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "select pid, backend_start from pg_stat_activity where datname = \$\$vft_ust\$\$"'`.

@@ -98,13 +98,21 @@ tok="run-frontend-reset-warm-$(date +%s)"
 psql_in "$TARGET" -c "insert into \"Session\" (\"sessionToken\", \"userId\", expires, \"updatedAt\")
   values ('$tok', 'ust-admin', now() + interval '10 minutes', now())" >/dev/null
 trap 'psql_in "$TARGET" -c "delete from \"Session\" where \"sessionToken\" = '"'"'$tok'"'"'" >/dev/null || true' EXIT
-for i in 1 2; do
+# Each pooled connection that FORCE ended fails one query ("Server has closed the connection"), and Prisma then
+# replaces it. Absorb those failures here, before the persona arrives: allow one failed try per ended connection,
+# and require two successes in a row.
+ok=0 fails=0
+for ((i = 1; i <= n + 2; i++)); do
   rc=0
   body=$(curl -sS --max-time 120 -H "Cookie: authjs.session-token=$tok" -w '\n%{http_code}' "$URL/api/auth/session" 2>&1) || rc=$?
   if [[ $rc == 7 && $i == 1 ]]; then echo "reset-ust-db.sh: nothing listening at $URL; warm-up skipped"; exit 0; fi
-  [[ $rc == 0 ]] || die "warm-up $i: curl $URL/api/auth/session failed (curl exit $rc; 28 = no answer in 120 s). Restart the server."
+  [[ $rc == 0 ]] || die "warm-up: curl $URL/api/auth/session failed (curl exit $rc; 28 = no answer in 120 s). Restart the server."
   code=${body##*$'\n'}
-  [[ $code == 200 && $body == *ust-admin@example.invalid* && $body == *'"privilegeLevel":"Admin"'* ]] ||
-    die "warm-up $i: $URL/api/auth/session returned $code without the Admin fixture's session (server not on a working $TARGET?). Restart the server."
+  if [[ $code == 200 && $body == *ust-admin@example.invalid* && $body == *'"privilegeLevel":"Admin"'* ]]; then
+    ok=$((ok + 1)); [[ $ok == 2 ]] && break
+  else
+    ok=0 fails=$((fails + 1))
+  fi
 done
-echo "reset-ust-db.sh: warm-up ok (signed-in /api/auth/session read vft_ust twice)"
+[[ $ok == 2 ]] || die "warm-up: $URL/api/auth/session didn't return the Admin fixture's session twice in a row ($fails failed tries; server not on a working $TARGET?). Restart the server."
+echo "reset-ust-db.sh: warm-up ok (signed-in /api/auth/session read $TARGET; $fails stale pooled connection(s) flushed)"
