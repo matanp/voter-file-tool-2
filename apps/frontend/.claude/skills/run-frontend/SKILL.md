@@ -69,4 +69,3 @@ Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh`
    `snap('name')` saves `<out>/name-<width>.png`.
 4. Clean up: run `.claude/skills/run-frontend/session.sh --cleanup`, then stop the background
    `serve.sh` task.
-
