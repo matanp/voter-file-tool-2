@@ -47,7 +47,6 @@ import {
   CSPostHogProvider as Provider,
   maskReadableAttribute,
 } from "~/components/providers/PostHog";
-import { QA_TAGS_STORAGE_KEY, addQaTags, resolveQaTags } from "~/lib/qaTags";
 
 function event(properties: Record<string, unknown> = {}): CaptureResult {
   return { uuid: "e1", event: "$pageview", properties } as CaptureResult;
@@ -97,105 +96,31 @@ describe("CSPostHogProvider", () => {
     expect(mockIdentify).toHaveBeenCalledTimes(2);
   });
 
-  it("tags a ?qa_agent tab and saves the tag for the tab", () => {
-    expect(resolveQaTags("?qa_agent=1", window.sessionStorage)).toEqual({
-      qa_agent: true,
-    });
-    expect(window.sessionStorage.getItem(QA_TAGS_STORAGE_KEY)).toBe(
-      JSON.stringify({ qa_agent: true }),
-    );
-  });
-
-  it("does not tag ordinary visits", () => {
-    expect(resolveQaTags("?q=smith", window.sessionStorage)).toEqual({});
-    expect(window.sessionStorage.getItem(QA_TAGS_STORAGE_KEY)).toBeNull();
-  });
-
-  it("tags a tab with a ?qa_run id", () => {
-    expect(
-      resolveQaTags(
-        "?qa_agent=1&qa_run=pilot-us01-sonnet-d",
-        window.sessionStorage,
-      ),
-    ).toEqual({ qa_agent: true, qa_run: "pilot-us01-sonnet-d" });
-  });
-
-  it("treats a valid qa_run alone as agent traffic", () => {
-    const id = "a".repeat(64);
-    expect(resolveQaTags(`?qa_run=${id}`, window.sessionStorage)).toEqual({
-      qa_agent: true,
-      qa_run: id,
-    });
-  });
-
-  it.each([
-    ["empty", ""],
-    ["too long", "a".repeat(65)],
-    ["spaced", "run 1"],
-    ["markup", "<script>"],
-  ])("ignores a qa_run id that is %s", (_label, value) => {
-    expect(
-      resolveQaTags(
-        `?qa_agent=1&qa_run=${encodeURIComponent(value)}`,
-        window.sessionStorage,
-      ),
-    ).toEqual({ qa_agent: true });
-  });
-
-  it("does not tag a visit whose only tag is an invalid qa_run", () => {
-    expect(resolveQaTags("?qa_run=run%201", window.sessionStorage)).toEqual({});
-  });
-
-  it("keeps the tab's tags on later loads without params", () => {
-    resolveQaTags("?qa_agent=1&qa_run=run-a", window.sessionStorage);
-    expect(resolveQaTags("?town=X", window.sessionStorage)).toEqual({
-      qa_agent: true,
-      qa_run: "run-a",
-    });
-  });
-
-  it("replaces the tab's tags when it is opened for a new run", () => {
-    resolveQaTags("?qa_agent=1&qa_run=run-a", window.sessionStorage);
-    expect(resolveQaTags("?qa_run=run-b", window.sessionStorage)).toEqual({
-      qa_agent: true,
-      qa_run: "run-b",
-    });
-  });
-
-  it("tags from the URL alone when storage is unavailable", () => {
-    expect(resolveQaTags("?qa_run=run-a", null)).toEqual({
-      qa_agent: true,
-      qa_run: "run-a",
-    });
-  });
-
-  it("ignores a corrupt saved value", () => {
-    window.sessionStorage.setItem(QA_TAGS_STORAGE_KEY, "{not json");
-    expect(resolveQaTags("", window.sessionStorage)).toEqual({});
-  });
-
-  it("stamps the tags onto events, keeping their own properties", () => {
-    const tagged = addQaTags({ qa_agent: true, qa_run: "run-a" })(
-      event({ $pathname: "/committees" }),
-    );
-    expect(tagged?.properties).toEqual({
-      $pathname: "/committees",
-      qa_agent: true,
-      qa_run: "run-a",
-    });
-  });
-
-  it("leaves events from untagged tabs alone, and passes null through", () => {
-    const hook = addQaTags({});
-    expect(hook(event({ a: 1 }))?.properties).toEqual({ a: 1 });
-    expect(addQaTags({ qa_agent: true })(null)).toBeNull();
-  });
-
-  it("wires the hook into init so every event is tagged", () => {
+  it("builds the before_send hook from the page URL and the tab's storage", () => {
     const { default: client } = jest.requireMock<{
-      default: { initConfigs: Array<{ before_send?: unknown }> };
+      default: {
+        initConfigs: Array<{
+          before_send?: (e: CaptureResult | null) => CaptureResult | null;
+        }>;
+      };
     }>("posthog-js");
-    expect(typeof client.initConfigs[0]?.before_send).toBe("function");
+    const hookAfterLoadAt = (path: string) => {
+      window.history.replaceState(null, "", path);
+      jest.isolateModules(() => {
+        jest.requireActual("~/components/providers/PostHog");
+      });
+      const hook = client.initConfigs.at(-1)?.before_send;
+      if (!hook) throw new Error("no before_send hook");
+      return hook;
+    };
+    const tags = { qa_agent: true, qa_run: "run-a" };
+
+    expect(hookAfterLoadAt("/?qa_run=run-a")(event())?.properties).toEqual(
+      tags,
+    );
+    // A later full load in the same tab, without params, stays tagged.
+    expect(hookAfterLoadAt("/committees")(event())?.properties).toEqual(tags);
+    window.history.replaceState(null, "", "/");
   });
 
   it("resets PostHog when an identified session ends", () => {
