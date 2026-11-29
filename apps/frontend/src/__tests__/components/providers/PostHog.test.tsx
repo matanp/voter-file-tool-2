@@ -1,7 +1,6 @@
 import { render } from "@testing-library/react";
 
 const mockIdentify = jest.fn<void, unknown[]>();
-const mockRegisterForSession = jest.fn<void, unknown[]>();
 const mockReset = jest.fn<void, []>();
 const mockRegister = jest.fn<void, unknown[]>();
 const mockUseSession = jest.fn<unknown, []>();
@@ -24,9 +23,6 @@ jest.mock("posthog-js", () => {
     },
     get_property: (name: string) =>
       name === "$user_state" ? mockUserState : undefined,
-    register_for_session: (...args: unknown[]) => {
-      mockRegisterForSession(...args);
-    },
     reset: () => {
       mockUserState = "anonymous";
       mockReset();
@@ -46,17 +42,14 @@ jest.mock("next-auth/react", () => ({
   useSession: () => mockUseSession(),
 }));
 
+import type { CaptureResult } from "posthog-js";
 import {
   CSPostHogProvider as Provider,
   maskReadableAttribute,
 } from "~/components/providers/PostHog";
 
-// The tagging runs once at module load, so load a fresh copy per URL.
-function loadModuleAt(search: string) {
-  window.history.replaceState(null, "", `/${search}`);
-  jest.isolateModules(() => {
-    jest.requireActual("~/components/providers/PostHog");
-  });
+function event(properties: Record<string, unknown> = {}): CaptureResult {
+  return { uuid: "e1", event: "$pageview", properties } as CaptureResult;
 }
 
 function authed(privilegeLevel = "Admin") {
@@ -72,7 +65,7 @@ function authed(privilegeLevel = "Admin") {
 describe("CSPostHogProvider", () => {
   beforeEach(() => {
     mockIdentify.mockClear();
-    mockRegisterForSession.mockClear();
+    window.sessionStorage.clear();
     mockReset.mockClear();
     mockUserState = "anonymous";
   });
@@ -103,14 +96,31 @@ describe("CSPostHogProvider", () => {
     expect(mockIdentify).toHaveBeenCalledTimes(2);
   });
 
-  it("tags the tab's session when opened with ?qa_agent", () => {
-    loadModuleAt("?qa_agent=1");
-    expect(mockRegisterForSession).toHaveBeenCalledWith({ qa_agent: true });
-  });
+  it("builds the before_send hook from the page URL and the tab's storage", () => {
+    const { default: client } = jest.requireMock<{
+      default: {
+        initConfigs: Array<{
+          before_send?: (e: CaptureResult | null) => CaptureResult | null;
+        }>;
+      };
+    }>("posthog-js");
+    const hookAfterLoadAt = (path: string) => {
+      window.history.replaceState(null, "", path);
+      jest.isolateModules(() => {
+        jest.requireActual("~/components/providers/PostHog");
+      });
+      const hook = client.initConfigs.at(-1)?.before_send;
+      if (!hook) throw new Error("no before_send hook");
+      return hook;
+    };
+    const tags = { qa_agent: true, qa_run: "run-a" };
 
-  it("does not tag ordinary visits", () => {
-    loadModuleAt("?q=smith");
-    expect(mockRegisterForSession).not.toHaveBeenCalled();
+    expect(hookAfterLoadAt("/?qa_run=run-a")(event())?.properties).toEqual(
+      tags,
+    );
+    // A later full load in the same tab, without params, stays tagged.
+    expect(hookAfterLoadAt("/committees")(event())?.properties).toEqual(tags);
+    window.history.replaceState(null, "", "/");
   });
 
   it("resets PostHog when an identified session ends", () => {
@@ -143,7 +153,9 @@ describe("CSPostHogProvider", () => {
     const { rerender } = render(<Provider>x</Provider>);
 
     // signOutEverywhere({ redirect: false }) resets, then the session ends.
-    jest.requireMock<{ default: { reset: () => void } }>("posthog-js").default.reset();
+    jest
+      .requireMock<{ default: { reset: () => void } }>("posthog-js")
+      .default.reset();
     mockUseSession.mockReturnValue({ status: "unauthenticated", data: null });
     rerender(<Provider>x</Provider>);
     expect(mockReset).toHaveBeenCalledTimes(1);

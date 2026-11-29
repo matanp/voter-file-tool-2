@@ -3,12 +3,7 @@ import { useSession } from "next-auth/react";
 import posthog from "posthog-js";
 import { PostHogProvider } from "posthog-js/react";
 import { useEffect, useRef } from "react";
-
-// Agent-driven QA opens the app with `?qa_agent=1`. Tagging the tab lets the
-// PostHog project's test-account filter drop those events. The tag is
-// session-scoped (sessionStorage), so it sticks to the agent's tab across
-// navigations without leaking into the human's other tabs in the same profile.
-export const QA_AGENT_PARAM = "qa_agent";
+import { addQaTags, resolveQaTags, tabSessionStorage } from "~/lib/qaTags";
 
 // Attributes that hold readable text, which can name a voter (e.g. a chip's
 // "Remove MAIN ST" label). Replays mask these like text; layout attributes
@@ -64,13 +59,11 @@ if (typeof window !== "undefined") {
       maskTextSelector: "*",
       maskAttributeFn: maskReadableAttribute,
     },
-    // `loaded` runs before the automatic initial pageview, so that pageview
-    // is tagged too.
-    loaded: (ph) => {
-      if (new URLSearchParams(window.location.search).has(QA_AGENT_PARAM)) {
-        ph.register_for_session({ qa_agent: true });
-      }
-    },
+    // Runs on every event, including the initial pageview, autocapture,
+    // rage clicks, exceptions and pageleave.
+    before_send: addQaTags(
+      resolveQaTags(window.location.search, tabSessionStorage()),
+    ),
   });
 }
 export function CSPostHogProvider({ children }: { children: React.ReactNode }) {
