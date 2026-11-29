@@ -1,7 +1,6 @@
 import { render } from "@testing-library/react";
 
 const mockIdentify = jest.fn<void, unknown[]>();
-const mockRegisterForSession = jest.fn<void, unknown[]>();
 const mockReset = jest.fn<void, []>();
 const mockRegister = jest.fn<void, unknown[]>();
 const mockUseSession = jest.fn<unknown, []>();
@@ -24,9 +23,6 @@ jest.mock("posthog-js", () => {
     },
     get_property: (name: string) =>
       name === "$user_state" ? mockUserState : undefined,
-    register_for_session: (...args: unknown[]) => {
-      mockRegisterForSession(...args);
-    },
     reset: () => {
       mockUserState = "anonymous";
       mockReset();
@@ -46,17 +42,15 @@ jest.mock("next-auth/react", () => ({
   useSession: () => mockUseSession(),
 }));
 
+import type { CaptureResult } from "posthog-js";
 import {
   CSPostHogProvider as Provider,
   maskReadableAttribute,
 } from "~/components/providers/PostHog";
+import { QA_TAGS_STORAGE_KEY, addQaTags, resolveQaTags } from "~/lib/qaTags";
 
-// The tagging runs once at module load, so load a fresh copy per URL.
-function loadModuleAt(search: string) {
-  window.history.replaceState(null, "", `/${search}`);
-  jest.isolateModules(() => {
-    jest.requireActual("~/components/providers/PostHog");
-  });
+function event(properties: Record<string, unknown> = {}): CaptureResult {
+  return { uuid: "e1", event: "$pageview", properties } as CaptureResult;
 }
 
 function authed(privilegeLevel = "Admin") {
@@ -72,7 +66,7 @@ function authed(privilegeLevel = "Admin") {
 describe("CSPostHogProvider", () => {
   beforeEach(() => {
     mockIdentify.mockClear();
-    mockRegisterForSession.mockClear();
+    window.sessionStorage.clear();
     mockReset.mockClear();
     mockUserState = "anonymous";
   });
@@ -103,28 +97,35 @@ describe("CSPostHogProvider", () => {
     expect(mockIdentify).toHaveBeenCalledTimes(2);
   });
 
-  it("tags the tab's session when opened with ?qa_agent", () => {
-    loadModuleAt("?qa_agent=1");
-    expect(mockRegisterForSession).toHaveBeenCalledWith({ qa_agent: true });
+  it("tags a ?qa_agent tab and saves the tag for the tab", () => {
+    expect(resolveQaTags("?qa_agent=1", window.sessionStorage)).toEqual({
+      qa_agent: true,
+    });
+    expect(window.sessionStorage.getItem(QA_TAGS_STORAGE_KEY)).toBe(
+      JSON.stringify({ qa_agent: true }),
+    );
   });
 
   it("does not tag ordinary visits", () => {
-    loadModuleAt("?q=smith");
-    expect(mockRegisterForSession).not.toHaveBeenCalled();
+    expect(resolveQaTags("?q=smith", window.sessionStorage)).toEqual({});
+    expect(window.sessionStorage.getItem(QA_TAGS_STORAGE_KEY)).toBeNull();
   });
 
-  it("tags the tab's session with a ?qa_run id", () => {
-    loadModuleAt("?qa_agent=1&qa_run=pilot-us01-sonnet-d");
-    expect(mockRegisterForSession).toHaveBeenCalledWith({
-      qa_agent: true,
-      qa_run: "pilot-us01-sonnet-d",
-    });
+  it("tags a tab with a ?qa_run id", () => {
+    expect(
+      resolveQaTags(
+        "?qa_agent=1&qa_run=pilot-us01-sonnet-d",
+        window.sessionStorage,
+      ),
+    ).toEqual({ qa_agent: true, qa_run: "pilot-us01-sonnet-d" });
   });
 
-  it("accepts a 64-character qa_run id", () => {
+  it("treats a valid qa_run alone as agent traffic", () => {
     const id = "a".repeat(64);
-    loadModuleAt(`?qa_run=${id}`);
-    expect(mockRegisterForSession).toHaveBeenCalledWith({ qa_run: id });
+    expect(resolveQaTags(`?qa_run=${id}`, window.sessionStorage)).toEqual({
+      qa_agent: true,
+      qa_run: id,
+    });
   });
 
   it.each([
@@ -133,13 +134,68 @@ describe("CSPostHogProvider", () => {
     ["spaced", "run 1"],
     ["markup", "<script>"],
   ])("ignores a qa_run id that is %s", (_label, value) => {
-    loadModuleAt(`?qa_agent=1&qa_run=${encodeURIComponent(value)}`);
-    expect(mockRegisterForSession).toHaveBeenCalledWith({ qa_agent: true });
+    expect(
+      resolveQaTags(
+        `?qa_agent=1&qa_run=${encodeURIComponent(value)}`,
+        window.sessionStorage,
+      ),
+    ).toEqual({ qa_agent: true });
   });
 
   it("does not tag a visit whose only tag is an invalid qa_run", () => {
-    loadModuleAt("?qa_run=run%201");
-    expect(mockRegisterForSession).not.toHaveBeenCalled();
+    expect(resolveQaTags("?qa_run=run%201", window.sessionStorage)).toEqual({});
+  });
+
+  it("keeps the tab's tags on later loads without params", () => {
+    resolveQaTags("?qa_agent=1&qa_run=run-a", window.sessionStorage);
+    expect(resolveQaTags("?town=X", window.sessionStorage)).toEqual({
+      qa_agent: true,
+      qa_run: "run-a",
+    });
+  });
+
+  it("replaces the tab's tags when it is opened for a new run", () => {
+    resolveQaTags("?qa_agent=1&qa_run=run-a", window.sessionStorage);
+    expect(resolveQaTags("?qa_run=run-b", window.sessionStorage)).toEqual({
+      qa_agent: true,
+      qa_run: "run-b",
+    });
+  });
+
+  it("tags from the URL alone when storage is unavailable", () => {
+    expect(resolveQaTags("?qa_run=run-a", null)).toEqual({
+      qa_agent: true,
+      qa_run: "run-a",
+    });
+  });
+
+  it("ignores a corrupt saved value", () => {
+    window.sessionStorage.setItem(QA_TAGS_STORAGE_KEY, "{not json");
+    expect(resolveQaTags("", window.sessionStorage)).toEqual({});
+  });
+
+  it("stamps the tags onto events, keeping their own properties", () => {
+    const tagged = addQaTags({ qa_agent: true, qa_run: "run-a" })(
+      event({ $pathname: "/committees" }),
+    );
+    expect(tagged?.properties).toEqual({
+      $pathname: "/committees",
+      qa_agent: true,
+      qa_run: "run-a",
+    });
+  });
+
+  it("leaves events from untagged tabs alone, and passes null through", () => {
+    const hook = addQaTags({});
+    expect(hook(event({ a: 1 }))?.properties).toEqual({ a: 1 });
+    expect(addQaTags({ qa_agent: true })(null)).toBeNull();
+  });
+
+  it("wires the hook into init so every event is tagged", () => {
+    const { default: client } = jest.requireMock<{
+      default: { initConfigs: Array<{ before_send?: unknown }> };
+    }>("posthog-js");
+    expect(typeof client.initConfigs[0]?.before_send).toBe("function");
   });
 
   it("resets PostHog when an identified session ends", () => {

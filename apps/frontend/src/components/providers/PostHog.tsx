@@ -3,18 +3,7 @@ import { useSession } from "next-auth/react";
 import posthog from "posthog-js";
 import { PostHogProvider } from "posthog-js/react";
 import { useEffect, useRef } from "react";
-
-// Agent-driven QA opens the app with `?qa_agent=1`. Tagging the tab lets the
-// PostHog project's test-account filter drop those events. The tag is
-// session-scoped (sessionStorage), so it sticks to the agent's tab across
-// navigations without leaking into the human's other tabs in the same profile.
-export const QA_AGENT_PARAM = "qa_agent";
-// `?qa_run=<id>` tags the tab with the simulated user-testing run it belongs
-// to, so a run's events can be queried by `properties.qa_run` even when
-// several persona agents share one Chrome profile. It's a URL param, so only
-// short ids of letters, digits, `_` and `-` are kept.
-export const QA_RUN_PARAM = "qa_run";
-const QA_RUN_ID = /^[A-Za-z0-9_-]{1,64}$/;
+import { addQaTags, resolveQaTags, tabSessionStorage } from "~/lib/qaTags";
 
 // Attributes that hold readable text, which can name a voter (e.g. a chip's
 // "Remove MAIN ST" label). Replays mask these like text; layout attributes
@@ -70,16 +59,11 @@ if (typeof window !== "undefined") {
       maskTextSelector: "*",
       maskAttributeFn: maskReadableAttribute,
     },
-    // `loaded` runs before the automatic initial pageview, so that pageview
-    // is tagged too.
-    loaded: (ph) => {
-      const params = new URLSearchParams(window.location.search);
-      const tags: Record<string, true | string> = {};
-      if (params.has(QA_AGENT_PARAM)) tags[QA_AGENT_PARAM] = true;
-      const run = params.get(QA_RUN_PARAM);
-      if (run !== null && QA_RUN_ID.test(run)) tags[QA_RUN_PARAM] = run;
-      if (Object.keys(tags).length > 0) ph.register_for_session(tags);
-    },
+    // Runs on every event, including the initial pageview, autocapture,
+    // rage clicks, exceptions and pageleave.
+    before_send: addQaTags(
+      resolveQaTags(window.location.search, tabSessionStorage()),
+    ),
   });
 }
 export function CSPostHogProvider({ children }: { children: React.ReactNode }) {
