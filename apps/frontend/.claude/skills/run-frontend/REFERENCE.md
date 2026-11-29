@@ -12,10 +12,11 @@ http://localhost:3000. Other ports need their OAuth redirect URI registered.
 
 ## Other services
 
-`serve.sh` starts only Next.js. It doesn't start the report-server or configure R2, and its local
-database override doesn't change other service settings in `.env`. For report, upload or storage flows,
-follow [Local Development](../../../../../docs/LOCAL_DEVELOPMENT.md) to configure the local report-server
-and a separate dev R2 bucket. See the [deployment settings](../../../../../README.md#manual-setup) for
+`serve.sh` starts only Next.js unless you pass `--with-report-server`, which also starts the report-server
+on the same database (`serve.sh --help`). It doesn't configure R2: both apps read the bucket from their `.env`
+files, and the local database override doesn't change other service settings there. For upload or storage
+flows, follow [Local Development](../../../../../docs/LOCAL_DEVELOPMENT.md) to set up a separate dev R2
+bucket. See the [deployment settings](../../../../../README.md#manual-setup) for
 the production architecture.
 
 ## Gotchas
@@ -52,5 +53,5 @@ the production architecture.
 - `locator.click: Timeout` on a committee row: see the row-text gotcha above.
 - A result screenshot shows grey bars: you caught the loading skeleton. Wait for `See more details`.
 - `playwright-core not found`: run the install line from SKILL.md's Prerequisites. `PW_DIR` must match.
-- Port 3000 is taken (often another worktree's `next dev`): use `serve.sh --port 3100` and pass
-  `--base http://localhost:3100` to the driver.
+- `serve.sh: port 3000 is in use`: often another worktree's `next dev`. Use `serve.sh --port 3100` and
+  pass `--base http://localhost:3100` to the driver.
