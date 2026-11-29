@@ -12,7 +12,7 @@ Shell paths below are relative to `apps/frontend/`.
 
 Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh` (fake login),
 `driver.mjs` (screenshots + overflow check), `steps/*.mjs` (scripted flows).
-`reset-ust-db.sh` resets the persona-run DB `vft_ust` (see the end of this file).
+`reset-ust-db.sh` (resets `vft_ust` for simulated-user runs; `--help`).
 
 ## Two rules
 
@@ -70,28 +70,3 @@ Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh`
 4. Clean up: run `.claude/skills/run-frontend/session.sh --cleanup`, then stop the background
    `serve.sh` task.
 
-## Reset the persona DB
-
-Persona runs use `vft_ust`, a copy of `postgres1` on the same container. `reset-ust-db.sh` drops it and copies it
-again from the pristine `vft_ust_base` with `CREATE DATABASE … TEMPLATE`, which takes about a second, then makes
-sure a fake Admin user (`ust-admin`, `ust-admin@example.invalid`) exists. It deletes every `Session` row copied
-from `postgres1`, so sign in with `session.sh` after each reset.
-
-```bash
-.claude/skills/run-frontend/reset-ust-db.sh --rebuild-base   # once, or after postgres1 changes (~12 s)
-.claude/skills/run-frontend/reset-ust-db.sh                  # before every run
-```
-
-- `--rebuild-base` rebuilds `vft_ust_base` from `postgres1` with `pg_dump | pg_restore`, which only reads
-  `postgres1`. The base then refuses connections, so `TEMPLATE` never fails because someone is connected to it.
-  Reset refuses a base that a failed rebuild left half built.
-- After a reset it signs in to the persona server (`--url`, default `http://127.0.0.1:3003`) as the Admin fixture
-  with a throwaway session and requests `/api/auth/session` until two replies in a row return that user. Each
-  pooled connection the reset ended fails one query ("Server has closed the connection") before Prisma replaces
-  it, so this uses those failures up before the persona arrives. If it still fails, restart the server. If
-  nothing is listening it skips the check, and `--no-warm` skips it too.
-- The reset ends every connection to `vft_ust`, including another session's server and its sign-in sessions.
-  It prints how many connections it ends. To see who is connected before you reset:
-  `docker exec frontend-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "select pid, backend_start from pg_stat_activity where datname = \$\$vft_ust\$\$"'`.
-- It accepts only the container `frontend-postgres-1` whose `POSTGRES_DB` is `postgres1`, and only drops or
-  creates `vft_ust` and `vft_ust_base`.
