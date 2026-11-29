@@ -59,13 +59,15 @@ Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh`
      the same DB, with its callback pointed at this server, the same `WEBHOOK_SECRET` (from the env or
      `apps/frontend/.env`), and its scheduled BOE re-scan off. It logs to
      `${TMPDIR:-/tmp}/run-frontend-report-<port>.log` (or `$REPORT_LOG`) and uploads to the R2 bucket in
-     `apps/report-server/.env`. Stopping `serve.sh` stops both.
+     `apps/report-server/.env`. Stopping `serve.sh` (INT, TERM or HUP) stops both. After a `kill -9`, the
+     servers keep their ports; stop them by PID from `lsof -tiTCP:<port> -sTCP:LISTEN`.
 2. Sign in. This prints a token for the first local user with that privilege:
    ```bash
    TOK=$(.claude/skills/run-frontend/session.sh Leader)    # or Developer / Admin
    ```
-   To pick a user, use `--user ID Leader`, or `--jurisdiction "ROCHESTER 17" Leader` (it fails unless
-   exactly one such user matches). `--list`, `--cleanup` and sign-in all take `--db NAME`.
+   To pick a user, use `--db NAME --user ID Leader`, or `--db NAME --jurisdiction "ROCHESTER 17" Leader`
+   (active term; it fails unless exactly one such user matches). `--list`, `--cleanup` and sign-in all take
+   `--db NAME`.
 3. Screenshot. The driver prints `file  scrollWidth/clientWidth`, plus `OVERFLOW` when the page is wider
    than the screen:
    ```bash
