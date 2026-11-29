@@ -6,13 +6,14 @@ description: Run, start, launch, or screenshot the voter-file-tool frontend (Nex
 # Run the frontend
 
 Runs `next dev` for `apps/frontend` against the **local** Docker Postgres, signs you in by inserting a
-database session and setting its cookie, and takes screenshots with a Playwright driver. It starts only
-Next.js; for the full stack, other services, gotchas and troubleshooting see [REFERENCE.md](REFERENCE.md).
+database session and setting its cookie, and takes screenshots with a Playwright driver. It starts
+Next.js, plus the report server with `serve.sh --with-report-server`; for other services, gotchas and
+troubleshooting see [REFERENCE.md](REFERENCE.md).
 Shell paths below are relative to `apps/frontend/`.
 
 Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh` (fake login),
-`driver.mjs` (screenshots + overflow check), `steps/*.mjs` (scripted flows).
-`reset-ust-db.sh` (resets `vft_ust` for simulated-user runs; `--help`).
+`driver.mjs` (screenshots + overflow check), `steps/*.mjs` (scripted flows), `reset-ust-db.sh` (resets
+`vft_ust` for simulated-user runs; `--help`).
 
 ## Two rules
 
