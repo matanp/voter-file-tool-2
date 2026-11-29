@@ -113,6 +113,35 @@ describe("CSPostHogProvider", () => {
     expect(mockRegisterForSession).not.toHaveBeenCalled();
   });
 
+  it("tags the tab's session with a ?qa_run id", () => {
+    loadModuleAt("?qa_agent=1&qa_run=pilot-us01-sonnet-d");
+    expect(mockRegisterForSession).toHaveBeenCalledWith({
+      qa_agent: true,
+      qa_run: "pilot-us01-sonnet-d",
+    });
+  });
+
+  it("accepts a 64-character qa_run id", () => {
+    const id = "a".repeat(64);
+    loadModuleAt(`?qa_run=${id}`);
+    expect(mockRegisterForSession).toHaveBeenCalledWith({ qa_run: id });
+  });
+
+  it.each([
+    ["empty", ""],
+    ["too long", "a".repeat(65)],
+    ["spaced", "run 1"],
+    ["markup", "<script>"],
+  ])("ignores a qa_run id that is %s", (_label, value) => {
+    loadModuleAt(`?qa_agent=1&qa_run=${encodeURIComponent(value)}`);
+    expect(mockRegisterForSession).toHaveBeenCalledWith({ qa_agent: true });
+  });
+
+  it("does not tag a visit whose only tag is an invalid qa_run", () => {
+    loadModuleAt("?qa_run=run%201");
+    expect(mockRegisterForSession).not.toHaveBeenCalled();
+  });
+
   it("resets PostHog when an identified session ends", () => {
     mockUseSession.mockReturnValue(authed());
     const { rerender } = render(<Provider>x</Provider>);
@@ -143,7 +172,9 @@ describe("CSPostHogProvider", () => {
     const { rerender } = render(<Provider>x</Provider>);
 
     // signOutEverywhere({ redirect: false }) resets, then the session ends.
-    jest.requireMock<{ default: { reset: () => void } }>("posthog-js").default.reset();
+    jest
+      .requireMock<{ default: { reset: () => void } }>("posthog-js")
+      .default.reset();
     mockUseSession.mockReturnValue({ status: "unauthenticated", data: null });
     rerender(<Provider>x</Provider>);
     expect(mockReset).toHaveBeenCalledTimes(1);
