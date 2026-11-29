@@ -22,6 +22,8 @@ Serve persona runs on a `*.localhost` name, e.g.
 ## Sign in
 
 `BASE=http://ust.localhost:3003`. Test users must already exist in the DB (`session.sh --db vft_ust --list`).
+`vft_ust` copied from `postgres1` has no Admin; the reset script seeds one (`ust-admin`), or insert a `User` with
+`privilegeLevel` `Admin` and no jurisdictions.
 
 1. Make a token for exactly the user you want:
    ```bash
@@ -61,7 +63,7 @@ A script can't replace the cookie once Auth.js has re-issued it as httpOnly (the
 To clear it:
 
 1. `.claude/skills/run-frontend/session.sh --db vft_ust --cleanup` (or reset the DB), which deletes the Session
-   rows.
+   rows. It deletes every `run-frontend-*` session in the DB, so run one orchestrator per DB at a time.
 2. Load `$BASE/api/auth/session` once in a tab. Auth.js sees an invalid session and clears the cookie.
 3. To swap, run Sign in again for the next user.
 

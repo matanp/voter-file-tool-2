@@ -3,15 +3,15 @@
 # The app uses Auth.js database sessions, so a Session row + an `authjs.session-token` cookie is a login.
 # Usage:
 #   session.sh [--db NAME] <Developer|Admin|Leader|RequestAccess|ReadAccess>  -> token for the first such user (by id)
-#   session.sh [--db NAME] --user ID <Privilege>                  -> token for that user; fails if not that privilege
-#   session.sh [--db NAME] --jurisdiction "ROCHESTER 17" <Privilege>  -> token for the one such user with that
-#                                                                    jurisdiction ("CITY", "CITY N" or "CITY LD N")
-#   session.sh [--db NAME] --list                                 -> users, privilege, jurisdictions
-#   session.sh [--db NAME] --cleanup                              -> delete every session this script made
-# --db defaults to the container's POSTGRES_DB. LOCAL DB ONLY (docker container frontend-postgres-1).
+#   session.sh --db NAME --user ID <Privilege>                    -> token for that user; fails if not that privilege
+#   session.sh --db NAME --jurisdiction "ROCHESTER 17" <Privilege>    -> token for the one such user with that
+#                                              active-term jurisdiction ("CITY", "CITY N" or "CITY LD N")
+#   session.sh [--db NAME] --list                                 -> users, privilege, active-term jurisdictions
+#   session.sh [--db NAME] --cleanup                              -> delete every session this script made in the DB
+# --db defaults to the container's POSTGRES_DB; --user and --jurisdiction require it. LOCAL DB ONLY (frontend-postgres-1).
 set -euo pipefail
 die() { echo "session.sh: $*" >&2; exit 1; }
-usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 DB=
 USER_ID=
@@ -36,6 +36,8 @@ done
 [[ -n $ACTION ]] || usage
 [[ -z $USER_ID || -z $JUR ]] || die "use --user or --jurisdiction, not both"
 [[ ( -z $USER_ID && -z $JUR ) || $ACTION != --* ]] || die "--user and --jurisdiction need a privilege, not $ACTION"
+# Picking a user is for test DBs (persona runs), so a forgotten --db can't put a session in the default DB.
+[[ ( -z $USER_ID && -z $JUR ) || -n $DB ]] || die "--user and --jurisdiction need --db NAME"
 [[ -z $DB || $DB =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "bad --db name '$DB'"
 
 C=frontend-postgres-1
@@ -50,6 +52,7 @@ case $ACTION in
 select u.id, u."privilegeLevel",
     coalesce(string_agg(j."cityTown" || ' LD ' || coalesce(j."legDistrict"::text, '*'), ', '), '-')
   from "User" u left join "UserJurisdiction" j on j."userId" = u.id
+    and j."termId" = (select id from "CommitteeTerm" where "isActive" limit 1)
   group by u.id, u."privilegeLevel" order by 2, 1
 SQL
   --cleanup)
@@ -77,10 +80,11 @@ SQL
 select distinct u.id from "User" u join "UserJurisdiction" j on j."userId" = u.id
   where u."privilegeLevel"::text = :'priv' and upper(j."cityTown") = upper(:'town')
     and coalesce(j."legDistrict"::text, '') = :'ld'
+    and j."termId" = (select id from "CommitteeTerm" where "isActive" limit 1)
   order by 1
 SQL
       )
-      [[ -n $uids ]] || die "no $ACTION with jurisdiction '$JUR' in $D (see --list)"
+      [[ -n $uids ]] || die "no $ACTION with active-term jurisdiction '$JUR' in $D (see --list)"
       [[ $uids != *$'\n'* ]] || die "more than one $ACTION with jurisdiction '$JUR' in $D; use --user:"$'\n'"$uids"
       uid=$uids
     else

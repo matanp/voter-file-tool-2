@@ -36,7 +36,9 @@ while [[ $# -gt 0 ]]; do
     *) die "unknown option $1" ;;
   esac
 done
-for p in "$PORT" "$REPORT_PORT"; do [[ $p =~ ^[1-9][0-9]{3,4}$ ]] || die "bad port '$p'"; done
+for p in "$PORT" "$REPORT_PORT"; do
+  [[ $p =~ ^[1-9][0-9]{3,4}$ ]] && ((p <= 65535)) || die "bad port '$p' (1000-65535)"
+done
 [[ -z $REPORT || $PORT != "$REPORT_PORT" ]] || die "--port and --report-port must differ"
 [[ -z $DB || $DB =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "bad --db name '$DB'"
 [[ -z $HOST || $HOST =~ ^[A-Za-z0-9.-]+$ ]] || die "bad --host '$HOST'"
