@@ -20,21 +20,45 @@ export const QA_TAGS_STORAGE_KEY = "vft_qa_tags";
 
 export type QaTags = { qa_agent?: true; qa_run?: string };
 
-/** Tags from the URL, saved for the tab; or, with none, the tab's saved tags. */
+function runTag(value: unknown): Pick<QaTags, "qa_run"> {
+  return typeof value === "string" && QA_RUN_ID.test(value)
+    ? { qa_run: value }
+    : {};
+}
+
+/** Rebuild saved tags from known fields only, so a bad value can't break events. */
+function parseSaved(saved: string | null): QaTags {
+  if (!saved) return {};
+  const value: unknown = JSON.parse(saved);
+  if (typeof value !== "object" || value === null) return {};
+  const { qa_agent, qa_run } = value as Record<string, unknown>;
+  return qa_agent === true ? { qa_agent: true, ...runTag(qa_run) } : {};
+}
+
+/**
+ * Tags from the page URL, saved for the tab; or, with none, the tab's saved
+ * tags. Read on page load, so a client-side navigation doesn't change them.
+ * Any `qa_run` param, valid or not, starts a new tagging: an invalid id tags
+ * the tab as agent traffic with no run, rather than keeping an older run's id.
+ */
 export function resolveQaTags(search: string, storage: Storage | null): QaTags {
   const params = new URLSearchParams(search);
-  const tags: QaTags = {};
   const run = params.get(QA_RUN_PARAM);
-  if (run !== null && QA_RUN_ID.test(run)) tags.qa_run = run;
-  if (params.has(QA_AGENT_PARAM) || tags.qa_run) tags.qa_agent = true;
+  const tags: QaTags = {};
+  if (params.has(QA_AGENT_PARAM) || run !== null) tags.qa_agent = true;
+  Object.assign(tags, runTag(run));
+  if (run !== null && !tags.qa_run) {
+    console.warn(
+      `Ignoring ?${QA_RUN_PARAM}: use 1-64 letters, digits, "_" or "-".`,
+    );
+  }
   if (!storage) return tags;
   try {
     if (tags.qa_agent) {
       storage.setItem(QA_TAGS_STORAGE_KEY, JSON.stringify(tags));
       return tags;
     }
-    const saved = storage.getItem(QA_TAGS_STORAGE_KEY);
-    return saved ? (JSON.parse(saved) as QaTags) : {};
+    return parseSaved(storage.getItem(QA_TAGS_STORAGE_KEY));
   } catch {
     // Storage blocked or a corrupt value: tag only from this URL.
     return tags;
@@ -53,7 +77,7 @@ export function tabSessionStorage(): Storage | null {
 /** `before_send` hook: stamp the tab's QA tags onto every event. */
 export function addQaTags(tags: QaTags) {
   return (event: CaptureResult | null): CaptureResult | null => {
-    if (event && tags.qa_agent) {
+    if (event && tags?.qa_agent) {
       event.properties = { ...event.properties, ...tags };
     }
     return event;
