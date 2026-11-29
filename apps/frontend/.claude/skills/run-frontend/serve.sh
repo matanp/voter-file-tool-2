@@ -5,13 +5,16 @@
 #   --port N              frontend port (default 3000)
 #   --db NAME             database in frontend-postgres-1 (default: the container's POSTGRES_DB)
 #   --host HOST           serve on http://HOST:PORT: sets NEXTAUTH_URL and AUTH_URL to it and binds
-#                         next dev to 127.0.0.1 (default: http://localhost:PORT, bound to every interface)
+#                         next dev to 127.0.0.1 (default: http://localhost:PORT, bound to every interface).
+#                         Use a *.localhost name: Next.js rewrites 127.0.0.1 to localhost, so Sign Out and
+#                         other Auth.js redirects would land on localhost, which carries your own cookie.
 #   --with-report-server  also start apps/report-server on the same DB, calling back to this server, with
 #                         the same WEBHOOK_SECRET (env, else apps/frontend/.env) and its scheduled BOE re-scan
-#                         off. It uploads to the R2 bucket in apps/report-server/.env.
+#                         off unless BOE_FLAGGING_RESCAN_ENABLED is set. It uploads reports to the R2 bucket in
+#                         apps/report-server/.env, so that must be a dev bucket, never production's.
 #   --report-port M       report-server port (default 8081)
 # Exits if a port is taken. Logs to $LOG (default: $TMPDIR/run-frontend-<port>.log; the first line names the
-# URL and DB) and, with --with-report-server, to $REPORT_LOG (default: $TMPDIR/run-frontend-report-<port>.log).
+# URL and DB) and, with --with-report-server, to $REPORT_LOG (default: $TMPDIR/run-frontend-report-<report-port>.log).
 # Blocks; run it in the background. INT, TERM or HUP stops both servers; after a kill -9, stop them by PID
 # from `lsof -tiTCP:<port> -sTCP:LISTEN`.
 set -euo pipefail
@@ -29,7 +32,7 @@ while [[ $# -gt 0 ]]; do
   case $1 in
     --workspace) WORKSPACE=1; shift ;;
     --with-report-server) REPORT=1; shift ;;
-    -h|--help) sed -n '2,16p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --port|--db|--host|--report-port)
       [[ $# -ge 2 ]] || die "$1 needs a value"
       case $1 in
@@ -118,8 +121,10 @@ trap 'stop; exit 130' INT
 trap 'stop; exit 143' TERM
 # The report server reads its R2 settings from apps/report-server/.env. The process env wins over
 # the DB URL, port and callback there. Its scheduled BOE re-scan is off unless the env turns it
-# on, so it can't change the test DB in the middle of a run.
+# on, so it can't change the test DB in the middle of a run. application_name tags its DB connections,
+# so reset-ust-db.sh can tell them from next dev's.
 (cd ../report-server && PORT="$REPORT_PORT" CALLBACK_URL="$CALLBACK" \
+  POSTGRES_PRISMA_URL="$POSTGRES_PRISMA_URL?application_name=vft-report-server" \
   BOE_FLAGGING_RESCAN_ENABLED="${BOE_FLAGGING_RESCAN_ENABLED:-false}" exec pnpm dev) \
   </dev/null >>"$REPORT_LOG" 2>&1 &
 report_pid=$!

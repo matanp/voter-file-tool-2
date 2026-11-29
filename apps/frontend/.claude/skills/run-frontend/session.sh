@@ -11,7 +11,7 @@
 # --db defaults to the container's POSTGRES_DB; --user and --jurisdiction require it. LOCAL DB ONLY (frontend-postgres-1).
 set -euo pipefail
 die() { echo "session.sh: $*" >&2; exit 1; }
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
 
 DB=
 USER_ID=
@@ -71,6 +71,7 @@ SQL
       [[ -n $uid ]] || die "no user $USER_ID with privilegeLevel $ACTION in $D (see --list)"
     elif [[ -n $JUR ]]; then
       # "ROCHESTER 17", "ROCHESTER LD 17" or "ROCHESTER" (no LD: a whole-town jurisdiction).
+      JUR=$(echo "$JUR" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
       j=$(echo "$JUR" | sed -E 's/[[:space:]]+[Ll][Dd][[:space:]]+([0-9]+)$/ \1/')
       if [[ $j =~ ^(.*[^[:space:]])[[:space:]]+([0-9]+)$ ]]; then
         town=${BASH_REMATCH[1]} ld=${BASH_REMATCH[2]}
