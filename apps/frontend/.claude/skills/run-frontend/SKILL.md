@@ -12,6 +12,7 @@ Shell paths below are relative to `apps/frontend/`.
 
 Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh` (fake login),
 `driver.mjs` (screenshots + overflow check), `steps/*.mjs` (scripted flows).
+`reset-ust-db.sh` (resets `vft_ust` for simulated-user runs; `--help`).
 
 ## Two rules
 
