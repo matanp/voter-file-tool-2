@@ -44,9 +44,11 @@ psql_in() { local db=$1; shift; docker exec -i -e PGOPTIONS="-c client_min_messa
 admin() { psql_in postgres -c "$1"; }
 
 # A fixed, obviously fake Admin (ticket 03), so session.sh Admin has someone to sign in as. Fixed timestamps keep
-# every reset identical.
+# every reset identical. Sessions copied from postgres1 are deleted, so a persona server never accepts the
+# developer's real localhost cookie; persona sign-ins come from session.sh after each reset.
 seed_fixtures() {
   psql_in "$1" <<'SQL'
+delete from "Session";
 insert into "User" (id, name, email, "privilegeLevel", "createdAt", "updatedAt")
 values ('ust-admin', 'UST Admin', 'ust-admin@example.invalid', 'Admin', '2026-11-29', '2026-11-29')
 on conflict (id) do update set name = excluded.name, email = excluded.email,
