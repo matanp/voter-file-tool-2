@@ -84,9 +84,12 @@ sure a fake Admin user (`ust-admin`, `ust-admin@example.invalid`) exists.
 - `--rebuild-base` rebuilds `vft_ust_base` from `postgres1` with `pg_dump | pg_restore`, which only reads
   `postgres1`. The base then refuses connections, so `TEMPLATE` never fails because someone is connected to it.
   Reset refuses a base that a failed rebuild left half built.
-- After a reset the script requests `/api/auth/session` twice on the persona server (`--url`, default
-  `http://127.0.0.1:3003`) and fails if either request isn't 200. If nothing is listening, it skips this check.
-  `--no-warm` skips it too.
+- After a reset it signs in to the persona server (`--url`, default `http://127.0.0.1:3003`) as the Admin fixture
+  with a throwaway session, requests `/api/auth/session` twice, and fails unless both return that user. That
+  proves the server reconnected to the new `vft_ust`. If it fails, restart the server. If nothing is listening it
+  skips the check, and `--no-warm` skips it too.
 - The reset ends every connection to `vft_ust`, including another session's server and its sign-in sessions.
-  Before you reset, check that no other session is mid-run on it, e.g. with `ps -ax | grep 'db vft_ust'`.
-- It accepts only the container `frontend-postgres-1` and only drops or creates `vft_ust` and `vft_ust_base`.
+  It prints how many connections it ends. To see who is connected before you reset:
+  `docker exec frontend-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "select pid, backend_start from pg_stat_activity where datname = \$\$vft_ust\$\$"'`.
+- It accepts only the container `frontend-postgres-1` whose `POSTGRES_DB` is `postgres1`, and only drops or
+  creates `vft_ust` and `vft_ust_base`.
