@@ -74,7 +74,8 @@ Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh`
 
 Persona runs use `vft_ust`, a copy of `postgres1` on the same container. `reset-ust-db.sh` drops it and copies it
 again from the pristine `vft_ust_base` with `CREATE DATABASE … TEMPLATE`, which takes about a second, then makes
-sure a fake Admin user (`ust-admin`, `ust-admin@example.invalid`) exists.
+sure a fake Admin user (`ust-admin`, `ust-admin@example.invalid`) exists. It deletes every `Session` row copied
+from `postgres1`, so sign in with `session.sh` after each reset.
 
 ```bash
 .claude/skills/run-frontend/reset-ust-db.sh --rebuild-base   # once, or after postgres1 changes (~12 s)
