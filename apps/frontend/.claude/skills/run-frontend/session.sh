@@ -27,6 +27,7 @@ while [[ $# -gt 0 ]]; do
         --jurisdiction) JUR=$2 ;;
       esac
       shift 2 ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --list|--cleanup|Developer|Admin|Leader|RequestAccess|ReadAccess)
       [[ -z $ACTION ]] || usage
       ACTION=$1; shift ;;

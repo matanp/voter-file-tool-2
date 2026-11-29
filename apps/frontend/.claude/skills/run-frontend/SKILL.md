@@ -7,13 +7,11 @@ description: Run, start, launch, or screenshot the voter-file-tool frontend (Nex
 
 Runs `next dev` for `apps/frontend` against the **local** Docker Postgres, signs you in by inserting a
 database session and setting its cookie, and takes screenshots with a Playwright driver. It starts only
-Next.js, unless you add `--with-report-server`; for the full stack, other services, gotchas and
-troubleshooting see [REFERENCE.md](REFERENCE.md).
+Next.js; for the full stack, other services, gotchas and troubleshooting see [REFERENCE.md](REFERENCE.md).
 Shell paths below are relative to `apps/frontend/`.
 
 Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh` (fake login),
-`driver.mjs` (screenshots + overflow check), `steps/*.mjs` (scripted flows), `persona-signin.md`
-(signing a persona in through Chrome).
+`driver.mjs` (screenshots + overflow check), `steps/*.mjs` (scripted flows).
 
 ## Two rules
 
@@ -47,27 +45,15 @@ Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh`
    .claude/skills/run-frontend/serve.sh --workspace        # run_in_background
    curl -s -o /dev/null -w "%{http_code}\n" --retry 15 --retry-connrefused --retry-delay 2 --max-time 180 http://localhost:3000/
    ```
-   `serve.sh` exits if its port is taken. If 3000 is (often another worktree's `next dev`), add
-   `--port 3100` and pass `--base http://localhost:3100` to every driver call. Its first log line
-   (`${TMPDIR:-/tmp}/run-frontend-<port>.log`, or `$LOG`) names the URL and database; check it, since a
-   response alone could come from another server. Other options:
-   - `--db NAME`: a database in `frontend-postgres-1` other than the container's `POSTGRES_DB`
-     (`postgres1`). Pass the same `--db` to every `session.sh` call, or the token lands in the wrong DB.
-   - `--host HOST`: serve on `http://HOST:PORT`. It sets `NEXTAUTH_URL` and `AUTH_URL`, so invite links
-     and auth redirects point at this server, and binds `next dev` to 127.0.0.1.
-   - `--with-report-server [--report-port M]`: also starts `apps/report-server` (default port 8081) on
-     the same DB, with its callback pointed at this server, the same `WEBHOOK_SECRET` (from the env or
-     `apps/frontend/.env`), and its scheduled BOE re-scan off. It logs to
-     `${TMPDIR:-/tmp}/run-frontend-report-<port>.log` (or `$REPORT_LOG`) and uploads to the R2 bucket in
-     `apps/report-server/.env`. Stopping `serve.sh` (INT, TERM or HUP) stops both. After a `kill -9`, the
-     servers keep their ports; stop them by PID from `lsof -tiTCP:<port> -sTCP:LISTEN`.
+   `serve.sh` exits if the port is taken (often another worktree's `next dev`); then add `--port 3100`
+   and pass `--base http://localhost:3100` to every driver call. Confirm the log's first line
+   (`${TMPDIR:-/tmp}/run-frontend-<port>.log`, or `$LOG`) names your server, since a response alone
+   could come from another one. `serve.sh --help` and `session.sh --help` list more options: another
+   database, host, the report server, and picking a user.
 2. Sign in. This prints a token for the first local user with that privilege:
    ```bash
    TOK=$(.claude/skills/run-frontend/session.sh Leader)    # or Developer / Admin
    ```
-   To pick a user, use `--db NAME --user ID Leader`, or `--db NAME --jurisdiction "ROCHESTER 17" Leader`
-   (active term; it fails unless exactly one such user matches). `--list`, `--cleanup` and sign-in all take
-   `--db NAME`.
 3. Screenshot. The driver prints `file  scrollWidth/clientWidth`, plus `OVERFLOW` when the page is wider
    than the screen:
    ```bash
@@ -81,15 +67,5 @@ Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh`
    `375,768,1280`. Open the PNGs and **look at them**.
    To script a new flow, write `steps/<name>.mjs` exporting `async (page, { width, snap }) => {}`.
    `snap('name')` saves `<out>/name-<width>.png`.
-4. Clean up: run `.claude/skills/run-frontend/session.sh --cleanup` (with your `--db`), then stop the
-   background `serve.sh` task.
-
-## Persona runs
-
-Simulated-user runs use their own database and a host that shares no cookies with `localhost`. Always pass
-`--db vft_ust` to both scripts; neither refuses `postgres1`, so a missing `--db` writes to the developer's
-database:
-```bash
-.claude/skills/run-frontend/serve.sh --workspace --db vft_ust --port 3003 --host ust.localhost --with-report-server
-```
-Sign personas in with [persona-signin.md](persona-signin.md), which explains why the host is `ust.localhost`.
+4. Clean up: run `.claude/skills/run-frontend/session.sh --cleanup`, then stop the background
+   `serve.sh` task.

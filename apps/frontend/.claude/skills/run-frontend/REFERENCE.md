@@ -13,7 +13,7 @@ http://localhost:3000. Other ports need their OAuth redirect URI registered.
 ## Other services
 
 `serve.sh` starts only Next.js unless you pass `--with-report-server`, which also starts the report-server
-on the same database (see SKILL.md). It doesn't configure R2: both apps read the bucket from their `.env`
+on the same database (`serve.sh --help`). It doesn't configure R2: both apps read the bucket from their `.env`
 files, and the local database override doesn't change other service settings there. For upload or storage
 flows, follow [Local Development](../../../../../docs/LOCAL_DEVELOPMENT.md) to set up a separate dev R2
 bucket. See the [deployment settings](../../../../../README.md#manual-setup) for
