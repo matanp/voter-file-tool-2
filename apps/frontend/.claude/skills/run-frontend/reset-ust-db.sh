@@ -2,7 +2,7 @@
 # Reset the persona-run database `vft_ust` to a pristine copy, in about a second.
 # Usage: reset-ust-db.sh [--rebuild-base] [--url URL] [--no-warm] [--db vft_ust] [--container frontend-postgres-1]
 #   (no option)     drop vft_ust and copy it from vft_ust_base (CREATE DATABASE ... TEMPLATE), then seed fixtures:
-#                   a fake Admin `ust-admin` and no sessions, so sign in again after each reset with
+#                   a fake Admin `ust-admin`, no sessions and no reports, so sign in again after each reset with
 #                   `session.sh --db vft_ust --user ust-admin Admin` (always name the user: a plain `Admin`
 #                   picks the first Admin by id, which can be a real one copied from postgres1)
 #   --rebuild-base  first rebuild vft_ust_base from $POSTGRES_DB (postgres1) with pg_dump | pg_restore (~12 s)
@@ -51,10 +51,12 @@ admin() { psql_c postgres -c "$1"; }
 
 # A fixed, obviously fake Admin, so session.sh --db vft_ust --user ust-admin Admin has someone to sign in as. Fixed timestamps keep
 # every reset identical. Sessions copied from postgres1 are deleted, so a persona server never accepts the
-# developer's real localhost cookie; persona sign-ins come from session.sh after each reset.
+# developer's real localhost cookie; persona sign-ins come from session.sh after each reset. Reports copied from
+# postgres1 are deleted too, so no persona starts with old reports in its list.
 seed_fixtures() {
   psql_in "$1" <<'SQL'
 delete from "Session";
+delete from "Report";
 insert into "User" (id, name, email, "privilegeLevel", "createdAt", "updatedAt")
 values ('ust-admin', 'UST Admin', 'ust-admin@example.invalid', 'Admin', '2026-11-29', '2026-11-29')
 on conflict (id) do update set name = excluded.name, email = excluded.email,
