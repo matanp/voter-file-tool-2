@@ -68,6 +68,54 @@ describe("findDiscrepancies", () => {
     });
   });
 
+  describe("name suffix", () => {
+    const SUFFIXED_VOTER = createMockVoterRecord({
+      ...VOTER,
+      suffixName: "JR",
+    });
+
+    it("matches a roster name that ends in the voter's suffix", () => {
+      expect(
+        findDiscrepancies(
+          { ...MATCHING_CLAIM, name: "JOHN Q DOE JR" },
+          SUFFIXED_VOTER,
+        ),
+      ).toEqual({});
+    });
+
+    it("ignores case, a trailing period and extra whitespace", () => {
+      expect(
+        findDiscrepancies(
+          { ...MATCHING_CLAIM, name: " John  q Doe Jr. " },
+          createMockVoterRecord({ ...SUFFIXED_VOTER, suffixName: "Jr." }),
+        ),
+      ).toEqual({});
+    });
+
+    it("still matches a roster name that leaves the suffix off", () => {
+      expect(findDiscrepancies(MATCHING_CLAIM, SUFFIXED_VOTER)).toEqual({});
+    });
+
+    it("reports a different suffix, showing the voter's name with its suffix", () => {
+      expect(
+        findDiscrepancies(
+          { ...MATCHING_CLAIM, name: "JOHN Q DOE SR" },
+          SUFFIXED_VOTER,
+        ),
+      ).toEqual({
+        name: { incoming: "JOHN Q DOE SR", existing: "JOHN Q DOE JR" },
+      });
+    });
+
+    it("reports a suffix the voter file doesn't have", () => {
+      expect(
+        findDiscrepancies({ ...MATCHING_CLAIM, name: "JOHN Q DOE JR" }, VOTER),
+      ).toEqual({
+        name: { incoming: "JOHN Q DOE JR", existing: "JOHN Q DOE" },
+      });
+    });
+  });
+
   it("compares only the five fields the import compares", () => {
     const discrepancies = findDiscrepancies(
       { ...MATCHING_CLAIM, name: "JANE Q DOE" },
