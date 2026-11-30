@@ -16,9 +16,14 @@ code.
 | Survey, sent verbatim | [survey.md](survey.md) |
 | Run-file schema | [findings-template.md](findings-template.md) |
 | Transcript metrics | [tmetrics.sh](tmetrics.sh) |
+| Keep dev routes compiled during a run | [keepwarm.sh](keepwarm.sh) |
 | DB, server and sign-in helpers | `apps/frontend/.claude/skills/run-frontend/` (`reset-ust-db.sh`, `serve.sh`, `session.sh`) |
-| Run output, expert paths, fixtures | `.scratch/user-story-testing/runs/<YYYY-MM-DD>/` (private tracker) |
+| Run output, expert paths, fixtures | `.scratch/user-story-testing/runs/<date>/` (private tracker) |
 | Screenshots | `.scratch/user-story-testing/data/<date>/<run-id>/` |
+
+`<date>` names one set of runs: the day the set starts (`YYYY-MM-DD`), kept for every session of that set. When that
+folder already holds another set, add a suffix (`2026-11-29-full`), so one set never overwrites another's expert
+paths, fixtures or synthesis.
 
 The local DB is real voter data and this repo is public. Voter names, addresses, user names and emails go only in
 `.scratch`, never in the repo, a commit message or a PR.
@@ -71,6 +76,8 @@ first run. Inside a story: Sonnet D, Sonnet M, Opus D, Haiku D, Haiku M. Run-id:
    UI, signed in as the story's persona, the shortest click path with clicks and typed fields counted, at D and at
    M if the story has M, plus the places that answer each key question. Save to
    `.scratch/user-story-testing/runs/<date>/expert-<story>.md`. Redo it when the UI changed since the last one.
+   Starting from an earlier set's expert path, re-walk the clicks and recheck every factual claim (weights,
+   eligibility, which committees can take a candidate) against the DB and the code that computes it.
 6. **Fixtures**, per story that needs one (the story file says what): pick them in `vft_ust_base` and record them in
    `.scratch/user-story-testing/runs/<date>/fixtures.md`. Use the same fixture for every run of a story, so the runs
    compare. A fixture has to look right to a person who knows the county, not only pass the app's rules. For a
@@ -99,27 +106,36 @@ first run. Inside a story: Sonnet D, Sonnet M, Opus D, Haiku D, Haiku M. Run-id:
 2. **Story state:** if the story needs state the base doesn't have (a pending proposal, a reported resignation),
    create it now, through the app or the API as the user who would have made it, then sign that user out
    ([Sign out](#sign-out-or-swap-users)).
-3. **Sign in** the persona's user ([procedure](#sign-in)): the Leader is the ROCHESTER LD 17 Leader
+3. **Keep warm:** start [keepwarm.sh](keepwarm.sh) with the Bash tool's `run_in_background`. Next dev unloads a
+   route ~60 s after its last request, and an API route's recompile (~10 s) outlasts the client's 10 s mutation
+   timeout, so an idle persona's next write fails with "Request timed out" or "Unexpected end of JSON input". That
+   is a dev-server artifact, not a finding. Add a route the story uses to the script's lists if it isn't there.
+4. **Sign in** the persona's user ([procedure](#sign-in)): the Leader is the ROCHESTER LD 17 Leader
    (`session.sh --db vft_ust --jurisdiction "ROCHESTER 17" Leader`), the Admin is `session.sh --db vft_ust --user
    ust-admin Admin`. For D, sign in in a **new tab** (`tabs_create_mcp` on `$BASE/api/auth/session?qa_agent=1`) and
    keep it: it becomes the persona's tab. For M, sign in in the phone tab. The brief names the tab either way: a
    persona told to open its own tab can reuse the phone tab and run "desktop" at phone width.
-4. **Window:** D: `resize_window 1280 800`, check `innerWidth == 1280`. M: `resize_window 945 1017`, check
-   `innerWidth == 390` and that DevTools is still docked.
-5. **Spawn** the persona with the [brief](#2-brief) and note the start time. Wait for its notification.
-6. **Survey:** SendMessage [survey.md](survey.md)'s text block, verbatim.
-7. **Interview:** read the step log and SendMessage 4–6 questions ([§4](#4-interview)).
-8. **Score and write** the run file from [findings-template.md](findings-template.md): metrics ([§5](#5-metrics)),
+5. **Window:** D: `resize_window 1280 800`, check `innerWidth == 1280`. M: `resize_window 945 1017`, check
+   `innerWidth == 390` and that DevTools is still docked. Measure in the tab that's in front: a background tab
+   reports a stale size. A newly created D tab is in front; for M, close the D tab first so the phone tab is. The
+   window width that gives 390 depends on the docked DevTools width; when the user resizes DevTools, find the new
+   width again.
+6. **Spawn** the persona with the [brief](#2-brief) and note the start time. Wait for its notification.
+7. **Survey:** SendMessage [survey.md](survey.md)'s text block, verbatim.
+8. **Interview:** read the step log and SendMessage 4–6 questions ([§4](#4-interview)).
+9. **Score and write** the run file from [findings-template.md](findings-template.md): metrics ([§5](#5-metrics)),
    the scatter against the story's key questions, the Goal word against the story's success criteria, and the DB
    check for write stories (each story file gives its check). Replace voter names, then commit it:
    `git -C .scratch add user-story-testing/runs/<date>/<file> && git -C .scratch commit -m "user-story-testing: <run-id>"`
    (from the repo root).
-9. **Cleanup:** `session.sh --db vft_ust --cleanup`, load `$BASE/api/auth/session` once so Auth.js clears the
-   cookie, close the D tab and any tab the persona opened (never the phone tab), `resize_window 1280 800`.
+10. **Cleanup:** stop keepwarm (TaskStop), `session.sh --db vft_ust --cleanup`, load `$BASE/api/auth/session` once
+   so Auth.js clears the cookie, close the D tab and any tab the persona opened (never the phone tab), `resize_window 1280 800`.
 
 Write stories: the roster and weight-summary pages pick the format with a native `<select>`, which Chrome draws
 outside the page, so screenshots don't show the options and clicks can't pick one; `form_input` sets it. A persona
-stuck there is a tools limit, not a finding.
+stuck there is a tools limit, not a finding. A file button (the resignation letter, US-10) opens the OS file picker,
+which the persona can't use and which can stay open over Chrome: after a run whose transcript clicks one, ask the
+user to cancel any open picker before the next run.
 
 ### Sign in
 
@@ -240,7 +256,8 @@ persona's output file lists every Chrome action in order and sums `message.usage
 - **Model calls and tokens:** the usage summary for the whole agent (run + survey + interview). The task
   notification's `subagent_tokens` is not the total.
 - **Duration:** first and last timestamps.
-- **Compliance:** any tool call outside the agent's allowlist (should be none).
+- **Compliance:** any tool call outside the agent's allowlist (should be none). A call the harness rejected as an
+  unknown tool is an attempt: record its name, it isn't a breach.
 
 **PostHog (cross-check, and the only source for routes, surfaces, rage clicks and exceptions).** Local events go to
 the production project. Query raw `execute-sql`, not `query-trends`: the typed runners apply the test-account filter,

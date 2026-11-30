@@ -1,6 +1,6 @@
 # Run file template
 
-One file per run: `.scratch/user-story-testing/runs/<YYYY-MM-DD>/<story>-<model>-<view>.md` (e.g.
+One file per run: `.scratch/user-story-testing/runs/<date>/<story>-<model>-<view>.md` (`<date>`: SKILL.md) (e.g.
 `US-01-sonnet-m.md`). Text only. Screenshots, if saved, go in `.scratch/user-story-testing/data/<date>/<run-id>/`.
 
 Voters are described, never named ("the candidate", "a member in ED 3"). Personas sometimes write names in their
