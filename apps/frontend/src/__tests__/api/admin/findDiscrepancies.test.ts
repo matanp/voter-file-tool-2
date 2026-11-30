@@ -87,7 +87,25 @@ describe("findDiscrepancies", () => {
       expect(
         findDiscrepancies(
           { ...MATCHING_CLAIM, name: " John  q Doe Jr. " },
-          createMockVoterRecord({ ...SUFFIXED_VOTER, suffixName: "Jr." }),
+          SUFFIXED_VOTER,
+        ),
+      ).toEqual({});
+    });
+
+    it("ignores a trailing period on the voter's suffix", () => {
+      expect(
+        findDiscrepancies(
+          { ...MATCHING_CLAIM, name: "JOHN Q DOE JR" },
+          createMockVoterRecord({ ...SUFFIXED_VOTER, suffixName: "JR." }),
+        ),
+      ).toEqual({});
+    });
+
+    it("compares a voter with a null suffix by name alone", () => {
+      expect(
+        findDiscrepancies(
+          MATCHING_CLAIM,
+          createMockVoterRecord({ ...VOTER, suffixName: null }),
         ),
       ).toEqual({});
     });
