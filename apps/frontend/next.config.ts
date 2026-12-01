@@ -11,6 +11,9 @@ const POSTHOG_ASSETS_HOST = process.env.NEXT_PUBLIC_POSTHOG_ASSETS_HOST;
 const isCi = process.env.CI === "true";
 
 const nextConfig: NextConfig = {
+  // NEXT_DIST_DIR lets a production build (serve.sh --prod) sit beside a running
+  // `next dev` in the same checkout without overwriting its .next.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // :OHNO: look into this
   output: "standalone" /* for docker hosting */,
   reactStrictMode: true,
