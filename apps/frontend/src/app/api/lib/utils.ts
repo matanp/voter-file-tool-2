@@ -79,15 +79,46 @@ export async function voterHasDiscrepancy(VRCNUM: string): Promise<boolean> {
   return false;
 }
 
+/** The voter's name with its suffix, e.g. "JOHN Q DOE JR". */
+function getNameWithSuffix(record: VoterRecord): string {
+  return [getName(record), record.suffixName?.trim()]
+    .filter((part) => part != null && part !== "")
+    .join(" ");
+}
+
+/** Upper-cases, collapses whitespace and drops a trailing period ("JR."). */
+function normalizeName(name: string): string {
+  return name.trim().split(/\s+/).join(" ").toUpperCase().replace(/\.$/, "");
+}
+
+/**
+ * A source-file name column includes the suffix ("JOHN Q DOE JR"), which the voter file keeps
+ * in its own column. The claimed name matches with the suffix, or without it, since some
+ * rosters leave it off.
+ */
+function nameMatches(claimed: string, record: VoterRecord): boolean {
+  const normalizedClaim = normalizeName(claimed);
+  return (
+    normalizedClaim === normalizeName(getNameWithSuffix(record)) ||
+    normalizedClaim === normalizeName(getName(record))
+  );
+}
+
 /**
  * The voter attributes an import compares against the voter file. `claimedField` names the
  * canonical roster entry's field; `discrepancyKey` is the key stored on the discrepancy
  * record, kept as it is so discrepancy resolution and its audit metadata are unaffected.
+ * `matches`, where given, replaces the default exact comparison.
  *
  * Source-file column names do not appear here: a parser has already mapped them.
  */
 const DISCREPENCY_FIELDS = [
-  { claimedField: "name", discrepancyKey: "name", existingField: getName },
+  {
+    claimedField: "name",
+    discrepancyKey: "name",
+    existingField: getNameWithSuffix,
+    matches: nameMatches,
+  },
   {
     claimedField: "address1",
     discrepancyKey: "res address1",
@@ -116,7 +147,8 @@ export type DiscrepanciesAndCommittee = {
 
 /**
  * Compares what the source file claims about a person against the voter file, field by
- * named field. Runs of whitespace are collapsed on the claimed value before comparing.
+ * named field. Runs of whitespace are collapsed on the claimed value before comparing; the
+ * name also ignores case, a trailing period and the voter's suffix (see `nameMatches`).
  */
 export function findDiscrepancies(
   claimed: RosterClaimedVoter,
@@ -132,7 +164,11 @@ export function findDiscrepancies(
       typeof field.existingField === "string"
         ? existingRecord[field.existingField]
         : field.existingField(existingRecord);
-    if (claimedValue !== existingValue) {
+    const matches =
+      "matches" in field
+        ? field.matches(claimedValue ?? "", existingRecord)
+        : claimedValue === existingValue;
+    if (!matches) {
       discrepancies[field.discrepancyKey] = {
         incoming: claimedValue ?? "",
         existing: existingValue ?? "",
