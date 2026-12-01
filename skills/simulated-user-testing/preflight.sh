@@ -1,0 +1,102 @@
+#!/bin/bash
+# Check a session can run personas, in its first minute. Stops at the first failure.
+# Usage: skills/simulated-user-testing/preflight.sh [run-id ...]
+#   run-ids: the batch planned for this session (us01-sonnet-d us01-sonnet-m ...). Used only to say whether DevTools
+#   has to be docked (any -m run) and to check each story has its frozen prep.
+# Checks, in order:
+#   1. PostHog query access: this Claude session was started with the PostHog plugin on (`claude-ph`)
+#   2. ux-persona is defined (.claude/agents/ux-persona.md)
+#   3. :3003 answers /api/auth/session with null, from a production build whose stamp matches its checkout
+#   4. :3003's next-server RSS is under $RSS_MAX_MB (default 3000)
+#   5. :8081 (report server) answers HTTP
+#   6. each story in the batch has prep/US-NN/expert.md with the frozen fields
+# The PostHog check reads the session's command line. It can't see the tool list, so also confirm the PostHog
+# `execute-sql` tool loads (ToolSearch "execute-sql") before the first run.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+RSS_MAX_MB=${RSS_MAX_MB:-3000}
+fail() { echo "preflight: FAIL: $*" >&2; exit 1; }
+ok() { echo "preflight: ok: $*"; }
+
+M=
+STORIES=()
+for r in "$@"; do
+  parse_run_id "$r"
+  [[ $VIEW == m ]] && M=1
+  [[ " ${STORIES[*]-} " == *" $STORY "* ]] || STORIES+=("$STORY")
+done
+
+echo "Session prerequisites:"
+echo "  - started with \`claude-ph\` (PostHog plugin on), from the repo root"
+if [[ -n $M ]]; then
+  echo "  - DevTools docked in the persona tab: YES, before the first M run (the batch has M runs). Do every D run"
+  echo "    first, then dock once and do every M run."
+else
+  echo "  - DevTools docked: no (no M runs in this batch)"
+fi
+echo
+
+# 1. PostHog plugin: some ancestor `claude` process was started with it enabled, or a settings file enables it.
+p=$PPID found=
+for _ in 1 2 3 4 5 6 7 8; do
+  line=$(ps -o ppid=,command= -p "$p" 2>/dev/null) || break
+  cmd=${line#*[0-9] }
+  if [[ $cmd =~ (^|/)claude( |$) ]]; then
+    [[ $cmd == *posthog@* ]] && found=1
+    break
+  fi
+  p=$(awk '{print $1}' <<<"$line")
+  [[ $p -gt 1 ]] || break
+done
+if [[ -z $found ]]; then
+  for f in "$HOME/.claude/settings.json" "$UST_ROOT/.claude/settings.json" "$UST_ROOT/.claude/settings.local.json"; do
+    [[ -f $f ]] && jq -e '.enabledPlugins // {} | to_entries[] | select((.key | startswith("posthog@")) and .value == true)' \
+      "$f" >/dev/null 2>&1 && found=1
+  done
+fi
+[[ -n $found ]] || fail "this session wasn't started with the PostHog plugin. Quit and start it with \`claude-ph\`
+  (run files' PostHog rows need its execute-sql)."
+ok "PostHog plugin on for this session (confirm with ToolSearch \"execute-sql\")"
+
+# 2. Persona agent.
+[[ -f $UST_ROOT/.claude/agents/ux-persona.md ]] || fail "no .claude/agents/ux-persona.md in $UST_ROOT"
+ok "ux-persona defined (the session must have started after it existed, from this checkout)"
+
+# 3. Frontend on :3003, prod build, current.
+pid=$(lsof -tiTCP:3003 -sTCP:LISTEN 2>/dev/null | head -1 || true)
+[[ -n $pid ]] || fail "nothing listens on :3003. Start the stack (SKILL.md §0):
+  apps/frontend/.claude/skills/run-frontend/serve.sh --prod --workspace --db vft_ust --port 3003 --host ust.localhost --with-report-server"
+body=$(curl -s --max-time 15 "$UST_API/api/auth/session" || true)
+[[ $body == null ]] || fail ":3003 /api/auth/session returned '${body:0:80}', expected null (wrong server, or a stale cookie session?)"
+cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
+cmd=$(ps -o command= -p "$pid")
+[[ -n $cwd ]] || fail "can't find the :3003 server's directory (pid $pid)"
+if [[ $cmd != next-server* ]] || ! ls "$cwd"/.next-*/ust-build.txt >/dev/null 2>&1; then
+  fail ":3003 (pid $pid, $cwd) isn't serving a serve.sh --prod build. Stop it (kill $pid) and start the stack with --prod."
+fi
+dist=$(ls -t "$cwd"/.next-*/ust-build.txt | head -1)
+have=$(cat "$dist")
+want=$("$cwd/.claude/skills/run-frontend/build-stamp.sh")
+[[ $have == "$want" ]] || fail "stale build: :3003 serves $have but $cwd is at $want. Restart the stack (serve.sh --prod rebuilds)."
+ok ":3003 prod build $have matches $cwd"
+
+# 4. Memory.
+rss=$(( $(ps -o rss= -p "$pid") / 1024 ))
+(( rss < RSS_MAX_MB )) || fail ":3003 next-server RSS is ${rss} MB (limit ${RSS_MAX_MB}). Restart the stack."
+ok ":3003 RSS ${rss} MB"
+
+# 5. Report server: any HTTP answer means it's up (it has no health route; / is a 404).
+code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' http://127.0.0.1:8081/ || true)
+[[ $code =~ ^[1-5][0-9][0-9]$ ]] || fail "report server :8081 doesn't answer (curl code '$code'); see \$TMPDIR/run-frontend-report-8081.log"
+ok "report server :8081 answers"
+
+# 6. Frozen prep for each story.
+for s in ${STORIES[@]+"${STORIES[@]}"}; do
+  e="$UST_PREP/$s/expert.md"
+  [[ -f $e ]] || fail "$s has no frozen prep ($e). Write it first (SKILL.md, Per-story prep)."
+  for k in expert_clicks goal_rule criteria fixture_checklist; do
+    grep -q "^$k:" "$e" || fail "$e has no '$k:' in its front matter"
+  done
+  ok "$s prep present"
+done
+echo "preflight: all checks passed"

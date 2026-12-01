@@ -1,0 +1,130 @@
+#!/bin/bash
+# Start one persona run: lock, reset vft_ust, apply the story's state, mint the persona's token, record the start,
+# and print the sign-in JS (token and expected width filled in), the start URL and the filled brief.
+# Usage: skills/simulated-user-testing/run-start.sh --set <set> <run-id> [--force]
+#   --set     the run folder under .scratch/user-story-testing/runs/ (SKILL.md: <date>), e.g. 2026-12-01
+#   --force   take the run lock even if another run holds it (only when you know that run is dead)
+# Reads from .scratch/user-story-testing/prep/<US-NN>/ (frozen per-story prep, SKILL.md):
+#   state.sh   optional: builds the story state after the reset; may print START_URL=<url> (US-13's invite)
+#   brief.txt  optional: the brief with {screen}, {start_url} and {tab_id} left as placeholders
+# Writes .scratch/user-story-testing/data/.runs/<run-id>.env, which run-finish.sh reads, and holds the run lock
+# (data/.ust-run.lock) until run-finish.sh releases it.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+SET= RUN= FORCE=
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --set) SET=${2:?--set needs a value}; shift 2 ;;
+    --force) FORCE=1; shift ;;
+    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) ust_die "unknown option $1" ;;
+    *) [[ -z $RUN ]] || ust_die "one run-id only"; RUN=$1; shift ;;
+  esac
+done
+[[ -n $SET && -n $RUN ]] || ust_die "usage: run-start.sh --set <set> <run-id> [--force]"
+[[ $SET =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}(-[a-z0-9-]+)?$ ]] || ust_die "bad --set '$SET' (YYYY-MM-DD[-suffix])"
+parse_run_id "$RUN"
+PERSONA=$(story_field "$STORY" persona)
+[[ -n $PERSONA ]] || ust_die "user-stories/$STORY.md has no persona"
+PREP="$UST_PREP/$STORY"
+mkdir -p "$UST_STATE" "$UST_TRACKER/runs/$SET"
+
+# One run at a time on this machine: the reset ends every connection and deletes every session.
+if [[ -f $UST_LOCK && -z $FORCE ]]; then
+  ust_die "another run holds the lock: $(cat "$UST_LOCK"). Finish it with run-finish.sh, or pass --force if it's dead."
+fi
+echo "$RUN set=$SET started=$(date -u +%FT%TZ) by-pid=$PPID" >"$UST_LOCK"
+trap 'rc=$?; [[ $rc == 0 ]] || { rm -f "$UST_LOCK"; echo "run-start.sh: failed; lock released" >&2; }' EXIT
+
+n=$(docker exec frontend-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -tAc "select count(*) from pg_stat_activity where datname = \$\$vft_ust\$\$ and application_name <> \$\$\$\$"' 2>/dev/null || echo "?")
+[[ $n == 0 || $n == "?" ]] || echo "run-start.sh: note: $n non-server connection(s) to vft_ust (a psql somewhere?); the reset ends them" >&2
+
+"$UST_RF/reset-ust-db.sh" >&2
+
+START_URL="$UST_BASE/?qa_agent=1&qa_run=$RUN"
+if [[ -x $PREP/state.sh ]]; then
+  echo "run-start.sh: applying $STORY state" >&2
+  out=$(UST_LIB="$UST_SKILL/lib.sh" "$PREP/state.sh")
+  u=$(sed -n 's/^START_URL=//p' <<<"$out" | tail -1)
+  if [[ -n $u ]]; then
+    [[ $u == "$UST_BASE"/* ]] || ust_die "state.sh START_URL '$u' isn't on $UST_BASE"
+    sep='?'; [[ $u == *\?* ]] && sep='&'
+    START_URL="$u${sep}qa_agent=1&qa_run=$RUN"
+  fi
+elif [[ -e $PREP/state.sh ]]; then
+  ust_die "$PREP/state.sh isn't executable"
+fi
+ust_cleanup_sessions
+
+case $PERSONA in
+  Leader) TOK=$(tok_leader); WANT='{ privilegeLevel: "Leader", jurisdictions: ["ROCHESTER LD 17"] }' ;;
+  Admin) TOK=$(tok_admin); WANT='{ privilegeLevel: "Admin", jurisdictions: [] }' ;;
+  Invitee) TOK=$("$UST_RF/session.sh" --db vft_ust --user ust-invitee ReadAccess)
+           WANT='{ privilegeLevel: "ReadAccess", jurisdictions: [] }' ;;
+  *) ust_die "persona '$PERSONA' has no sign-in rule here" ;;
+esac
+WIDTH=1280 SCREEN="a laptop browser window, 1280×800"
+[[ $VIEW == m ]] && WIDTH=390 SCREEN="a phone"
+
+server_cwd=$(lsof -a -p "$(lsof -tiTCP:3003 -sTCP:LISTEN | head -1)" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
+BUILD=$(cat "$server_cwd"/.next-ust/ust-build.txt 2>/dev/null || echo dev)
+SERVER=prod; [[ $BUILD == dev ]] && SERVER=dev
+SKILL_COMMIT=$(git -C "$UST_ROOT" log -1 --format=%h -- skills/simulated-user-testing .claude/agents/ux-persona.md)
+[[ -z $(git -C "$UST_ROOT" status --porcelain -- skills/simulated-user-testing .claude/agents/ux-persona.md) ]] ||
+  SKILL_COMMIT="$SKILL_COMMIT+dirty"
+cat >"$UST_STATE/$RUN.env" <<EOF
+RUN=$RUN
+SET=$SET
+STORY=$STORY
+MODEL=$MODEL
+VIEW=$VIEW
+PERSONA=$PERSONA
+START=$(date -u +%FT%TZ)
+START_URL=$START_URL
+SERVER=$SERVER
+BUILD=$BUILD
+SKILL_COMMIT=$SKILL_COMMIT
+EOF
+
+cat <<EOF
+
+== $RUN: $STORY, $PERSONA, $MODEL, $(tr dm DM <<<"$VIEW"). Server $SERVER ($BUILD), skill $SKILL_COMMIT.
+
+== Sign in: javascript_tool in the persona tab, which must be on $UST_BASE (any page; a new tab's first URL gets
+   ?qa_agent=1). Window first: D resize_window 1280 800; M resize_window 945 1017 with DevTools docked (adjust the
+   width until innerWidth is 390). Go on only on ok: true.
+
+const TOK = "$TOK";
+const want = $WANT;
+const wantWidth = $WIDTH;
+const session = () => fetch("/api/auth/session", { cache: "no-store" }).then(r => r.json());
+let out;
+// The first call also lets Auth.js clear a stale cookie whose session the reset deleted.
+if (await session() !== null) {
+  out = { ok: false, why: "already signed in here: run session.sh --db vft_ust --cleanup, then retry" };
+} else {
+  document.cookie = \`authjs.session-token=\${TOK}; path=/; SameSite=Lax\`;
+  const s = await session();
+  const r = s && s.privilegeLevel !== "ReadAccess" ? await fetch("/api/user/jurisdictions") : null;
+  const j = r && r.ok ? await r.json() : [];
+  const got = { privilegeLevel: s?.privilegeLevel ?? null,
+    jurisdictions: j.map(x => \`\${x.cityTown} LD \${x.legDistrict ?? "*"}\`).sort() };
+  out = { ok: got.privilegeLevel === want.privilegeLevel &&
+      JSON.stringify(got.jurisdictions) === JSON.stringify(want.jurisdictions) &&
+      innerWidth === wantWidth && location.host === "ust.localhost:3003",
+    host: location.host, innerWidth, wantWidth, got };
+}
+out
+
+== Start URL: $START_URL
+EOF
+
+if [[ -f $PREP/brief.txt ]]; then
+  echo
+  echo "== Brief (fill {tab_id}; send exactly this as the persona's prompt)"
+  sed -e "s|{screen}|$SCREEN|g" -e "s|{start_url}|$START_URL|g" "$PREP/brief.txt"
+else
+  echo
+  echo "== No $PREP/brief.txt: write the brief from SKILL.md §2 (and freeze it there for the next run)."
+fi

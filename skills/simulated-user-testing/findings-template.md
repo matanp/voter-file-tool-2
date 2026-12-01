@@ -1,23 +1,49 @@
 # Run file template
 
-One file per run: `.scratch/user-story-testing/runs/<date>/<story>-<model>-<view>.md` (`<date>`: SKILL.md) (e.g.
-`US-01-sonnet-m.md`). Text only. Screenshots, if saved, go in `.scratch/user-story-testing/data/<date>/<run-id>/`.
+One file per run: `.scratch/user-story-testing/runs/<set>/<story>-<model>-<view>[-<tag>].md` (`<set>`: SKILL.md), e.g.
+`US-01-sonnet-m.md`. `run-finish.sh` writes it from this template with the measured fields filled in. Text only:
+screenshots and report files go in `.scratch/user-story-testing/data/<set>/<run-id>/`.
 
 Voters are described, never named ("the candidate", "a member in ED 3"). Personas sometimes write names in their
 reports: replace every voter name, address, phone number and email before committing the file. Leave out the
 signed-in user's name and email (the session response holds them).
 
-Copy the skeleton below and keep the sections in this order.
+## Front matter
 
-````markdown
-# <story> <model> <view> (<run-id>)
+The front matter is the record. `ust_runs.py tables <set-dir>` builds `tables.md` (progress, per story, per model,
+tickets) from it. Never edit `tables.md` by hand or with a regex; fix the run file and regenerate.
+`ust_runs.py check <run-file>` validates a file and prints its computed clarity.
+
+| Field | Who fills it | Value |
+| --- | --- | --- |
+| `run_id`, `story`, `model`, `view`, `started` | run-finish | from run-start's state |
+| `goal` | you | `done` (story's success criteria met), `opened` (file story, every file opened), `generated` (file story, files made, not all opened), `partly`, `gave-up`, `blocked-by-tools` (stopped by a tools limit, not the app: SKILL.md, Tool limits). Scored by the story's frozen Goal rule in `prep/<story>/expert.md` |
+| `db_check` | run-finish | `pass` / `fail` from `prep/<story>/check.sh`, or `n/a` |
+| `survey` | you | the six scores in order, e.g. `[4, 3, 2, 4, 3, 5]` |
+| `clicks`, `focus_clicks`, `typed_fields`, `form_inputs`, `enter_submits`, `screenshots_per_click`, `blind_text_reads` | run-finish | from the transcript. `clicks` excludes clicks that only focus a field before typing |
+| `expert_clicks` | run-finish | from `prep/<story>/expert.md` for this view |
+| `wrong_turns` | you | count of steps the persona backtracked from, or that weren't what it wanted (from the step log) |
+| `workaround` | you | `true` if it reached the goal only by a route a user shouldn't need (typed a URL, used another screen's export) |
+| `env_stalls` | you | count of stalls the stack caused (timeouts, dead clicks, slow pages). Treat timing findings in a run with stalls as suspect |
+| `model_calls`, `tokens_run`, `tokens_followup`, `duration_run_s`, `duration_total_s` | run-finish | usage split at the survey: run vs survey+interview |
+| `outside_allowlist` | run-finish | tool calls outside the agent's allowlist (should be `[]`) |
+| `posthog` | you | the PostHog query's six numbers |
+| `method` | run-finish | skill commit (`+dirty` if uncommitted), `prod`/`dev`, build stamp |
+| `tickets` | you | tracker refs this run produced or confirmed, e.g. `[committees-workspace/48]` |
+| `clarity_override` | you, rarely | `{score: N, reason: "..."}` when the computed clarity is wrong for this run |
+
+Clarity is computed, not judged (SKILL.md §5), so it has no field unless overridden.
+
+## Body
+
+Keep the sections in this order. run-finish copies everything between the markers.
+
+<!-- body -->
+# <run-title>
 
 ## Goal
 
-<one word from: opened | done | generated | partly | gave up>: <one sentence>
-
-<!-- opened: file stories, every file opened. done: other stories, the story's success criteria met.
-     generated: file stories, files made but not all opened. Use these words only. -->
+<one sentence on the outcome; the word itself is the front matter's goal>
 
 ## Brief
 
@@ -31,14 +57,14 @@ Copy the skeleton below and keep the sections in this order.
 
 ## Survey
 
-| # | Item | Score | Why |
-| --- | --- | --- | --- |
-| 1 | I knew where to start. | | |
-| 2 | I knew whether it had worked. | | |
-| 3 | I found everything I needed in one place. | | |
-| 4 | I could do this again without help. | | |
-| 5 | Overall, how easy was this task? | | |
-| 6 | I knew which part of the county this covered. | | |
+| # | Score | Why |
+| --- | --- | --- |
+| 1 | | |
+| 2 | | |
+| 3 | | |
+| 4 | | |
+| 5 | | |
+| 6 | | |
 
 ## Interview
 
@@ -51,29 +77,9 @@ Copy the skeleton below and keep the sections in this order.
 | --- | --- | --- |
 | <one row per key question in the story file> | | |
 
-## Metrics
+## Notes
 
-| Metric | Naive | Expert | Gap |
-| --- | --- | --- | --- |
-| Clicks (transcript, minus field focus) | | | |
-| Typed fields (transcript) | | | |
-| Model calls (whole agent) | | | |
-| Input tokens (cache read / cache write / uncached) | | | |
-| Output tokens | | | |
-| Persona wall time: run / total | | | |
-| PostHog clicks / typed fields | | | |
-| PostHog route changes / distinct surfaces | | | |
-| PostHog rage clicks / exceptions | | | |
-| Wrong turns | | | |
-| Gave up (y/n) | | | |
-| Clarity 1–5, with reason | | | |
-| Completeness (Implemented, Partially Implemented, Implemented with Bugs/Risks, Not Implemented) | | | |
-| M only: blocked / painful / fine | | | |
-| Tool calls outside the allowlist | none | | |
-
-<any PostHog vs transcript difference not explained by the known ones>
-
-## Orchestrator notes
-
-<findings; each bug with where on screen the persona saw it; the DB check for write stories>
-````
+<findings, each bug with where on screen the persona saw it; the DB check's evidence; run-finish's flags worth a
+word (blind text reads, repeated coordinates); any PostHog vs transcript difference beyond the known ones (SKILL.md
+§5); M only: blocked, painful or fine>
+<!-- end body -->
