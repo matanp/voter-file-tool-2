@@ -2,10 +2,12 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { signIn, signOut, useSession } from "next-auth/react";
+import { signIn, useSession } from "next-auth/react";
+import { signOutEverywhere } from "~/lib/signOut";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
+import { StatusBadge } from "~/components/ui/status-badge";
 import {
   Loader2,
   Mail,
@@ -19,7 +21,7 @@ import { authEmailsEqual } from "@voter-file-tool/shared-validators";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import {
   formatInviteDate,
-  getPrivilegeColor,
+  privilegeLabel,
   jurisdictionLabel,
   type SerializedInviteJurisdiction,
 } from "~/lib/invites/display";
@@ -163,7 +165,7 @@ export default function InvitePage() {
   };
 
   const handleSignOut = async () => {
-    await signOut({ redirect: false });
+    await signOutEverywhere({ redirect: false });
   };
 
   const sessionEmail = session?.user?.email;
@@ -339,9 +341,9 @@ export default function InvitePage() {
               <span className="text-sm text-muted-foreground">
                 Access Level:
               </span>
-              <Badge className={getPrivilegeColor(invite.privilegeLevel)}>
-                {invite.privilegeLevel.replace(/([A-Z])/g, " $1").trim()}
-              </Badge>
+              <StatusBadge tone="neutral">
+                {privilegeLabel(invite.privilegeLevel)}
+              </StatusBadge>
             </div>
 
             {invite.privilegeLevel === PrivilegeLevel.Leader &&

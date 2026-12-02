@@ -16,8 +16,8 @@ import { ErrorDisplay } from "~/components/ErrorDisplay";
 import { ReportInfo } from "./components/ReportInfo";
 import { FieldSelection } from "./components/FieldSelection";
 import { XLSXConfig } from "./components/XLSXConfig";
-import { useApiMutation } from "~/hooks/useApiMutation";
 import type { GenerateReportData } from "@voter-file-tool/shared-validators";
+import { useGenerateReport } from "~/hooks/useGenerateReport";
 
 export const XLSXConfigForm: React.FC = () => {
   const { toast } = useToast();
@@ -27,10 +27,9 @@ export const XLSXConfigForm: React.FC = () => {
   const [reportUrl, setReportUrl] = useState<string | null>(null);
 
   // API mutation hook
-  const generateReportMutation = useApiMutation<
-    { reportId: string },
+  const generateReportMutation = useGenerateReport<
     GenerateReportData
-  >("/api/generateReport", "POST", {
+  >({
     onSuccess: (data) => {
       setReportId(data.reportId);
       toast({
@@ -248,7 +247,7 @@ export const XLSXConfigForm: React.FC = () => {
 
       {/* Status Display */}
       {generateReportMutation.loading && (
-        <div className="bg-primary-foreground p-4 rounded-lg">
+        <div className="bg-surface-subtle p-4 rounded-lg">
           <div className="flex items-center space-x-2">
             <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
             <span>Generating document...</span>

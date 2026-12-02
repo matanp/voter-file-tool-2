@@ -7,6 +7,7 @@ import {
   CardTitle,
 } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
+import { StatusBadge } from "~/components/ui/status-badge";
 import { Button } from "~/components/ui/button";
 import {
   Download,
@@ -28,6 +29,7 @@ import {
   isVoterImportMetadata,
   type VoterImportMetadata,
 } from "~/types/reportMetadata";
+import { track } from "~/lib/analytics";
 
 // Utility function to format file sizes in human-readable format
 const formatFileSize = (bytes: number | null): string => {
@@ -160,11 +162,24 @@ const ReportCard: React.FC<ReportCardProps> = ({
 
     return newTitle !== originalTitle || newDescription !== originalDescription;
   }, [report.title, report.description, editTitle, editDescription]);
+  const trackOpened = (via: "download" | "view") => {
+    track("report_downloaded", {
+      report_type: report.ReportType,
+      // Lowercase, as report_requested's format is.
+      format: getFileType(report).toLowerCase(),
+      via,
+      ms_since_request: report.requestedAt
+        ? Date.now() - new Date(report.requestedAt).getTime()
+        : null,
+    });
+  };
+
   const handleDownload = () => {
     if (!report.presignedUrl) {
       console.error("No presigned URL available for download");
       return;
     }
+    trackOpened("download");
 
     // Extract file extension from presignedUrl, fallback to "pdf"
     const getFileExtension = (url: string): string => {
@@ -194,6 +209,7 @@ const ReportCard: React.FC<ReportCardProps> = ({
       console.error("No presigned URL available for viewing");
       return;
     }
+    trackOpened("view");
 
     window.open(report.presignedUrl, "_blank");
   };
@@ -264,17 +280,6 @@ const ReportCard: React.FC<ReportCardProps> = ({
     }
   };
 
-  const getReportTypeColor = (type: ReportType) => {
-    switch (type) {
-      case ReportType.CommitteeReport:
-        return "bg-blue-100 text-blue-800";
-      case ReportType.DesignatedPetition:
-        return "bg-green-100 text-green-800";
-      default:
-        return "bg-gray-100 text-gray-800";
-    }
-  };
-
   const formatDate = (date: Date) => {
     return new Intl.DateTimeFormat("en-US", {
       year: "numeric",
@@ -318,12 +323,9 @@ const ReportCard: React.FC<ReportCardProps> = ({
             )}
           </div>
           <div className="flex items-center space-x-2 ml-4">
-            <Badge
-              className={getReportTypeColor(report.ReportType)}
-              hoverable={false}
-            >
+            <StatusBadge tone="neutral">
               {formatReportType(report.ReportType)}
-            </Badge>
+            </StatusBadge>
             {canTogglePublic && (
               <Button
                 size="sm"

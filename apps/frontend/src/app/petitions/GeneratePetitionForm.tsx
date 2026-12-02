@@ -22,7 +22,7 @@ import {
   sortElectionDates,
 } from "~/lib/electionDateUtils";
 import { ReportStatusTracker } from "../components/ReportStatusTracker";
-import { useApiMutation } from "~/hooks/useApiMutation";
+import { useGenerateReport } from "~/hooks/useGenerateReport";
 
 type GeneratePetitionFormProps = {
   parties: string[];
@@ -73,10 +73,9 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
   const [generationError, setGenerationError] = useState<string | null>(null);
 
   // API mutation hook
-  const generateReportMutation = useApiMutation<
-    { reportId: string },
+  const generateReportMutation = useGenerateReport<
     GenerateReportData
-  >("/api/generateReport", "POST", {
+  >({
     onSuccess: (data) => {
       setReportId(data.reportId);
       toast({
@@ -195,7 +194,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
       <h1 className="primary-header py-2">Generate Designated Petition</h1>
       <form onSubmit={handleSubmit}>
         <div className="py-2">
-          <h2 className="text-xl py-2">Candidates for the Petition</h2>
+          <h2 className="text-base font-semibold py-2">Candidates for the Petition</h2>
           {candidates.length > 0 && (
             <VoterRecordTable
               records={candidates}
@@ -290,7 +289,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
           <p className="text-destructive">{errors.candidates}</p>
         )}
         <div className="py-2">
-          <h2 className="text-xl py-2">Vacancy Appointments</h2>
+          <h2 className="text-base font-semibold py-2">Vacancy Appointments</h2>
           {vacancyAppointments.length > 0 && (
             <VoterRecordTable
               records={vacancyAppointments}
