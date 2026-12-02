@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import {
   PresignedUploadReportForm,
   type PresignedUploadReportFormSpec,
@@ -44,5 +44,26 @@ describe("PresignedUploadReportForm", () => {
     expect(input).not.toHaveClass("px-3");
     expect(input).not.toHaveClass("border");
     expect(input.parentElement).toHaveClass("relative");
+  });
+
+  it("labels the choose-file button, since the input is not a tab stop", () => {
+    render(<PresignedUploadReportForm spec={spec} />);
+
+    expect(screen.getByLabelText("File")).toHaveAttribute("tabindex", "-1");
+    expect(
+      screen.getByRole("button", { name: /Choose file/, description: "File" }),
+    ).toBeInTheDocument();
+  });
+
+  it("reports a missing file itself instead of relying on native validation", () => {
+    render(<PresignedUploadReportForm spec={spec} />);
+
+    expect(screen.getByLabelText("File")).not.toBeRequired();
+    fireEvent.change(screen.getByLabelText("Report name"), {
+      target: { value: "My report" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+
+    expect(screen.getByText("File required")).toBeInTheDocument();
   });
 });
