@@ -879,8 +879,12 @@ describe("CommitteeActionDrawer: Admin add, meeting (ticket 07)", () => {
     const step = within(drawer()).getByRole("group", { name: "New meeting" });
     expect(within(step).getByLabelText("Meeting date")).toHaveFocus();
     expect(within(step).getByRole("radio", { name: "Executive committee" })).toBeChecked();
-    // Continuing now would drop the half-made meeting.
+    expect(meetingPicker()).toHaveDisplayValue("New meeting…");
+    // Continuing now would drop the half-made meeting; the step says why.
     expect(continueButton()).toBeDisabled();
+    expect(continueButton()).toHaveAccessibleDescription(
+      "Create the meeting or cancel it to continue.",
+    );
 
     await userEvent.type(within(step).getByLabelText("Meeting date"), "2026-06-03");
     await userEvent.click(within(step).getByRole("button", { name: "Create meeting" }));
@@ -888,6 +892,8 @@ describe("CommitteeActionDrawer: Admin add, meeting (ticket 07)", () => {
     await waitFor(() => expect(meetingPicker()).toHaveValue("meet-new"));
     expect(meetingPicker()).toHaveFocus();
     expect(within(drawer()).queryByRole("group", { name: "New meeting" })).not.toBeInTheDocument();
+    expect(drawer()).not.toHaveTextContent("Create the meeting or cancel it to continue.");
+    expect(continueButton()).toBeEnabled();
     expect(bodyOf(meetingCalls(fetchMock, "POST")[0])).toEqual({
       meetingDate: "2026-06-03",
       meetingType: "EXECUTIVE_COMMITTEE",
@@ -918,6 +924,24 @@ describe("CommitteeActionDrawer: Admin add, meeting (ticket 07)", () => {
       membershipType: "APPOINTED",
       meetingRecordId: "meet-new",
     });
+  });
+
+  it("leaves the create step when No meeting is picked instead", async () => {
+    serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/admin/meetings": [{ body: MEETING_LIST }],
+    });
+    renderDrawer();
+    await toDetailsStep();
+    await waitFor(() => expect(meetingPicker()).toBeEnabled());
+    await userEvent.selectOptions(meetingPicker(), "New meeting…");
+    expect(continueButton()).toBeDisabled();
+
+    await userEvent.selectOptions(meetingPicker(), "No meeting");
+    expect(within(drawer()).queryByRole("group", { name: "New meeting" })).not.toBeInTheDocument();
+    expect(meetingPicker()).toHaveValue("");
+    expect(continueButton()).toBeEnabled();
   });
 
   it("sends no meeting when Appointed is left at No meeting", async () => {

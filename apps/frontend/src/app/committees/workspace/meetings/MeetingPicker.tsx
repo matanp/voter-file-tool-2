@@ -7,8 +7,13 @@
  * nested dialog: it lives inside the action drawer). Creating posts the
  * record, adds it to the shared list and selects it.
  *
+ * While the create step is open the picker shows **New meeting…** and stays
+ * usable: choosing another option closes the step and takes that choice.
+ * The caller's value is `""` meanwhile, so nothing half-made is submitted.
+ *
  * The list loads when the picker first shows. Focus moves to the create
- * step's date field when it opens and back to the picker when it closes.
+ * step's date field when it opens and back to the picker after Create or
+ * Cancel.
  */
 import React, { useEffect, useId, useRef, useState } from "react";
 
@@ -19,9 +24,12 @@ import type { MeetingOption, MeetingOptions } from "./useMeetingOptions";
 /** The `<option>` value that opens the create step. */
 const NEW_MEETING = "__new_meeting__";
 
-/** A native select dressed like `~/components/ui/input`, with an invalid state. */
+/**
+ * A native select dressed like `~/components/ui/input` (border, height, green
+ * focus ring), with room after the native arrow and a red invalid state.
+ */
 const SELECT_CLASS =
-  "h-[var(--control-h)] w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-red-600 dark:border-slate-800 dark:bg-slate-950 dark:ring-offset-slate-950 dark:focus-visible:ring-slate-300";
+  "h-[var(--control-h)] w-full min-w-0 rounded-md border border-primary-200 bg-white pl-3 pr-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus-visible:ring-red-600 dark:border-slate-800 dark:bg-slate-950";
 
 /** The shape of a drawer form's `fieldProps(field)`, for the `<select>`. */
 export type MeetingSelectProps = {
@@ -124,12 +132,17 @@ export function MeetingPicker({
         }}
         aria-invalid={selectProps?.["aria-invalid"]}
         aria-describedby={describedBy}
-        value={value}
+        value={creating ? NEW_MEETING : value}
         onChange={(e) => {
-          if (e.target.value === NEW_MEETING) openCreate();
-          else onChange(e.target.value);
+          const next = e.target.value;
+          if (next === NEW_MEETING) {
+            if (!creating) openCreate();
+            return;
+          }
+          if (creating) setCreating(false);
+          onChange(next);
         }}
-        disabled={disabled || loading || creating}
+        disabled={disabled || loading}
         className={SELECT_CLASS}
       >
         <option value="">{loading ? "Loading meetings…" : emptyLabel}</option>
