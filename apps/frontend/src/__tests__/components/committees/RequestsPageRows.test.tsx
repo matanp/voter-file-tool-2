@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 
 import type { MembershipRequestWithDetails } from "~/app/committees/requests/page";
 import { RequestRow } from "~/app/committees/requests/RequestRow";
+import { REQUESTS_HEADING_ID } from "~/app/committees/requests/requestsHeading";
 import { PendingExitReportItem } from "~/app/committees/workspace/tabs/pending/PendingExitReportItem";
 import type { PendingExitReport } from "~/lib/validations/committee";
 import { fetchJsonResponse, installFetchMock } from "../../utils/mocks";
@@ -120,7 +121,16 @@ describe("RequestRow", () => {
     const fetchMock = installFetchMock(async () =>
       fetchJsonResponse({ success: true, message: "Request rejected" }),
     );
-    renderInList(<RequestRow request={REQUEST} />);
+    render(
+      <>
+        <h1 id={REQUESTS_HEADING_ID} tabIndex={-1}>
+          Pending requests
+        </h1>
+        <ul>
+          <RequestRow request={REQUEST} />
+        </ul>
+      </>,
+    );
 
     await userEvent.click(
       screen.getByRole("button", { name: "Reject Alex Sample" }),
@@ -139,6 +149,9 @@ describe("RequestRow", () => {
       title: "Success",
       description: "Request rejected",
     });
+    expect(
+      screen.getByRole("heading", { name: "Pending requests" }),
+    ).toHaveFocus();
   });
 });
 

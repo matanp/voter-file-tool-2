@@ -22,6 +22,7 @@ import {
   warningText,
 } from "~/app/committees/workspace/tabs/pending/PendingSubmissionItem";
 import type { MembershipRequestWithDetails } from "./page";
+import { REQUESTS_HEADING_ID } from "./requestsHeading";
 
 type RequestRowProps = {
   request: MembershipRequestWithDetails;
@@ -66,6 +67,9 @@ export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
           title: "Success",
           description: successData.message,
         });
+        // The refresh removes this row and its focused button; move focus to
+        // the page heading, as Exit Report decisions do.
+        document.getElementById(REQUESTS_HEADING_ID)?.focus();
         startTransition(() => {
           router.refresh();
         });
