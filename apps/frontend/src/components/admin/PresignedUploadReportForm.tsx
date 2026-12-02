@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
@@ -58,6 +58,7 @@ export function PresignedUploadReportForm({
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fileUpload = useFileUpload({
     endpoint: spec.upload.endpoint,
@@ -140,18 +141,26 @@ export function PresignedUploadReportForm({
           {renderExtraFields?.()}
 
           <div className="space-y-2">
-            <Label htmlFor={spec.fileField.id}>{spec.fileField.label}</Label>
+            <Label
+              id={`${spec.fileField.id}-label`}
+              htmlFor={spec.fileField.id}
+            >
+              {spec.fileField.label}
+            </Label>
             <div className="relative space-y-2">
               {/* A plain <input>, not <Input>: Input's w-full/px/border classes
                   beat sr-only's 1px box, and the absolute input then spans the
-                  viewport and overflows the page. `relative` keeps it inside. */}
+                  viewport and overflows the page. `relative` keeps it inside.
+                  Not `required`: the browser would focus this hidden input and
+                  show its bubble there; handleSubmit reports a missing file. */}
               <input
+                ref={fileInputRef}
                 id={spec.fileField.id}
                 type="file"
                 accept={spec.fileField.accept}
                 onChange={handleFileChange}
                 disabled={fileUpload.isUploading}
-                required
+                // The button opens it; one tab stop, not two.
                 tabIndex={-1}
                 className="sr-only"
               />
@@ -160,9 +169,9 @@ export function PresignedUploadReportForm({
                 variant="outline"
                 className="w-full justify-center"
                 disabled={fileUpload.isUploading}
-                onClick={() =>
-                  document.getElementById(spec.fileField.id)?.click()
-                }
+                // The input isn't a tab stop, so the button carries its label.
+                aria-describedby={`${spec.fileField.id}-label`}
+                onClick={() => fileInputRef.current?.click()}
               >
                 {fileUpload.isUploading ? (
                   <>
