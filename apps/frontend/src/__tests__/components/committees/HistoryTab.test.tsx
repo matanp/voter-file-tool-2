@@ -347,6 +347,28 @@ describe("HistoryTab", () => {
         ),
       ).toBeInTheDocument();
     });
+
+    it("shows the meeting on a direct add that recorded one", () => {
+      const addedAtMeeting: HistoryEvent = {
+        ...(ADMIN_EVENTS[4] as Extract<HistoryEvent, { kind: "activated" }>),
+        meeting: {
+          id: "m2",
+          meetingDate: "2026-01-15T00:00:00.000Z",
+          meetingType: "EXECUTIVE_COMMITTEE",
+          notes: "Filled vacancy",
+        },
+      };
+      renderTab(
+        PrivilegeLevel.Admin,
+        detail({ history: { events: [addedAtMeeting], hasMore: false } }),
+      );
+      const [added] = timelineItems();
+      expect(added).toHaveTextContent("Added as appointed member");
+      expect(added).toHaveTextContent(
+        "At the Executive Committee meeting of Jan 15, 2026",
+      );
+      expect(added).toHaveTextContent("Meeting notes: Filled vacancy");
+    });
   });
 
   describe("Leader", () => {

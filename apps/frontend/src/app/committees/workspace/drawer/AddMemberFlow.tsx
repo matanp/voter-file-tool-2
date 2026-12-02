@@ -16,6 +16,11 @@
  * in step 1 and step 2. Submitting them again is blocked (the endpoint answers
  * 409); an Admin can still add them directly.
  *
+ * An Appointed direct add may name the meeting that appointed the member
+ * (step 3, `MeetingPicker`, optional: data fixes have none), and the Admin can
+ * create that meeting inline. Petitioned members are seated by the primary,
+ * so the picker is hidden and nothing is sent for them.
+ *
  * Contact email and phone are checked at step 3 with the endpoints' own rules
  * (`memberContactErrors`). If the endpoint still rejects a step-3 field, the
  * flow goes back to step 3 with the message beside it. After any failed
@@ -63,6 +68,8 @@ import {
   useFieldErrors,
 } from "./drawerParts";
 import { useCandidateEligibility } from "./useCandidateEligibility";
+import { MeetingPicker } from "../meetings/MeetingPicker";
+import { useMeetingOptions } from "../meetings/useMeetingOptions";
 import { outcomeOf, track } from "~/lib/analytics";
 
 type Step = "find" | "review" | "details" | "confirm";
@@ -78,6 +85,8 @@ const NOTES_MAX = 1000;
 
 type Details = {
   membershipType: MembershipType;
+  /** Admin add, Appointed only; `""` for no meeting. */
+  meetingRecordId: string;
   email: string;
   phone: string;
   notes: string;
@@ -85,11 +94,18 @@ type Details = {
 };
 
 /** The step-3 fields that can carry an error, in the order they appear. */
-type DetailField = "email" | "phone" | "notes" | "overrideReason";
-const DETAIL_FIELDS: readonly DetailField[] = ["email", "phone", "notes", "overrideReason"];
+type DetailField = "meetingRecordId" | "email" | "phone" | "notes" | "overrideReason";
+const DETAIL_FIELDS: readonly DetailField[] = [
+  "meetingRecordId",
+  "email",
+  "phone",
+  "notes",
+  "overrideReason",
+];
 
 /** The endpoints' body field for each step-3 field (`adapters.ts`). */
 const SERVER_FIELD: Record<DetailField, SubmissionBodyField> = {
+  meetingRecordId: "meetingRecordId",
   email: "email",
   phone: "phone",
   notes: "requestNotes",
@@ -108,8 +124,17 @@ function detailFieldErrors(
   return errors;
 }
 
+/**
+ * `POST /api/committee/add` answers an unknown meeting with a plain 422 (no
+ * `fieldErrors`); the flow shows it beside the picker in these words.
+ */
+const SERVER_UNKNOWN_MEETING = "Invalid meetingRecordId";
+const UNKNOWN_MEETING_MESSAGE =
+  "This meeting record no longer exists. Choose another meeting, or No meeting.";
+
 const EMPTY_DETAILS: Details = {
   membershipType: "APPOINTED",
+  meetingRecordId: "",
   email: "",
   phone: "",
   notes: "",
@@ -144,6 +169,12 @@ export function AddMemberFlow({
   const [details, setDetails] = useState<Details>(EMPTY_DETAILS);
   const detailErrors = useFieldErrors(DETAIL_FIELDS);
   const isAdd = mode === "add";
+  // Loaded when the step-3 picker first shows; kept across steps.
+  const meetings = useMeetingOptions();
+  const [creatingMeeting, setCreatingMeeting] = useState(false);
+  /** The meeting this submission carries: Appointed direct adds only. */
+  const meetingRecordId =
+    isAdd && details.membershipType === "APPOINTED" ? details.meetingRecordId : "";
   // The submit button shows the selected candidate, so `candidate` is who was sent.
   const { submitting, failure, clearFailure, run } = useActionSubmit((message) =>
     onSuccess(message, isAdd ? candidate?.VRCNUM : undefined),
@@ -199,6 +230,7 @@ export function AddMemberFlow({
       submitCandidate(action, mode, {
         candidateId: selected.VRCNUM,
         ...(isAdd ? { membershipType: details.membershipType } : { notes: details.notes }),
+        ...(meetingRecordId ? { meetingRecordId } : {}),
         email: details.email,
         phone: details.phone,
         ...(overriding ? { overrideReason: details.overrideReason } : {}),
@@ -223,6 +255,14 @@ export function AddMemberFlow({
     // A step-3 field the endpoint rejected goes back to step 3, beside its field.
     const errors =
       submitFailure.kind === "error" ? detailFieldErrors(submitFailure.fieldErrors) : {};
+    if (
+      submitFailure.kind === "error" &&
+      meetingRecordId &&
+      !errors.meetingRecordId &&
+      submitFailure.message === SERVER_UNKNOWN_MEETING
+    ) {
+      errors.meetingRecordId = UNKNOWN_MEETING_MESSAGE;
+    }
     if (detailErrors.show(errors)) goToStep("details");
     else detailErrors.focusAlert();
   };
@@ -332,7 +372,8 @@ export function AddMemberFlow({
       </>
     );
   } else if (step === "details") {
-    const canContinue = !overriding || details.overrideReason.trim() !== "";
+    const canContinue =
+      (!overriding || details.overrideReason.trim() !== "") && !creatingMeeting;
     body = (
       <div className="space-y-4">
         {isAdd && (
@@ -360,6 +401,19 @@ export function AddMemberFlow({
               ))}
             </RadioGroup>
           </div>
+        )}
+        {isAdd && details.membershipType === "APPOINTED" && (
+          <MeetingPicker
+            meetings={meetings}
+            value={details.meetingRecordId}
+            onChange={(id) => setDetail({ meetingRecordId: id })}
+            label="Meeting (optional)"
+            emptyLabel="No meeting"
+            description="The meeting that appointed this member. Leave it as No meeting for a data fix or correction with no meeting behind it."
+            onCreatingChange={setCreatingMeeting}
+            selectProps={fieldProps("meetingRecordId")}
+            error={fieldError("meetingRecordId")}
+          />
         )}
         <div className="grid gap-2">
           <ContactInfoLabel memberName={candidateName} />
@@ -438,6 +492,8 @@ export function AddMemberFlow({
         "Membership type",
         details.membershipType === "PETITIONED" ? "Petitioned" : "Appointed",
       ]);
+      const meeting = meetings.meetings.find((m) => m.id === meetingRecordId);
+      if (meeting) rows.push(["Meeting", meeting.label]);
     }
     if (contact) rows.push(["Contact", contact]);
     if (!isAdd && details.notes.trim()) rows.push(["Notes", details.notes.trim()]);

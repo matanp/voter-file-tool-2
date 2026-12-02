@@ -7,11 +7,11 @@
  *
  * Accept and reject call the existing `POST /api/committee/handleRequest`,
  * exactly as `/committees/requests` and Meetings do: reject needs only the
- * membership id; accept needs the meeting record it was decided at, and the
- * server re-runs eligibility (hard stops come back as `INELIGIBLE` + reasons).
+ * membership id; accept needs the meeting record it was decided at (chosen,
+ * or created inline, in the shared `MeetingPicker`), and the server re-runs
+ * eligibility (hard stops come back as `INELIGIBLE` + reasons).
  */
 import React, { useId, useState } from "react";
-import Link from "next/link";
 import type { SimpleApiResponse } from "@voter-file-tool/shared-validators";
 
 import { Button } from "~/components/ui/button";
@@ -19,7 +19,8 @@ import { useApiMutation } from "~/hooks/useApiMutation";
 import { formatCalendarDateForDisplay } from "~/lib/dateUtils";
 import { getIneligibilityMessages } from "~/lib/eligibilityMessages";
 import type { PendingMembership } from "~/lib/validations/committee";
-import type { MeetingOptionsState } from "./useMeetingOptions";
+import { MeetingPicker } from "../../meetings/MeetingPicker";
+import type { MeetingOptions } from "../../meetings/useMeetingOptions";
 
 export type PendingDecision = "accept" | "reject";
 
@@ -37,8 +38,8 @@ export type PendingSubmissionItemProps = {
   submission: PendingMembership;
   /** Acting Admin: show Admin-only context and the accept/reject controls. */
   canDecide: boolean;
-  meetings: MeetingOptionsState;
-  onLoadMeetings: () => void;
+  /** The tab's shared meeting list; the accept picker loads it when it first shows. */
+  meetings: MeetingOptions;
   /** Called after the server accepted the decision. */
   onDecided: (submission: PendingMembership, decision: PendingDecision) => void;
 };
@@ -79,7 +80,6 @@ export function PendingSubmissionItem({
   submission,
   canDecide,
   meetings,
-  onLoadMeetings,
   onDecided,
 }: PendingSubmissionItemProps) {
   const name = personName(submission);
@@ -117,12 +117,10 @@ export function PendingSubmissionItem({
   const openAccept = () => {
     setError(null);
     setAccepting(true);
-    onLoadMeetings();
   };
 
   const busy = inFlight !== null || decided !== null;
   const warnings = submission.eligibilityWarnings ?? [];
-  const meetingSelectId = `${ids}-meeting`;
 
   return (
     <li
@@ -182,67 +180,34 @@ export function PendingSubmissionItem({
       {canDecide && !decided && (
         <div className="space-y-2">
           {accepting && (
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="flex min-w-0 flex-col gap-1">
-                <label htmlFor={meetingSelectId} className="font-medium">
-                  Meeting
-                </label>
-                <select
-                  id={meetingSelectId}
-                  value={meetingId}
-                  onChange={(e) => setMeetingId(e.target.value)}
-                  disabled={busy || meetings.status !== "ready"}
-                  className="h-9 max-w-full rounded-md border border-slate-200 bg-white px-2"
-                >
-                  <option value="">
-                    {meetings.status === "ready"
-                      ? "Choose a meeting…"
-                      : "Loading meetings…"}
-                  </option>
-                  {meetings.status === "ready" &&
-                    meetings.meetings.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                </select>
-              </div>
-              <Button
-                size="sm"
-                onClick={() => void decide("accept")}
-                disabled={busy || meetingId === ""}
-              >
-                {inFlight === "accept" ? "Accepting…" : "Confirm accept"}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setAccepting(false)}
+            <div className="space-y-2">
+              <MeetingPicker
+                meetings={meetings}
+                value={meetingId}
+                onChange={setMeetingId}
+                label="Meeting"
+                emptyLabel="Choose a meeting…"
                 disabled={busy}
-              >
-                Cancel
-              </Button>
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => void decide("accept")}
+                  disabled={busy || meetingId === ""}
+                >
+                  {inFlight === "accept" ? "Accepting…" : "Confirm accept"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setAccepting(false)}
+                  disabled={busy}
+                >
+                  Cancel
+                </Button>
+              </div>
             </div>
           )}
-          {accepting && meetings.status === "error" && (
-            <p role="alert" className="text-red-700">
-              {meetings.error}.{" "}
-              <button type="button" className="underline" onClick={onLoadMeetings}>
-                Try again
-              </button>
-            </p>
-          )}
-          {accepting &&
-            meetings.status === "ready" &&
-            meetings.meetings.length === 0 && (
-              <p className="text-slate-600">
-                No meeting records yet. Create one in{" "}
-                <Link href="/admin/meetings" className="underline">
-                  Meetings
-                </Link>{" "}
-                first.
-              </p>
-            )}
           {!accepting && (
             <div className="flex flex-wrap gap-2">
               <Button

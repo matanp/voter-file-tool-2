@@ -779,6 +779,212 @@ describe("CommitteeActionDrawer: Admin add", () => {
   });
 });
 
+describe("CommitteeActionDrawer: Admin add, meeting (ticket 07)", () => {
+  const MEETING_LIST = {
+    meetings: [
+      {
+        id: "meet-1",
+        meetingDate: "2026-05-01T00:00:00.000Z",
+        meetingType: "EXECUTIVE_COMMITTEE",
+        notes: null,
+      },
+    ],
+  };
+  const CREATED = {
+    meeting: {
+      id: "meet-new",
+      meetingDate: "2026-06-03T00:00:00.000Z",
+      meetingType: "EXECUTIVE_COMMITTEE",
+      notes: null,
+    },
+  };
+  const meetingPicker = () =>
+    within(drawer()).getByRole("combobox", { name: "Meeting (optional)" });
+  const queryMeetingPicker = () =>
+    within(drawer()).queryByRole("combobox", { name: "Meeting (optional)" });
+  const meetingCalls = (fetchMock: FetchMock, method: "GET" | "POST") =>
+    callsTo(fetchMock, "/api/admin/meetings").filter(
+      ([, init]) => (init?.method ?? "GET") === method,
+    );
+
+  async function toDetailsStep() {
+    await searchAndSelect();
+    await within(drawer()).findByText("Eligibility Snapshot");
+    await userEvent.click(continueButton());
+  }
+
+  it("offers an optional meeting only for Appointed, loaded when it first shows", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/admin/meetings": [{ body: MEETING_LIST }],
+      "/api/committee/add": [{ body: { success: true, message: "ok" } }],
+    });
+    const { onComplete } = renderDrawer();
+    await searchAndSelect();
+    await within(drawer()).findByText("Eligibility Snapshot");
+    expect(meetingCalls(fetchMock, "GET")).toHaveLength(0);
+    await userEvent.click(continueButton());
+
+    await waitFor(() => expect(meetingPicker()).toBeEnabled());
+    expect(meetingCalls(fetchMock, "GET")).toHaveLength(1);
+    expect(meetingPicker()).toHaveValue("");
+    expect(
+      within(meetingPicker())
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["No meeting", "May 1, 2026 · Executive committee", "New meeting…"]);
+    expect(meetingPicker()).toHaveAccessibleDescription(/Leave it as No meeting for a data fix/);
+
+    await userEvent.selectOptions(meetingPicker(), "meet-1");
+    await userEvent.click(within(drawer()).getByRole("radio", { name: "Petitioned" }));
+    expect(queryMeetingPicker()).not.toBeInTheDocument();
+
+    await userEvent.click(continueButton());
+    const summary = within(drawer()).getByRole("list", { name: "Summary" });
+    expect(summary).toHaveTextContent("Petitioned");
+    expect(summary).not.toHaveTextContent("Meeting");
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Add member" }));
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+    const body = bodyOf(callsTo(fetchMock, "/api/committee/add")[0]);
+    expect(body.membershipType).toBe("PETITIONED");
+    expect(body).not.toHaveProperty("meetingRecordId");
+  });
+
+  it("is not offered on a Leader's submission", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+    });
+    renderDrawer({ role: PrivilegeLevel.Leader });
+    await toDetailsStep();
+    expect(queryMeetingPicker()).not.toBeInTheDocument();
+    expect(meetingCalls(fetchMock, "GET")).toHaveLength(0);
+  });
+
+  it("creates a meeting inline, selects it, and adds the member at it", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      // The list, then the create.
+      "/api/admin/meetings": [{ body: MEETING_LIST }, { body: CREATED, status: 201 }],
+      "/api/committee/add": [{ body: { success: true, message: "ok" } }],
+    });
+    const { onComplete } = renderDrawer();
+    await toDetailsStep();
+    await waitFor(() => expect(meetingPicker()).toBeEnabled());
+
+    await userEvent.selectOptions(meetingPicker(), "New meeting…");
+    const step = within(drawer()).getByRole("group", { name: "New meeting" });
+    expect(within(step).getByLabelText("Meeting date")).toHaveFocus();
+    expect(within(step).getByRole("radio", { name: "Executive committee" })).toBeChecked();
+    // Continuing now would drop the half-made meeting.
+    expect(continueButton()).toBeDisabled();
+
+    await userEvent.type(within(step).getByLabelText("Meeting date"), "2026-06-03");
+    await userEvent.click(within(step).getByRole("button", { name: "Create meeting" }));
+
+    await waitFor(() => expect(meetingPicker()).toHaveValue("meet-new"));
+    expect(meetingPicker()).toHaveFocus();
+    expect(within(drawer()).queryByRole("group", { name: "New meeting" })).not.toBeInTheDocument();
+    expect(bodyOf(meetingCalls(fetchMock, "POST")[0])).toEqual({
+      meetingDate: "2026-06-03",
+      meetingType: "EXECUTIVE_COMMITTEE",
+    });
+    expect(
+      within(meetingPicker())
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "No meeting",
+      "Jun 3, 2026 · Executive committee",
+      "May 1, 2026 · Executive committee",
+      "New meeting…",
+    ]);
+
+    await userEvent.click(continueButton());
+    expect(within(drawer()).getByRole("list", { name: "Summary" })).toHaveTextContent(
+      "MeetingJun 3, 2026 · Executive committee",
+    );
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Add member" }));
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+    expect(bodyOf(callsTo(fetchMock, "/api/committee/add")[0])).toEqual({
+      cityTown: "GREECE",
+      legDistrict: 1,
+      electionDistrict: 5,
+      memberId: "V-JANE",
+      membershipType: "APPOINTED",
+      meetingRecordId: "meet-new",
+    });
+  });
+
+  it("sends no meeting when Appointed is left at No meeting", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/admin/meetings": [{ body: MEETING_LIST }],
+      "/api/committee/add": [{ body: { success: true, message: "ok" } }],
+    });
+    const { onComplete } = renderDrawer();
+    await toDetailsStep();
+    await waitFor(() => expect(meetingPicker()).toBeEnabled());
+    await userEvent.click(continueButton());
+    expect(within(drawer()).getByRole("list", { name: "Summary" })).not.toHaveTextContent(
+      "Meeting",
+    );
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Add member" }));
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+    expect(bodyOf(callsTo(fetchMock, "/api/committee/add")[0])).not.toHaveProperty(
+      "meetingRecordId",
+    );
+  });
+
+  it.each([
+    [
+      "the route's unknown-meeting 422",
+      { success: false, error: "Invalid meetingRecordId" },
+      "This meeting record no longer exists. Choose another meeting, or No meeting.",
+    ],
+    [
+      "a meetingRecordId field error",
+      {
+        success: false,
+        error: "Invalid request data",
+        fieldErrors: { meetingRecordId: ["Meeting is not valid"] },
+      },
+      "Meeting is not valid",
+    ],
+  ])("returns to step 3 beside the picker on %s", async (_label, errorBody, message) => {
+    serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/admin/meetings": [{ body: MEETING_LIST }],
+      "/api/committee/add": [
+        {
+          body: errorBody,
+          status: 422,
+        },
+      ],
+    });
+    renderDrawer();
+    await toDetailsStep();
+    await waitFor(() => expect(meetingPicker()).toBeEnabled());
+    await userEvent.selectOptions(meetingPicker(), "meet-1");
+    await userEvent.click(continueButton());
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Add member" }));
+
+    await waitFor(() =>
+      expect(meetingPicker()).toHaveAttribute("aria-invalid", "true"),
+    );
+    expect(meetingPicker()).toHaveAccessibleDescription(expect.stringContaining(message));
+    await waitFor(() => expect(meetingPicker()).toHaveFocus());
+    expect(meetingPicker()).toHaveValue("meet-1");
+  });
+});
+
 describe("CommitteeActionDrawer: contact details", () => {
   const emailInput = () =>
     within(drawer()).getByRole("textbox", { name: "Member contact email" });

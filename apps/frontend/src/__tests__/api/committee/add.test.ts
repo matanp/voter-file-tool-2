@@ -18,8 +18,10 @@ import {
   expectMembershipUpdate,
   expectAuditLogCreate,
   jsonContaining,
+  jsonLacking,
   getMembershipMock,
   getAuditLogMock,
+  getMeetingRecordMock,
   setupEligibilityPass,
   validationTestCases,
   createAuthTestSuite,
@@ -626,6 +628,157 @@ describe("/api/committee/add", () => {
       const response = await POST(createMockRequest(mockCommitteeData));
 
       await expectErrorResponse(response, 500, "Internal server error");
+    });
+
+    describe("meetingRecordId", () => {
+      const asAdmin = () => {
+        mockAuthSession(
+          createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
+        );
+        mockHasPrivilege(true);
+      };
+
+      it("should save the meeting on the membership and in the audit metadata", async () => {
+        asAdmin();
+        setupHappyPath();
+        getMeetingRecordMock(prismaMock).findUnique.mockResolvedValue({
+          id: "meeting-1",
+        });
+
+        const response = await POST(
+          createMockRequest(
+            createMockCommitteeData({ meetingRecordId: "meeting-1" }),
+          ),
+        );
+
+        expect(response.status).toBe(200);
+        expect(getMeetingRecordMock(prismaMock).findUnique).toHaveBeenCalledWith({
+          where: { id: "meeting-1" },
+          select: { id: true },
+        });
+        expect(getMembershipMockTyped(prismaMock).create).toHaveBeenCalledWith(
+          expectMembershipCreate({
+            membershipType: "APPOINTED",
+            meetingRecordId: "meeting-1",
+          }),
+        );
+        expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledWith(
+          expectAuditLogCreate({
+            action: "MEMBER_ACTIVATED",
+            metadata: jsonContaining({ meetingRecordId: "meeting-1" }),
+          }),
+        );
+      });
+
+      it("should add without a meeting and not look one up", async () => {
+        asAdmin();
+        setupHappyPath();
+
+        const response = await POST(createMockRequest(createMockCommitteeData()));
+
+        expect(response.status).toBe(200);
+        expect(getMeetingRecordMock(prismaMock).findUnique).not.toHaveBeenCalled();
+        expect(getMembershipMockTyped(prismaMock).create).toHaveBeenCalledWith({
+          data: jsonLacking("meetingRecordId"),
+        });
+        expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledWith(
+          expectAuditLogCreate({
+            action: "MEMBER_ACTIVATED",
+            metadata: jsonLacking("meetingRecordId"),
+          }),
+        );
+      });
+
+      it("should clear an earlier cycle's meeting when re-activating without one", async () => {
+        asAdmin();
+        setupHappyPath();
+        getMembershipMockTyped(prismaMock).findUnique.mockResolvedValue(
+          createMockMembership({
+            status: "REJECTED",
+            meetingRecordId: "old-meeting",
+          }),
+        );
+
+        const response = await POST(createMockRequest(createMockCommitteeData()));
+
+        expect(response.status).toBe(200);
+        expect(getMembershipMockTyped(prismaMock).update).toHaveBeenCalledWith(
+          expectMembershipUpdate({ status: "ACTIVE", meetingRecordId: null }),
+        );
+      });
+
+      it("should save the meeting when re-activating with one", async () => {
+        asAdmin();
+        setupHappyPath();
+        getMeetingRecordMock(prismaMock).findUnique.mockResolvedValue({
+          id: "meeting-1",
+        });
+        getMembershipMockTyped(prismaMock).findUnique.mockResolvedValue(
+          createMockMembership({
+            status: "REJECTED",
+            meetingRecordId: "old-meeting",
+          }),
+        );
+
+        const response = await POST(
+          createMockRequest(
+            createMockCommitteeData({ meetingRecordId: "meeting-1" }),
+          ),
+        );
+
+        expect(response.status).toBe(200);
+        expect(getMembershipMockTyped(prismaMock).update).toHaveBeenCalledWith(
+          expectMembershipUpdate({
+            status: "ACTIVE",
+            meetingRecordId: "meeting-1",
+          }),
+        );
+      });
+
+      it("should return 422 for an unknown meeting and write nothing", async () => {
+        asAdmin();
+        setupHappyPath();
+        getMeetingRecordMock(prismaMock).findUnique.mockResolvedValue(null);
+
+        const response = await POST(
+          createMockRequest(
+            createMockCommitteeData({ meetingRecordId: "no-such-meeting" }),
+          ),
+        );
+
+        await expectErrorResponse(response, 422, "Invalid meetingRecordId");
+        expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
+        expect(getMembershipMockTyped(prismaMock).create).not.toHaveBeenCalled();
+        expect(getMembershipMockTyped(prismaMock).update).not.toHaveBeenCalled();
+        expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalled();
+      });
+
+      it("should return 422 for a meeting on a PETITIONED add and write nothing", async () => {
+        asAdmin();
+        setupHappyPath();
+        getMeetingRecordMock(prismaMock).findUnique.mockResolvedValue({
+          id: "meeting-1",
+        });
+
+        const response = await POST(
+          createMockRequest(
+            createMockCommitteeData({
+              membershipType: "PETITIONED",
+              meetingRecordId: "meeting-1",
+            }),
+          ),
+        );
+
+        await expectErrorResponse(
+          response,
+          422,
+          "meetingRecordId is only allowed for APPOINTED members",
+        );
+        expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
+        expect(getMembershipMockTyped(prismaMock).create).not.toHaveBeenCalled();
+        expect(getMembershipMockTyped(prismaMock).update).not.toHaveBeenCalled();
+        expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalled();
+      });
     });
 
     // Audit log tests (SRS 1.5c)
