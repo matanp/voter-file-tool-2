@@ -100,6 +100,22 @@ describe("RequestRow", () => {
     expect(alert).toHaveTextContent("Party does not match");
   });
 
+  it("falls back to the warning code when a warning has no message", () => {
+    renderInList(
+      <RequestRow
+        request={{
+          ...REQUEST,
+          submissionMetadata: {
+            eligibilityWarnings: [{ code: "PARTY_MISMATCH" }],
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent("PARTY_MISMATCH");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("[object Object]");
+  });
+
   it("rejects through handleRequest and refreshes the page", async () => {
     const fetchMock = installFetchMock(async () =>
       fetchJsonResponse({ success: true, message: "Request rejected" }),
@@ -158,6 +174,23 @@ describe("PendingExitReportItem layout='row'", () => {
         name: "Reject removal report for Jordan Example",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("renders no details block when there is nothing under the summary", () => {
+    renderInList(
+      <PendingExitReportItem
+        report={{ ...REPORT, removalNotes: null }}
+        canDecide
+        layout="row"
+        onDecided={jest.fn()}
+      />,
+    );
+
+    const row = screen.getByRole("listitem", {
+      name: "Jordan Example · Seat 3",
+    });
+    // Only the summary line; no empty details wrapper adding padding.
+    expect(row.children).toHaveLength(1);
   });
 
   it("hides the controls without canDecide", () => {

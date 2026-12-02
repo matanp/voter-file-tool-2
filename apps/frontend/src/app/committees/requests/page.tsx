@@ -166,8 +166,8 @@ const CommitteeRequests: React.FC = async () => {
     0,
   );
 
-  // The heading stays at the same spot in both branches so React keeps the
-  // element across router.refresh(): Exit Report decisions focus it.
+  // The heading must stay mounted across router.refresh() (including when the
+  // list empties) so React keeps the element: Exit Report decisions focus it.
   const heading = (
     <h1 id={REQUESTS_HEADING_ID} tabIndex={-1} className="text-lg font-semibold outline-none">
       Pending requests
@@ -219,11 +219,7 @@ const CommitteeRequests: React.FC = async () => {
                   >
                     <span>{getCommitteeName(committeeList)}</span>
                     <span className="text-xs font-normal text-muted-foreground">
-                      {countLabel(
-                        submissions.length + exitReports.length,
-                        "pending",
-                        "pending",
-                      )}
+                      {submissions.length + exitReports.length} pending
                     </span>
                   </h2>
                   <div className="divide-y rounded-md border bg-white text-sm">
