@@ -746,7 +746,12 @@ describe("/api/committee/add", () => {
           ),
         );
 
-        await expectErrorResponse(response, 422, "Invalid meetingRecordId");
+        expect(response.status).toBe(422);
+        await expect(response.json()).resolves.toMatchObject({
+          success: false,
+          error: "Invalid meetingRecordId",
+          fieldErrors: { meetingRecordId: [expect.any(String)] },
+        });
         expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
         expect(getMembershipMockTyped(prismaMock).create).not.toHaveBeenCalled();
         expect(getMembershipMockTyped(prismaMock).update).not.toHaveBeenCalled();
@@ -769,11 +774,12 @@ describe("/api/committee/add", () => {
           ),
         );
 
-        await expectErrorResponse(
-          response,
-          422,
-          "meetingRecordId is only allowed for APPOINTED members",
-        );
+        expect(response.status).toBe(422);
+        await expect(response.json()).resolves.toMatchObject({
+          success: false,
+          error: "meetingRecordId is only allowed for APPOINTED members",
+          fieldErrors: { meetingRecordId: [expect.any(String)] },
+        });
         expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
         expect(getMembershipMockTyped(prismaMock).create).not.toHaveBeenCalled();
         expect(getMembershipMockTyped(prismaMock).update).not.toHaveBeenCalled();
