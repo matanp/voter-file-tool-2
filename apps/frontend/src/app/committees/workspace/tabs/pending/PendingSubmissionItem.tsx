@@ -86,6 +86,8 @@ export function PendingSubmissionItem({
   const ids = useId();
   const [accepting, setAccepting] = useState(false);
   const [meetingId, setMeetingId] = useState("");
+  /** The picker's create step is open: it has its own Create and Cancel. */
+  const [creatingMeeting, setCreatingMeeting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState<PendingDecision | null>(null);
   /** Set once the server took the decision; the refreshed detail drops the item. */
@@ -188,24 +190,27 @@ export function PendingSubmissionItem({
                 label="Meeting"
                 emptyLabel="Choose a meeting…"
                 disabled={busy}
+                onCreatingChange={setCreatingMeeting}
               />
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => void decide("accept")}
-                  disabled={busy || meetingId === ""}
-                >
-                  {inFlight === "accept" ? "Accepting…" : "Confirm accept"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setAccepting(false)}
-                  disabled={busy}
-                >
-                  Cancel
-                </Button>
-              </div>
+              {!creatingMeeting && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => void decide("accept")}
+                    disabled={busy || meetingId === ""}
+                  >
+                    {inFlight === "accept" ? "Accepting…" : "Confirm accept"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setAccepting(false)}
+                    disabled={busy}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              )}
             </>
           )}
           {!accepting && (

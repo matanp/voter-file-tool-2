@@ -447,6 +447,11 @@ export function AddMemberFlow({
             {fieldError("overrideReason")}
           </div>
         )}
+        {creatingMeeting && (
+          <p id={`${id}-creating-meeting`} className="text-sm text-slate-600 dark:text-slate-400">
+            Create the meeting or cancel it to continue.
+          </p>
+        )}
       </div>
     );
     footer = (
@@ -454,7 +459,12 @@ export function AddMemberFlow({
         <Button type="button" variant="outline" onClick={() => goToStep("review")}>
           Back
         </Button>
-        <Button type="button" disabled={!canContinue} onClick={continueFromDetails}>
+        <Button
+          type="button"
+          disabled={!canContinue}
+          aria-describedby={creatingMeeting ? `${id}-creating-meeting` : undefined}
+          onClick={continueFromDetails}
+        >
           Continue
         </Button>
       </>

@@ -449,8 +449,12 @@ describe("PendingTab (Admin)", () => {
     await waitFor(() => expect(meeting).toBeEnabled());
     await userEvent.selectOptions(meeting, "meet-1");
     await userEvent.selectOptions(meeting, "New meeting…");
-    // The create step owns the choice until it closes.
-    expect(screen.getByRole("button", { name: "Confirm accept" })).toBeDisabled();
+    // The picker stays usable and says what's happening; the create step has
+    // the only Create and Cancel, so the accept row steps aside.
+    expect(meeting).toBeEnabled();
+    expect(meeting).toHaveDisplayValue("New meeting…");
+    expect(screen.queryByRole("button", { name: "Confirm accept" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
 
     const step = screen.getByRole("group", { name: "New meeting" });
     await userEvent.type(within(step).getByLabelText("Meeting date"), "2026-06-03");
@@ -464,6 +468,22 @@ describe("PendingTab (Admin)", () => {
     // Cancel restores the earlier choice and focus.
     expect(meeting).toHaveValue("meet-1");
     expect(meeting).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Confirm accept" })).toBeEnabled();
+  });
+
+  it("closes the create step and takes the choice when another meeting is picked", async () => {
+    serve();
+    renderTab([ADMIN_SUBMISSION]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Accept Jane Doe" }));
+    const meeting = screen.getByRole("combobox", { name: "Meeting" });
+    await waitFor(() => expect(meeting).toBeEnabled());
+    await userEvent.selectOptions(meeting, "New meeting…");
+    expect(screen.getByRole("group", { name: "New meeting" })).toBeInTheDocument();
+
+    await userEvent.selectOptions(meeting, "meet-2");
+    expect(screen.queryByRole("group", { name: "New meeting" })).not.toBeInTheDocument();
+    expect(meeting).toHaveValue("meet-2");
     expect(screen.getByRole("button", { name: "Confirm accept" })).toBeEnabled();
   });
 });

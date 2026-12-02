@@ -81,9 +81,9 @@ export function NewMeetingStep({
       aria-busy={submitting || undefined}
       className="grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900"
     >
-      <p id={titleId} className="text-sm font-medium">
+      <h4 id={titleId} className="text-sm font-semibold">
         New meeting
-      </p>
+      </h4>
       <div className="grid gap-2">
         <Label htmlFor={dateProps.id}>Meeting date</Label>
         <Input
@@ -101,7 +101,7 @@ export function NewMeetingStep({
             fieldErrors.clear(["meetingDate"]);
           }}
           onKeyDown={submitOnEnter}
-          className="aria-[invalid=true]:border-red-600 dark:border-slate-800 dark:bg-slate-950"
+          className="aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus-visible:ring-red-600 dark:border-slate-800 dark:bg-slate-950"
         />
         {fieldError("meetingDate")}
       </div>
