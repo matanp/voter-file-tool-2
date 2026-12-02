@@ -43,12 +43,15 @@ export type PendingSubmissionItemProps = {
   onDecided: (submission: PendingMembership, decision: PendingDecision) => void;
 };
 
-export function personName(p: { firstName: string; lastName: string }): string {
-  return `${p.firstName} ${p.lastName}`.trim() || "Unnamed voter";
+export function personName(p: {
+  firstName: string | null;
+  lastName: string | null;
+}): string {
+  return `${p.firstName ?? ""} ${p.lastName ?? ""}`.trim() || "Unnamed voter";
 }
 
 /** `eligibilityWarnings` entries are untyped snapshots; show their message. */
-function warningText(warning: unknown): string {
+export function warningText(warning: unknown): string {
   if (warning && typeof warning === "object") {
     const w = warning as { message?: unknown; code?: unknown };
     if (typeof w.message === "string") return w.message;
@@ -134,12 +137,12 @@ export function PendingSubmissionItem({
             · VRCNUM {submission.voterRecordId}
           </span>
         </p>
-        <p className="text-slate-600 dark:text-slate-400">
+        <p className="text-slate-600">
           Submitted {formatCalendarDateForDisplay(submission.submittedAt)}
           {submittedByText(submission, canDecide)}
         </p>
         {submission.replacementFor && (
-          <p className="text-slate-600 dark:text-slate-400">
+          <p className="text-slate-600">
             Replaces {personName(submission.replacementFor)}
           </p>
         )}
@@ -153,7 +156,7 @@ export function PendingSubmissionItem({
 
       {canDecide &&
         (warnings.length > 0 ? (
-          <div className="rounded border border-amber-300 bg-amber-50 p-2 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+          <div className="rounded border border-amber-300 bg-amber-50 p-2 text-amber-900">
             <p className="font-medium">
               Eligibility: {warnings.length}{" "}
               {warnings.length === 1 ? "warning" : "warnings"} at submission
@@ -165,7 +168,7 @@ export function PendingSubmissionItem({
             </ul>
           </div>
         ) : (
-          <p className="text-slate-600 dark:text-slate-400">
+          <p className="text-slate-600">
             Eligibility: no warnings at submission
           </p>
         ))}
@@ -189,7 +192,7 @@ export function PendingSubmissionItem({
                   value={meetingId}
                   onChange={(e) => setMeetingId(e.target.value)}
                   disabled={busy || meetings.status !== "ready"}
-                  className="h-9 max-w-full rounded-md border border-slate-200 bg-white px-2 dark:border-slate-800 dark:bg-slate-950"
+                  className="h-9 max-w-full rounded-md border border-slate-200 bg-white px-2"
                 >
                   <option value="">
                     {meetings.status === "ready"
@@ -222,7 +225,7 @@ export function PendingSubmissionItem({
             </div>
           )}
           {accepting && meetings.status === "error" && (
-            <p role="alert" className="text-red-700 dark:text-red-400">
+            <p role="alert" className="text-red-700">
               {meetings.error}.{" "}
               <button type="button" className="underline" onClick={onLoadMeetings}>
                 Try again
@@ -232,7 +235,7 @@ export function PendingSubmissionItem({
           {accepting &&
             meetings.status === "ready" &&
             meetings.meetings.length === 0 && (
-              <p className="text-slate-600 dark:text-slate-400">
+              <p className="text-slate-600">
                 No meeting records yet. Create one in{" "}
                 <Link href="/admin/meetings" className="underline">
                   Meetings
@@ -262,7 +265,7 @@ export function PendingSubmissionItem({
             </div>
           )}
           {error && (
-            <p role="alert" className="text-red-700 dark:text-red-400">
+            <p role="alert" className="text-red-700">
               {error}
             </p>
           )}
