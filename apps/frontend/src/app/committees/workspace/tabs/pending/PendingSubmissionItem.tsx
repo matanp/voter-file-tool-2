@@ -180,7 +180,7 @@ export function PendingSubmissionItem({
       {canDecide && !decided && (
         <div className="space-y-2">
           {accepting && (
-            <div className="space-y-2">
+            <>
               <MeetingPicker
                 meetings={meetings}
                 value={meetingId}
@@ -206,7 +206,7 @@ export function PendingSubmissionItem({
                   Cancel
                 </Button>
               </div>
-            </div>
+            </>
           )}
           {!accepting && (
             <div className="flex flex-wrap gap-2">

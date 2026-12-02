@@ -660,11 +660,14 @@ const meetingIsoDateString = z
     { message: "Meeting date must be a valid date" },
   );
 
+/** The longest meeting notes `createMeetingSchema` accepts. */
+export const MEETING_NOTES_MAX = 2000;
+
 export const createMeetingSchema = z
   .object({
     meetingDate: meetingIsoDateString,
     meetingType: z.nativeEnum(MeetingType).optional(),
-    notes: z.string().trim().max(2000).optional(),
+    notes: z.string().trim().max(MEETING_NOTES_MAX).optional(),
   })
   .strict();
 

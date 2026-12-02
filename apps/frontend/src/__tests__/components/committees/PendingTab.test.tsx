@@ -406,7 +406,7 @@ describe("PendingTab (Admin)", () => {
     expect(date).toHaveAccessibleDescription("Enter the meeting date.");
 
     await userEvent.type(date, "2026-06-03");
-    await userEvent.click(within(step).getByRole("radio", { name: "Other" }));
+    await userEvent.click(within(step).getByRole("radio", { name: "Other meeting" }));
     await userEvent.type(within(step).getByLabelText("Notes (optional)"), "Special session");
     await userEvent.click(within(step).getByRole("button", { name: "Create meeting" }));
 

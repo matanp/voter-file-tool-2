@@ -4,6 +4,7 @@ import { PrivilegeLevel, Prisma } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { committeeDataSchema } from "~/lib/validations/committee";
 import { validateRequest } from "~/app/api/lib/validateRequest";
+import { meetingRecordExists } from "~/app/api/lib/meetingRecords";
 import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
@@ -87,11 +88,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
 
   try {
     if (meetingRecordId) {
-      const meetingRecord = await prisma.meetingRecord.findUnique({
-        where: { id: meetingRecordId },
-        select: { id: true },
-      });
-      if (!meetingRecord) {
+      if (!(await meetingRecordExists(meetingRecordId))) {
         return NextResponse.json(
           {
             success: false,
