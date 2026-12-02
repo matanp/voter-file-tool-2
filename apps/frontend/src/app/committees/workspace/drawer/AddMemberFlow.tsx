@@ -124,14 +124,6 @@ function detailFieldErrors(
   return errors;
 }
 
-/**
- * `POST /api/committee/add` answers an unknown meeting with a plain 422 (no
- * `fieldErrors`); the flow shows it beside the picker in these words.
- */
-const SERVER_UNKNOWN_MEETING = "Invalid meetingRecordId";
-const UNKNOWN_MEETING_MESSAGE =
-  "This meeting record no longer exists. Choose another meeting, or No meeting.";
-
 const EMPTY_DETAILS: Details = {
   membershipType: "APPOINTED",
   meetingRecordId: "",
@@ -255,14 +247,6 @@ export function AddMemberFlow({
     // A step-3 field the endpoint rejected goes back to step 3, beside its field.
     const errors =
       submitFailure.kind === "error" ? detailFieldErrors(submitFailure.fieldErrors) : {};
-    if (
-      submitFailure.kind === "error" &&
-      meetingRecordId &&
-      !errors.meetingRecordId &&
-      submitFailure.message === SERVER_UNKNOWN_MEETING
-    ) {
-      errors.meetingRecordId = UNKNOWN_MEETING_MESSAGE;
-    }
     if (detailErrors.show(errors)) goToStep("details");
     else detailErrors.focusAlert();
   };

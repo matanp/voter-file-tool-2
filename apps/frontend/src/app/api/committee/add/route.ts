@@ -70,6 +70,9 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
       {
         success: false,
         error: "meetingRecordId is only allowed for APPOINTED members",
+        fieldErrors: {
+          meetingRecordId: ["Petitioned members aren't seated at a meeting."],
+        },
       },
       { status: 422 },
     );
@@ -90,7 +93,15 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
       });
       if (!meetingRecord) {
         return NextResponse.json(
-          { success: false, error: "Invalid meetingRecordId" },
+          {
+            success: false,
+            error: "Invalid meetingRecordId",
+            fieldErrors: {
+              meetingRecordId: [
+                "This meeting record no longer exists. Choose another meeting, or No meeting.",
+              ],
+            },
+          },
           { status: 422 },
         );
       }

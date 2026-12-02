@@ -942,22 +942,13 @@ describe("CommitteeActionDrawer: Admin add, meeting (ticket 07)", () => {
     );
   });
 
-  it.each([
-    [
-      "the route's unknown-meeting 422",
-      { success: false, error: "Invalid meetingRecordId" },
-      "This meeting record no longer exists. Choose another meeting, or No meeting.",
-    ],
-    [
-      "a meetingRecordId field error",
-      {
-        success: false,
-        error: "Invalid request data",
-        fieldErrors: { meetingRecordId: ["Meeting is not valid"] },
-      },
-      "Meeting is not valid",
-    ],
-  ])("returns to step 3 beside the picker on %s", async (_label, errorBody, message) => {
+  it("returns to step 3 beside the picker on a meetingRecordId field error", async () => {
+    const message = "This meeting record no longer exists.";
+    const errorBody = {
+      success: false,
+      error: "Invalid meetingRecordId",
+      fieldErrors: { meetingRecordId: [message] },
+    };
     serve({
       "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
       "/api/committee/eligibility": [{ body: preflight() }],
