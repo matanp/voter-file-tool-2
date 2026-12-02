@@ -9,15 +9,13 @@
  * record to `POST /api/admin/meetings` and adds it to this list, so every
  * picker sharing the hook's result offers it at once.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer } from "react";
 import { z } from "zod";
-import type { MeetingType } from "@prisma/client";
-import {
-  fieldErrorsSchema,
-  firstFieldMessages,
-} from "@voter-file-tool/shared-validators";
+import { MeetingType } from "@prisma/client";
 
 import { formatCalendarDateForDisplay } from "~/lib/dateUtils";
+import { createMeetingSchema, type CreateMeetingData } from "~/lib/validations/committee";
+import { errorMessage, firstFieldErrors, readJson } from "../apiJson";
 
 /** The newest meetings offered; older ones are a bulk-review job for Meetings. */
 export const MEETING_OPTIONS_LIMIT = 20;
@@ -25,10 +23,16 @@ export const MEETING_OPTIONS_LIMIT = 20;
 export const MEETINGS_URL = `/api/admin/meetings?limit=${MEETING_OPTIONS_LIMIT}`;
 export const CREATE_MEETING_URL = "/api/admin/meetings";
 
+/** How a meeting type reads in a picker option and in the create step. */
+export const MEETING_TYPE_LABELS: Record<MeetingType, string> = {
+  [MeetingType.EXECUTIVE_COMMITTEE]: "Executive committee",
+  [MeetingType.OTHER]: "Other meeting",
+};
+
 const meetingSchema = z.object({
   id: z.string(),
   meetingDate: z.string(),
-  meetingType: z.string(),
+  meetingType: z.nativeEnum(MeetingType),
 });
 type MeetingRecordSummary = z.infer<typeof meetingSchema>;
 
@@ -39,15 +43,17 @@ export type MeetingOption = { id: string; label: string; meetingDate: string };
 
 export type MeetingListStatus = "idle" | "loading" | "ready" | "error";
 
-/** What `POST /api/admin/meetings` takes. */
+/** A field of `POST /api/admin/meetings`. */
+export type NewMeetingField = keyof CreateMeetingData;
+const NEW_MEETING_FIELDS: readonly NewMeetingField[] = createMeetingSchema.keyof().options;
+
+/** What the create step sends. */
 export type NewMeetingInput = {
   /** `YYYY-MM-DD`. */
   meetingDate: string;
   meetingType: MeetingType;
   notes?: string;
 };
-
-export type NewMeetingField = keyof NewMeetingInput;
 
 export type CreateMeetingResult =
   | { ok: true; meeting: MeetingOption }
@@ -64,25 +70,17 @@ export type MeetingOptions = {
   error: string | null;
   /** Loaded and created meetings, newest meeting date first. */
   meetings: MeetingOption[];
-  /** Starts the load if it has not started. */
+  /** Starts the load if it has not started, or again after a failure. */
   load: () => void;
-  /** Loads again after a failure. */
-  retry: () => void;
   /** Creates a meeting record and adds it to `meetings`. */
   create: (input: NewMeetingInput) => Promise<CreateMeetingResult>;
 };
 
-const MEETING_TYPE_LABELS: Record<string, string> = {
-  EXECUTIVE_COMMITTEE: "Executive committee",
-  OTHER: "Other meeting",
-};
-
 export function meetingLabel(meeting: {
   meetingDate: string;
-  meetingType: string;
+  meetingType: MeetingType;
 }): string {
-  const type = MEETING_TYPE_LABELS[meeting.meetingType] ?? meeting.meetingType;
-  return `${formatCalendarDateForDisplay(meeting.meetingDate)} · ${type}`;
+  return `${formatCalendarDateForDisplay(meeting.meetingDate)} · ${MEETING_TYPE_LABELS[meeting.meetingType]}`;
 }
 
 function toOption(meeting: MeetingRecordSummary): MeetingOption {
@@ -104,14 +102,6 @@ function mergeOptions(created: MeetingOption[], loaded: MeetingOption[]): Meetin
   });
   // Array.prototype.sort is stable, so equal dates keep created-first order.
   return all.sort((a, b) => dateValue(b) - dateValue(a));
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return (await response.json()) as unknown;
-  } catch {
-    return null;
-  }
 }
 
 async function postMeeting(input: NewMeetingInput): Promise<CreateMeetingResult> {
@@ -140,40 +130,64 @@ async function postMeeting(input: NewMeetingInput): Promise<CreateMeetingResult>
     if (parsed.success) return { ok: true, meeting: toOption(parsed.data.meeting) };
     return { ok: false, message: "The server sent an unexpected reply", fieldErrors: {} };
   }
-  const failure = (body ?? {}) as { error?: unknown; fieldErrors?: unknown };
-  const parsedFieldErrors = fieldErrorsSchema.safeParse(failure.fieldErrors);
+  const serverFieldErrors = firstFieldErrors(body);
   const fieldErrors: Partial<Record<NewMeetingField, string>> = {};
-  if (parsedFieldErrors.success) {
-    const first = firstFieldMessages(parsedFieldErrors.data);
-    for (const field of ["meetingDate", "meetingType", "notes"] as const) {
-      if (first[field]) fieldErrors[field] = first[field];
-    }
+  for (const field of NEW_MEETING_FIELDS) {
+    const message = serverFieldErrors[field];
+    if (message) fieldErrors[field] = message;
   }
   return {
     ok: false,
-    message:
-      typeof failure.error === "string" && failure.error
-        ? failure.error
-        : `Request failed with status ${response.status}`,
+    message: errorMessage(body, `Request failed with status ${response.status}`),
     fieldErrors,
   };
 }
 
+type ListState = {
+  status: MeetingListStatus;
+  error: string | null;
+  loaded: MeetingOption[];
+  created: MeetingOption[];
+  /** Bumped to start a fetch; 0 until the first `load`. */
+  generation: number;
+};
+
+type ListAction =
+  | { type: "load" }
+  | { type: "loaded"; meetings: MeetingOption[] }
+  | { type: "failed"; error: string }
+  | { type: "created"; meeting: MeetingOption };
+
+function listReducer(state: ListState, action: ListAction): ListState {
+  switch (action.type) {
+    case "load":
+      // Only from idle or after a failure; a load in flight or done stays put.
+      if (state.status !== "idle" && state.status !== "error") return state;
+      return { ...state, status: "loading", error: null, generation: state.generation + 1 };
+    case "loaded":
+      return { ...state, status: "ready", loaded: action.meetings };
+    case "failed":
+      return { ...state, status: "error", error: action.error };
+    case "created":
+      return { ...state, created: [action.meeting, ...state.created] };
+  }
+}
+
+const INITIAL_STATE: ListState = {
+  status: "idle",
+  error: null,
+  loaded: [],
+  created: [],
+  generation: 0,
+};
+
 export function useMeetingOptions(): MeetingOptions {
-  const [status, setStatus] = useState<MeetingListStatus>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState<MeetingOption[]>([]);
-  const [created, setCreated] = useState<MeetingOption[]>([]);
-  const [generation, setGeneration] = useState(0);
-  // Read by the stable `load`/`retry`, so pickers can call them from a mount effect.
-  const statusRef = useRef<MeetingListStatus>("idle");
+  const [state, dispatch] = useReducer(listReducer, INITIAL_STATE);
+  const { status, error, loaded, created, generation } = state;
 
   useEffect(() => {
     if (generation === 0) return;
     const controller = new AbortController();
-    statusRef.current = "loading";
-    setStatus("loading");
-    setError(null);
     void (async () => {
       try {
         const response = await fetch(MEETINGS_URL, {
@@ -185,41 +199,31 @@ export function useMeetingOptions(): MeetingOptions {
         }
         const { meetings } = meetingsResponseSchema.parse(await response.json());
         if (controller.signal.aborted) return;
-        setLoaded(meetings.map(toOption));
-        statusRef.current = "ready";
-        setStatus("ready");
+        dispatch({ type: "loaded", meetings: meetings.map(toOption) });
       } catch (err) {
         if (controller.signal.aborted) return;
-        statusRef.current = "error";
-        setStatus("error");
-        setError(err instanceof Error ? err.message : "Could not load meetings");
+        dispatch({
+          type: "failed",
+          error: err instanceof Error ? err.message : "Could not load meetings",
+        });
       }
     })();
     return () => controller.abort();
   }, [generation]);
 
-  const load = useCallback(() => {
-    if (statusRef.current !== "idle") return;
-    statusRef.current = "loading";
-    setGeneration((g) => g + 1);
-  }, []);
-
-  const retry = useCallback(() => {
-    if (statusRef.current !== "error") return;
-    statusRef.current = "loading";
-    setGeneration((g) => g + 1);
-  }, []);
+  // `dispatch` never changes, so pickers can call `load` from a mount effect.
+  const load = useCallback(() => dispatch({ type: "load" }), []);
 
   const create = useCallback(async (input: NewMeetingInput) => {
     const result = await postMeeting(input);
-    if (result.ok) setCreated((prev) => [result.meeting, ...prev]);
+    if (result.ok) dispatch({ type: "created", meeting: result.meeting });
     return result;
   }, []);
 
   const meetings = useMemo(() => mergeOptions(created, loaded), [created, loaded]);
 
   return useMemo(
-    () => ({ status, error, meetings, load, retry, create }),
-    [status, error, meetings, load, retry, create],
+    () => ({ status, error, meetings, load, create }),
+    [status, error, meetings, load, create],
   );
 }

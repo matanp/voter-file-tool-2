@@ -22,13 +22,12 @@ import { actionName, errorCode, track } from "~/lib/analytics";
 // The client-safe entry point: the package root also exports PrismaClient.
 import { committeeResidencySearchFilter } from "@voter-file-tool/shared-prisma/committeeResidency";
 import {
-  fieldErrorsSchema,
-  firstFieldMessages,
   normalizeSearchQuery,
   searchableFieldEnum,
   type SearchQueryField,
 } from "@voter-file-tool/shared-validators";
 
+import { errorMessage, firstFieldErrors, readJson } from "./apiJson";
 import type { EligibilityWarning } from "~/lib/eligibility";
 import {
   LETTER_MAX_BYTES,
@@ -615,23 +614,6 @@ export function resetExitInstructionsCache(): void {
 
 // --- Plumbing ----------------------------------------------------------------------
 
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return (await response.json()) as unknown;
-  } catch {
-    return null;
-  }
-}
-
-function errorMessage(body: unknown, fallback: string): string {
-  if (body && typeof body === "object") {
-    const { error, message } = body as { error?: unknown; message?: unknown };
-    if (typeof error === "string" && error) return error;
-    if (typeof message === "string" && message) return message;
-  }
-  return fallback;
-}
-
 /** POSTs a record search; throws the API's error (or `fallback`) on failure. */
 async function postRecordSearch(
   query: SearchQueryField[],
@@ -703,10 +685,7 @@ async function postJson(
       http_status: response.status,
     });
     // A validation 422 (`validateRequest`) names its fields; keep the first message of each.
-    const parsedFieldErrors = fieldErrorsSchema.safeParse(failure?.fieldErrors);
-    const fieldErrors = parsedFieldErrors.success
-      ? firstFieldMessages(parsedFieldErrors.data)
-      : {};
+    const fieldErrors = firstFieldErrors(json);
     return {
       ok: false,
       kind: "error",

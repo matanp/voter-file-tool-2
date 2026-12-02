@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { validateRequest } from "~/app/api/lib/validateRequest";
+import { meetingRecordExists } from "~/app/api/lib/meetingRecords";
 import { getGovernanceConfig, isActiveMembershipPerTermConflict } from "~/app/api/lib/committeeValidation";
 import {
   confirmSubmittedMembership,
@@ -74,12 +75,7 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
         );
       }
 
-      const meetingRecord = await prisma.meetingRecord.findUnique({
-        where: { id: meetingRecordId },
-        select: { id: true },
-      });
-
-      if (!meetingRecord) {
+      if (!(await meetingRecordExists(meetingRecordId))) {
         return NextResponse.json(
           { error: "Invalid meetingRecordId" },
           { status: 422 },

@@ -164,9 +164,10 @@ export function AddMemberFlow({
   // Loaded when the step-3 picker first shows; kept across steps.
   const meetings = useMeetingOptions();
   const [creatingMeeting, setCreatingMeeting] = useState(false);
-  /** The meeting this submission carries: Appointed direct adds only. */
-  const meetingRecordId =
-    isAdd && details.membershipType === "APPOINTED" ? details.meetingRecordId : "";
+  /** Only an Appointed direct add is seated at a meeting. */
+  const offersMeeting = isAdd && details.membershipType === "APPOINTED";
+  /** The meeting the add will send; `""` sends none. */
+  const sentMeetingId = offersMeeting ? details.meetingRecordId : "";
   // The submit button shows the selected candidate, so `candidate` is who was sent.
   const { submitting, failure, clearFailure, run } = useActionSubmit((message) =>
     onSuccess(message, isAdd ? candidate?.VRCNUM : undefined),
@@ -222,7 +223,7 @@ export function AddMemberFlow({
       submitCandidate(action, mode, {
         candidateId: selected.VRCNUM,
         ...(isAdd ? { membershipType: details.membershipType } : { notes: details.notes }),
-        ...(meetingRecordId ? { meetingRecordId } : {}),
+        ...(sentMeetingId ? { meetingRecordId: sentMeetingId } : {}),
         email: details.email,
         phone: details.phone,
         ...(overriding ? { overrideReason: details.overrideReason } : {}),
@@ -386,7 +387,7 @@ export function AddMemberFlow({
             </RadioGroup>
           </div>
         )}
-        {isAdd && details.membershipType === "APPOINTED" && (
+        {offersMeeting && (
           <MeetingPicker
             meetings={meetings}
             value={details.meetingRecordId}
@@ -476,7 +477,7 @@ export function AddMemberFlow({
         "Membership type",
         details.membershipType === "PETITIONED" ? "Petitioned" : "Appointed",
       ]);
-      const meeting = meetings.meetings.find((m) => m.id === meetingRecordId);
+      const meeting = meetings.meetings.find((m) => m.id === sentMeetingId);
       if (meeting) rows.push(["Meeting", meeting.label]);
     }
     if (contact) rows.push(["Contact", contact]);
