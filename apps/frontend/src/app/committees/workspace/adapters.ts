@@ -263,6 +263,8 @@ export type CandidateDetails = {
   candidateId: string;
   /** Admin add only; `requestAdd` has no membership type. */
   membershipType?: MembershipType;
+  /** Admin add only: the meeting that appointed the member (Appointed only). */
+  meetingRecordId?: string;
   email?: string;
   phone?: string;
   /** Submissions only: notes for the reviewer. */
@@ -301,6 +303,7 @@ function addBody(committee: CommitteeRef, details: CandidateDetails): AddBody {
     electionDistrict: committee.electionDistrict,
     memberId: details.candidateId,
     ...(details.membershipType ? { membershipType: details.membershipType } : {}),
+    ...(details.meetingRecordId ? { meetingRecordId: details.meetingRecordId } : {}),
     ...(overrideReason ? { forceAdd: true, overrideReason } : {}),
     ...trimmedOrOmit("email", details.email),
     ...trimmedOrOmit("phone", details.phone),

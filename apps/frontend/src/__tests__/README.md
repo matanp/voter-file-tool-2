@@ -285,6 +285,7 @@ The `createAuthTestSuite()` function automatically generates the following test 
 - **Authentication**: Admin privileges required
 - **Test Coverage**:
   - Successful member addition
+  - Optional appointing meeting (`meetingRecordId`): saved and audited; rejected when unknown or with PETITIONED
   - Creating new committees
   - Validation errors
   - Authentication failures

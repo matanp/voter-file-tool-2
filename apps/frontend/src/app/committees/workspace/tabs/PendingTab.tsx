@@ -33,7 +33,7 @@ import {
   personName,
   type PendingDecision,
 } from "./pending/PendingSubmissionItem";
-import { useMeetingOptions } from "./pending/useMeetingOptions";
+import { useMeetingOptions } from "../meetings/useMeetingOptions";
 import type { CommitteeTabProps } from "./types";
 
 export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
@@ -99,7 +99,6 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
               submission={submission}
               canDecide={canDecide}
               meetings={meetings}
-              onLoadMeetings={meetings.load}
               onDecided={onDecided}
             />
           ))}

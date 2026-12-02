@@ -42,6 +42,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
     electionDistrict,
     memberId,
     membershipType = "APPOINTED",
+    meetingRecordId,
     forceAdd,
     overrideReason,
     email,
@@ -63,6 +64,17 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
   const userId = session.user.id;
   const userRole = session.user.privilegeLevel;
 
+  // Petitioned members are seated by the primary, not by a meeting.
+  if (meetingRecordId && membershipType === "PETITIONED") {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "meetingRecordId is only allowed for APPOINTED members",
+      },
+      { status: 422 },
+    );
+  }
+
   const legDistrictForDb = toDbSentinelValue(legDistrict);
   const isAdmin = userRole === PrivilegeLevel.Admin;
   const eligibilityOptions =
@@ -71,6 +83,19 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
       : undefined;
 
   try {
+    if (meetingRecordId) {
+      const meetingRecord = await prisma.meetingRecord.findUnique({
+        where: { id: meetingRecordId },
+        select: { id: true },
+      });
+      if (!meetingRecord) {
+        return NextResponse.json(
+          { success: false, error: "Invalid meetingRecordId" },
+          { status: 422 },
+        );
+      }
+    }
+
     const activeTermId = await getActiveTermId();
     const config = await getGovernanceConfig();
 
@@ -146,6 +171,9 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
       eligibilityWarnings.length > 0
         ? { ...auditMetadata, eligibilityWarnings }
         : auditMetadata;
+    const auditMetadataWithMeeting = meetingRecordId
+      ? { ...auditMetadataWithWarnings, meetingRecordId }
+      : auditMetadataWithWarnings;
 
     const voterRecord = await prisma.voterRecord.findUnique({
       where: { VRCNUM: memberId },
@@ -245,6 +273,8 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
                 petitionVoteCount: null,
                 petitionPrimaryDate: null,
                 ...CLEARED_LETTER_FIELDS,
+                // An earlier cycle's meeting doesn't describe this activation.
+                meetingRecordId: meetingRecordId ?? null,
                 submissionMetadata: metadataForDbOrUndefined,
               },
             }
@@ -254,13 +284,14 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
               data: {
                 voterRecordId: memberId,
                 activatedAt: new Date(),
+                meetingRecordId,
                 submissionMetadata: metadataForDbOrUndefined,
               },
             },
       );
       const { seatNumber } = activation;
       const auditMetadataWithSubject = mergeAuditMetadata(
-        auditMetadataWithWarnings as Record<string, unknown> | undefined,
+        auditMetadataWithMeeting as Record<string, unknown> | undefined,
         buildMembershipAuditSubject({
           voterRecord,
           committee,
