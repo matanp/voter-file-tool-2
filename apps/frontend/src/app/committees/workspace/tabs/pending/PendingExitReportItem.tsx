@@ -33,6 +33,7 @@ import {
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
 import { Badge } from "~/components/ui/badge";
+import { StatusBadge } from "~/components/ui/status-badge";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
@@ -146,7 +147,15 @@ export function PendingExitReportItem({
     </p>
   );
 
-  const adminDetails = canDecide && (
+  const hasAdminDetails =
+    canDecide &&
+    (Boolean(report.removalReason) ||
+      Boolean(report.removalNotes) ||
+      (report.kind === "RESIGNATION" &&
+        (report.resignationDateReceived != null ||
+          report.resignationMethod != null)));
+
+  const adminDetails = hasAdminDetails && (
     <div className="space-y-0.5">
       {report.removalReason && (
         <p>
@@ -289,14 +298,7 @@ export function PendingExitReportItem({
         busy={busy}
         name={name}
         seatNumber={report.seatNumber}
-        chip={
-          <Badge
-            variant={report.kind === "REMOVAL" ? "outline" : "secondary"}
-            hoverable={false}
-          >
-            {kindLabel}
-          </Badge>
-        }
+        chip={<StatusBadge>{kindLabel}</StatusBadge>}
         meta={
           <>
             Reported {formatInstantDateForDisplay(report.reportedAt)}
@@ -304,10 +306,12 @@ export function PendingExitReportItem({
           </>
         }
         details={
-          <>
-            {letterLine}
-            {adminDetails}
-          </>
+          letterLine || adminDetails ? (
+            <>
+              {letterLine}
+              {adminDetails}
+            </>
+          ) : undefined
         }
         actions={
           canDecide ? (decided ? decidedLine : decisionButtons) : undefined
