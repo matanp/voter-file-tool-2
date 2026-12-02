@@ -38,6 +38,7 @@ import { useApiMutation } from "~/hooks/useApiMutation";
 import { ZodError } from "zod";
 import { parseCalendarDate } from "~/lib/dateUtils";
 import { SearchQueryDisplay } from "~/components/search/SearchQueryDisplay";
+import { useGenerateReport } from "~/hooks/useGenerateReport";
 
 // Utility function to convert API records back to Prisma format for display
 const convertAPIToPrismaRecord = (apiRecord: VoterRecordAPI): VoterRecord => {
@@ -193,10 +194,9 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
     onError: handleFetchDataError,
   });
 
-  const generateReportMutation = useApiMutation<
-    { reportId: string },
+  const generateReportMutation = useGenerateReport<
     GenerateReportData
-  >("/api/generateReport", "POST", {
+  >({
     onSuccess: (data) => {
       setReportId(data.reportId);
       toast({
@@ -554,7 +554,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
       {generateReportMutation.loading && (
         <Card>
           <CardContent className="pt-6">
-            <div className="bg-primary-foreground p-4 rounded-lg">
+            <div className="bg-surface-subtle p-4 rounded-lg">
               <div className="flex items-center space-x-2">
                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
                 <span>Generating document...</span>
