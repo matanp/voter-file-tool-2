@@ -10,12 +10,16 @@ import "@testing-library/jest-dom";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { ActionDrawerStepHeading } from "~/components/ui/action-drawer";
 import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
-import { GroupedList, ListRow } from "~/components/ui/grouped-list";
+import {
+  GroupedList,
+  ListRow,
+  type ListGroup,
+} from "~/components/ui/grouped-list";
 import { RowActionMenu } from "~/components/ui/row-action-menu";
 
 type Item = { id: number; name: string };
 
-const GROUPS = [
+const GROUPS: ListGroup<Item>[] = [
   {
     key: "NORTH TOWN",
     label: "North Town",
@@ -36,7 +40,7 @@ function List({
   onSelect: (id: number) => void;
 }) {
   return (
-    <GroupedList<Item>
+    <GroupedList
       idPrefix="test-list"
       groups={GROUPS}
       getItemKey={(item) => item.id}

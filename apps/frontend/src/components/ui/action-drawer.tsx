@@ -72,7 +72,7 @@ export function ActionDrawer({
           <>
             <SheetHeader className="border-b px-4 py-3 pr-12 text-left">
               <SheetTitle>{title}</SheetTitle>
-              {description !== undefined && (
+              {description !== undefined && description !== null && (
                 <SheetDescription>{description}</SheetDescription>
               )}
             </SheetHeader>

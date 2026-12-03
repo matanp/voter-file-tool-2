@@ -30,6 +30,11 @@
 import React, { useId, useMemo, useRef, useState } from "react";
 import type { MembershipType } from "@prisma/client";
 
+import {
+  ActionDrawerBody,
+  ActionDrawerFooter,
+  ActionDrawerStepHeading,
+} from "~/components/ui/action-drawer";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -58,11 +63,6 @@ import {
   candidateAddress,
   type CandidateSearchState,
 } from "./CandidateSearchStep";
-import {
-  ActionDrawerBody,
-  ActionDrawerFooter,
-  ActionDrawerStepHeading,
-} from "~/components/ui/action-drawer";
 import {
   OutcomeAlert,
   occupantLabel,
