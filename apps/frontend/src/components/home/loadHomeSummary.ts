@@ -20,11 +20,17 @@ import {
 import { summarizeEdRollups } from "~/lib/summarizeEdRollups";
 import { getPresignedReadUrl } from "~/lib/s3Utils";
 import { hasPrivilegeFor } from "~/lib/utils";
+import { openSeats } from "~/app/committees/workspace/gridModel";
 import type { EdRollup, RosterSummary } from "~/lib/validations/committee";
 
 /** How many committees and reports each list shows. */
 export const HOME_COMMITTEE_LIMIT = 5;
 export const HOME_REPORT_LIMIT = 3;
+/**
+ * File links are baked into a server-rendered page that people leave open, so
+ * they last longer than the Reports page's on-demand hour.
+ */
+export const HOME_REPORT_LINK_SECONDS = 12 * 60 * 60;
 
 export type HomeReport = {
   id: string;
@@ -58,10 +64,6 @@ export type HomeSummary =
       reviewQueues: ReviewQueueCounts | null;
       reports: HomeReport[];
     };
-
-function openSeats(rollup: EdRollup): number {
-  return Math.max(0, rollup.totalSeats - rollup.filled);
-}
 
 /** Most open seats first, then most pending; ties keep grid order. */
 export function rankCommittees(rollups: EdRollup[]): EdRollup[] {
@@ -115,7 +117,10 @@ async function loadRecentReports(userId: string): Promise<HomeReport[]> {
       let fileUrl: string | null = null;
       if (report.status === JobStatus.COMPLETED && report.fileKey) {
         try {
-          fileUrl = await getPresignedReadUrl(report.fileKey);
+          fileUrl = await getPresignedReadUrl(
+            report.fileKey,
+            HOME_REPORT_LINK_SECONDS,
+          );
         } catch (error) {
           console.error(`home: no file link for report ${report.id}`, error);
         }

@@ -5,6 +5,7 @@
  */
 import { JobStatus, PrivilegeLevel } from "@prisma/client";
 import {
+  HOME_REPORT_LINK_SECONDS,
   loadHomeSummary,
   rankCommittees,
   reportDisplayTitle,
@@ -235,6 +236,36 @@ describe("loadHomeSummary", () => {
       expect.objectContaining({ id: "r2", fileUrl: null }),
     ]);
     expect(getPresignedReadUrl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("loadHomeSummary report links", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(hasPrivilegeFor).mockReturnValue(false);
+  });
+
+  it("falls back to no link when presigning fails, with a long-lived link otherwise", async () => {
+    prismaMock.report.findMany.mockResolvedValue([
+      {
+        id: "r1",
+        title: "Vacancy report",
+        requestedAt: new Date("2026-11-18T15:00:00Z"),
+        status: JobStatus.COMPLETED,
+        fileKey: "reports/r1.pdf",
+      },
+    ] as unknown as Awaited<ReturnType<typeof prismaMock.report.findMany>>);
+    jest.mocked(getPresignedReadUrl).mockRejectedValue(new Error("R2 down"));
+
+    const summary = await loadHomeSummary("user-1", PrivilegeLevel.ReadAccess);
+
+    expect(summary.reports).toEqual([
+      expect.objectContaining({ id: "r1", status: JobStatus.COMPLETED, fileUrl: null }),
+    ]);
+    expect(getPresignedReadUrl).toHaveBeenCalledWith(
+      "reports/r1.pdf",
+      HOME_REPORT_LINK_SECONDS,
+    );
   });
 });
 
