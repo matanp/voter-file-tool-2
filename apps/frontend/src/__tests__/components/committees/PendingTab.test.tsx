@@ -9,7 +9,10 @@ import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 
 import { PendingTab } from "~/app/committees/workspace/tabs/PendingTab";
-import { MEETINGS_URL } from "~/app/committees/workspace/tabs/pending/useMeetingOptions";
+import {
+  CREATE_MEETING_URL,
+  MEETINGS_URL,
+} from "~/app/committees/workspace/meetings/useMeetingOptions";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { hasPrivilegeFor } from "~/lib/utils";
 import type * as UtilsModule from "~/lib/utils";
@@ -289,7 +292,12 @@ describe("PendingTab (Admin)", () => {
       within(meeting)
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["Choose a meeting…", "May 1, 2026 · Executive committee", "Mar 15, 2026 · Other meeting"]);
+    ).toEqual([
+      "Choose a meeting…",
+      "May 1, 2026 · Executive committee",
+      "Mar 15, 2026 · Other meeting",
+      "New meeting…",
+    ]);
 
     await userEvent.selectOptions(meeting, "meet-1");
     await userEvent.click(confirm);
@@ -356,6 +364,127 @@ describe("PendingTab (Admin)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Meeting" })).toBeEnabled());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("creates a meeting inline from an empty list and accepts at it", async () => {
+    const created = {
+      id: "meet-new",
+      meetingDate: "2026-06-03T00:00:00.000Z",
+      meetingType: "OTHER",
+      notes: "Special session",
+    };
+    const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === MEETINGS_URL) return jsonResponse({ ...MEETINGS, meetings: [], total: 0 });
+      if (url === CREATE_MEETING_URL && init?.method === "POST") {
+        return jsonResponse({ meeting: created }, 201);
+      }
+      if (url === "/api/committee/handleRequest") return jsonResponse({ message: "ok" });
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const { onRefresh } = renderTab([ADMIN_SUBMISSION, SECOND_SUBMISSION]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Accept Jane Doe" }));
+    const meeting = screen.getByRole("combobox", { name: "Meeting" });
+    await waitFor(() => expect(meeting).toBeEnabled());
+    // No dead end: an empty list offers only the new-meeting choice.
+    expect(within(meeting).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Choose a meeting…",
+      "New meeting…",
+    ]);
+    expect(screen.queryByText(/No meeting records yet/)).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(meeting, "New meeting…");
+    const step = screen.getByRole("group", { name: "New meeting" });
+    const date = within(step).getByLabelText("Meeting date");
+    expect(date).toHaveFocus();
+
+    // The date is required, and says so beside the field.
+    await userEvent.click(within(step).getByRole("button", { name: "Create meeting" }));
+    expect(date).toHaveAttribute("aria-invalid", "true");
+    expect(date).toHaveAccessibleDescription("Enter the meeting date.");
+
+    await userEvent.type(date, "2026-06-03");
+    await userEvent.click(within(step).getByRole("radio", { name: "Other meeting" }));
+    await userEvent.type(within(step).getByLabelText("Notes (optional)"), "Special session");
+    await userEvent.click(within(step).getByRole("button", { name: "Create meeting" }));
+
+    await waitFor(() => expect(meeting).toHaveValue("meet-new"));
+    expect(screen.queryByRole("group", { name: "New meeting" })).not.toBeInTheDocument();
+    expect(meeting).toHaveFocus();
+    const createCall = fetchMock.mock.calls.find(([u]) => String(u) === CREATE_MEETING_URL);
+    expect(JSON.parse(String(createCall?.[1]?.body))).toEqual({
+      meetingDate: "2026-06-03",
+      meetingType: "OTHER",
+      notes: "Special session",
+    });
+
+    // Another accept on the tab shares the list and offers the new meeting.
+    await userEvent.click(screen.getByRole("button", { name: "Accept Sam Roe" }));
+    const samMeeting = within(item("Sam Roe")).getByRole("combobox", { name: "Meeting" });
+    expect(within(samMeeting).getByRole("option", { name: "Jun 3, 2026 · Other meeting" })).toBeInTheDocument();
+
+    await userEvent.click(within(item("Jane Doe")).getByRole("button", { name: "Confirm accept" }));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(decisionBodies(fetchMock)).toEqual([
+      { membershipId: "m-1", acceptOrReject: "accept", meetingRecordId: "meet-new" },
+    ]);
+  });
+
+  it("shows a failed create inline and returns to the picker on Cancel", async () => {
+    const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === MEETINGS_URL) return jsonResponse(MEETINGS);
+      if (url === CREATE_MEETING_URL && init?.method === "POST") {
+        return jsonResponse({ error: "Internal server error" }, 500);
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    renderTab([ADMIN_SUBMISSION]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Accept Jane Doe" }));
+    const meeting = screen.getByRole("combobox", { name: "Meeting" });
+    await waitFor(() => expect(meeting).toBeEnabled());
+    await userEvent.selectOptions(meeting, "meet-1");
+    await userEvent.selectOptions(meeting, "New meeting…");
+    // The picker stays usable and says what's happening; the create step has
+    // the only Create and Cancel, so the accept row steps aside.
+    expect(meeting).toBeEnabled();
+    expect(meeting).toHaveDisplayValue("New meeting…");
+    expect(screen.queryByRole("button", { name: "Confirm accept" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
+
+    const step = screen.getByRole("group", { name: "New meeting" });
+    await userEvent.type(within(step).getByLabelText("Meeting date"), "2026-06-03");
+    await userEvent.click(within(step).getByRole("button", { name: "Create meeting" }));
+    expect(await within(step).findByRole("alert")).toHaveTextContent(
+      "Could not create the meeting: Internal server error",
+    );
+
+    await userEvent.click(within(step).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("group", { name: "New meeting" })).not.toBeInTheDocument();
+    // Cancel restores the earlier choice and focus.
+    expect(meeting).toHaveValue("meet-1");
+    expect(meeting).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Confirm accept" })).toBeEnabled();
+  });
+
+  it("closes the create step and takes the choice when another meeting is picked", async () => {
+    serve();
+    renderTab([ADMIN_SUBMISSION]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Accept Jane Doe" }));
+    const meeting = screen.getByRole("combobox", { name: "Meeting" });
+    await waitFor(() => expect(meeting).toBeEnabled());
+    await userEvent.selectOptions(meeting, "New meeting…");
+    expect(screen.getByRole("group", { name: "New meeting" })).toBeInTheDocument();
+
+    await userEvent.selectOptions(meeting, "meet-2");
+    expect(screen.queryByRole("group", { name: "New meeting" })).not.toBeInTheDocument();
+    expect(meeting).toHaveValue("meet-2");
+    expect(screen.getByRole("button", { name: "Confirm accept" })).toBeEnabled();
   });
 });
 

@@ -151,6 +151,12 @@ export const committeeDataSchema = z
       .positive("Election District must be a positive integer"),
     memberId: z.string().trim().min(1, "Member ID is required"),
     membershipType: z.nativeEnum(MembershipType).optional(),
+    // The meeting that appointed the member; the route rejects it for PETITIONED.
+    meetingRecordId: z
+      .string()
+      .trim()
+      .min(1, "Meeting Record ID cannot be empty when provided")
+      .optional(),
     // SRS §2.1 — Admin override (honored only when user is Admin)
     forceAdd: z.boolean().optional(),
     overrideReason: z.string().trim().max(500).optional(),
@@ -654,11 +660,14 @@ const meetingIsoDateString = z
     { message: "Meeting date must be a valid date" },
   );
 
+/** The longest meeting notes `createMeetingSchema` accepts. */
+export const MEETING_NOTES_MAX = 2000;
+
 export const createMeetingSchema = z
   .object({
     meetingDate: meetingIsoDateString,
     meetingType: z.nativeEnum(MeetingType).optional(),
-    notes: z.string().trim().max(2000).optional(),
+    notes: z.string().trim().max(MEETING_NOTES_MAX).optional(),
   })
   .strict();
 
@@ -1216,6 +1225,8 @@ export const historyEventSchema = z.discriminatedUnion("kind", [
   z.object({
     ...historyEventBase,
     kind: z.literal("activated"),
+    /** Set when an Admin's direct add named the appointing meeting. */
+    meeting: historyMeetingSchema.optional(),
     membershipType: z.nativeEnum(MembershipType).nullable().optional(),
     /** Admin only. */
     overrideReason: z.string().optional(),

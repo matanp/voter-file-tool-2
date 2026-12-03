@@ -22,13 +22,12 @@ import { actionName, errorCode, track } from "~/lib/analytics";
 // The client-safe entry point: the package root also exports PrismaClient.
 import { committeeResidencySearchFilter } from "@voter-file-tool/shared-prisma/committeeResidency";
 import {
-  fieldErrorsSchema,
-  firstFieldMessages,
   normalizeSearchQuery,
   searchableFieldEnum,
   type SearchQueryField,
 } from "@voter-file-tool/shared-validators";
 
+import { errorMessage, firstFieldErrors, readJson } from "./apiJson";
 import type { EligibilityWarning } from "~/lib/eligibility";
 import {
   LETTER_MAX_BYTES,
@@ -263,6 +262,8 @@ export type CandidateDetails = {
   candidateId: string;
   /** Admin add only; `requestAdd` has no membership type. */
   membershipType?: MembershipType;
+  /** Admin add only: the meeting that appointed the member (Appointed only). */
+  meetingRecordId?: string;
   email?: string;
   phone?: string;
   /** Submissions only: notes for the reviewer. */
@@ -301,6 +302,7 @@ function addBody(committee: CommitteeRef, details: CandidateDetails): AddBody {
     electionDistrict: committee.electionDistrict,
     memberId: details.candidateId,
     ...(details.membershipType ? { membershipType: details.membershipType } : {}),
+    ...(details.meetingRecordId ? { meetingRecordId: details.meetingRecordId } : {}),
     ...(overrideReason ? { forceAdd: true, overrideReason } : {}),
     ...trimmedOrOmit("email", details.email),
     ...trimmedOrOmit("phone", details.phone),
@@ -352,8 +354,11 @@ export async function submitCandidate(
   if (mode === "add") {
     return {
       ok: true,
+      // An idempotent add writes nothing, so a meeting sent with it is not recorded.
       message: response.idempotent
-        ? "Member already connected to committee"
+        ? details.meetingRecordId
+          ? "Member already connected to committee. They were already active, so the meeting was not recorded"
+          : "Member already connected to committee"
         : withWarnings("Committee member added successfully"),
     };
   }
@@ -612,23 +617,6 @@ export function resetExitInstructionsCache(): void {
 
 // --- Plumbing ----------------------------------------------------------------------
 
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return (await response.json()) as unknown;
-  } catch {
-    return null;
-  }
-}
-
-function errorMessage(body: unknown, fallback: string): string {
-  if (body && typeof body === "object") {
-    const { error, message } = body as { error?: unknown; message?: unknown };
-    if (typeof error === "string" && error) return error;
-    if (typeof message === "string" && message) return message;
-  }
-  return fallback;
-}
-
 /** POSTs a record search; throws the API's error (or `fallback`) on failure. */
 async function postRecordSearch(
   query: SearchQueryField[],
@@ -700,10 +688,7 @@ async function postJson(
       http_status: response.status,
     });
     // A validation 422 (`validateRequest`) names its fields; keep the first message of each.
-    const parsedFieldErrors = fieldErrorsSchema.safeParse(failure?.fieldErrors);
-    const fieldErrors = parsedFieldErrors.success
-      ? firstFieldMessages(parsedFieldErrors.data)
-      : {};
+    const fieldErrors = firstFieldErrors(json);
     return {
       ok: false,
       kind: "error",
