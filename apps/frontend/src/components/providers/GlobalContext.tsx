@@ -47,6 +47,10 @@ export function GlobalContextProvider({ children }: React.PropsWithChildren) {
       } else {
         setActingPrivilege(privilegeLevel);
       }
+    } else if (status === "unauthenticated") {
+      // Signed out without a reload (e.g. signOut({ redirect: false })): drop
+      // the previous user's privilege so their nav and controls don't linger.
+      setActingPrivilege(PrivilegeLevel.ReadAccess);
     }
   }, [status, session]);
 
