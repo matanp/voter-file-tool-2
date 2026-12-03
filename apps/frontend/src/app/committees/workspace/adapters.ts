@@ -354,8 +354,11 @@ export async function submitCandidate(
   if (mode === "add") {
     return {
       ok: true,
+      // An idempotent add writes nothing, so a meeting sent with it is not recorded.
       message: response.idempotent
-        ? "Member already connected to committee"
+        ? details.meetingRecordId
+          ? "Member already connected to committee. They were already active, so the meeting was not recorded"
+          : "Member already connected to committee"
         : withWarnings("Committee member added successfully"),
     };
   }
