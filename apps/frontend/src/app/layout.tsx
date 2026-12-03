@@ -10,6 +10,7 @@ import "@fontsource/inter/700.css";
 
 import "~/styles/globals.css";
 import { SessionProvider } from "next-auth/react";
+import { getServerSession } from "~/lib/serverSession";
 import Header from "./components/header";
 import { GlobalContextProvider } from "~/components/providers/GlobalContext";
 import { VoterSearchProvider } from "~/contexts/VoterSearchContext";
@@ -23,11 +24,17 @@ export const metadata = {
     "A comprehensive platform for political campaigns, committees, and activists to manage voter data, organize committee structures, and generate professional political documents.",
 };
 
-const RootLayout = ({ children }: { children: ReactNode }) => {
+const RootLayout = async ({ children }: { children: ReactNode }) => {
+  // The server's session is the client's starting session, so the nav and
+  // privilege-gated UI render signed in on first paint and SessionProvider
+  // skips its on-mount /api/auth/session fetch. SessionProvider reads this
+  // prop only once: later changes reach the client through useSession's
+  // update() or its refetch on window focus, not through this layout.
+  const session = await getServerSession();
   return (
     <html lang="en">
       <body className="font-sans">
-        <SessionProvider>
+        <SessionProvider session={session}>
           <CSPostHogProvider>
             <GlobalContextProvider>
               <VoterSearchProvider>

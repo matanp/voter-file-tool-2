@@ -23,8 +23,12 @@ export const GlobalContext = React.createContext<GlobalContextType>({
 export function GlobalContextProvider({ children }: React.PropsWithChildren) {
   const { data: session, status } = useSession();
 
+  // Start from the session's privilege, which the server passes in, so
+  // privilege-gated UI is right on first paint instead of appearing a moment
+  // later. A Developer's cached acting privilege is in localStorage, which
+  // only the effect below can read without a hydration mismatch.
   const [actingPrivilege, setActingPrivilege] = React.useState<PrivilegeLevel>(
-    PrivilegeLevel.ReadAccess,
+    () => session?.user?.privilegeLevel ?? PrivilegeLevel.ReadAccess,
   );
 
   React.useEffect(() => {
@@ -43,6 +47,10 @@ export function GlobalContextProvider({ children }: React.PropsWithChildren) {
       } else {
         setActingPrivilege(privilegeLevel);
       }
+    } else if (status === "unauthenticated") {
+      // Signed out without a reload (e.g. signOut({ redirect: false })): drop
+      // the previous user's privilege so their nav and controls don't linger.
+      setActingPrivilege(PrivilegeLevel.ReadAccess);
     }
   }, [status, session]);
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { auth } from "~/auth";
+import { getServerSession } from "~/lib/serverSession";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { PrivilegeLevel } from "@prisma/client";
 import { XLSXConfigForm } from "./XLSXConfigForm";
@@ -8,7 +8,7 @@ import { PageContainer } from "~/components/layout/PageContainer";
 import { PageHeader } from "~/components/layout/PageHeader";
 
 const XLSXConfigPage = async () => {
-  const permissions = await auth();
+  const permissions = await getServerSession();
 
   const isAdminUser = hasPrivilegeFor(
     permissions?.user?.privilegeLevel ?? PrivilegeLevel.ReadAccess,
