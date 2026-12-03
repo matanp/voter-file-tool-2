@@ -28,10 +28,6 @@ export const ROSTER_FORMATS = {
 
 export type RosterFormatId = keyof typeof ROSTER_FORMATS;
 
-export const ROSTER_FORMAT_IDS = Object.keys(
-  ROSTER_FORMATS,
-) as RosterFormatId[];
-
 export function parseWithFormat(
   formatId: RosterFormatId,
   fileContents: Buffer,
