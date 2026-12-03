@@ -25,9 +25,9 @@ export const metadata = {
 };
 
 const RootLayout = async ({ children }: { children: ReactNode }) => {
-  // The server's session seeds the client (committees-workspace ticket 29):
-  // the nav and role-gated UI render signed in on first paint, and
-  // SessionProvider doesn't fetch /api/auth/session on mount.
+  // The server's session seeds the client: the nav and privilege-gated UI
+  // render signed in on first paint, and SessionProvider doesn't fetch
+  // /api/auth/session on mount.
   const session = await getServerSession();
   return (
     <html lang="en">
