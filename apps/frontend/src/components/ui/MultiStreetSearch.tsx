@@ -174,9 +174,8 @@ export function MultiStreetSearch({
         {suggestionOverlay}
       </MultiValueInputBase>
 
-      {/* Show error message for no matches */}
       {debouncedSearch !== "" && matches.length === 0 && inputValue !== "" && (
-        <p className="text-destructive text-sm">No matches found</p>
+        <p className="text-sm text-muted-foreground">No matches found</p>
       )}
     </div>
   );

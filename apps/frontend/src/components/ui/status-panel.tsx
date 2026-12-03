@@ -1,8 +1,10 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
+import { Button } from "~/components/ui/button";
 
 const statusPanelVariants = cva("mx-auto w-full max-w-md text-center", {
   variants: {
@@ -97,5 +99,14 @@ export function StatusPanel({
         </div>
       )}
     </div>
+  );
+}
+
+/** The usual way out of a page-level panel. */
+export function GoHomeButton() {
+  return (
+    <Button variant="outline" asChild>
+      <Link href="/">Go to home</Link>
+    </Button>
   );
 }

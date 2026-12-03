@@ -15,8 +15,14 @@ import { fetchJsonResponse, installFetchMock } from "../../utils/mocks";
 
 const mockRefresh = jest.fn();
 const mockToast = jest.fn();
+// Where focus was when the toast was raised, so the tests can check the order
+// accessibility/02 depends on: focus moves first, then the toast.
+const mockFocusAtToast: { el: Element | null } = { el: null };
 jest.mock("~/components/ui/use-toast", () => ({
-  toast: (...args: unknown[]): unknown => mockToast(...args),
+  toast: (...args: unknown[]): unknown => {
+    mockFocusAtToast.el = document.activeElement;
+    return mockToast(...args);
+  },
 }));
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mockRefresh }),
@@ -44,6 +50,7 @@ const REPORT: PendingExitReport = {
 beforeEach(() => {
   mockRefresh.mockReset();
   mockToast.mockReset();
+  mockFocusAtToast.el = null;
 });
 
 /**
@@ -120,6 +127,9 @@ describe("ExitReportList", () => {
         }),
       );
       expect(mockToast).toHaveBeenCalledTimes(1);
+      expect(mockFocusAtToast.el).toBe(
+        screen.getByRole("heading", { name: "Pending requests" }),
+      );
     },
   );
 

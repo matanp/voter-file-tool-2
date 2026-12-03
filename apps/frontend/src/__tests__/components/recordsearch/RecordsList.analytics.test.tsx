@@ -188,7 +188,7 @@ describe("RecordsList analytics", () => {
 });
 
 describe("RecordsList failed search", () => {
-  it("doesn't say no voters were found when a search after a good one fails", async () => {
+  it("says the search failed, not that no voters were found, when a search after a good one fails", async () => {
     let fail = false;
     await search(async () =>
       fail
@@ -203,6 +203,7 @@ describe("RecordsList failed search", () => {
     await waitFor(() =>
       expect(captured("record_search_performed").at(-1)).toMatchObject({ outcome: "error" }),
     );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Search failed");
     expect(screen.queryByText("No voters found")).not.toBeInTheDocument();
   });
 });

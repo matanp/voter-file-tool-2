@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
-import { StatusPanel } from "~/components/ui/status-panel";
+import { GoHomeButton, StatusPanel } from "~/components/ui/status-panel";
 
 /**
  * What an error boundary shows. It never shows the error's message, which can carry
@@ -26,9 +25,7 @@ export function ErrorPanel({
       action={
         <>
           <Button onClick={onRetry}>Try again</Button>
-          <Button variant="outline" asChild>
-            <Link href="/">Go to home</Link>
-          </Button>
+          <GoHomeButton />
         </>
       }
     >

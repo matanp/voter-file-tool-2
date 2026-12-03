@@ -20,7 +20,7 @@ import type { SearchField } from "~/types/searchFields";
 import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 import { createSmartFieldsList } from "~/lib/searchFieldUtils";
 import { scrollToElement } from "~/lib/scrollUtils";
-import { Info, SearchX } from "lucide-react";
+import { AlertTriangle, Info, SearchX } from "lucide-react";
 import { StatusPanel } from "~/components/ui/status-panel";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { useContext } from "react";
@@ -53,6 +53,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(100);
   const [hasSearched, setHasSearched] = React.useState(false);
+  const [searchFailed, setSearchFailed] = React.useState(false);
   const [isHoveringInfo, setIsHoveringInfo] = React.useState(false);
   const {
     mode: searchMode,
@@ -77,20 +78,17 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       setRecords(data.data);
       setTotalRecords(data.totalRecords);
       setHasSearched(true);
+      setSearchFailed(false);
       trackSearch("success", data.totalRecords);
     },
     onError: (error) => {
       console.error("Search failed:", error);
       setRecords([]);
       setTotalRecords(0);
-      // A failed search found nothing, so don't say "No voters found"; the toast explains.
-      setHasSearched(false);
+      // Shown in place of the results (not as a toast) so it can't be missed or
+      // replaced, and so it's never mistaken for "No voters found".
+      setSearchFailed(true);
       trackSearch("error", null);
-      toast({
-        title: "Search failed",
-        description: "The search couldn't be completed. Try again.",
-        variant: "destructive",
-      });
     },
   });
 
@@ -326,7 +324,17 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       </div>
 
       {!records.length && !searchMutation.loading &&
-        (hasSearched ? (
+        (searchFailed ? (
+          <StatusPanel
+            size="section"
+            icon={AlertTriangle}
+            tone="danger"
+            role="alert"
+            title="Search failed"
+          >
+            The search couldn&apos;t be completed. Try again.
+          </StatusPanel>
+        ) : hasSearched ? (
           <StatusPanel size="section" icon={SearchX} title="No voters found">
             Check the spelling, or search with fewer details.
           </StatusPanel>
