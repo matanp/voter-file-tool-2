@@ -5,11 +5,12 @@
 import { JobStatus, ReportType } from "@prisma/client";
 import {
   PINNED_FAILED_LIMIT,
+  loadReportJobsStatus,
   loadReportsHub,
-  parseReportsHubFilter,
-  parseReportsHubPage,
 } from "~/lib/reportsHub";
+import { reportsHubQuerySchema } from "~/lib/validations/reports";
 import { prismaMock } from "../utils/mocks";
+import { getPresignedReadUrl } from "~/lib/s3Utils";
 
 jest.mock("~/lib/s3Utils", () => ({
   getPresignedReadUrl: jest.fn(() =>
@@ -42,29 +43,46 @@ function row(overrides: Record<string, unknown>) {
   };
 }
 
-function mockCounts(
-  byStatus: Partial<Record<JobStatus, number>>,
+/** Answers count by what it asks for, so tests don't depend on call order. */
+function mockCounts({
+  mine = 0,
+  failed = 0,
   othersPublic = 0,
-  listCount = 0,
-) {
-  (prismaMock.report.groupBy as unknown as jest.Mock).mockResolvedValue(
-    Object.entries(byStatus).map(([status, n]) => ({
-      status,
-      _count: { _all: n },
-    })),
-  );
-  prismaMock.report.count
-    .mockResolvedValueOnce(othersPublic)
-    .mockResolvedValueOnce(listCount);
+  list = 0,
+}: {
+  mine?: number;
+  failed?: number;
+  othersPublic?: number;
+  list?: number;
+}) {
+  prismaMock.report.count.mockImplementation(((args: {
+    where: Record<string, unknown>;
+  }) => {
+    const { where } = args;
+    if (where.NOT) return Promise.resolve(othersPublic);
+    if (where.status === JobStatus.FAILED) return Promise.resolve(failed);
+    if (where.generatedById && where.status === undefined) {
+      return Promise.resolve(mine);
+    }
+    return Promise.resolve(list);
+  }) as never);
 }
 
-describe("parse helpers", () => {
-  it("falls back to all and page 1", () => {
-    expect(parseReportsHubFilter("bogus")).toBe("all");
-    expect(parseReportsHubFilter("failed")).toBe("failed");
-    expect(parseReportsHubPage(undefined)).toBe(1);
-    expect(parseReportsHubPage("-3")).toBe(1);
-    expect(parseReportsHubPage("4")).toBe(4);
+describe("reportsHubQuerySchema", () => {
+  it("falls back to all and page 1, and ignores other params", () => {
+    expect(reportsHubQuerySchema.parse({})).toEqual({ filter: "all", page: 1 });
+    expect(
+      reportsHubQuerySchema.parse({
+        filter: "failed",
+        page: "4",
+        qa_agent: "1",
+      }),
+    ).toEqual({ filter: "failed", page: 4 });
+    expect(
+      reportsHubQuerySchema.parse({ filter: "bogus", page: "-3" }),
+    ).toEqual({ filter: "all", page: 1 });
+    expect(reportsHubQuerySchema.parse({ page: "2.5" }).page).toBe(1);
+    expect(reportsHubQuerySchema.parse({ page: "99999" }).page).toBe(10000);
   });
 });
 
@@ -103,8 +121,13 @@ function findManyWheres() {
 
 describe("loadReportsHub", () => {
   it("counts the user's reports plus other people's public ones", async () => {
-    mockCounts({ COMPLETED: 4, PROCESSING: 1, PENDING: 1, FAILED: 2 }, 3, 7);
-    mockRows({});
+    mockCounts({ mine: 8, failed: 2, othersPublic: 3, list: 7 });
+    mockRows({
+      running: [
+        row({ id: "a", status: JobStatus.PROCESSING }),
+        row({ id: "b", status: JobStatus.PENDING }),
+      ],
+    });
 
     const data = await loadReportsHub(USER, { filter: "all", page: 1 });
 
@@ -113,7 +136,7 @@ describe("loadReportsHub", () => {
   });
 
   it("pins running jobs above failed ones and lists finished reports of the user or public", async () => {
-    mockCounts({ FAILED: 1, PROCESSING: 1, COMPLETED: 1 }, 0, 1);
+    mockCounts({ mine: 3, failed: 1, list: 1 });
     mockRows({
       running: [row({ id: "running", status: JobStatus.PROCESSING })],
       failed: [row({ id: "failed", status: JobStatus.FAILED })],
@@ -124,7 +147,7 @@ describe("loadReportsHub", () => {
 
     expect(data.pinned.map((r) => r.id)).toEqual(["running", "failed"]);
     expect(data.reports.map((r) => r.id)).toEqual(["done"]);
-    expect(data.runningIds).toEqual(["running"]);
+    expect(data.jobsSignature).toBe("running|1");
     expect(findManyWheres()).toContainEqual({
       deleted: false,
       status: "COMPLETED",
@@ -133,7 +156,7 @@ describe("loadReportsHub", () => {
   });
 
   it("pins only the newest failed jobs under All, and all of them under Failed", async () => {
-    mockCounts({ FAILED: 9 });
+    mockCounts({ mine: 9, failed: 9 });
     mockRows({});
 
     await loadReportsHub(USER, { filter: "all", page: 1 });
@@ -162,7 +185,7 @@ describe("loadReportsHub", () => {
   });
 
   it("pins nothing past the first page", async () => {
-    mockCounts({ COMPLETED: 30, FAILED: 1, PROCESSING: 1 }, 0, 30);
+    mockCounts({ mine: 32, failed: 1, list: 30 });
     mockRows({
       running: [row({ id: "running", status: JobStatus.PROCESSING })],
       failed: [row({ id: "failed", status: JobStatus.FAILED })],
@@ -172,11 +195,11 @@ describe("loadReportsHub", () => {
 
     expect(data.pinned).toEqual([]);
     // Still known, so the status poll keeps working on page 2.
-    expect(data.runningIds).toEqual(["running"]);
+    expect(data.jobsSignature).toBe("running|1");
   });
 
   it("Public pins nothing and lists public finished reports", async () => {
-    mockCounts({}, 1, 1);
+    mockCounts({ othersPublic: 1, list: 1 });
     mockRows({
       finished: [
         row({
@@ -204,7 +227,7 @@ describe("loadReportsHub", () => {
   });
 
   it("clamps the page to the last one", async () => {
-    mockCounts({ COMPLETED: 30 }, 0, 30);
+    mockCounts({ mine: 30, list: 30 });
     mockRows({});
 
     const data = await loadReportsHub(USER, { filter: "mine", page: 9 });
@@ -216,7 +239,7 @@ describe("loadReportsHub", () => {
   });
 
   it("gives a finished row its file link, type and size, and no author when it is the user's", async () => {
-    mockCounts({ COMPLETED: 1 }, 0, 1);
+    mockCounts({ mine: 1, list: 1 });
     mockRows({ finished: [row({ id: "done", fileKey: "reports/done.pdf" })] });
 
     const data = await loadReportsHub(USER, { filter: "all", page: 1 });
@@ -230,5 +253,56 @@ describe("loadReportsHub", () => {
       author: null,
       requestedAt: "2026-11-18T15:00:00.000Z",
     });
+  });
+});
+
+describe("loadReportsHub file lookups", () => {
+  it("still lists a report whose file can't be read, without a link or size", async () => {
+    jest
+      .mocked(getPresignedReadUrl)
+      .mockRejectedValueOnce(new Error("S3 error"));
+    mockCounts({ mine: 1, list: 1 });
+    mockRows({ finished: [row({ id: "done", fileKey: "reports/done.pdf" })] });
+
+    const data = await loadReportsHub(USER, { filter: "all", page: 1 });
+
+    expect(data.reports[0]).toMatchObject({
+      id: "done",
+      presignedUrl: null,
+      fileSize: null,
+      // Still known from the file name.
+      fileType: "PDF",
+    });
+  });
+});
+
+describe("loadReportJobsStatus", () => {
+  it("signs the running ids in a stable order and counts every failed job", async () => {
+    // More failed jobs than any page of rows: the count, not a row list, decides.
+    mockCounts({ failed: 250 });
+    mockRows({
+      running: [
+        row({ id: "b", status: JobStatus.PROCESSING }),
+        row({ id: "a", status: JobStatus.PENDING }),
+      ],
+    });
+
+    expect(await loadReportJobsStatus(USER)).toEqual({
+      signature: "a,b|250",
+      running: 2,
+      failed: 250,
+    });
+  });
+
+  it("gives the list the same signature as the poll", async () => {
+    mockCounts({ mine: 3, failed: 1, list: 1 });
+    mockRows({ running: [row({ id: "x", status: JobStatus.PROCESSING })] });
+
+    const [status, data] = await Promise.all([
+      loadReportJobsStatus(USER),
+      loadReportsHub(USER, { filter: "public", page: 1 }),
+    ]);
+
+    expect(data.jobsSignature).toBe(status.signature);
   });
 });

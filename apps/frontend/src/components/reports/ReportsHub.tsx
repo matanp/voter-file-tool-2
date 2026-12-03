@@ -55,6 +55,7 @@ import { track } from "~/lib/analytics";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
 import type {
   HubReport,
+  ReportJobsStatus,
   ReportsHubData,
   ReportsHubFilter,
 } from "~/lib/reportsHub";
@@ -66,28 +67,15 @@ import { NewReportMenu } from "./NewReportMenu";
 const POLL_RUNNING_MS = 5000;
 const POLL_IDLE_MS = 30000;
 
-/** What the status poll compares: the running jobs and how many failed. */
-export function jobsSignature(runningIds: readonly string[], failed: number) {
-  return `${[...runningIds].sort().join(",")}|${failed}`;
-}
-
 /**
- * The user's running job ids and failed count, from the light jobs endpoint
- * (no file lookups), so polling doesn't re-sign every file in the list.
+ * The user's job signature, from the light status endpoint (no rows or
+ * files), so polling doesn't re-sign every file in the list.
  */
 async function fetchJobsSignature(): Promise<string> {
-  const response = await fetch(
-    "/api/reportJobs?status=pending,processing,failed&page=1&pageSize=100",
-  );
+  const response = await fetch("/api/reports/status");
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const body = (await response.json()) as {
-    reports: { id: string; status: HubReport["status"] }[];
-  };
-  const running = body.reports
-    .filter((r) => r.status === "PENDING" || r.status === "PROCESSING")
-    .map((r) => r.id);
-  const failed = body.reports.filter((r) => r.status === "FAILED").length;
-  return jobsSignature(running, failed);
+  const body = (await response.json()) as ReportJobsStatus;
+  return body.signature;
 }
 
 const FILTER_LABELS: Record<ReportsHubFilter, string> = {
@@ -396,7 +384,6 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
       if (!silent) setLoading(true);
       try {
         const params = new URLSearchParams({
-          type: "hub",
           filter: next.filter,
           page: String(next.page),
         });
@@ -448,7 +435,7 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
   // finished or failed (here or in another tab).
   const running = data.counts.running > 0;
   const signature = useRef("");
-  signature.current = jobsSignature(data.runningIds, data.counts.failed);
+  signature.current = data.jobsSignature;
   const checkJobs = useCallback(() => {
     if (document.visibilityState !== "visible") return;
     fetchJobsSignature()

@@ -3,11 +3,8 @@ import PageSignInRequired from "~/components/ui/PageSignInRequired";
 import { getAuthenticatedPageAccess } from "~/lib/getAdminPageAccess";
 import { PageContainer } from "~/components/layout/PageContainer";
 import { ReportsHub } from "~/components/reports/ReportsHub";
-import {
-  loadReportsHub,
-  parseReportsHubFilter,
-  parseReportsHubPage,
-} from "~/lib/reportsHub";
+import { loadReportsHub } from "~/lib/reportsHub";
+import { reportsHubQuerySchema } from "~/lib/validations/reports";
 
 export const dynamic = "force-dynamic";
 
@@ -21,11 +18,9 @@ export default async function ReportsPage({
     return <PageSignInRequired />;
   }
 
-  const params = await searchParams;
-  const initial = await loadReportsHub(access.userId, {
-    filter: parseReportsHubFilter(params.filter),
-    page: parseReportsHubPage(params.page),
-  });
+  // Every field falls back to a default, so this never throws.
+  const query = reportsHubQuerySchema.parse(await searchParams);
+  const initial = await loadReportsHub(access.userId, query);
 
   return (
     <PageContainer>
