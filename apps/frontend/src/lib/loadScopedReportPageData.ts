@@ -1,4 +1,4 @@
-import { auth } from "~/auth";
+import { getServerSession } from "~/lib/serverSession";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { PrivilegeLevel, type CommitteeList } from "@prisma/client";
 import prisma from "~/lib/prisma";
@@ -60,7 +60,7 @@ export interface LoadScopedReportPageOptions {
 export async function loadScopedReportPageData(
   options: LoadScopedReportPageOptions = {},
 ): Promise<ScopedReportPageData> {
-  const permissions = await auth();
+  const permissions = await getServerSession();
 
   const privilegeLevel =
     permissions?.user?.privilegeLevel ?? PrivilegeLevel.ReadAccess;

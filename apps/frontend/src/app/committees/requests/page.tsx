@@ -9,7 +9,7 @@ import {
   PrivilegeLevel,
   type VoterRecord,
 } from "@prisma/client";
-import { auth } from "~/auth";
+import { getServerSession } from "~/lib/serverSession";
 import Link from "next/link";
 import { Button } from "~/components/ui/button";
 import { PageContainer } from "~/components/layout/PageContainer";
@@ -83,7 +83,7 @@ function PageNotice({
 }
 
 const CommitteeRequests: React.FC = async () => {
-  const permissions = await auth();
+  const permissions = await getServerSession();
 
   if (
     !permissions?.user?.privilegeLevel ||

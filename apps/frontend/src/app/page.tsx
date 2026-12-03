@@ -2,7 +2,7 @@ import { HeroSection } from "~/components/home/HeroSection";
 import { FeaturesGrid } from "~/components/home/FeaturesGrid";
 import { QuickActions } from "~/components/home/QuickActions";
 import { Footer } from "~/components/home/Footer";
-import { auth } from "~/auth";
+import { getServerSession } from "~/lib/serverSession";
 import { findValidUnusedInvite } from "~/lib/applyPendingInvite";
 import { PrivilegeLevel } from "@prisma/client";
 import { redirect } from "next/navigation";
@@ -17,7 +17,7 @@ export default async function HomePage({
 }) {
   const params = (await searchParams) ?? {};
   const skipInviteClaim = params.skipInviteClaim != null;
-  const session = await auth();
+  const session = await getServerSession();
   const email = session?.user?.email;
   const privilegeLevel = session?.user?.privilegeLevel;
 

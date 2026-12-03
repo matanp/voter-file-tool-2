@@ -1,5 +1,5 @@
 import { PrivilegeLevel } from "@prisma/client";
-import { auth } from "~/auth";
+import { getServerSession } from "~/lib/serverSession";
 import { hasPrivilegeFor } from "~/lib/utils";
 
 export type PageAccessOk = {
@@ -16,7 +16,7 @@ export type PageAccessResult = PageAccessOk | PageAccessDenied;
 
 /** Returns whether the current session is authenticated for server page access. */
 export async function getAuthenticatedPageAccess(): Promise<PageAccessResult> {
-  const session = await auth();
+  const session = await getServerSession();
   const userId = session?.user?.id;
   if (userId == null || session?.user == null) {
     return { ok: false };
