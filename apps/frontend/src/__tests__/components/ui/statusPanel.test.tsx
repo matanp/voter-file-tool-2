@@ -137,4 +137,22 @@ describe("Toaster", () => {
       expect(openState("Couldn't add the member")).toBe("open");
     });
   });
+
+  it("pads the page by the toast's height while it's open, so nothing is stuck under it", async () => {
+    const rect = jest
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return { height: this.tagName === "OL" ? 84.2 : 0 } as DOMRect;
+      });
+    render(<Toaster />);
+    act(() => {
+      toast({ variant: "destructive", title: "Couldn't add the office name" });
+    });
+    await screen.findByText("Couldn't add the office name");
+    expect(document.body.style.paddingBottom).toBe("85px");
+
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+    expect(document.body.style.paddingBottom).toBe("");
+    rect.mockRestore();
+  });
 });
