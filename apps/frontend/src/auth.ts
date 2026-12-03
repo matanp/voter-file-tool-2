@@ -5,6 +5,7 @@ import { canonicalizeAuthEmail } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import { PrivilegeLevel } from "@prisma/client";
 import { findValidUnusedInvite } from "~/lib/applyPendingInvite";
+import { toAppSession } from "~/lib/appSession";
 
 type AuthAdapter = ReturnType<typeof PrismaAdapter>;
 
@@ -14,13 +15,8 @@ const adapter: AuthAdapter = baseAdapter;
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter,
   callbacks: {
-    async session({ session, user }) {
-      if (session.user?.email) {
-        session.user.email = canonicalizeAuthEmail(session.user.email);
-      }
-      session.privilegeLevel = user.privilegeLevel;
-      session.user.privilegeLevel = user.privilegeLevel;
-      return session;
+    session({ session, user }) {
+      return toAppSession({ user, expires: session.expires });
     },
     async signIn({ user }) {
       if (!user.email) return false;
