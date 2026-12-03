@@ -16,20 +16,6 @@ async function reportCompleteHandler(
   req: NextRequest,
   { rawBody }: { rawBody: string },
 ): Promise<NextResponse<ReportCompleteResponse | ErrorResponse>> {
-  if (!process.env.ABLY_API_KEY) {
-    const errorResponse: ErrorResponse = {
-      error: `Missing ABLY_API_KEY environment variable.
-        If you're running locally, please ensure you have a ./.env file with a value for ABLY_API_KEY=your-key.
-        If you're running in Netlify, make sure you've configured env variable ABLY_API_KEY. 
-        Please see README.md for more details on configuring your Ably API Key.`,
-    };
-    return NextResponse.json(errorResponse, {
-      status: 500,
-      headers: new Headers({
-        "content-type": "application/json",
-      }),
-    });
-  }
   try {
     // Parse and validate the JSON payload
     let body: unknown;
@@ -86,14 +72,6 @@ async function reportCompleteHandler(
       };
       return NextResponse.json(response, { status: 200 });
     }
-    const client = new Ably.Rest(process.env.ABLY_API_KEY);
-    const channel = client.channels.get(`report-status-${jobId}`);
-
-    let signedUrl;
-    if (url) {
-      signedUrl = await getPresignedReadUrl(url);
-    }
-
     if (success) {
       // Data-driven approach: If the report-server provides a URL, the job generated a file.
       // If no URL is provided, the job completed without generating a downloadable file (e.g., voter imports).
@@ -126,14 +104,30 @@ async function reportCompleteHandler(
       });
     }
 
-    const ablyMessage = {
-      jobId,
-      status: success ? JobStatus.COMPLETED : JobStatus.FAILED,
-      ...(success ? { url: signedUrl } : { error }),
-      timestamp: new Date().toISOString(),
-    };
-
-    await channel.publish("report", ablyMessage);
+    // The report is saved. Telling a watching browser is best effort: without
+    // Ably it polls the report's status instead, so a missing key or a failed
+    // publish must not fail the request.
+    const ablyKey = process.env.ABLY_API_KEY;
+    if (ablyKey) {
+      try {
+        const ablyMessage = {
+          jobId,
+          status: success ? JobStatus.COMPLETED : JobStatus.FAILED,
+          ...(success
+            ? { url: url ? await getPresignedReadUrl(url) : undefined }
+            : { error }),
+          timestamp: new Date().toISOString(),
+        };
+        await new Ably.Rest(ablyKey).channels
+          .get(`report-status-${jobId}`)
+          .publish("report", ablyMessage);
+      } catch (publishError) {
+        console.error(
+          `Report ${jobId} saved, but the Ably status publish failed:`,
+          publishError,
+        );
+      }
+    }
 
     const response: ReportCompleteResponse = {
       received: true,
