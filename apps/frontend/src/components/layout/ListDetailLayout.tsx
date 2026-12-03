@@ -1,6 +1,6 @@
 "use client";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronLeft, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 
@@ -32,8 +32,8 @@ export interface ListDetailLayoutProps {
   detailId?: string;
   /**
    * Below `md` only one pane shows: the detail when true, else the list. The
-   * caller drives this (usually from the URL) and owns the detail's back
-   * button and where focus goes after it.
+   * caller drives this (usually from the URL), puts a `ListDetailBackButton`
+   * at the top of the detail, and decides where focus goes after it.
    */
   showDetail: boolean;
   /** Collapse and expand button text. Defaults to "Hide list" / "Show list". */
@@ -147,6 +147,30 @@ export function ListCollapseButton(
       className="hidden shrink-0 rounded-md border px-2 text-slate-500 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 md:block"
     >
       <PanelLeftClose className="h-4 w-4" aria-hidden />
+    </button>
+  );
+}
+
+/**
+ * The detail pane's way back to the list below `md` (hidden from `md` up,
+ * where both panes show). Put it at the top of the detail; `onClick` should
+ * set `showDetail` false and return focus to the row the user came from.
+ */
+export function ListDetailBackButton({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  /** e.g. "Back to committees". */
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="-ml-1 mb-1 flex items-center rounded text-sm text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 md:hidden dark:text-slate-300"
+    >
+      <ChevronLeft className="h-4 w-4" aria-hidden /> {children}
     </button>
   );
 }

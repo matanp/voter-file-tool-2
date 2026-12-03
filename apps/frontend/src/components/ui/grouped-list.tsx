@@ -14,11 +14,15 @@ export type ListGroup<T> = {
   items: readonly T[];
 };
 
-export interface GroupedListProps<T> {
-  groups: readonly ListGroup<T>[];
-  getItemKey: (item: T) => React.Key;
+/** A group's item type. */
+type ItemOf<G extends ListGroup<unknown>> = G["items"][number];
+
+export interface GroupedListProps<G extends ListGroup<unknown>> {
+  /** Groups may carry extra fields; `renderItem` gets the group back as given. */
+  groups: readonly G[];
+  getItemKey: (item: ItemOf<G>) => React.Key;
   /** The row, usually a `ListRow`. Each one renders inside an `<li>`. */
-  renderItem: (item: T, group: ListGroup<T>) => React.ReactNode;
+  renderItem: (item: ItemOf<G>, group: G) => React.ReactNode;
   /** Prefix for each group's list id (`${idPrefix}-${key}`), which its header controls. */
   idPrefix: string;
 }
@@ -35,12 +39,12 @@ export interface GroupedListProps<T> {
  *   renderItem={(r) => <ListRow selected={r.id === selectedId} onClick={…}>…</ListRow>} />
  * ```
  */
-export function GroupedList<T>({
+export function GroupedList<G extends ListGroup<unknown>>({
   groups,
   getItemKey,
   renderItem,
   idPrefix,
-}: GroupedListProps<T>) {
+}: GroupedListProps<G>) {
   const [collapsed, setCollapsed] = React.useState<ReadonlySet<string>>(
     () => new Set(),
   );

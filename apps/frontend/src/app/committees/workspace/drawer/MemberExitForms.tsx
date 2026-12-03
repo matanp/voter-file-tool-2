@@ -20,6 +20,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import type { ResignationMethod } from "@prisma/client";
 
+import {
+  ActionDrawerFooter,
+  actionDrawerBodyClass,
+} from "~/components/ui/action-drawer";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -43,10 +47,6 @@ import {
   type ResignationAction,
   type ResignationInput,
 } from "../adapters";
-import {
-  ActionDrawerFooter,
-  actionDrawerBodyClass,
-} from "~/components/ui/action-drawer";
 import {
   OutcomeAlert,
   useActionSubmit,

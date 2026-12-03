@@ -28,9 +28,6 @@ export function CommitteeGrid({
   selectedCommitteeId,
   onSelectCommittee,
 }: CommitteeGridProps) {
-  const multipleLds = new Map(
-    groups.map((g) => [g.town, g.multipleLegDistricts]),
-  );
   return (
     <GroupedList
       idPrefix="committee-grid"
@@ -45,12 +42,13 @@ export function CommitteeGrid({
           </>
         ),
         items: group.rollups,
+        multipleLegDistricts: group.multipleLegDistricts,
       }))}
       getItemKey={(rollup) => rollup.committeeListId}
       renderItem={(rollup, group) => (
         <CommitteeGridRow
           rollup={rollup}
-          showLegDistrict={multipleLds.get(group.key) ?? false}
+          showLegDistrict={group.multipleLegDistricts}
           selected={rollup.committeeListId === selectedCommitteeId}
           onSelect={onSelectCommittee}
         />

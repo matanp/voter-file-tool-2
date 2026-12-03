@@ -6,15 +6,15 @@
 import React, { useEffect, useState } from "react";
 import type { VoterRecord } from "@prisma/client";
 
+import {
+  ActionDrawerBody,
+  ActionDrawerFooter,
+} from "~/components/ui/action-drawer";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { VoterCard } from "~/app/recordsearch/VoterCard";
 import type { RosterContact } from "~/lib/validations/committee";
 import { fetchVoterRecord } from "../adapters";
-import {
-  ActionDrawerBody,
-  ActionDrawerFooter,
-} from "~/components/ui/action-drawer";
 
 export type VoterDetailsViewProps = {
   memberId: string;
