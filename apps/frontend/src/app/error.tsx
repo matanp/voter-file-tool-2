@@ -6,7 +6,7 @@ import posthog from "posthog-js";
 import { useEffect } from "react";
 import { ErrorPanel } from "~/components/ui/ErrorPanel";
 
-export default function GlobalError({
+export default function RouteError({
   error,
   reset,
 }: {

@@ -83,6 +83,8 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       console.error("Search failed:", error);
       setRecords([]);
       setTotalRecords(0);
+      // A failed search found nothing, so don't say "No voters found"; the toast explains.
+      setHasSearched(false);
       trackSearch("error", null);
       toast({
         title: "Search failed",
@@ -176,12 +178,15 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
         fields: [...new Set(flattenedQuery.map((q) => q.field))].sort(),
         startedAt: Date.now(),
       };
-      void searchMutation.mutate({
-        searchQuery: flattenedQuery,
-        pageSize: 100,
-        page: 1,
-        includeCommittee,
-      });
+      // onError shows the toast; mutate rethrows, so swallow it here.
+      searchMutation
+        .mutate({
+          searchQuery: flattenedQuery,
+          pageSize: 100,
+          page: 1,
+          includeCommittee,
+        })
+        .catch(() => undefined);
 
       setContextSearchQuery(searchQueryParam, flattenedQuery);
 
@@ -193,12 +198,15 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   );
 
   const handleLoadMore = React.useCallback(async () => {
-    void loadMoreMutation.mutate({
-      searchQuery: searchQuery,
-      pageSize,
-      page: page + 1,
-      includeCommittee,
-    });
+    // onError shows the toast; mutate rethrows, so swallow it here.
+    loadMoreMutation
+      .mutate({
+        searchQuery: searchQuery,
+        pageSize,
+        page: page + 1,
+        includeCommittee,
+      })
+      .catch(() => undefined);
   }, [loadMoreMutation, searchQuery, pageSize, page, includeCommittee]);
 
   const handleExport = () => {

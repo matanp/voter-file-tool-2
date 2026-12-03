@@ -32,6 +32,8 @@ const ANNOUNCE_FALLBACK_MS = 1000;
 export function ExitReportList({ reports }: { reports: PendingExitReport[] }) {
   const router = useRouter();
 
+  // Deliberately not cleared on unmount: deciding the last report removes this list,
+  // and the fallback is what still announces it (the toast lives outside the page).
   const pending = useRef<{ message: string; fallback: ReturnType<typeof setTimeout> } | null>(null);
 
   const announce = useCallback(() => {
@@ -50,7 +52,8 @@ export function ExitReportList({ reports }: { reports: PendingExitReport[] }) {
         decision === "accept"
           ? `Confirmed the ${kind} of ${personName(report)}.`
           : `Rejected the exit report for ${personName(report)}.`;
-      if (pending.current) clearTimeout(pending.current.fallback);
+      // A decision still waiting for its focus move is announced now, not dropped.
+      announce();
       pending.current = {
         message,
         fallback: setTimeout(announce, ANNOUNCE_FALLBACK_MS),

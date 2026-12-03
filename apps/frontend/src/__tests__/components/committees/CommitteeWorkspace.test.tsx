@@ -654,7 +654,9 @@ describe("CommitteeWorkspace pagination", () => {
     global.fetch = fetchMock as unknown as typeof fetch;
     renderWorkspace();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load committees.");
+    expect(alert).not.toHaveTextContent("boom");
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 

@@ -27,12 +27,13 @@ const ICONS: Record<Variant, React.ReactNode> = {
 
 /**
  * How long each kind stays up (Radix pauses the timer while the toast is hovered or
- * focused). Errors stay longest because they usually need reading.
+ * focused). Errors stay until dismissed or replaced by the next toast, so nobody
+ * misses one because they read slowly or were looking away (WCAG 2.2.1).
  */
 const DURATION_MS: Record<Variant, number> = {
   success: 4000,
   default: 5000,
-  destructive: 8000,
+  destructive: Infinity,
 }
 
 export function Toaster() {

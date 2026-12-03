@@ -426,7 +426,6 @@ export function CommitteeWorkspace({
             selectedCommitteeId={selectedCommitteeId}
             onSelectCommittee={selectCommittee}
             status={grid.status}
-            error={grid.error}
             onRetry={grid.reload}
           />
         )}
