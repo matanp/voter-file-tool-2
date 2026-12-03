@@ -71,7 +71,8 @@ contains, so a stale one is rebuilt), `session.sh` (fake login),
      --steps .claude/skills/run-frontend/steps/committee-detail.mjs /committees
    ```
    Without `--steps` it just loads each path. `--full` takes full-page shots, and `--sizes` defaults to
-   `375,768,1280`. Open the PNGs and **look at them**.
+   `375,768,1280`. `--aria` also saves each shot's ARIA snapshot as `<name>-<width>.aria.yml`, and `--axe` runs
+   axe-core's WCAG A/AA rules and saves the violations as `<name>-<width>.axe.json`. Open the PNGs and **look at them**.
    To script a new flow, write `steps/<name>.mjs` exporting `async (page, { width, snap }) => {}`.
    `snap('name')` saves `<out>/name-<width>.png`.
 4. Clean up: run `.claude/skills/run-frontend/session.sh --cleanup`, then stop the background

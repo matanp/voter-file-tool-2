@@ -1,29 +1,33 @@
 // Screenshot pages of the running frontend at several widths, signed in via a session token.
 //
-//   node driver.mjs --token <tok> [--out DIR] [--sizes 375,768,1280] [--full] [--steps file.mjs] <path>...
+//   node driver.mjs --token <tok> [--out DIR] [--sizes 375,768,1280] [--full] [--aria] [--axe] [--steps file.mjs] <path>...
 //
 // For each path and width: load it, measure document scrollWidth/clientWidth (prints "OVERFLOW" when
 // the page is wider than the viewport), save <out>/<slug>-<width>.png. With --steps, after loading it
 // calls the file's default export: async (page, { width, snap }) => {...}; snap(name) saves
-// <out>/<name>-<width>.png and logs overflow at that moment.
+// <out>/<name>-<width>.png and logs overflow at that moment. --aria also saves each shot's ARIA snapshot
+// (accessible names, roles, headings) as <name>-<width>.aria.yml. --axe also runs axe-core's WCAG A/AA rules on
+// each shot and saves the violations as <name>-<width>.axe.json (axe-core from the repo's node_modules, or AXE_PATH).
 //
 // Needs playwright-core installed in $PW_DIR (default $TMPDIR/run-frontend-pw) and a Playwright
 // Chromium in the ms-playwright cache (or CHROME_PATH). See SKILL.md.
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2);
 const opt = { out: join(tmpdir(), 'run-frontend-shots'), sizes: '375,768,1280', base: 'http://localhost:3000', paths: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--full') opt.full = true;
+  else if (a === '--aria') opt.aria = true;
+  else if (a === '--axe') opt.axe = true;
   else if (a.startsWith('--')) opt[a.slice(2)] = args[++i];
   else opt.paths.push(a);
 }
 if (!opt.token || !opt.paths.length) {
-  console.error('usage: node driver.mjs --token <tok> [--out DIR] [--sizes 375,768,1280] [--full] [--steps file.mjs] <path>...');
+  console.error('usage: node driver.mjs --token <tok> [--out DIR] [--sizes 375,768,1280] [--full] [--aria] [--axe] [--steps file.mjs] <path>...');
   process.exit(1);
 }
 
@@ -51,6 +55,35 @@ function findChrome() {
   process.exit(1);
 }
 
+// axe-core ships with the frontend's dev dependencies (pnpm store); AXE_PATH overrides.
+function findAxe() {
+  if (process.env.AXE_PATH) return process.env.AXE_PATH;
+  for (let dir = dirname(fileURLToPath(import.meta.url)); dir !== dirname(dir); dir = dirname(dir)) {
+    const direct = join(dir, 'node_modules/axe-core/axe.min.js');
+    if (existsSync(direct)) return direct;
+    const store = join(dir, 'node_modules/.pnpm');
+    if (!existsSync(store)) continue;
+    for (const d of readdirSync(store).filter((d) => d.startsWith('axe-core@')).sort().reverse()) {
+      const f = join(store, d, 'node_modules/axe-core/axe.min.js');
+      if (existsSync(f)) return f;
+    }
+  }
+  console.error('axe-core not found: run pnpm install in this checkout, or set AXE_PATH to axe.min.js');
+  process.exit(1);
+}
+const axeSource = opt.axe ? readFileSync(findAxe(), 'utf8') : null;
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const runAxe = async (page) => {
+  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(`${axeSource}\n;0`); // CDP evaluate, so a page CSP can't block it
+  return page.evaluate(async (tags) => {
+    const r = await window.axe.run(document, { runOnly: { type: 'tag', values: tags } });
+    return r.violations.map((v) => ({
+      id: v.id, impact: v.impact, help: v.help, tags: v.tags.filter((t) => t.startsWith('wcag')),
+      nodes: v.nodes.map((n) => ({ target: n.target.join(' '), summary: n.failureSummary, html: n.html.slice(0, 200) })),
+    }));
+  }, AXE_TAGS);
+};
+
 const steps = opt.steps ? (await import(pathToFileURL(resolve(opt.steps)).href)).default : null;
 mkdirSync(opt.out, { recursive: true });
 const browser = await chromium.launch({ executablePath: findChrome() });
@@ -67,17 +100,15 @@ try {
       // First hit of a route compiles it in next dev; can take 30s+.
       await page.goto(opt.base + path, { waitUntil: 'networkidle', timeout: 180000 });
       await page.waitForTimeout(1000);
-      const file = join(opt.out, `${slug}-${width}.png`);
-      await page.screenshot({ path: file, fullPage: !!opt.full });
-      report(`${file}`, await overflow(page));
-      if (steps) {
-        const snap = async (name) => {
-          const f = join(opt.out, `${name}-${width}.png`);
-          await page.screenshot({ path: f, fullPage: !!opt.full });
-          report(f, await overflow(page));
-        };
-        await steps(page, { width, snap });
-      }
+      const snap = async (name) => {
+        const f = join(opt.out, `${name}-${width}.png`);
+        await page.screenshot({ path: f, fullPage: !!opt.full });
+        if (opt.aria) writeFileSync(join(opt.out, `${name}-${width}.aria.yml`), await page.locator('body').ariaSnapshot());
+        if (opt.axe) writeFileSync(join(opt.out, `${name}-${width}.axe.json`), JSON.stringify(await runAxe(page), null, 1));
+        report(f, await overflow(page));
+      };
+      await snap(slug);
+      if (steps) await steps(page, { width, snap });
       await ctx.close();
     }
   }
