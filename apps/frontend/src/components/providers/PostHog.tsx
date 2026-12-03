@@ -26,8 +26,18 @@ export function maskReadableAttribute(name: string, value: string): string {
   return READABLE_ATTRIBUTES.has(name) ? "*".repeat(value.length) : value;
 }
 
-if (typeof window !== "undefined") {
-  posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY ?? "", {
+/**
+ * PostHog runs only when a project key is set. A local or offline copy
+ * leaves it empty, so nothing is sent and the hosts aren't needed. Read at
+ * call time so tests can toggle it; Next inlines the value at build.
+ */
+export function posthogEnabled(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY);
+}
+
+const posthogKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
+if (typeof window !== "undefined" && posthogKey) {
+  posthog.init(posthogKey, {
     api_host: "/ingest",
     ui_host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
     // Anonymous visitors (bots, sign-in page bounces) still send events but
@@ -75,6 +85,7 @@ export function CSPostHogProvider({ children }: { children: React.ReactNode }) {
   const lastIdentified = useRef<string | null>(null);
 
   useEffect(() => {
+    if (!posthogEnabled()) return;
     if (status === "unauthenticated") {
       // So the next sign-in identifies, even as the same user.
       lastIdentified.current = null;
