@@ -80,14 +80,14 @@ export function EligibilityFlagReviewDialog({
     "POST",
     {
       onSuccess: () => {
-        toast({ title: "Eligibility flag reviewed" });
+        toast({ title: "Eligibility flag reviewed", variant: "success" });
         setNotes("");
         onOpenChange(false);
         onReviewed();
       },
       onError: (error: Error) => {
         toast({
-          title: "Review failed",
+          title: "Couldn't review the flag",
           description: error.message,
           variant: "destructive",
         });

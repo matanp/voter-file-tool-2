@@ -95,7 +95,7 @@ export function PendingSubmissionsTable({
       } catch (err) {
         if (!cancelled) {
           toast({
-            title: "Error",
+            title: "Couldn't load submissions",
             description:
               err instanceof Error ? err.message : "Failed to load submissions",
             variant: "destructive",
@@ -122,6 +122,7 @@ export function PendingSubmissionsTable({
       if (successes.length > 0) {
         toast({
           title: `${String(successes.length)} decision(s) processed`,
+          variant: "success",
         });
       }
       if (failures.length > 0) {
@@ -145,7 +146,7 @@ export function PendingSubmissionsTable({
     },
     onError: (err: Error) => {
       toast({
-        title: "Error",
+        title: "Couldn't process the decisions",
         description: err.message,
         variant: "destructive",
       });
@@ -173,7 +174,7 @@ export function PendingSubmissionsTable({
     (action: "confirm" | "reject") => {
       if (selected.size === 0) {
         toast({
-          title: "No selections",
+          title: "Nothing selected",
           description: "Select at least one submission.",
           variant: "destructive",
         });

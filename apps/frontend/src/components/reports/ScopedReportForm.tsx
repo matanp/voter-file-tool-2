@@ -158,14 +158,15 @@ export function ScopedReportForm({
       toast({
         title: messages.toastStartedTitle,
         description: messages.toastStartedDescription,
+        variant: "success",
       });
     },
     onError: (error) => {
       const msg =
         error instanceof Error ? error.message : messages.errorFallback;
       toast({
-        title: "Error",
-        description: `Failed to generate report: ${msg}`,
+        title: "Couldn't generate the report",
+        description: msg || messages.errorFallback,
         variant: "destructive",
       });
     },
@@ -626,6 +627,7 @@ export function ScopedReportForm({
             toast({
               description: messages.successToast,
               duration: 5000,
+              variant: "success",
             });
             setReportUrl(url);
             setReportId(null);
@@ -633,7 +635,7 @@ export function ScopedReportForm({
           onError={(msg) => {
             toast({
               variant: "destructive",
-              title: "Generation Failed",
+              title: "Couldn't generate the report",
               description: msg || messages.errorFallback,
               duration: 5000,
             });

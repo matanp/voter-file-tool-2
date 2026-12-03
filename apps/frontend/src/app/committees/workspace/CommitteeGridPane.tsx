@@ -1,7 +1,11 @@
 "use client";
 import React, { useId } from "react";
 
+import { SearchX } from "lucide-react";
+
 import { Button } from "~/components/ui/button";
+import { ListRowsSkeleton, LoadingRegion } from "~/components/ui/page-skeleton";
+import { StatusPanel } from "~/components/ui/status-panel";
 import {
   CommitteeFilters,
   type CommitteeFiltersProps,
@@ -81,9 +85,9 @@ export function CommitteeGridPane({
             </div>
           )}
           {status === "loading" && !hasRows && (
-            <p className="p-6 text-center text-sm text-slate-500" role="status">
-              Loading committees…
-            </p>
+            <LoadingRegion label="Loading committees…">
+              <ListRowsSkeleton rows={8} />
+            </LoadingRegion>
           )}
           {hasRows && (
             <CommitteeGrid
@@ -93,9 +97,9 @@ export function CommitteeGridPane({
             />
           )}
           {!hasRows && (status === "ready" || status === "loading-more") && (
-            <p className="p-6 text-center text-sm text-slate-500">
-              No committees match.
-            </p>
+            <StatusPanel size="section" icon={SearchX} title="No committees match">
+              Try another ED number or town, or clear a filter.
+            </StatusPanel>
           )}
           {status === "loading-more" && (
             <p className="p-3 text-center text-xs text-slate-500" role="status">

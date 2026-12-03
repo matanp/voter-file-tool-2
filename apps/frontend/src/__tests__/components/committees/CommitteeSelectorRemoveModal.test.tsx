@@ -181,8 +181,9 @@ describe("CommitteeSelector Remove Member dialog (SRS 2.5)", () => {
     });
     expect(callsTo(fetchMock, "/api/fetchCommitteeList/").length).toBeGreaterThan(detailLoads);
     expect(toastMock).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member removed",
       description: "Committee member removed successfully",
+      variant: "success",
     });
   });
 });

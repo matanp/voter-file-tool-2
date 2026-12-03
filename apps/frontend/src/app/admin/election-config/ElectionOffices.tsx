@@ -93,8 +93,8 @@ export const ElectionOffices = ({
         });
         setNewOffice("");
         toast({
-          title: "Success",
-          description: "Office name added successfully.",
+          title: "Office name added",
+          variant: "success",
         });
       },
       onError: (error) => {
@@ -106,7 +106,7 @@ export const ElectionOffices = ({
               ? error
               : "Failed to add office name. Please try again.";
         toast({
-          title: "Error",
+          title: "Couldn't add the office name",
           description,
           variant: "destructive",
         });
@@ -121,8 +121,8 @@ export const ElectionOffices = ({
         if (data?.id) {
           setOfficeNames((prev) => prev.filter((o) => o.id !== data.id));
           toast({
-            title: "Success",
-            description: "Office name deleted successfully.",
+            title: "Office name deleted",
+            variant: "success",
           });
         }
       },
@@ -135,7 +135,7 @@ export const ElectionOffices = ({
               ? error
               : "Failed to delete office name. Please try again.";
         toast({
-          title: "Error",
+          title: "Couldn't delete the office name",
           description,
           variant: "destructive",
         });
@@ -156,12 +156,13 @@ export const ElectionOffices = ({
       // Clearing the text clears the preview — the text is the only source of truth.
       setBulkText("");
       toast({
-        title: "Success",
+        title: "Office names added",
         description: summarizeBulkResult(
           data.created.length,
           data.skipped.length,
           "office",
         ),
+        variant: "success",
       });
     },
     onError: (error) => {
@@ -169,9 +170,8 @@ export const ElectionOffices = ({
       // Nothing else changes: the textarea and preview stay intact so Confirm can be
       // retried.
       toast({
-        title: "Error",
-        description:
-          error.message || "Failed to add office names. Please try again.",
+        title: "Couldn't add the office names",
+        description: error.message || "Please try again.",
         variant: "destructive",
       });
     },

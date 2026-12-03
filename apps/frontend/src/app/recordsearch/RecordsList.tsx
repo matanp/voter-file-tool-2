@@ -83,6 +83,11 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       setRecords([]);
       setTotalRecords(0);
       trackSearch("error", null);
+      toast({
+        title: "Search failed",
+        description: "The search couldn't be completed. Try again.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -127,6 +132,11 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
     },
     onError: (error) => {
       console.error("Load more failed:", error);
+      toast({
+        title: "Couldn't load more results",
+        description: "Try again.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -193,7 +203,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   const handleExport = () => {
     if (totalRecords > MAX_RECORDS_FOR_EXPORT) {
       toast({
-        title: "Too Many Records",
+        title: "Too many records to export",
         description: `Cannot export ${totalRecords.toLocaleString()} records. Maximum allowed is ${MAX_RECORDS_FOR_EXPORT.toLocaleString()}. ${ADMIN_CONTACT_INFO}`,
         variant: "destructive",
       });
@@ -202,7 +212,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
 
     if (totalRecords === 0) {
       toast({
-        title: "No Records",
+        title: "No records to export",
         description: "Please search for voter records first.",
         variant: "destructive",
       });

@@ -436,8 +436,9 @@ describe("Action drawer in the workspace", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member added",
       description: "Committee member added successfully",
+      variant: "success",
     });
     // Both panes reflect the add.
     await waitFor(() => expect(queryRow(2)).toHaveTextContent("2/4"));
@@ -492,8 +493,9 @@ describe("Action drawer in the workspace", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member removed",
       description: "Committee member removed successfully",
+      variant: "success",
     });
     await waitFor(() => expect(queryRow(2)).toHaveTextContent("0/4"));
     await waitFor(() =>

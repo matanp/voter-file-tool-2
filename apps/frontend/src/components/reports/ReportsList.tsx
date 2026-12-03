@@ -16,11 +16,13 @@ import {
 } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
+import { StatusPanel } from "~/components/ui/status-panel";
 import {
   RefreshCw,
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  FileText,
 } from "lucide-react";
 import ReportCard from "./ReportCard";
 import { type Report, PrivilegeLevel } from "@prisma/client";
@@ -209,19 +211,25 @@ const ReportsList: React.FC<ReportsListProps> = ({
     return (
       <Card>
         <CardHeader>
-          <CardTitle as="h2" className="flex items-center space-x-2">
-            <AlertCircle className="h-5 w-5 text-destructive" />
-            <span>{title}</span>
-          </CardTitle>
+          <CardTitle as="h2">{title}</CardTitle>
           <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="text-center py-4">
-            <p className="text-destructive mb-4">{error}</p>
-            <Button onClick={handleRefresh} variant="outline">
-              Try Again
-            </Button>
-          </div>
+          <StatusPanel
+            size="section"
+            icon={AlertCircle}
+            tone="danger"
+            headingLevel="h3"
+            role="alert"
+            title="Couldn't load reports"
+            action={
+              <Button onClick={handleRefresh} variant="outline">
+                Try again
+              </Button>
+            }
+          >
+            Check your connection and try again.
+          </StatusPanel>
         </CardContent>
       </Card>
     );
@@ -254,9 +262,16 @@ const ReportsList: React.FC<ReportsListProps> = ({
       </CardHeader>
       <CardContent className="space-y-4">
         {reports.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            <p>No reports found</p>
-          </div>
+          <StatusPanel
+            size="section"
+            icon={FileText}
+            headingLevel="h3"
+            title={type === "my-reports" ? "No reports yet" : "No public reports"}
+          >
+            {type === "my-reports"
+              ? "Reports you generate show up here."
+              : "Reports an Admin makes public show up here."}
+          </StatusPanel>
         ) : (
           <>
             {reports.map((report) => (
