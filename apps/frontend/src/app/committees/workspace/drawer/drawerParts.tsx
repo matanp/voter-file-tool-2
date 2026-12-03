@@ -7,18 +7,9 @@ import {
   ELIGIBILITY_ESCALATION_MESSAGE,
   getIneligibilityMessages,
 } from "~/lib/eligibilityMessages";
+import { personName } from "~/lib/personName";
 import type { CommitteeDetailResponse } from "~/lib/validations/committee";
 import type { ActionOutcome } from "../adapters";
-
-export function personName(person: {
-  firstName?: string | null;
-  middleInitial?: string | null;
-  lastName?: string | null;
-}): string {
-  return [person.firstName, person.middleInitial, person.lastName]
-    .filter((part) => part?.trim())
-    .join(" ");
-}
 
 /** The roster row for a current member, if they're on it. */
 export function occupantRow(detail: CommitteeDetailResponse, memberId: string) {

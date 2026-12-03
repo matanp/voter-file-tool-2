@@ -30,10 +30,12 @@ const REQUEST = {
   submissionMetadata: null,
   seatNumber: null,
   submittedAt: new Date("2026-11-18T15:00:00.000Z"),
+  replaces: null,
 } satisfies MembershipRequestWithDetails;
 
 const REPORT: PendingExitReport = {
   letter: null,
+  replacement: null,
   membershipId: "m-rep",
   voterRecordId: "TEST000002",
   firstName: "Jordan",
@@ -78,9 +80,9 @@ describe("RequestRow", () => {
         request={{
           ...REQUEST,
           seatNumber: 2,
+          replaces: { voterRecordId: "TEST000003", name: "Sam Seated" },
           submissionMetadata: {
             requestNotes: "Recommended by the district leader",
-            removeMemberId: "TEST000003",
             eligibilityWarnings: [
               { code: "PARTY_MISMATCH", message: "Party does not match" },
             ],
@@ -94,7 +96,7 @@ describe("RequestRow", () => {
       within(row).getByText("Recommended by the district leader"),
     ).toBeInTheDocument();
     expect(
-      within(row).getByText("Intended replacement for member ID: TEST000003"),
+      within(row).getByText(/Replaces Sam Seated \(member ID TEST000003\)/),
     ).toBeInTheDocument();
     const alert = within(row).getByRole("alert");
     expect(alert).toHaveTextContent("Eligibility warnings");

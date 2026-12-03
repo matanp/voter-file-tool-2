@@ -17,9 +17,11 @@ import { toast } from "~/components/ui/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { VoterRecordTable } from "../recordsearch/VoterRecordTable";
 import { useApiMutation } from "~/hooks/useApiMutation";
-import type {
-  CommitteeRequestData,
-  CommitteeRequestResponse,
+import { useApiQuery } from "~/hooks/useApiQuery";
+import {
+  type CommitteeRequestData,
+  type CommitteeRequestResponse,
+  committeeDetailResponseSchema,
 } from "~/lib/validations/committee";
 import type { EligibilityPreflightResponse } from "~/lib/eligibilityPreflight";
 import {
@@ -45,6 +47,49 @@ type CommitteeRequestFormProps = {
 type ApiEligibilityError = Error & {
   apiErrorBody?: { error?: string; reasons?: string[] };
 };
+
+const pendingExitReportsResponseSchema = committeeDetailResponseSchema.pick({
+  pendingExitReports: true,
+});
+
+type PendingExitReportsResponse = {
+  pendingExitReports: { voterRecordId: string; reportedAt: string }[];
+};
+
+/**
+ * The outgoing member's pending Exit Report time from a committee detail
+ * payload, or null when that member has none.
+ */
+function pendingExitReportedAt(
+  detail: PendingExitReportsResponse | null,
+  voterRecordId: string,
+): string | null {
+  return (
+    detail?.pendingExitReports.find(
+      (report) => report.voterRecordId === voterRecordId,
+    )?.reportedAt ?? null
+  );
+}
+
+/**
+ * A replacement's outgoing half (ticket 09). With a pending report on the
+ * outgoing member, the replacement pairs with it as reported. Otherwise it
+ * files one: this legacy form doesn't ask why they're leaving, so it reports
+ * what accepting a replacement always recorded before, removal, Other. The
+ * workspace's Replace member asks.
+ */
+function replacementExitBody(
+  existingExitReportedAt: string | null,
+): Pick<CommitteeRequestData, "exitReport" | "existingExitReportedAt"> {
+  if (existingExitReportedAt) return { existingExitReportedAt };
+  return {
+    exitReport: {
+      kind: "REMOVAL",
+      removalReason: "OTHER",
+      removalNotes: "Replacement request",
+    },
+  };
+}
 
 export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
   city,
@@ -127,6 +172,17 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
         description: error.message || "Something went wrong with your request",
         variant: "destructive",
       });
+    },
+  });
+
+  // Read at submit time. A failed read files a new report; the server answers
+  // 409 when one is already pending.
+  const pendingExitReports = useApiQuery<PendingExitReportsResponse>("", {
+    enabled: false,
+    parseResponse: (raw) => {
+      const parsed = pendingExitReportsResponseSchema.safeParse(raw);
+      if (!parsed.success) return { pendingExitReports: [] };
+      return parsed.data;
     },
   });
 
@@ -235,12 +291,30 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
     }
 
     try {
+      let existingExitReportedAt: string | null = null;
+      if (requestRemoveMember && committeeListId != null) {
+        try {
+          const detail = await pendingExitReports.refetch(
+            `/api/committee/${committeeListId}/detail`,
+          );
+          existingExitReportedAt = pendingExitReportedAt(
+            detail,
+            requestRemoveMember.VRCNUM,
+          );
+        } catch {
+          existingExitReportedAt = null;
+        }
+      }
+      const outgoingExit = requestRemoveMember
+        ? replacementExitBody(existingExitReportedAt)
+        : {};
       await requestMutation.mutate({
         cityTown: city,
         legDistrict: legDistrict === "" ? undefined : Number(legDistrict),
         electionDistrict: electionDistrict,
         addMemberId: requestAddMember?.VRCNUM,
         removeMemberId: requestRemoveMember?.VRCNUM,
+        ...outgoingExit,
         requestNotes: requestNotes,
         email: contactEmail.trim() || undefined,
         phone: contactPhone.trim() || undefined,

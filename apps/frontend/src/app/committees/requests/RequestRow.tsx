@@ -37,9 +37,6 @@ function getSubmissionMetadata(
       ? m.eligibilityWarnings
       : undefined;
     return {
-      ...(typeof m.removeMemberId === "string" && {
-        removeMemberId: m.removeMemberId,
-      }),
       ...(typeof m.requestNotes === "string" && {
         requestNotes: m.requestNotes,
       }),
@@ -94,7 +91,7 @@ export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
   const submissionMeta = getSubmissionMetadata(request.submissionMetadata);
   const name = personName(request.voterRecord);
   const notes = submissionMeta?.requestNotes;
-  const replaces = submissionMeta?.removeMemberId;
+  const replaces = request.replaces;
   const warnings = submissionMeta?.eligibilityWarnings ?? [];
   const hasDetails = Boolean(notes) || Boolean(replaces) || warnings.length > 0;
 
@@ -112,7 +109,13 @@ export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
         hasDetails ? (
           <>
             {notes && <p>{notes}</p>}
-            {replaces && <p>Intended replacement for member ID: {replaces}</p>}
+            {replaces && (
+              <p>
+                Replaces {replaces.name} (member ID {replaces.voterRecordId}).
+                Their reported exit is listed under Reported exits; rejecting
+                this candidate rejects it too.
+              </p>
+            )}
             {warnings.length > 0 && (
               <Alert variant="warning" className="mt-1 p-3">
                 <AlertTitle>Eligibility warnings</AlertTitle>
