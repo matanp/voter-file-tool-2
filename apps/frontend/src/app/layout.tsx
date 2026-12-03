@@ -40,7 +40,7 @@ const RootLayout = ({ children }: { children: ReactNode }) => {
                 <header>
                   <Header dbBadge={<DbConnectionBadge />} />
                 </header>
-                <main className="min-h-screen bg-background font-sans antialiased">
+                <main className="min-h-screen bg-background pb-[var(--toast-inset,0px)] font-sans antialiased">
                   {children}
                   <SpeedInsights />
                 </main>

@@ -100,7 +100,7 @@ export function ActionDrawerFooter({
   children: React.ReactNode;
 }) {
   return (
-    <div className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2 border-t bg-white px-4 py-3 dark:bg-slate-950">
+    <div className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2 border-t bg-white px-4 pb-[calc(0.75rem+var(--toast-inset,0px))] pt-3">
       {children}
     </div>
   );
