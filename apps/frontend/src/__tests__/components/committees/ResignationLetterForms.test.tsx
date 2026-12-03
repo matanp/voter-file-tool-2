@@ -143,6 +143,7 @@ describe("PendingExitReportItem letter", () => {
     seatNumber: 3,
     kind: "RESIGNATION",
     reportedAt: "2026-10-30T15:04:05.678Z",
+    replacement: null,
     isOwnReport: true,
     letter: LETTER,
   };
