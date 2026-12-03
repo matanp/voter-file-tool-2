@@ -11,7 +11,8 @@ const ToastProvider = ToastPrimitives.Provider
 
 /**
  * Bottom of the screen: full width on phones, so a toast never covers the app bar
- * (the phone's only navigation); bottom-right from `sm` up.
+ * (the phone's only navigation); bottom-right from `sm` up. The viewport lets taps
+ * through (`pointer-events-none`); only the toasts themselves catch them.
  */
 const ToastViewport = React.forwardRef<
   React.ElementRef<typeof ToastPrimitives.Viewport>,
@@ -20,7 +21,7 @@ const ToastViewport = React.forwardRef<
   <ToastPrimitives.Viewport
     ref={ref}
     className={cn(
-      "fixed inset-x-0 bottom-0 z-[100] flex max-h-screen flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] outline-none sm:left-auto sm:w-full sm:max-w-[400px] sm:p-4",
+      "pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex max-h-screen flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] outline-none sm:left-auto sm:w-full sm:max-w-[400px] sm:p-4",
       className
     )}
     {...props}

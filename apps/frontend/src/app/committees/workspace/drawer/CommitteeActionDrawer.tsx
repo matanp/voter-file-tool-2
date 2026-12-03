@@ -143,17 +143,20 @@ export function CommitteeActionDrawer({
   // Set by a completed mutation, read once when the sheet finishes closing.
   const focusOnClose = useRef<HTMLElement | null>(null);
 
+  // How an add or replace is carried out (direct add or a submitted candidate);
+  // it picks the flow below and the success toast's title.
+  const mode: CandidateSubmissionMode | null =
+    current?.kind === "add-member" || current?.kind === "replace-member"
+      ? candidateSubmissionMode(current, actingPrivilege)
+      : null;
+
   // The data changed either way, so always refresh. Close only the opening
   // this mutation came from: if the user closed it mid-flight and opened
   // another action, leave that one alone.
   const handleSuccess = async (message: string, seatedMemberId?: string) => {
     const focusTarget = (await onComplete(seatedMemberId)) ?? null;
-    const submittedMode =
-      current?.kind === "add-member" || current?.kind === "replace-member"
-        ? candidateSubmissionMode(current, actingPrivilege)
-        : null;
     toast({
-      title: successTitle(current, submittedMode),
+      title: successTitle(current, mode),
       description: message,
       variant: "success",
     });
@@ -163,14 +166,12 @@ export function CommitteeActionDrawer({
     }
   };
 
-  let mode: CandidateSubmissionMode | null = null;
   let flow: React.ReactNode = null;
   if (current) {
     const isAdmin = hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin);
     switch (current.kind) {
       case "add-member":
       case "replace-member":
-        mode = candidateSubmissionMode(current, actingPrivilege);
         flow = mode ? (
           <AddMemberFlow
             key={generation}

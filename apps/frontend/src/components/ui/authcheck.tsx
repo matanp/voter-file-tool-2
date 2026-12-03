@@ -4,7 +4,6 @@ import { useContext } from "react";
 import { useSession } from "next-auth/react";
 import PageSignInRequired from "./PageSignInRequired";
 import { PageAccessDenied } from "./PageAccessDenied";
-import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { PageSkeleton } from "./page-skeleton";
 import { PrivilegeLevel } from "@prisma/client";
 import { hasPrivilegeFor } from "~/lib/utils";
@@ -24,7 +23,10 @@ export default function AuthCheck({
   if (status === "authenticated") {
     if (privilegeLevel && !hasPrivilegeFor(actingPrivilege, privilegeLevel)) {
       return privilegeLevel === PrivilegeLevel.Admin ? (
-        <AdminPageAccessDenied />
+        <PageAccessDenied>
+          This page is for Admins. If you think you should have access, ask an
+          Admin.
+        </PageAccessDenied>
       ) : (
         <PageAccessDenied />
       );

@@ -76,7 +76,7 @@ export function CommitteeGridPane({
         >
           {status === "error" && (
             <div role="alert" className="space-y-2 border-b p-3 text-sm">
-              <p className="text-red-700 dark:text-red-400">
+              <p className="text-red-700">
                 Could not load committees{error ? `: ${error}` : "."}
               </p>
               <Button size="sm" variant="outline" onClick={onRetry}>
