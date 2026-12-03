@@ -29,7 +29,8 @@ check what is above the fold and whether anything overflows, truncates or crowds
 ```text
 Lens: content and labels. Read every heading, label, button, status, count, empty state and message as the user
 would. Flag jargon, terms that change between screens for the same thing, labels that don't say what will happen,
-numbers without units or scope ("weight 128.5" of what?), and text the user has to read twice. Use the domain's own
+numbers without units or scope ("weight 128.5" of what?), text the user has to read twice, and actions that
+don't say whether they act now or ask someone else (does "Submit" add the member, or send a request?). Use the domain's own
 words (CONTEXT.md's glossary, as the brief gives it) as the yardstick: a term of art the user knows is fine; a term
 the app made up is not. Propose the replacement wording.
 ```
@@ -38,12 +39,15 @@ the app made up is not. Propose the replacement wording.
 
 ```text
 Lens: accessibility, against the level the brief names. Your evidence: the axe reports (`*.axe.json`, automated
-WCAG rule violations, whole page), the ARIA snapshots (`*.aria.yml`) and the screenshots. Use axe for contrast and
+WCAG rule violations, whole page), the ARIA snapshots (`*.aria.yml`), the target measurements (`*.targets.json`,
+controls under 24×24 on screen, with WCAG 2.5.8's spacing test) and the screenshots. Use axe for contrast and
 other rule checks; cite the rule id and target. From the ARIA snapshots: every control has a name that says what it
 does, headings form an outline that matches what you see, landmarks exist, status and counts are exposed as text,
-the reading order matches the visual order; cite the snapshot line. From the screenshots: meaning carried by colour
-alone, and targets that look small at the phone width (the shots are 1 CSS px per pixel; 24×24 is the minimum, 44
-preferred for primary actions). Contrast or size you judge only by eye is "suspect": say so. Focus and keyboard
+the reading order matches the visual order; cite the snapshot line. The snapshots leave out `aria-current` and
+false states (`expanded=false`, `selected=false`): a state missing from a snapshot isn't evidence it's missing
+from the page; list it under Unspecified. Target size: cite `*.targets.json` (44 preferred for primary actions);
+a target there with `spacingPasses: true` meets 2.5.8. From the screenshots: meaning carried by colour alone.
+Contrast or size you judge only by eye is "suspect": say so. Focus and keyboard
 order aren't captured: list what you'd test, under Unspecified.
 ```
 

@@ -18,7 +18,8 @@ Mode: live | planned. Checkout: <branch @ sha>. Critics: <lenses> on <model>.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 3 | interaction, content | 02 committees, 390 | ... | ... | seen: us08-sonnet-m step 4 |
 
-<!-- Sev: the highest a critic gave, after your check. Lens(es): every lens that raised it.
+<!-- Sev: start from the highest a critic gave; lower it when the evidence shows less impact (another cue carries
+     the same information, a target passes on spacing) and say why in Problem. Lens(es): every lens that raised it.
      UST: "seen: <run-id> step n" when a persona stumbled there, "not seen" when runs passed through cleanly,
      blank when no runs cover the step. Planned: leave the column out. -->
 

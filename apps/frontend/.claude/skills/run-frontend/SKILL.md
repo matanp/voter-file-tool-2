@@ -72,8 +72,12 @@ contains, so a stale one is rebuilt), `session.sh` (fake login),
    ```
    Without `--steps` it just loads each path. `--full` takes full-page shots, and `--sizes` defaults to
    `375,768,1280`. `--aria` also saves each shot's ARIA snapshot as `<name>-<width>.aria.yml`, and `--axe` runs
-   axe-core's WCAG A/AA rules and saves the violations as `<name>-<width>.axe.json`. Open the PNGs and **look at them**.
-   To script a new flow, write `steps/<name>.mjs` exporting `async (page, { width, snap }) => {}`.
-   `snap('name')` saves `<out>/name-<width>.png`.
+   axe-core's WCAG A/AA rules and saves the violations as `<name>-<width>.axe.json`. `--targets` saves the controls
+   under 24×24 CSS px, with WCAG 2.5.8's spacing test, as `<name>-<width>.targets.json`. Shots hide the Next dev
+   badge; a shot logs `shift N` when the layout shifted since the last one. The run stops on an HTTP error, the
+   not-found or error page, or Next's error dialog. Open the PNGs and **look at them**.
+   To script a new flow, write `steps/<name>.mjs` exporting `async (page, { width, path, snap }) => {}`.
+   `snap('name')` saves `<out>/name-<width>.png`. Add `export const firstShot = false` when the flow takes its own
+   first shot, so the driver skips its `<path>-<width>.png`.
 4. Clean up: run `.claude/skills/run-frontend/session.sh --cleanup`, then stop the background
    `serve.sh` task.

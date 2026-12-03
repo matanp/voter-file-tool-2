@@ -29,7 +29,8 @@
 #   --storage-dir DIR     the folder (default: ~/.local/share/voter-file-tool/app-files, shared by every
 #                         checkout). It holds voter data, so keep it out of the repo and synced folders.
 #                         Nothing cleans it up.
-# Exits if a port is taken. Logs to $LOG (default: $TMPDIR/run-frontend-<port>.log; the first line names the
+# Exits if a port is taken, or if another next server already runs from this apps/frontend (they'd share
+# .next). Logs to $LOG (default: $TMPDIR/run-frontend-<port>.log; the first line names the
 # URL and DB), with --with-report-server to $REPORT_LOG (default: $TMPDIR/run-frontend-report-<report-port>.log),
 # and with --local-storage to $STORAGE_LOG (default: $TMPDIR/run-frontend-storage-<storage-port>.log).
 # Blocks; run it in the background. INT, TERM or HUP stops everything it started, and if one server exits it stops
@@ -98,6 +99,17 @@ if [[ -n $STORAGE ]]; then
   source ../../scripts/local-storage.sh
   local_storage_check "$STORAGE_PORT" || exit 1
   local_storage_env "$STORAGE_PORT"   # before the --prod build, which fails with no R2 keys set
+fi
+
+# Two `next dev` servers in one apps/frontend share and overwrite .next, so pages turn into 404s for both,
+# whatever their ports. Refuse when one already runs from this directory. (--prod builds into .next-ust,
+# which has its own check below.)
+if [[ -z $PROD ]]; then
+  here=$(pwd -P)
+  for pid in $(pgrep -f 'next dev' 2>/dev/null || true); do
+    cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
+    [[ $cwd != "$here" ]] || die "another next dev (pid $pid) is serving this checkout ($here), and they would share .next: stop that server, or serve from another checkout"
+  done
 fi
 
 C=vft-postgres-1
