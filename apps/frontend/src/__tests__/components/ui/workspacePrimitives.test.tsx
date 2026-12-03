@@ -8,7 +8,12 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 
 import { PageHeader } from "~/components/layout/PageHeader";
-import { ActionDrawerStepHeading } from "~/components/ui/action-drawer";
+import {
+  ActionDrawer,
+  ActionDrawerBody,
+  ActionDrawerFooter,
+  ActionDrawerStepHeading,
+} from "~/components/ui/action-drawer";
 import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
 import {
   GroupedList,
@@ -229,5 +234,57 @@ describe("ActionDrawerStepHeading", () => {
     expect(
       screen.getByRole("heading", { level: 3, name: /Step 2 of 3\s*Review/ }),
     ).toHaveFocus();
+  });
+});
+
+describe("ActionDrawer", () => {
+  it("shows the title bar and content when open, and closes on Escape", async () => {
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(
+      <ActionDrawer
+        open
+        onClose={onClose}
+        title="Add member"
+        description="ED 2"
+      >
+        <ActionDrawerBody>body text</ActionDrawerBody>
+        <ActionDrawerFooter>
+          <button type="button">Next</button>
+        </ActionDrawerFooter>
+      </ActionDrawer>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Add member" });
+    expect(within(dialog).getByText("ED 2")).toBeInTheDocument();
+    expect(within(dialog).getByText("body text")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Next" }),
+    ).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders its content without a title bar when the title is null", () => {
+    render(
+      <ActionDrawer open onClose={jest.fn()} title={null}>
+        <ActionDrawerBody>body text</ActionDrawerBody>
+      </ActionDrawer>,
+    );
+    expect(screen.getByText("body text")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+  });
+});
+
+describe("FilterChip count", () => {
+  it("appends the count to the chip's name", () => {
+    render(
+      <FilterChip pressed={false} onPressedChange={jest.fn()} count={3}>
+        Pending
+      </FilterChip>,
+    );
+    expect(
+      screen.getByRole("button", { name: "Pending 3" }),
+    ).toBeInTheDocument();
   });
 });
