@@ -1,8 +1,9 @@
 /**
- * Tests for PATCH and DELETE /api/reports/[id].
+ * Tests for GET, PATCH and DELETE /api/reports/[id].
  * Tested: 401/403 auth, 404/400/403 validation, success paths, 500 errors.
  */
-import { PATCH, DELETE } from "~/app/api/reports/[id]/route";
+import { GET, PATCH, DELETE } from "~/app/api/reports/[id]/route";
+import { getPresignedReadUrl } from "~/lib/s3Utils";
 import { NextRequest } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
 import {
@@ -32,6 +33,87 @@ function createPatchRequest(
 describe("/api/reports/[id]", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe("GET /api/reports/[id]", () => {
+    const getRequest = () =>
+      new NextRequest(`http://localhost:3000/api/reports/${REPORT_ID}`);
+    const asOwner = () => {
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
+      mockHasPrivilege(true);
+    };
+
+    describe("Authentication tests", () => {
+      const authTestSuite = createAuthTestSuite(
+        {
+          endpointName: "/api/reports/[id]",
+          requiredPrivilege: "Authenticated",
+          mockRequest: getRequest,
+        },
+        (req) => GET(req, routeContext),
+        mockAuthSession,
+        mockHasPrivilege,
+        () => {
+          prismaMock.report.findFirst.mockResolvedValue({
+            status: "PROCESSING",
+            fileKey: null,
+          } as never);
+        },
+        200,
+      );
+      authTestSuite.forEach(({ description, runTest }) => {
+        it(description, runTest);
+      });
+    });
+
+    it("looks up only the caller's own, undeleted report", async () => {
+      asOwner();
+      prismaMock.report.findFirst.mockResolvedValue({
+        status: "PROCESSING",
+        fileKey: null,
+      } as never);
+
+      const res = await GET(getRequest(), routeContext);
+
+      expect(prismaMock.report.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: REPORT_ID, generatedById: USER_ID, deleted: false },
+        }),
+      );
+      expect(await parseJsonResponse(res)).toEqual({
+        status: "PROCESSING",
+        url: null,
+      });
+      expect(getPresignedReadUrl).not.toHaveBeenCalled();
+    });
+
+    it("returns a download URL once the report has a file", async () => {
+      asOwner();
+      prismaMock.report.findFirst.mockResolvedValue({
+        status: "COMPLETED",
+        fileKey: "reports/a.pdf",
+      } as never);
+
+      const res = await GET(getRequest(), routeContext);
+
+      expect(getPresignedReadUrl).toHaveBeenCalledWith("reports/a.pdf");
+      expect(await parseJsonResponse(res)).toEqual({
+        status: "COMPLETED",
+        url: "https://r2.test/read",
+      });
+    });
+
+    it("returns 404 for someone else's or a missing report", async () => {
+      asOwner();
+      prismaMock.report.findFirst.mockResolvedValue(null);
+
+      const res = await GET(getRequest(), routeContext);
+      expect(res.status).toBe(404);
+    });
   });
 
   describe("PATCH /api/reports/[id]", () => {

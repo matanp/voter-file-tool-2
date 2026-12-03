@@ -9,9 +9,10 @@ async function generateRealtimeTokenHandler(
   session: SessionWithUser,
 ) {
   if (!process.env.ABLY_API_KEY) {
+    // Realtime is off; clients check GET first and poll instead.
     return NextResponse.json(
-      { error: "Missing ABLY_API_KEY in environment." },
-      { status: 500 },
+      { realtime: false, error: "Realtime is off" },
+      { status: 503 },
     );
   }
 
@@ -29,4 +30,13 @@ async function generateRealtimeTokenHandler(
   }
 }
 
-export const POST = withPrivilege("Authenticated", generateRealtimeTokenHandler);
+/** GET: whether realtime is on, so the client can poll report status instead. */
+async function realtimeStatusHandler() {
+  return NextResponse.json({ realtime: Boolean(process.env.ABLY_API_KEY) });
+}
+
+export const GET = withPrivilege("Authenticated", realtimeStatusHandler);
+export const POST = withPrivilege(
+  "Authenticated",
+  generateRealtimeTokenHandler,
+);

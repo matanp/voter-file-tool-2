@@ -1,9 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "~/lib/prisma";
 import { z } from "zod";
-import { PrivilegeLevel } from "@prisma/client";
+import { JobStatus, PrivilegeLevel } from "@prisma/client";
 import { hasPrivilegeFor } from "~/lib/utils";
-import { withPrivilege, type SessionWithUser } from "~/app/api/lib/withPrivilege";
+import {
+  withPrivilege,
+  type SessionWithUser,
+} from "~/app/api/lib/withPrivilege";
+import { getPresignedReadUrl } from "~/lib/s3Utils";
 
 const updateReportSchema = z.object({
   title: z.string().optional(),
@@ -149,6 +153,48 @@ async function patchReportHandler(
   }
 }
 
+/**
+ * GET: the status of one of the caller's own reports, with a download URL once
+ * it has a file. ReportStatusTracker polls this when realtime (Ably) is off.
+ */
+async function getReportStatusHandler(
+  _req: NextRequest,
+  session: SessionWithUser,
+  ...contextArgs: unknown[]
+) {
+  try {
+    const context = contextArgs[0] as RouteContext | undefined;
+    const params = context?.params;
+    if (!params) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    const { id: reportId } = await params;
+
+    const report = await prisma.report.findFirst({
+      where: { id: reportId, generatedById: session.user.id, deleted: false },
+      select: { status: true, fileKey: true },
+    });
+    if (!report) {
+      return NextResponse.json(
+        { error: "Report not found or access denied" },
+        { status: 404 },
+      );
+    }
+
+    const url =
+      report.status === JobStatus.COMPLETED && report.fileKey
+        ? await getPresignedReadUrl(report.fileKey)
+        : null;
+    return NextResponse.json({ status: report.status, url });
+  } catch (error) {
+    console.error("Error fetching report status:", error);
+    return NextResponse.json(
+      { error: "Internal Server Error" },
+      { status: 500 },
+    );
+  }
+}
+
 // Handles DELETE requests to soft-delete a report; expects _req, session: SessionWithUser; validates ownership, marks report deleted in DB.
 async function deleteReportHandler(
   _req: NextRequest,
@@ -207,5 +253,6 @@ async function deleteReportHandler(
   }
 }
 
+export const GET = withPrivilege("Authenticated", getReportStatusHandler);
 export const PATCH = withPrivilege("Authenticated", patchReportHandler);
 export const DELETE = withPrivilege("Authenticated", deleteReportHandler);

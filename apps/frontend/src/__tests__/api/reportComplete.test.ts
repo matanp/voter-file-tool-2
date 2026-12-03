@@ -1,6 +1,24 @@
+import { JobStatus } from "@prisma/client";
+import { POST } from "~/app/api/reportComplete/route";
 import { reportCompleteVerifier } from "~/app/api/reportComplete/reportCompleteVerifier";
 import { createWebhookSignature } from "~/lib/webhookUtils";
 import type { NextRequest } from "next/server";
+import { prismaMock } from "../utils/mocks";
+
+const mockPublish = jest.fn<Promise<void>, unknown[]>();
+const mockAblyKeys: string[] = [];
+jest.mock("ably", () => ({
+  Rest: class {
+    constructor(key: string) {
+      mockAblyKeys.push(key);
+    }
+    channels = {
+      get: (name: string) => ({
+        publish: (...args: unknown[]) => mockPublish(name, ...args),
+      }),
+    };
+  },
+}));
 
 const TEST_SECRET = "test-webhook-secret";
 
@@ -70,5 +88,101 @@ describe("reportCompleteVerifier", () => {
 
     expect(result).toEqual({ rawBody });
     expect(result.rawBody).toBe(rawBody);
+  });
+});
+
+describe("POST /api/reportComplete", () => {
+  const originalEnv = process.env;
+
+  function signedRequest(payload: unknown): NextRequest {
+    const rawBody = JSON.stringify(payload);
+    return createVerifierRequest(
+      rawBody,
+      createWebhookSignature(rawBody, TEST_SECRET),
+    );
+  }
+
+  const JOB_ID = "cjld2cjxh0000qzrmn831i7rn";
+  const completed = { success: true, jobId: JOB_ID, url: "reports/a.pdf" };
+
+  beforeEach(() => {
+    process.env = {
+      ...originalEnv,
+      WEBHOOK_SECRET: TEST_SECRET,
+      ABLY_API_KEY: "ably-key",
+    };
+    mockPublish.mockReset().mockResolvedValue(undefined);
+    mockAblyKeys.length = 0;
+    prismaMock.report.findUnique.mockResolvedValue({
+      status: JobStatus.PROCESSING,
+    } as never);
+    prismaMock.report.update.mockResolvedValue({} as never);
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    jest.mocked(console.error).mockRestore();
+  });
+
+  afterAll(() => {
+    process.env = originalEnv;
+  });
+
+  it("saves the report, then publishes its status when Ably is configured", async () => {
+    const res = await POST(signedRequest(completed));
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.report.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: JOB_ID },
+        data: expect.objectContaining({
+          status: JobStatus.COMPLETED,
+          fileKey: "reports/a.pdf",
+        }) as unknown,
+      }),
+    );
+    expect(mockAblyKeys).toEqual(["ably-key"]);
+    expect(mockPublish).toHaveBeenCalledWith(
+      `report-status-${JOB_ID}`,
+      "report",
+      expect.objectContaining({
+        jobId: JOB_ID,
+        status: JobStatus.COMPLETED,
+        url: "https://r2.test/read",
+      }),
+    );
+    expect(prismaMock.report.update.mock.invocationCallOrder[0]).toBeLessThan(
+      mockPublish.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("saves the report and skips Ably when no key is set", async () => {
+    delete process.env.ABLY_API_KEY;
+
+    const res = await POST(signedRequest(completed));
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.report.update).toHaveBeenCalledTimes(1);
+    expect(mockAblyKeys).toEqual([]);
+    expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it("still succeeds when the publish fails after the report is saved", async () => {
+    mockPublish.mockRejectedValue(new Error("ably down"));
+
+    const res = await POST(
+      signedRequest({ success: false, jobId: JOB_ID, error: "boom" }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.report.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: JobStatus.FAILED }) as unknown,
+      }),
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("Ably status publish failed"),
+      expect.any(Error),
+    );
   });
 });

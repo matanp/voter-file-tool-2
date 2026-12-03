@@ -3,7 +3,7 @@
  * request `trackReportRequested` remembered.
  */
 import React from "react";
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 
 import { ReportStatusTracker } from "~/app/components/ReportStatusTracker";
 import { trackReportRequested } from "~/lib/analytics";
@@ -27,7 +27,16 @@ jest.mock("ably/react", () => ({
     mockListener = listener;
   },
 }));
-jest.mock("~/lib/ably", () => ({ getAblyClient: () => ({}) }));
+jest.mock("~/lib/ably", () => ({
+  getAblyClient: () => ({}),
+  isRealtimeEnabled: () => Promise.resolve(true),
+}));
+
+/** Render, then let the realtime check settle so the subscriber mounts. */
+async function renderTracker(ui: React.ReactElement) {
+  render(ui);
+  await act(async () => undefined);
+}
 
 const events = (name: string) =>
   mockCapture.mock.calls.filter(([event]) => event === name);
@@ -35,10 +44,12 @@ const events = (name: string) =>
 describe("ReportStatusTracker analytics", () => {
   beforeEach(() => mockCapture.mockClear());
 
-  it("records a failure once, with the requested report's type", () => {
+  it("records a failure once, with the requested report's type", async () => {
     trackReportRequested("job-1", { type: "voterList", format: "pdf" });
     const onError = jest.fn();
-    render(<ReportStatusTracker reportId="job-1" onError={onError} />);
+    await renderTracker(
+      <ReportStatusTracker reportId="job-1" onError={onError} />,
+    );
 
     const failed = { data: { jobId: "job-1", status: "FAILED", error: "x" } };
     mockListener?.(failed);
@@ -58,9 +69,11 @@ describe("ReportStatusTracker analytics", () => {
     ]);
   });
 
-  it("records a completion and ignores progress updates", () => {
+  it("records a completion and ignores progress updates", async () => {
     trackReportRequested("job-2", { type: "voterList", format: "xlsx" });
-    render(<ReportStatusTracker reportId="job-2" onComplete={jest.fn()} />);
+    await renderTracker(
+      <ReportStatusTracker reportId="job-2" onComplete={jest.fn()} />,
+    );
 
     mockListener?.({ data: { jobId: "job-2", status: "PROCESSING" } });
     expect(events("report_completed")).toHaveLength(0);
