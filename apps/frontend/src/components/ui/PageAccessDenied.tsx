@@ -1,8 +1,6 @@
-import Link from "next/link";
 import { Lock } from "lucide-react";
 
-import { Button } from "~/components/ui/button";
-import { StatusPanel } from "~/components/ui/status-panel";
+import { GoHomeButton, StatusPanel } from "~/components/ui/status-panel";
 
 /** The body for pages only Admins can open. */
 export const ADMIN_ONLY_MESSAGE =
@@ -15,9 +13,7 @@ export const ADMIN_ONLY_MESSAGE =
 export function PageAccessDenied({
   children = "If you think you should have access, ask an Admin.",
   action = (
-    <Button variant="outline" asChild>
-      <Link href="/">Go to home</Link>
-    </Button>
+    <GoHomeButton />
   ),
 }: {
   children?: React.ReactNode;

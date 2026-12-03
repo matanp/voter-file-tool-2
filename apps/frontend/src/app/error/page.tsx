@@ -1,13 +1,11 @@
 "use client";
 
 import * as Sentry from "@sentry/nextjs";
-import Link from "next/link";
 import { useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 
-import { Button } from "~/components/ui/button";
-import { StatusPanel } from "~/components/ui/status-panel";
+import { GoHomeButton, StatusPanel } from "~/components/ui/status-panel";
 
 /**
  * Auth.js sends sign-in failures here (`pages.error` in auth.ts) with an error code
@@ -40,9 +38,7 @@ function ErrorPage() {
       tone="danger"
       title="Sign-in didn't work"
       action={
-        <Button variant="outline" asChild>
-          <Link href="/">Go to home</Link>
-        </Button>
+        <GoHomeButton />
       }
     >
       {messageFor(error)}

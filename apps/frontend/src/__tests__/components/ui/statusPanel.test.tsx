@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { Lock } from "lucide-react";
 
 import { StatusPanel } from "~/components/ui/status-panel";
-import GlobalError from "~/app/error";
+import RouteError from "~/app/error";
 import AuthErrorPage from "~/app/error/page";
 import { Toaster } from "~/components/ui/toaster";
 import { toast } from "~/components/ui/use-toast";
@@ -54,7 +54,7 @@ describe("app/error.tsx", () => {
       new Error("prisma.committeeList.findMany() connection pool timeout"),
       { digest: "abc123" },
     );
-    render(<GlobalError error={error} reset={reset} />);
+    render(<RouteError error={error} reset={reset} />);
 
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong");
     expect(screen.queryByText(/prisma/)).not.toBeInTheDocument();
@@ -107,5 +107,34 @@ describe("Toaster", () => {
 
     const title = await screen.findByText("Couldn't save the term");
     expect(title.closest("li")).toHaveClass("destructive");
+  });
+
+  describe("how long toasts stay", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const openState = (title: string) =>
+      screen.queryByText(title)?.closest("li")?.getAttribute("data-state");
+
+    it("closes a success toast after about four seconds", () => {
+      render(<Toaster />);
+      act(() => {
+        toast({ variant: "success", title: "Member added" });
+      });
+      expect(openState("Member added")).toBe("open");
+
+      act(() => jest.advanceTimersByTime(4100));
+      expect(openState("Member added")).not.toBe("open");
+    });
+
+    it("keeps an error up until it is dismissed", () => {
+      render(<Toaster />);
+      act(() => {
+        toast({ variant: "destructive", title: "Couldn't add the member" });
+      });
+
+      act(() => jest.advanceTimersByTime(10 * 60 * 1000));
+      expect(openState("Couldn't add the member")).toBe("open");
+    });
   });
 });
