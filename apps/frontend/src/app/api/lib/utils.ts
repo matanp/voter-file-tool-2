@@ -1,9 +1,7 @@
 import type {
   CommitteeList,
   MembershipType,
-  Prisma,
   VoterRecord,
-  VoterRecordArchive,
 } from "@prisma/client";
 import { searchQueryFieldSchema } from "@voter-file-tool/shared-validators";
 import type { RosterClaimedVoter } from "~/app/api/admin/bulkLoadCommittees/rosterFormats/types";
@@ -14,70 +12,9 @@ import {
   isDropdownItem,
 } from "~/lib/dropdownItems";
 import { getAddress, getName } from "~/lib/voterRecordFormatters";
-import prisma from "~/lib/prisma";
 
 export { dropdownItems, type DropdownItem, isDropdownItem };
 export { getAddress, getName };
-
-export function isRecordNewer(
-  recordArchive: Prisma.VoterRecordArchiveCreateManyInput,
-  voterRecord: VoterRecord,
-): boolean {
-  if (recordArchive.recordEntryYear > voterRecord.latestRecordEntryYear) {
-    return true;
-  }
-
-  if (
-    recordArchive.recordEntryYear === voterRecord.latestRecordEntryYear &&
-    recordArchive.recordEntryNumber > voterRecord.latestRecordEntryNumber
-  ) {
-    return true;
-  }
-
-  return false;
-}
-
-export function delay(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export function isDate(value: unknown): value is Date {
-  return value instanceof Date && !isNaN(value.getTime());
-}
-
-export async function voterHasDiscrepancy(VRCNUM: string): Promise<boolean> {
-  const recordArchives = await prisma.voterRecordArchive.findMany({
-    where: {
-      VRCNUM,
-    },
-  });
-
-  const firstRecord = recordArchives[0];
-
-  if (!firstRecord) {
-    return false;
-  }
-
-  for (const recordArchive of recordArchives) {
-    const ignoreFields = ["id", "recordEntryYear", "recordEntryNumber"];
-    for (const field of Object.keys(
-      recordArchive,
-    ) as (keyof VoterRecordArchive)[]) {
-      if (ignoreFields.includes(field)) continue;
-      const previousValue = firstRecord[field];
-      const compareValue = recordArchive[field];
-      if (isDate(compareValue) && isDate(previousValue)) {
-        if (compareValue.getTime() !== previousValue.getTime()) {
-          return true;
-        }
-      } else if (recordArchive[field] !== firstRecord[field]) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
 
 /** The voter's name with its suffix, e.g. "JOHN Q DOE JR". */
 function getNameWithSuffix(record: VoterRecord): string {
@@ -178,69 +115,6 @@ export function findDiscrepancies(
 
   return discrepancies;
 }
-
-export function convertStringToDateTime(dateString: string): Date {
-  const parts: string[] = dateString.replace(/"/g, "").split("/");
-  if (parts.length !== 3) {
-    throw new Error("Invalid date format. Expected mm/dd/yyyy");
-  }
-
-  const [mm, dd, yyyy] = parts.map((part) => parseInt(part, 10));
-
-  if (mm === undefined || dd === undefined || yyyy === undefined) {
-    throw new Error("Invalid date format. Expected mm/dd/yyyy");
-  }
-
-  if (isNaN(mm) || isNaN(dd) || isNaN(yyyy)) {
-    throw new Error("Invalid date format. Expected mm/dd/yyyy");
-  }
-
-  // UTC midnight, so the stored calendar day doesn't depend on the importing
-  // machine's time zone. mm - 1 because JS months are 0-indexed.
-  return new Date(Date.UTC(yyyy, mm - 1, dd));
-}
-
-export const exampleVoterRecord: Partial<VoterRecordArchive> = {
-  VRCNUM: "12345",
-  lastName: "Doe",
-  firstName: "John",
-  middleInitial: "M",
-  suffixName: "Jr",
-  houseNum: 123,
-  street: "Main St",
-  apartment: "Apt 1B",
-  halfAddress: "Half Address Example",
-  resAddrLine2: "Residential Address Line 2",
-  resAddrLine3: "Residential Address Line 3",
-  city: "Anytown",
-  state: "NY",
-  zipCode: "12345",
-  zipSuffix: "6789",
-  telephone: "555-123-4567",
-  email: "john.doe@example.com",
-  mailingAddress1: "PO Box 789",
-  mailingAddress2: "Mailing Address Line 2",
-  mailingAddress3: "Mailing Address Line 3",
-  mailingAddress4: "Mailing Address Line 4",
-  mailingCity: "Mailing City",
-  mailingState: "MS",
-  mailingZip: "54321",
-  mailingZipSuffix: "9876",
-  party: "Independent",
-  gender: "Male",
-  DOB: new Date("1980-01-01"),
-  L_T: "L_T Example",
-  electionDistrict: 5,
-  countyLegDistrict: "County Legislative District",
-  stateAssmblyDistrict: "State Assembly District",
-  stateSenateDistrict: "State Senate District",
-  congressionalDistrict: "Congressional District",
-  CC_WD_Village: "CC_WD_Village Example",
-  townCode: "Town Code Example",
-  lastUpdate: new Date("2023-01-01"),
-  originalRegDate: new Date("2000-01-01"),
-  statevid: "NY123456789",
-};
 
 export const fetchFilteredDataSchema = z.object({
   searchQuery: z.array(searchQueryFieldSchema),

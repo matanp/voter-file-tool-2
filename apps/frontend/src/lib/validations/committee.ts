@@ -704,18 +704,6 @@ export const bulkDecisionSchema = z
 
 export type BulkDecisionData = z.infer<typeof bulkDecisionSchema>;
 
-// SRS 2.7 — Designation weight query params
-export const designationWeightQuerySchema = z
-  .object({
-    committeeListId: z.coerce.number().int().positive(),
-    termId: z.string().trim().min(1).optional(),
-  })
-  .strict();
-
-export type DesignationWeightQuery = z.infer<
-  typeof designationWeightQuerySchema
->;
-
 // SRS 3.1 — Assign jurisdiction (POST body)
 export const assignJurisdictionSchema = z
   .object({
