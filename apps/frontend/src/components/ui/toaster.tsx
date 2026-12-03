@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { AlertCircle, CheckCircle2, Info } from "lucide-react"
 
 import {
@@ -36,8 +37,43 @@ const DURATION_MS: Record<Variant, number> = {
   destructive: Infinity,
 }
 
+/**
+ * While a toast is open, pads the bottom of the page by the toast area's height, so
+ * whatever the toast covers (often the button that just failed) can still be scrolled
+ * into view. Errors stay up until dismissed, so without this they could hide the very
+ * control the user needs to retry with, most of all on phones where toasts are full width.
+ */
+function useReserveSpaceForToasts(
+  viewportRef: React.RefObject<HTMLOListElement | null>,
+  anyOpen: boolean,
+) {
+  React.useEffect(() => {
+    const viewport = viewportRef.current
+    if (!anyOpen || !viewport) return
+
+    const body = document.body
+    const apply = () => {
+      body.style.paddingBottom = `${Math.ceil(viewport.getBoundingClientRect().height)}px`
+    }
+    apply()
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(apply)
+    observer?.observe(viewport)
+
+    return () => {
+      observer?.disconnect()
+      body.style.paddingBottom = ""
+    }
+  }, [viewportRef, anyOpen])
+}
+
 export function Toaster() {
   const { toasts } = useToast()
+  const viewportRef = React.useRef<HTMLOListElement>(null)
+  useReserveSpaceForToasts(
+    viewportRef,
+    toasts.some((t) => t.open !== false),
+  )
 
   return (
     <ToastProvider>
@@ -65,7 +101,7 @@ export function Toaster() {
           </Toast>
         )
       })}
-      <ToastViewport />
+      <ToastViewport ref={viewportRef} />
     </ToastProvider>
   )
 }
