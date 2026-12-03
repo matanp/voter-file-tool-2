@@ -52,4 +52,54 @@ const TabsContent = React.forwardRef<
 ))
 TabsContent.displayName = TabsPrimitive.Content.displayName
 
-export { Tabs, TabsList, TabsTrigger, TabsContent }
+/**
+ * Tab strip with a 2px underline on the active tab, for page and pane
+ * sections (the default `TabsList` is a grey pill). Full width, scrolls
+ * sideways when the tabs don't fit. Use with `UnderlineTabsTrigger`:
+ *
+ * ```tsx
+ * <Tabs value={tab} onValueChange={setTab}>
+ *   <UnderlineTabsList aria-label="Sections">
+ *     <UnderlineTabsTrigger value="roster">Roster</UnderlineTabsTrigger>
+ *   </UnderlineTabsList>
+ * </Tabs>
+ * ```
+ */
+const UnderlineTabsList = React.forwardRef<
+  React.ElementRef<typeof TabsPrimitive.List>,
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
+>(({ className, ...props }, ref) => (
+  <TabsList
+    ref={ref}
+    className={cn(
+      "flex h-auto w-full justify-start gap-0 overflow-x-auto rounded-none bg-transparent p-0 px-2",
+      className
+    )}
+    {...props}
+  />
+))
+UnderlineTabsList.displayName = "UnderlineTabsList"
+
+const UnderlineTabsTrigger = React.forwardRef<
+  React.ElementRef<typeof TabsPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
+>(({ className, ...props }, ref) => (
+  <TabsTrigger
+    ref={ref}
+    className={cn(
+      "shrink-0 rounded-none border-b-2 border-transparent px-3 py-2 data-[state=active]:border-slate-900 data-[state=active]:shadow-none dark:data-[state=active]:border-slate-100",
+      className
+    )}
+    {...props}
+  />
+))
+UnderlineTabsTrigger.displayName = "UnderlineTabsTrigger"
+
+export {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+  UnderlineTabsList,
+  UnderlineTabsTrigger,
+}

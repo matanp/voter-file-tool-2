@@ -17,8 +17,9 @@
  *
  * Detail: the selected committee loads from the detail endpoint
  * (`useCommitteeDetail`, which aborts and ignores stale requests). Desktop
- * shows list and detail side by side, with a toggle that collapses the list;
- * below `md` the `committee` param alone switches list ↔ detail.
+ * shows list and detail side by side (`ListDetailLayout`, whose toggle
+ * collapses the list); below `md` the `committee` param alone switches
+ * list ↔ detail.
  */
 import React, {
   useCallback,
@@ -29,7 +30,6 @@ import React, {
   useState,
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { PanelLeftOpen } from "lucide-react";
 import { PrivilegeLevel } from "@prisma/client";
 
 import type { CommitteeScope } from "../committeeScope";
@@ -37,7 +37,9 @@ import type {
   CommitteeDetailResponse,
   MemberSearchHit,
 } from "~/lib/validations/committee";
+import { ListDetailLayout } from "~/components/layout/ListDetailLayout";
 import { GlobalContext } from "~/components/providers/GlobalContext";
+import { useIsDesktop } from "~/hooks/useIsDesktop";
 import { hasPrivilegeFor } from "~/lib/utils";
 import type { CommitteeAction, CommitteeActionHandler } from "./committeeAction";
 import { CommitteeDetailPane } from "./CommitteeDetailPane";
@@ -58,7 +60,6 @@ import { useCommitteeDetail } from "./useCommitteeDetail";
 import { useCommitteeGridData } from "./useCommitteeGridData";
 import { useGridRefresh } from "./useGridRefresh";
 import { rosterRowKey } from "./tabs/roster/rowActions";
-import { useIsDesktop } from "./useIsDesktop";
 import { useMemberSearch } from "./useMemberSearch";
 import {
   buildWorkspaceHref,
@@ -77,7 +78,6 @@ export type CommitteeWorkspaceProps = {
   initialScope: CommitteeScope | null;
 };
 
-const COLLAPSE_LIST_ID = "committee-list-collapse";
 const DETAIL_PANE_ID = "committee-detail-pane";
 /** How long a completed action waits for the refreshed detail before closing anyway. */
 export const COMPLETION_REFRESH_WAIT_MS = 12_000;
@@ -85,7 +85,6 @@ export const COMPLETION_REFRESH_WAIT_MS = 12_000;
 /** The committee's `h2` (script-focusable): where focus goes when its row is gone. */
 const focusDetailHeading = () =>
   document.querySelector<HTMLElement>(`#${DETAIL_PANE_ID} h2`);
-const EXPAND_LIST_ID = "committee-list-expand";
 
 type LocalFilters = Pick<
   CommitteeGridFilters,
@@ -381,22 +380,6 @@ export function CommitteeWorkspace({
       ?.focus();
   }, [showingDetailOnMobile]);
 
-  // Desktop list collapse (a toggle, not a drag handle). Focus follows the
-  // toggle so keyboard users are not dropped on <body>.
-  const [listCollapsed, setListCollapsed] = useState(false);
-  const toggledList = useRef(false);
-  const toggleList = useCallback(() => {
-    toggledList.current = true;
-    setListCollapsed((c) => !c);
-  }, []);
-  useEffect(() => {
-    if (!toggledList.current) return;
-    toggledList.current = false;
-    document
-      .getElementById(listCollapsed ? EXPAND_LIST_ID : COLLAPSE_LIST_ID)
-      ?.focus();
-  }, [listCollapsed]);
-
   if (gridComplete && grid.rollups.length === 0) {
     return (
       <div className="flex h-[calc(100dvh-var(--app-bar-height))] w-full flex-col overflow-hidden">
@@ -409,34 +392,18 @@ export function CommitteeWorkspace({
   return (
     <div className="flex h-[calc(100dvh-var(--app-bar-height))] w-full flex-col overflow-hidden">
       <CommitteeWorkspaceHeader termLabel={termLabel} summary={grid.summary} />
-      <div className="flex min-h-0 flex-1">
-        {listCollapsed && (
-          <div className="hidden shrink-0 border-r md:flex">
-            <button
-              id={EXPAND_LIST_ID}
-              type="button"
-              onClick={toggleList}
-              aria-label="Show committee list"
-              aria-expanded={false}
-              aria-controls="committee-list-pane"
-              title="Show committee list"
-              className="flex h-full w-12 items-start justify-center pt-3 text-slate-500 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
-            >
-              <PanelLeftOpen className="h-5 w-5" aria-hidden />
-            </button>
-          </div>
-        )}
-        <aside
-          id="committee-list-pane"
-          aria-label="Committee list"
-          className={`${showingDetailOnMobile ? "hidden" : "flex"} ${
-            listCollapsed ? "md:hidden" : "md:flex"
-          } min-h-0 w-full min-w-0 flex-col border-r md:w-[38%] md:min-w-[320px] md:max-w-[460px]`}
-        >
+      <ListDetailLayout
+        idPrefix="committee-list"
+        listLabel="Committee list"
+        detailLabel="Committee detail"
+        detailId={DETAIL_PANE_ID}
+        collapseLabel="Hide committee list"
+        expandLabel="Show committee list"
+        showDetail={showingDetailOnMobile}
+        list={({ collapseButtonProps }) => (
           <CommitteeGridPane
             filters={{
-              onCollapse: toggleList,
-              collapseButtonId: COLLAPSE_LIST_ID,
+              collapseButton: collapseButtonProps,
               towns: scope?.towns ?? [],
               legDistricts: ldOptions,
               value: { ...localFilters, town, ld },
@@ -462,14 +429,8 @@ export function CommitteeWorkspace({
             error={grid.error}
             onRetry={grid.reload}
           />
-        </aside>
-        <section
-          id={DETAIL_PANE_ID}
-          aria-label="Committee detail"
-          className={`${
-            showingDetailOnMobile ? "flex" : "hidden md:flex"
-          } min-h-0 min-w-0 flex-1 flex-col`}
-        >
+        )}
+        detail={
           <CommitteeDetailPane
             key={selectedCommitteeId ?? "none"}
             committeeId={selectedCommitteeId}
@@ -481,8 +442,8 @@ export function CommitteeWorkspace({
             onAction={handleAction}
             focusHeadingOnMount={!isDesktop}
           />
-        </section>
-      </div>
+        }
+      />
       {drawerDetail && (
         <CommitteeActionDrawer
           action={actionMatchesSelection ? openAction.action : null}
