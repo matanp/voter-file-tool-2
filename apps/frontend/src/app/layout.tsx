@@ -10,7 +10,7 @@ import "@fontsource/inter/700.css";
 
 import "~/styles/globals.css";
 import { SessionProvider } from "next-auth/react";
-import { auth } from "~/auth";
+import { getServerSession } from "~/lib/serverSession";
 import Header from "./components/header";
 import { GlobalContextProvider } from "~/components/providers/GlobalContext";
 import { VoterSearchProvider } from "~/contexts/VoterSearchContext";
@@ -28,7 +28,7 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
   // The server's session seeds the client (committees-workspace ticket 29):
   // the nav and role-gated UI render signed in on first paint, and
   // SessionProvider doesn't fetch /api/auth/session on mount.
-  const session = await auth();
+  const session = await getServerSession();
   return (
     <html lang="en">
       <body className="font-sans">
