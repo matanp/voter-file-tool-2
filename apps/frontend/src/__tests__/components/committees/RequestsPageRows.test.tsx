@@ -145,13 +145,17 @@ describe("RequestRow", () => {
       membershipId: "m-sub",
       acceptOrReject: "reject",
     });
-    expect(mockToast).toHaveBeenCalledWith({
-      title: "Success",
-      description: "Request rejected",
-    });
     expect(
       screen.getByRole("heading", { name: "Pending requests" }),
     ).toHaveFocus();
+    // The toast follows the focus move, so it isn't cut off (accessibility/02).
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith({
+        variant: "success",
+        title: "Submission rejected",
+        description: "Request rejected",
+      }),
+    );
   });
 });
 

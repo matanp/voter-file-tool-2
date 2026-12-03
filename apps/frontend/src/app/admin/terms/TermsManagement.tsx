@@ -78,7 +78,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
     "POST",
     {
       onSuccess: () => {
-        toast({ title: "Term created" });
+        toast({ title: "Term created", variant: "success" });
         setLabel("");
         setStartDate("");
         setEndDate("");
@@ -86,7 +86,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
       },
       onError: (error) => {
         toast({
-          title: "Error",
+          title: "Couldn't create the term",
           description: error.message,
           variant: "destructive",
         });
@@ -99,13 +99,13 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
     "PUT",
     {
       onSuccess: () => {
-        toast({ title: "Term updated" });
+        toast({ title: "Term updated", variant: "success" });
         setEditingTerm(null);
         void termsQuery.refetch();
       },
       onError: (error) => {
         toast({
-          title: "Error",
+          title: "Couldn't update the term",
           description: error.message,
           variant: "destructive",
         });
@@ -118,12 +118,12 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
     "PATCH",
     {
       onSuccess: () => {
-        toast({ title: "Active term updated" });
+        toast({ title: "Active term updated", variant: "success" });
         void termsQuery.refetch();
       },
       onError: (error) => {
         toast({
-          title: "Error",
+          title: "Couldn't set the active term",
           description: error.message,
           variant: "destructive",
         });
@@ -135,7 +135,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
     e.preventDefault();
     if (!label.trim() || !startDate || !endDate) {
       toast({
-        title: "Validation",
+        title: "Fill in all fields",
         description: "All fields are required",
         variant: "destructive",
       });
@@ -162,7 +162,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
     }
     if (!editLabel.trim() || !editStartDate || !editEndDate) {
       toast({
-        title: "Validation",
+        title: "Fill in all fields",
         description: "All fields are required",
         variant: "destructive",
       });

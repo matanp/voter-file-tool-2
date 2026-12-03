@@ -82,6 +82,27 @@ function drawerTitle(
   }
 }
 
+/** The success toast's title for a completed action. */
+function successTitle(
+  action: CommitteeAction | null,
+  mode: CandidateSubmissionMode | null,
+): string {
+  switch (action?.kind) {
+    case "add-member":
+      return mode === "submit" ? "Candidate submitted" : "Member added";
+    case "replace-member":
+      return mode === "submit" ? "Candidate submitted" : "Member replaced";
+    case "remove-member":
+      return "Member removed";
+    case "record-resignation":
+      return "Resignation recorded";
+    case "report-exit":
+      return "Exit reported";
+    default:
+      return "Saved";
+  }
+}
+
 export function CommitteeActionDrawer({
   action,
   detail,
@@ -127,7 +148,15 @@ export function CommitteeActionDrawer({
   // another action, leave that one alone.
   const handleSuccess = async (message: string, seatedMemberId?: string) => {
     const focusTarget = (await onComplete(seatedMemberId)) ?? null;
-    toast({ title: "Success", description: message });
+    const submittedMode =
+      current?.kind === "add-member" || current?.kind === "replace-member"
+        ? candidateSubmissionMode(current, actingPrivilege)
+        : null;
+    toast({
+      title: successTitle(current, submittedMode),
+      description: message,
+      variant: "success",
+    });
     if (live.current.open && live.current.generation === generation) {
       focusOnClose.current = focusTarget;
       onClose();

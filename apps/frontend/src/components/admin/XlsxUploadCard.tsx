@@ -65,12 +65,12 @@ export function XlsxUploadCard<TResponse>({
       setFile(null);
       formRef.current?.reset();
       onSuccess?.(data);
-      toast({ title: "Import completed" });
+      toast({ title: "Import completed", variant: "success" });
     },
     onError: (error) => {
       track("admin_import_run", { import_type: actionName(endpoint), outcome: "error" });
       toast({
-        title: "Import failed",
+        title: "Couldn't import the file",
         description: error.message,
         variant: "destructive",
       });

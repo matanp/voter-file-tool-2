@@ -200,16 +200,17 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
     onSuccess: (data) => {
       setReportId(data.reportId);
       toast({
-        title: "Report Generation Started",
+        title: "Report queued",
         description:
           "Your report is being generated. You'll be notified when it's ready.",
+        variant: "success",
       });
     },
     onError: (error) => {
       console.error("Failed to generate report:", error);
       toast({
-        title: "Error",
-        description: `Failed to generate report: ${error.message}`,
+        title: "Couldn't generate the report",
+        description: error.message || "Failed to generate report",
         variant: "destructive",
       });
     },
@@ -240,7 +241,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
           setTotalRecords(0);
           toastRef.current({
             variant: "destructive",
-            title: "Invalid Search Filters",
+            title: "Invalid search filters",
             description:
               "Some filter values are invalid. Please review your search and try again.",
           });
@@ -264,6 +265,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
         ? "Document generated successfully! Download will start shortly."
         : "Document generated successfully! You can download it from the reports page.",
       duration: 5000,
+      variant: "success",
     });
 
     if (formData.autoDownload) {
@@ -283,7 +285,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
   const handleReportError = (errorMessage: string) => {
     toast({
       variant: "destructive",
-      title: "Generation Failed",
+      title: "Couldn't generate the report",
       description: errorMessage || "Failed to generate document",
       duration: 5000,
     });
@@ -328,7 +330,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
 
     if (flattenedSearchQuery.length === 0) {
       toast({
-        title: "No Search Query",
+        title: "Search first",
         description:
           "Please perform a search first before generating a report.",
         variant: "destructive",
@@ -338,7 +340,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
 
     if (totalRecords > MAX_RECORDS_FOR_EXPORT) {
       toast({
-        title: "Too Many Records",
+        title: "Too many records to export",
         description: `Found ${totalRecords.toLocaleString()} records, but the maximum for export is ${MAX_RECORDS_FOR_EXPORT.toLocaleString()}. ${ADMIN_CONTACT_INFO}`,
         variant: "destructive",
       });
@@ -372,7 +374,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
       if (error instanceof ZodError) {
         toast({
           variant: "destructive",
-          title: "Invalid Search Filters",
+          title: "Invalid search filters",
           description:
             "Please fix invalid values in your search before generating the report.",
         });

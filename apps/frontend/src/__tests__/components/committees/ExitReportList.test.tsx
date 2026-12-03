@@ -105,7 +105,6 @@ describe("ExitReportList", () => {
         exitReportedAt: REPORTED_AT,
         note: "Checked",
       });
-      expect(mockToast).toHaveBeenCalledWith({ description: announcement });
       expect(screen.queryByRole("list")).not.toBeInTheDocument();
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
       await waitFor(() =>
@@ -113,6 +112,14 @@ describe("ExitReportList", () => {
           screen.getByRole("heading", { name: "Pending requests" }),
         ).toHaveFocus(),
       );
+      // Announced once, after focus has landed (accessibility/02).
+      await waitFor(() =>
+        expect(mockToast).toHaveBeenCalledWith({
+          variant: "success",
+          title: announcement,
+        }),
+      );
+      expect(mockToast).toHaveBeenCalledTimes(1);
     },
   );
 

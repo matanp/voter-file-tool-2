@@ -251,18 +251,19 @@ export function GovernanceConfigClient() {
         toast({
           title: "Governance config saved",
           description: "Reloading the current settings.",
+          variant: "success",
         });
         void query.refetch().catch(() => undefined);
         return;
       }
       setOriginal(success.data.config);
       setDraft(draftFrom(success.data.config));
-      toast({ title: "Governance config saved" });
+      toast({ title: "Governance config saved", variant: "success" });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to save config";
       setSaveError(message);
       toast({
-        title: "Save failed",
+        title: "Couldn't save the governance config",
         description: message,
         variant: "destructive",
       });

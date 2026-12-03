@@ -710,8 +710,9 @@ describe("CommitteeActionDrawer: Admin add", () => {
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member added",
       description: "Committee member added successfully",
+      variant: "success",
     });
     expect(bodyOf(callsTo(fetchMock, "/api/committee/add")[0])).toEqual({
       cityTown: "GREECE",
@@ -1233,8 +1234,9 @@ describe("CommitteeActionDrawer: submission roles", () => {
       requestNotes: "Active volunteer",
     });
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Candidate submitted",
       description: "Submitted your request for approval",
+      variant: "success",
     });
     // A Submission is not a member yet.
     expect(captured("committee_member_added")).toEqual([]);
@@ -1472,8 +1474,9 @@ describe("CommitteeActionDrawer: completion (ticket 27)", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member added",
       description: "Committee member added successfully",
+      variant: "success",
     });
     await waitFor(() => expect(newSeat).toHaveFocus());
   });
@@ -1526,8 +1529,9 @@ describe("CommitteeActionDrawer: remove member", () => {
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member removed",
       description: "Committee member removed successfully",
+      variant: "success",
     });
     expect(bodyOf(callsTo(fetchMock, "/api/committee/remove")[0])).toEqual({
       cityTown: "GREECE",
@@ -1628,8 +1632,9 @@ describe("CommitteeActionDrawer: record resignation", () => {
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Resignation recorded",
       description: "Resignation recorded successfully",
+      variant: "success",
     });
     expect(bodyOf(callsTo(fetchMock, "/api/committee/remove")[0])).toEqual({
       cityTown: "GREECE",
