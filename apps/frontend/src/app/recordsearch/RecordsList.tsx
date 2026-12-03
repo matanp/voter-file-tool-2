@@ -20,7 +20,8 @@ import type { SearchField } from "~/types/searchFields";
 import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 import { createSmartFieldsList } from "~/lib/searchFieldUtils";
 import { scrollToElement } from "~/lib/scrollUtils";
-import { Info } from "lucide-react";
+import { AlertTriangle, Info, SearchX } from "lucide-react";
+import { StatusPanel } from "~/components/ui/status-panel";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { useContext } from "react";
 import { GlobalContext } from "~/components/providers/GlobalContext";
@@ -52,6 +53,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(100);
   const [hasSearched, setHasSearched] = React.useState(false);
+  const [searchFailed, setSearchFailed] = React.useState(false);
   const [isHoveringInfo, setIsHoveringInfo] = React.useState(false);
   const {
     mode: searchMode,
@@ -76,12 +78,16 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       setRecords(data.data);
       setTotalRecords(data.totalRecords);
       setHasSearched(true);
+      setSearchFailed(false);
       trackSearch("success", data.totalRecords);
     },
     onError: (error) => {
       console.error("Search failed:", error);
       setRecords([]);
       setTotalRecords(0);
+      // Shown in place of the results (not as a toast) so it can't be missed or
+      // replaced, and so it's never mistaken for "No voters found".
+      setSearchFailed(true);
       trackSearch("error", null);
     },
   });
@@ -127,6 +133,11 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
     },
     onError: (error) => {
       console.error("Load more failed:", error);
+      toast({
+        title: "Couldn't load more results",
+        description: "Try again.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -165,12 +176,15 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
         fields: [...new Set(flattenedQuery.map((q) => q.field))].sort(),
         startedAt: Date.now(),
       };
-      void searchMutation.mutate({
-        searchQuery: flattenedQuery,
-        pageSize: 100,
-        page: 1,
-        includeCommittee,
-      });
+      // onError shows the "Search failed" panel; mutate rethrows, so swallow it here.
+      searchMutation
+        .mutate({
+          searchQuery: flattenedQuery,
+          pageSize: 100,
+          page: 1,
+          includeCommittee,
+        })
+        .catch(() => undefined);
 
       setContextSearchQuery(searchQueryParam, flattenedQuery);
 
@@ -182,18 +196,21 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   );
 
   const handleLoadMore = React.useCallback(async () => {
-    void loadMoreMutation.mutate({
-      searchQuery: searchQuery,
-      pageSize,
-      page: page + 1,
-      includeCommittee,
-    });
+    // onError shows the toast; mutate rethrows, so swallow it here.
+    loadMoreMutation
+      .mutate({
+        searchQuery: searchQuery,
+        pageSize,
+        page: page + 1,
+        includeCommittee,
+      })
+      .catch(() => undefined);
   }, [loadMoreMutation, searchQuery, pageSize, page, includeCommittee]);
 
   const handleExport = () => {
     if (totalRecords > MAX_RECORDS_FOR_EXPORT) {
       toast({
-        title: "Too Many Records",
+        title: "Too many records to export",
         description: `Cannot export ${totalRecords.toLocaleString()} records. Maximum allowed is ${MAX_RECORDS_FOR_EXPORT.toLocaleString()}. ${ADMIN_CONTACT_INFO}`,
         variant: "destructive",
       });
@@ -202,7 +219,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
 
     if (totalRecords === 0) {
       toast({
-        title: "No Records",
+        title: "No records to export",
         description: "Please search for voter records first.",
         variant: "destructive",
       });
@@ -306,15 +323,28 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
         )}
       </div>
 
-      {!records.length && !searchMutation.loading && (
-        <p className="mx-4 md:ml-10">
-          {hasSearched
-            ? "No results found."
-            : status === "authenticated"
+      {!records.length && !searchMutation.loading &&
+        (searchFailed ? (
+          <StatusPanel
+            size="section"
+            icon={AlertTriangle}
+            tone="danger"
+            role="alert"
+            title="Search failed"
+          >
+            The search couldn&apos;t be completed. Try again.
+          </StatusPanel>
+        ) : hasSearched ? (
+          <StatusPanel size="section" icon={SearchX} title="No voters found">
+            Check the spelling, or search with fewer details.
+          </StatusPanel>
+        ) : (
+          <p className="mx-4 md:ml-10">
+            {status === "authenticated"
               ? "Submit a search query to see results."
               : "Please log in to search voter records."}
-        </p>
-      )}
+          </p>
+        ))}
     </div>
   );
 };

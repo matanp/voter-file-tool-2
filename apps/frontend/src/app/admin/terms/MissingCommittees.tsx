@@ -56,13 +56,14 @@ export function MissingCommittees() {
       toast({
         title: "Committees created",
         description: `Created ${data.committeesCreated} committees with ${data.seatsCreated} seats.`,
+        variant: "success",
       });
       void query.refetch().catch(() => undefined);
     },
     onError: (error) => {
       void query.refetch().catch(() => undefined);
       toast({
-        title: "Error",
+        title: "Couldn't create the missing committees",
         description: error.message,
         variant: "destructive",
       });

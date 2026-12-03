@@ -63,13 +63,17 @@ export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
     onSuccess: (data, payload) => {
       if (payload?.acceptOrReject && "message" in data) {
         const successData = data as { message: string };
-        toast({
-          title: "Success",
-          description: successData.message,
-        });
         // The refresh removes this row and its focused button; move focus to
-        // the page heading, as Exit Report decisions do.
+        // the page heading, as Exit Report decisions do. The toast comes after
+        // the focus move so screen readers don't cut it off (accessibility/02).
         document.getElementById(REQUESTS_HEADING_ID)?.focus();
+        setTimeout(() => {
+          toast({
+            variant: "success",
+            title: "Submission rejected",
+            description: successData.message,
+          });
+        }, 0);
         startTransition(() => {
           router.refresh();
         });
@@ -77,8 +81,9 @@ export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
     },
     onError: (error) => {
       toast({
-        title: "Error",
+        title: "Couldn't reject the submission",
         description: error.message || "Something went wrong with your request",
+        variant: "destructive",
       });
     },
   });

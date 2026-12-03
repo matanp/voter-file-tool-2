@@ -13,6 +13,9 @@ import { getServerSession } from "~/lib/serverSession";
 import Link from "next/link";
 import { Button } from "~/components/ui/button";
 import { PageContainer } from "~/components/layout/PageContainer";
+import { PageAccessDenied } from "~/components/ui/PageAccessDenied";
+import { StatusPanel } from "~/components/ui/status-panel";
+import { CalendarX, Inbox } from "lucide-react";
 import { RequestRow } from "./RequestRow";
 import { ExitReportList } from "./ExitReportList";
 import { REQUESTS_HEADING_ID } from "./requestsHeading";
@@ -62,26 +65,6 @@ type CommitteeGroup = {
 const countLabel = (n: number, singular: string, plural: string) =>
   `${n} ${n === 1 ? singular : plural}`;
 
-/** A full-page message in place of the list (no access, no active term). */
-function PageNotice({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <PageContainer>
-      <div className="mx-auto w-full max-w-2xl">
-        <div className="rounded-md border bg-white p-6 text-center">
-          <h1 className="text-lg font-semibold">{title}</h1>
-          <div className="mt-1 text-sm text-muted-foreground">{children}</div>
-        </div>
-      </div>
-    </PageContainer>
-  );
-}
-
 const CommitteeRequests: React.FC = async () => {
   const permissions = await getServerSession();
 
@@ -90,12 +73,15 @@ const CommitteeRequests: React.FC = async () => {
     !hasPrivilegeFor(permissions?.user?.privilegeLevel, PrivilegeLevel.Admin)
   ) {
     return (
-      <PageNotice title="You do not have permission to view this page">
-        Pending committee requests are reviewed by Admins.{" "}
-        <Link href="/committees" className="underline">
-          Back to committees
-        </Link>
-      </PageNotice>
+      <PageAccessDenied
+        action={
+          <Button variant="outline" asChild>
+            <Link href="/committees">Back to committees</Link>
+          </Button>
+        }
+      >
+        Pending committee requests are reviewed by Admins.
+      </PageAccessDenied>
     );
   }
 
@@ -104,9 +90,18 @@ const CommitteeRequests: React.FC = async () => {
     activeTermId = await getActiveTermId();
   } catch {
     return (
-      <PageNotice title="No active term found">
-        Please set an active term in admin settings.
-      </PageNotice>
+      <StatusPanel
+        icon={CalendarX}
+        tone="warning"
+        title="No active term"
+        action={
+          <Button variant="outline" asChild>
+            <Link href="/admin/terms">Go to terms</Link>
+          </Button>
+        }
+      >
+        Committee requests belong to a term. Set the active term first.
+      </StatusPanel>
     );
   }
 
@@ -197,9 +192,14 @@ const CommitteeRequests: React.FC = async () => {
           )}
         </div>
         {committeeListIds.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No pending committee requests found
-          </p>
+          <StatusPanel
+            size="section"
+            icon={Inbox}
+            title="No pending requests"
+            className="rounded-md border"
+          >
+            New submissions and reported exits from Leaders show up here.
+          </StatusPanel>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">

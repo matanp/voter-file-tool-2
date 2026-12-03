@@ -65,7 +65,7 @@ const RecordSearchForm: React.FC<RecordSearchProps> = ({
           ? error.message
           : "Unable to search voter records. Please try again.";
       toast({
-        title: "Search Failed",
+        title: "Search failed",
         description,
         variant: "destructive",
       });

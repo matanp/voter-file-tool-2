@@ -79,9 +79,10 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
     onSuccess: (data) => {
       setReportId(data.reportId);
       toast({
-        title: "Report Generation Started",
+        title: "Report queued",
         description:
           "Your petition is being generated. You'll be notified when it's ready.",
+        variant: "success",
       });
     },
     onError: (error) => {
@@ -92,8 +93,8 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
             ? error
             : "An unknown error occurred";
       toast({
-        title: "Error",
-        description: `Failed to generate petition: ${errorMessage}`,
+        title: "Couldn't generate the petition",
+        description: errorMessage,
         variant: "destructive",
       });
     },

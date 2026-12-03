@@ -85,7 +85,7 @@ export const StreetSearch: React.FC<StreetSearchProps> = ({
         </div>
       )}
       {debouncedSearch !== "" && matches.length === 0 && (
-        <p className="text-destructive">No matches found</p>
+        <p className="text-sm text-muted-foreground">No matches found</p>
       )}
     </div>
   );

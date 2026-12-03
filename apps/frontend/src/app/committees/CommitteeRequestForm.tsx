@@ -94,10 +94,11 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
           ? res.warnings.map((w) => w.message).join(" ")
           : "";
       toast({
-        title: "Success",
+        title: "Request submitted",
         description: warningText
           ? `Submitted your request for approval. ${warningText}`
           : "Submitted your request for approval",
+        variant: "success",
       });
       onSubmit();
       setRequestNotes("");
@@ -123,7 +124,7 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
 
       setSubmissionFailureMessages(null);
       toast({
-        title: "Error",
+        title: "Couldn't submit the request",
         description: error.message || "Something went wrong with your request",
         variant: "destructive",
       });

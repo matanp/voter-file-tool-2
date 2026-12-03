@@ -23,7 +23,7 @@ export default function AccessDeniedPage() {
           </p>
         </CardHeader>
         <CardContent className="space-y-6">
-          <Suspense fallback={<div>Loading...</div>}>
+          <Suspense fallback={null}>
             <AccessDeniedContent />
           </Suspense>
 

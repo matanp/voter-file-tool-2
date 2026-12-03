@@ -111,16 +111,15 @@ export const ElectionDates = ({
         setElectionDates((prev) => [...prev, createdDate]);
         setNewDate(null);
         toast({
-          title: "Success",
-          description: "Election date added successfully.",
+          title: "Election date added",
+          variant: "success",
         });
       },
       onError: (error) => {
         console.error("Failed to add election date", error);
         toast({
-          title: "Error",
-          description:
-            error.message || "Failed to add election date. Please try again.",
+          title: "Couldn't add the election date",
+          description: error.message || "Please try again.",
           variant: "destructive",
         });
       },
@@ -140,16 +139,16 @@ export const ElectionDates = ({
           return newSet;
         });
         toast({
-          title: "Success",
-          description: "Election date deleted successfully.",
+          title: "Election date deleted",
+          variant: "success",
         });
       }
     },
     onError: (error: Error) => {
       console.error("Failed to delete election date", error);
       toast({
-        title: "Error",
-        description: "Failed to delete election date. Please try again.",
+        title: "Couldn't delete the election date",
+        description: "Please try again.",
         variant: "destructive",
       });
     },
@@ -166,12 +165,13 @@ export const ElectionDates = ({
       // Clearing the text clears the preview — the text is the only source of truth.
       setBulkText("");
       toast({
-        title: "Success",
+        title: "Election dates added",
         description: summarizeBulkResult(
           data.created.length,
           data.skipped.length,
           "election date",
         ),
+        variant: "success",
       });
     },
     onError: (error) => {
@@ -179,9 +179,8 @@ export const ElectionDates = ({
       // Nothing else changes: the textarea and preview stay intact so Confirm can be
       // retried.
       toast({
-        title: "Error",
-        description:
-          error.message || "Failed to add election dates. Please try again.",
+        title: "Couldn't add the election dates",
+        description: error.message || "Please try again.",
         variant: "destructive",
       });
     },

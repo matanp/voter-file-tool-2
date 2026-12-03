@@ -60,7 +60,7 @@ export function CreateMeetingDialog({
     CreateMeetingPayload
   >("/api/admin/meetings", "POST", {
     onSuccess: (data) => {
-      toast({ title: "Meeting created" });
+      toast({ title: "Meeting created", variant: "success" });
       const m = data.meeting;
       onCreated({
         id: m.id,
@@ -77,7 +77,7 @@ export function CreateMeetingDialog({
     },
     onError: (err: Error) => {
       toast({
-        title: "Error",
+        title: "Couldn't create the meeting",
         description: err.message,
         variant: "destructive",
       });
@@ -87,7 +87,7 @@ export function CreateMeetingDialog({
   const handleSubmit = useCallback(() => {
     if (!meetingDate.trim()) {
       toast({
-        title: "Validation",
+        title: "Enter a meeting date",
         description: "Meeting date is required.",
         variant: "destructive",
       });

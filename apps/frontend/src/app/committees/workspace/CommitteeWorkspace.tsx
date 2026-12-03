@@ -382,7 +382,7 @@ export function CommitteeWorkspace({
 
   if (gridComplete && grid.rollups.length === 0) {
     return (
-      <div className="flex h-[calc(100dvh-var(--app-bar-height))] w-full flex-col overflow-hidden">
+      <div className="flex h-[calc(100dvh-var(--app-bar-height))] max-sm:h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] w-full flex-col overflow-hidden">
         <CommitteeWorkspaceHeader termLabel={termLabel} summary={grid.summary} />
         <CommitteeEmptyScope termLabel={termLabel} />
       </div>
@@ -390,7 +390,7 @@ export function CommitteeWorkspace({
   }
 
   return (
-    <div className="flex h-[calc(100dvh-var(--app-bar-height))] w-full flex-col overflow-hidden">
+    <div className="flex h-[calc(100dvh-var(--app-bar-height))] max-sm:h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] w-full flex-col overflow-hidden">
       <CommitteeWorkspaceHeader termLabel={termLabel} summary={grid.summary} />
       <ListDetailLayout
         idPrefix="committee-list"
@@ -426,7 +426,6 @@ export function CommitteeWorkspace({
             selectedCommitteeId={selectedCommitteeId}
             onSelectCommittee={selectCommittee}
             status={grid.status}
-            error={grid.error}
             onRetry={grid.reload}
           />
         )}

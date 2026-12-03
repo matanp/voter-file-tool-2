@@ -137,16 +137,16 @@ export function InviteManagement({
   >("/api/admin/invites", "POST", {
     onSuccess: () => {
       toast({
-        title: "Success",
-        description: "Invite created successfully",
+        title: "Invite created",
+        variant: "success",
       });
       resetForm();
       void fetchInvites(); // Refresh the list
     },
     onError: (error) => {
       toast({
-        title: "Error",
-        description: `Failed to create invite: ${error.message}`,
+        title: "Couldn't create the invite",
+        description: error.message || "Please try again.",
         variant: "destructive",
       });
     },
@@ -157,15 +157,15 @@ export function InviteManagement({
     {
       onSuccess: () => {
         toast({
-          title: "Success",
-          description: "Invite deleted successfully",
+          title: "Invite deleted",
+          variant: "success",
         });
         void fetchInvites(); // Refresh the list
       },
       onError: (error) => {
         toast({
-          title: "Error",
-          description: `Failed to delete invite: ${error.message}`,
+          title: "Couldn't delete the invite",
+          description: error.message || "Please try again.",
           variant: "destructive",
         });
       },
@@ -206,16 +206,16 @@ export function InviteManagement({
         setInvites(data.invites);
       } else {
         toast({
-          title: "Error",
-          description: "Failed to fetch invites",
+          title: "Couldn't load invites",
+          description: "Please try again.",
           variant: "destructive",
         });
       }
     } catch (error) {
       console.error("Error fetching invites:", error);
       toast({
-        title: "Error",
-        description: "Failed to fetch invites",
+        title: "Couldn't load invites",
+        description: "Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -279,7 +279,7 @@ export function InviteManagement({
   const createInvite = async () => {
     if (!formData.email || !formData.privilegeLevel) {
       toast({
-        title: "Error",
+        title: "Couldn't create the invite",
         description: "Email and privilege level are required",
         variant: "destructive",
       });
@@ -288,7 +288,7 @@ export function InviteManagement({
 
     if (!validateEmail(formData.email)) {
       toast({
-        title: "Error",
+        title: "Couldn't create the invite",
         description: "Please enter a valid email address",
         variant: "destructive",
       });
@@ -297,7 +297,7 @@ export function InviteManagement({
 
     if (isLeaderInvite && formData.jurisdictions.length === 0) {
       toast({
-        title: "Error",
+        title: "Couldn't create the invite",
         description: "Add at least one jurisdiction for a Leader invite",
         variant: "destructive",
       });
@@ -324,8 +324,9 @@ export function InviteManagement({
     const inviteUrl = `${baseUrl}/auth/invite/${invite.token}`;
     await navigator.clipboard.writeText(inviteUrl);
     toast({
-      title: "Success",
+      title: "Invite link copied",
       description: "Invite URL copied to clipboard",
+      variant: "success",
     });
   };
 

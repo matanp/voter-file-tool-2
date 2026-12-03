@@ -108,14 +108,15 @@ export const AddCommitteeForm: React.FC<AddCommitteeFormProps> = ({
         onAdd(city, electionDistrict, legDistrict);
         const isIdempotent = "idempotent" in res && res.idempotent;
         toast({
-          title: "Success",
+          title: isIdempotent ? "Member already on committee" : "Member added",
           description: isIdempotent
             ? "Member already connected to committee"
             : "Committee member added successfully",
+          variant: "success",
         });
       } else {
         toast({
-          title: "Error",
+          title: "Couldn't add the member",
           description: "Request completed but was not successful.",
           variant: "destructive",
         });
@@ -137,8 +138,8 @@ export const AddCommitteeForm: React.FC<AddCommitteeFormProps> = ({
       } else {
         setIneligibilityReasons(null);
         toast({
-          title: "Error",
-          description: `Failed to add committee member: ${error.message}`,
+          title: "Couldn't add the member",
+          description: error.message || "Failed to add committee member",
           variant: "destructive",
         });
       }
@@ -225,7 +226,7 @@ export const AddCommitteeForm: React.FC<AddCommitteeFormProps> = ({
     if (isAdmin) {
       if (committeeListId == null) {
         toast({
-          title: "Error",
+          title: "Couldn't add the member",
           description: "Select a valid committee before adding a member.",
           variant: "destructive",
         });
