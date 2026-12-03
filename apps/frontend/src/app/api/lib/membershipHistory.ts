@@ -249,7 +249,10 @@ function toIsoDate(value: string | undefined): string | null {
  *
  * - `MEMBER_CONFIRMED` + `MEMBER_ACTIVATED` from one accept collapse into one
  *   `confirmed` event keyed on the CONFIRMED row; the ACTIVATED sibling is
- *   recognised by its `meetingRecordId` (only accept writes it).
+ *   recognised by the `meetingRecordId` in its after-value (only accept
+ *   writes it there).
+ * - `MEMBER_ACTIVATED` from an Admin's direct add may name a meeting in its
+ *   metadata; it stays an `activated` event carrying that meeting.
  * - `MEMBER_ACTIVATED` from a petition win is folded into `petition_outcome`
  *   for Admins. Non-Admins never see petition results: `PETITION_RECORDED`
  *   rows are dropped, and that ACTIVATED row becomes a plain `activated`
@@ -350,7 +353,7 @@ export function buildHistoryEvents(
         break;
       case "MEMBER_ACTIVATED":
         // Sibling of a CONFIRMED row (accept) or of a PETITION_RECORDED row.
-        if (meetingRecordId != null) break;
+        if (after.meetingRecordId != null) break;
         if (metadata.source === "petition_outcome") {
           if (isAdmin) break; // Admins see the petition_outcome event instead.
           // POLICY: petition results are Admin-only. A Leader sees that the
@@ -366,6 +369,7 @@ export function buildHistoryEvents(
         events.push({
           ...base,
           kind: "activated",
+          meeting,
           membershipType: after.membershipType,
           overrideReason: adminOnly(isAdmin, metadata.overrideReason),
           eligibilityWarnings: adminOnly(isAdmin, metadata.eligibilityWarnings),

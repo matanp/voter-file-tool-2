@@ -424,6 +424,21 @@ describe("submitCandidate", () => {
     });
   });
 
+  it("says the meeting was not recorded when an idempotent add carried one", async () => {
+    respond({ success: true, message: "already", idempotent: true });
+    await expect(
+      submitCandidate(ADD, "add", {
+        ...details,
+        membershipType: "APPOINTED",
+        meetingRecordId: "M-1",
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      message:
+        "Member already connected to committee. They were already active, so the meeting was not recorded",
+    });
+  });
+
   it("submits a candidate through requestAdd, with notes and without Admin-only fields", async () => {
     respond({ success: true, message: "ok" });
     const outcome = await submitCandidate(ADD, "submit", {

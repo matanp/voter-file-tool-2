@@ -33,7 +33,7 @@ import {
   personName,
   type PendingDecision,
 } from "./pending/PendingSubmissionItem";
-import { useMeetingOptions } from "./pending/useMeetingOptions";
+import { useMeetingOptions } from "../meetings/useMeetingOptions";
 import type { CommitteeTabProps } from "./types";
 
 export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
@@ -76,17 +76,17 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-semibold">Pending</h3>
         {canDecide && (
-          <Link href="/committees/requests" className="text-blue-600 underline hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300">
+          <Link href="/committees/requests" className="text-blue-600 underline hover:text-blue-800">
             Review all pending requests
           </Link>
         )}
       </div>
       {!canDecide && pending.length > 0 && (
-        <p className="text-slate-600 dark:text-slate-400">
+        <p className="text-slate-600">
           Submissions awaiting Admin review. An Admin accepts or rejects them.
         </p>
       )}
-      <p role="status" className="font-medium text-green-700 empty:hidden dark:text-green-400">
+      <p role="status" className="font-medium text-green-700 empty:hidden">
         {announcement}
       </p>
       {pending.length === 0 ? (
@@ -99,7 +99,6 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
               submission={submission}
               canDecide={canDecide}
               meetings={meetings}
-              onLoadMeetings={meetings.load}
               onDecided={onDecided}
             />
           ))}
@@ -110,7 +109,7 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
         Reported exits
       </h4>
       {!canDecide && pendingExitReports.length > 0 && (
-        <p className="text-slate-600 dark:text-slate-400">
+        <p className="text-slate-600">
           Resignations and removals reported by Leaders. The member stays on the
           committee until an Admin confirms.
         </p>
