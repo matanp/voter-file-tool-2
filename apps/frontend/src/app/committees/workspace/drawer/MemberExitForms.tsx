@@ -20,6 +20,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import type { ResignationMethod } from "@prisma/client";
 
+import {
+  ActionDrawerFooter,
+  actionDrawerBodyClass,
+} from "~/components/ui/action-drawer";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -44,7 +48,6 @@ import {
   type ResignationInput,
 } from "../adapters";
 import {
-  DrawerFooter,
   OutcomeAlert,
   useActionSubmit,
   type ActionFailure,
@@ -79,7 +82,7 @@ type MemberExitFormProps<A> = {
   bodyClassName?: string;
 };
 
-const DRAWER_BODY = "flex-1 space-y-4 overflow-y-auto px-4 py-4";
+const DRAWER_BODY = `${actionDrawerBodyClass} space-y-4`;
 
 /**
  * Shared layout: body, failure alert, requirements hint, and footer buttons.
@@ -96,7 +99,7 @@ export function ExitFormLayout({
   busyLabel,
   onCancel,
   onSubmit,
-  Footer = DrawerFooter,
+  Footer = ActionDrawerFooter,
   bodyClassName = DRAWER_BODY,
 }: {
   children: React.ReactNode;

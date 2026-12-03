@@ -4,10 +4,10 @@ import React, { useContext, useMemo } from "react";
 import { PrivilegeLevel } from "@prisma/client";
 
 import { GlobalContext } from "~/components/providers/GlobalContext";
+import { RowActionMenu } from "~/components/ui/row-action-menu";
 import { hasPrivilegeFor } from "~/lib/utils";
 import type { SeatRosterRow } from "~/lib/validations/committee";
 import { CommitteeSeatTable } from "../../CommitteeRosterTable";
-import { RosterRowActionMenu } from "./roster/RosterRowActionMenu";
 import { VacantSeatButton } from "./roster/VacantSeatButton";
 import { committeeRefFrom } from "../committeeAction";
 import { rosterRowActions, rosterRowKey as rowKey } from "./roster/rowActions";
@@ -56,12 +56,17 @@ export function RosterTab({ detail, onAction = noop }: CommitteeTabProps) {
     if (row.occupant === null) return null;
     const items = rosterRowActions(row, committee, actingPrivilege);
     if (items.length === 0) return null;
+    // The menu only dispatches the action, with the trigger to return focus
+    // to; the workspace opens the drawer.
     return (
-      <RosterRowActionMenu
+      <RowActionMenu
         label={rowActionLabel(row, "Actions")}
-        rowKey={rowKey(row)}
-        items={items}
-        onAction={onAction}
+        data-row-action={rowKey(row)}
+        items={items.map((item) => ({
+          key: item.action.kind,
+          label: item.label,
+          onSelect: (trigger) => onAction(item.action, trigger),
+        }))}
       />
     );
   };

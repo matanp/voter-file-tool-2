@@ -1,7 +1,12 @@
 "use client";
 import React, { useId } from "react";
-import { PanelLeftClose, Search } from "lucide-react";
+import { Search } from "lucide-react";
 
+import {
+  ListCollapseButton,
+  type ListPaneControls,
+} from "~/components/layout/ListDetailLayout";
+import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
 import { Input } from "~/components/ui/input";
 import {
   formatTownName,
@@ -26,10 +31,8 @@ export type CommitteeFiltersProps = {
       >
     >,
   ) => void;
-  /** Desktop only: hide the committee list (the toggle renders when given). */
-  onCollapse?: () => void;
-  /** DOM id for the collapse toggle, so focus can return to it on expand. */
-  collapseButtonId?: string;
+  /** Desktop only: the list pane's hide toggle (renders when given). */
+  collapseButton?: ListPaneControls["collapseButtonProps"];
   /** Member name search (Leader and up); the input renders when given. */
   memberSearch?: {
     value: string;
@@ -51,8 +54,7 @@ export function CommitteeFilters({
   onTownChange,
   onLegDistrictChange,
   onLocalChange,
-  onCollapse,
-  collapseButtonId,
+  collapseButton,
   memberSearch,
 }: CommitteeFiltersProps) {
   const id = useId();
@@ -97,20 +99,7 @@ export function CommitteeFilters({
             </option>
           ))}
         </select>
-        {onCollapse && (
-          <button
-            id={collapseButtonId}
-            type="button"
-            onClick={onCollapse}
-            aria-label="Hide committee list"
-            aria-expanded
-            aria-controls="committee-list-pane"
-            title="Hide committee list"
-            className="hidden shrink-0 rounded-md border px-2 text-slate-500 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 md:block"
-          >
-            <PanelLeftClose className="h-4 w-4" aria-hidden />
-          </button>
-        )}
+        {collapseButton && <ListCollapseButton {...collapseButton} />}
       </div>
       <div className="relative">
         <Search
@@ -125,26 +114,17 @@ export function CommitteeFilters({
           onChange={(e) => onLocalChange({ query: e.target.value })}
         />
       </div>
-      <div className="flex flex-wrap gap-1 text-xs">
-        {QUICK_FILTERS.map(([key, label]) => {
-          const on = value[key];
-          return (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={on}
-              onClick={() => onLocalChange({ [key]: !on })}
-              className={`rounded-full border px-2 py-0.5 ${
-                on
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+      <ChipGroup>
+        {QUICK_FILTERS.map(([key, label]) => (
+          <FilterChip
+            key={key}
+            pressed={value[key]}
+            onPressedChange={(on) => onLocalChange({ [key]: on })}
+          >
+            {label}
+          </FilterChip>
+        ))}
+      </ChipGroup>
     </div>
   );
 }
