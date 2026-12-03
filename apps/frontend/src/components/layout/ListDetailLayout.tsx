@@ -1,0 +1,176 @@
+"use client";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+
+import { cn } from "~/lib/utils";
+
+/** What the list pane needs to offer its own "hide list" toggle. */
+export type ListPaneControls = {
+  /** Props for the list's collapse button (desktop only; hidden below `md`). */
+  collapseButtonProps: {
+    id: string;
+    type: "button";
+    onClick: () => void;
+    "aria-label": string;
+    title: string;
+    "aria-expanded": true;
+    "aria-controls": string;
+  };
+};
+
+export interface ListDetailLayoutProps {
+  /** Ids derive from this: `${idPrefix}-pane`, `-collapse`, `-expand`. */
+  idPrefix: string;
+  /** The list pane. A function receives the props for its collapse toggle. */
+  list: React.ReactNode | ((controls: ListPaneControls) => React.ReactNode);
+  /** The detail pane. */
+  detail: React.ReactNode;
+  /** Accessible names for the two panes, e.g. "Committee list". */
+  listLabel: string;
+  detailLabel: string;
+  /** Id for the detail `<section>`, so callers can query inside it. */
+  detailId?: string;
+  /**
+   * Below `md` only one pane shows: the detail when true, else the list. The
+   * caller drives this (usually from the URL), puts a `ListDetailBackButton`
+   * at the top of the detail, and decides where focus goes after it.
+   */
+  showDetail: boolean;
+  /** Collapse and expand button text. Defaults to "Hide list" / "Show list". */
+  collapseLabel?: string;
+  expandLabel?: string;
+}
+
+/**
+ * List on the left and detail on the right from `md` up; below `md`, list or
+ * detail (`showDetail`). On desktop the list can be collapsed to a thin
+ * "show list" strip, and focus follows the toggle so keyboard users aren't
+ * dropped on <body>.
+ *
+ * Fills its parent: put it in a fixed-height flex column (e.g.
+ * `flex h-[calc(100dvh-var(--app-bar-height))] flex-col`) under the page
+ * header. Each pane should scroll itself (`min-h-0 flex-1 overflow-y-auto`).
+ * Pair with `useIsDesktop` when behaviour, not just layout, differs.
+ */
+export function ListDetailLayout({
+  idPrefix,
+  list,
+  detail,
+  listLabel,
+  detailLabel,
+  detailId,
+  showDetail,
+  collapseLabel = "Hide list",
+  expandLabel = "Show list",
+}: ListDetailLayoutProps) {
+  const paneId = `${idPrefix}-pane`;
+  const collapseId = `${idPrefix}-collapse`;
+  const expandId = `${idPrefix}-expand`;
+
+  const [collapsed, setCollapsed] = useState(false);
+  const toggled = useRef(false);
+  const toggle = useCallback(() => {
+    toggled.current = true;
+    setCollapsed((c) => !c);
+  }, []);
+  useEffect(() => {
+    if (!toggled.current) return;
+    toggled.current = false;
+    document.getElementById(collapsed ? expandId : collapseId)?.focus();
+  }, [collapsed, collapseId, expandId]);
+
+  const controls: ListPaneControls = {
+    collapseButtonProps: {
+      id: collapseId,
+      type: "button",
+      onClick: toggle,
+      "aria-label": collapseLabel,
+      title: collapseLabel,
+      "aria-expanded": true,
+      "aria-controls": paneId,
+    },
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      {collapsed && (
+        <div className="hidden shrink-0 border-r md:flex">
+          <button
+            id={expandId}
+            type="button"
+            onClick={toggle}
+            aria-label={expandLabel}
+            aria-expanded={false}
+            aria-controls={paneId}
+            title={expandLabel}
+            className="flex h-full w-12 items-start justify-center pt-3 text-slate-500 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+          >
+            <PanelLeftOpen className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+      )}
+      <aside
+        id={paneId}
+        aria-label={listLabel}
+        className={cn(
+          showDetail ? "hidden" : "flex",
+          collapsed ? "md:hidden" : "md:flex",
+          "min-h-0 w-full min-w-0 flex-col border-r md:w-[38%] md:min-w-[320px] md:max-w-[460px]",
+        )}
+      >
+        {typeof list === "function" ? list(controls) : list}
+      </aside>
+      <section
+        id={detailId}
+        aria-label={detailLabel}
+        className={cn(
+          showDetail ? "flex" : "hidden md:flex",
+          "min-h-0 min-w-0 flex-1 flex-col",
+        )}
+      >
+        {detail}
+      </section>
+    </div>
+  );
+}
+
+/**
+ * The list pane's collapse toggle, for a filter row: give it
+ * `controls.collapseButtonProps`. Desktop only.
+ */
+export function ListCollapseButton(
+  props: ListPaneControls["collapseButtonProps"],
+) {
+  return (
+    <button
+      {...props}
+      className="hidden shrink-0 rounded-md border px-2 text-slate-500 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 md:block"
+    >
+      <PanelLeftClose className="h-4 w-4" aria-hidden />
+    </button>
+  );
+}
+
+/**
+ * The detail pane's way back to the list below `md` (hidden from `md` up,
+ * where both panes show). Put it at the top of the detail; `onClick` should
+ * set `showDetail` false and return focus to the row the user came from.
+ */
+export function ListDetailBackButton({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  /** e.g. "Back to committees". */
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="-ml-1 mb-1 flex items-center rounded text-sm text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 md:hidden dark:text-slate-300"
+    >
+      <ChevronLeft className="h-4 w-4" aria-hidden /> {children}
+    </button>
+  );
+}

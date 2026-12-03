@@ -40,29 +40,6 @@ const s3 = new S3Client({
 });
 
 /**
- * Upload a file buffer to R2
- *
- * @param key - The object key (filename) in the bucket
- * @param body - File contents as a Buffer, Uint8Array, or string
- * @param contentType - MIME type of the file
- */
-export async function uploadPdfToR2(
-  key: string,
-  body: Buffer | Uint8Array | string,
-  contentType = "application/pdf",
-) {
-  const command = new PutObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME!,
-    Key: key,
-    Body: body,
-    ContentType: contentType,
-  });
-
-  await s3.send(command);
-  return key;
-}
-
-/**
  * Generate a presigned URL for reading a file from R2
  *
  * @param key - The object key (filename) in the bucket

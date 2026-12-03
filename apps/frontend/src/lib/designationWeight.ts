@@ -5,14 +5,12 @@
  * petitioned seats and current occupancy.
  */
 
-import { Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import {
   computeDesignationWeight,
   type DesignationWeightResult,
   type SeatContribution,
 } from "@voter-file-tool/shared-prisma";
-import prisma from "~/lib/prisma";
-import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 
 // Re-exported for existing consumers; the rule itself lives in shared-prisma.
 export type { SeatContribution, DesignationWeightResult };
@@ -53,52 +51,5 @@ export function computeDesignationWeightFromData(
     memberships: activeMemberships,
     context: { committeeListId, termId },
     seatOccupants,
-  });
-}
-
-/**
- * Calculates the designation weight for a committee in a given term.
- *
- * Rules:
- * - Only `Seat.isPetitioned=true` seats can contribute.
- * - A petitioned seat contributes only when occupied by an ACTIVE membership
- *   with matching `seatNumber`.
- * - Vacant petitioned seats contribute zero.
- * - Appointed members in petitioned seats contribute the full seat weight.
- * - Members in non-petitioned seats contribute zero.
- * - If a petitioned seat has `weight=null`, it is excluded from the total
- *   and its seatNumber is captured in `missingWeightSeatNumbers`.
- */
-export async function calculateDesignationWeight(
-  committeeListId: number,
-  termId?: string,
-): Promise<DesignationWeightResult> {
-  const resolvedTermId = termId ?? (await getActiveTermId());
-
-  const [seats, activeMemberships] = await Promise.all([
-    prisma.seat.findMany({
-      where: { committeeListId, termId: resolvedTermId },
-      orderBy: { seatNumber: "asc" },
-    }),
-    prisma.committeeMembership.findMany({
-      where: {
-        committeeListId,
-        termId: resolvedTermId,
-        status: "ACTIVE",
-        seatNumber: { not: null },
-      },
-      select: {
-        seatNumber: true,
-        membershipType: true,
-        voterRecordId: true,
-      },
-    }),
-  ]);
-
-  return computeDesignationWeightFromData({
-    committeeListId,
-    termId: resolvedTermId,
-    seats,
-    activeMemberships,
   });
 }

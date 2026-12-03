@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
-import { ChevronLeft } from "lucide-react";
 
+import { ListDetailBackButton } from "~/components/layout/ListDetailLayout";
 import { formatTownName } from "./gridModel";
 
 export type CommitteeIdentity = {
@@ -27,13 +27,9 @@ export function CommitteeContextHeader({
 }: CommitteeContextHeaderProps) {
   return (
     <div className="min-w-0 px-4 pt-3">
-      <button
-        type="button"
-        onClick={onBack}
-        className="-ml-1 mb-1 flex items-center rounded text-sm text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 md:hidden dark:text-slate-300"
-      >
-        <ChevronLeft className="h-4 w-4" aria-hidden /> Back to committees
-      </button>
+      <ListDetailBackButton onClick={onBack}>
+        Back to committees
+      </ListDetailBackButton>
       {committee && (
         <>
           <h2
