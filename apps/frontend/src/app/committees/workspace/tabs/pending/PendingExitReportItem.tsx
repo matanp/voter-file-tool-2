@@ -20,6 +20,10 @@
  * A resignation's Resignation Letter (ticket 08) shows as "View letter" for
  * everyone who sees the report, and again in the Confirm step so the Admin
  * can read it first. Confirming keeps it; rejecting clears it.
+ *
+ * A replacement's outgoing half (ticket 09) names its candidate. Deciding it
+ * alone leaves the candidate pending as an ordinary add. The workspace's
+ * Pending tab renders it inside the candidate's item (`as="div"`).
  */
 import React, { useId, useRef, useState } from "react";
 
@@ -67,6 +71,8 @@ export type PendingExitReportItemProps = {
    * the compact `PendingRow` the Admin requests page lists it in.
    */
   layout?: "card" | "row";
+  /** `div` when nested inside a replacement's submission item (card layout). */
+  as?: "li" | "div";
 };
 
 function reportedByText(
@@ -87,6 +93,7 @@ export function PendingExitReportItem({
   onDecided,
   focusAfterDecision,
   layout = "card",
+  as: Container = "li",
 }: PendingExitReportItemProps) {
   const ids = useId();
   const name = personName(report);
@@ -130,6 +137,10 @@ export function PendingExitReportItem({
   };
 
   const dialogStep = step === "idle" ? null : step;
+  const candidateName = report.replacement ? personName(report.replacement) : null;
+  const replacedByLine = candidateName
+    ? `Replaced by ${candidateName} if their submission is accepted`
+    : null;
 
   const letterLine = report.kind === "RESIGNATION" && (
     <p data-testid="pending-exit-letter">
@@ -236,6 +247,8 @@ export function PendingExitReportItem({
             {dialogStep === "reject"
               ? `The member stays on the committee and the Leader can report the ${kindWord} again.`
               : `Record this ${kindWord} exactly as reported? To change anything, reject it so the Leader can report it again.`}
+            {candidateName &&
+              ` ${candidateName} stays pending as an ordinary add, no longer replacing ${name}.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {report.kind === "RESIGNATION" && (
@@ -306,8 +319,9 @@ export function PendingExitReportItem({
           </>
         }
         details={
-          letterLine || adminDetails ? (
+          replacedByLine !== null || letterLine || adminDetails ? (
             <>
+              {replacedByLine && <p>{replacedByLine}</p>}
               {letterLine}
               {adminDetails}
             </>
@@ -323,7 +337,7 @@ export function PendingExitReportItem({
   }
 
   return (
-    <li
+    <Container
       className="space-y-2 rounded-md border p-3"
       aria-labelledby={`${ids}-name`}
       aria-busy={busy}
@@ -347,6 +361,9 @@ export function PendingExitReportItem({
             {reportedByText(report, canDecide)}
           </span>
         </div>
+        {candidateName && (
+          <p className="mt-1 text-slate-600">{replacedByLine}</p>
+        )}
       </div>
 
       {letterLine}
@@ -360,6 +377,6 @@ export function PendingExitReportItem({
       )}
 
       {dialog}
-    </li>
+    </Container>
   );
 }

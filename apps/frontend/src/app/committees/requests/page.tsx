@@ -23,6 +23,7 @@ import {
   toPendingExitReport,
 } from "~/app/api/lib/pendingExitReports";
 import type { PendingExitReport } from "~/lib/validations/committee";
+import { personName, VOTER_NAME_SELECT } from "~/lib/personName";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,11 @@ export type MembershipRequestWithDetails = {
   submissionMetadata: unknown;
   seatNumber: number | null;
   submittedAt: Date;
+  /**
+   * A replacement's outgoing member: the ACTIVE row whose Exit Report is
+   * paired with this Submission (ticket 09). Null for a plain add.
+   */
+  replaces: { voterRecordId: string; name: string } | null;
 };
 
 const getCommitteeName = (committeeList: CommitteeList) => {
@@ -118,6 +124,11 @@ const CommitteeRequests: React.FC = async () => {
       include: {
         committeeList: true,
         voterRecord: { select: REQUEST_VOTER_SELECT },
+        replacedMember: {
+          select: {
+            voterRecord: { select: VOTER_NAME_SELECT },
+          },
+        },
       },
     }),
     prisma.committeeMembership.findMany({
@@ -146,6 +157,15 @@ const CommitteeRequests: React.FC = async () => {
       submissionMetadata: m.submissionMetadata,
       seatNumber: m.seatNumber,
       submittedAt: m.submittedAt,
+      replaces: m.replacedMember
+        ? {
+            voterRecordId: m.replacedMember.voterRecord.VRCNUM,
+            name: personName(
+              m.replacedMember.voterRecord,
+              m.replacedMember.voterRecord.VRCNUM,
+            ),
+          }
+        : null,
     });
   }
 
