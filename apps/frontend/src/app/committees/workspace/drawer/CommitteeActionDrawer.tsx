@@ -79,6 +79,27 @@ function drawerTitle(
   }
 }
 
+/** The success toast's title for a completed action. */
+function successTitle(
+  action: CommitteeAction | null,
+  mode: CandidateSubmissionMode | null,
+): string {
+  switch (action?.kind) {
+    case "add-member":
+      return mode === "submit" ? "Candidate submitted" : "Member added";
+    case "replace-member":
+      return mode === "submit" ? "Candidate submitted" : "Member replaced";
+    case "remove-member":
+      return "Member removed";
+    case "record-resignation":
+      return "Resignation recorded";
+    case "report-exit":
+      return "Exit reported";
+    default:
+      return "Saved";
+  }
+}
+
 export function CommitteeActionDrawer({
   action,
   detail,
@@ -119,26 +140,35 @@ export function CommitteeActionDrawer({
   // Set by a completed mutation, read once when the sheet finishes closing.
   const focusOnClose = useRef<HTMLElement | null>(null);
 
+  // How an add or replace is carried out (direct add or a submitted candidate);
+  // it picks the flow below and the success toast's title.
+  const mode: CandidateSubmissionMode | null =
+    current?.kind === "add-member" || current?.kind === "replace-member"
+      ? candidateSubmissionMode(current, actingPrivilege)
+      : null;
+
   // The data changed either way, so always refresh. Close only the opening
   // this mutation came from: if the user closed it mid-flight and opened
   // another action, leave that one alone.
   const handleSuccess = async (message: string, seatedMemberId?: string) => {
     const focusTarget = (await onComplete(seatedMemberId)) ?? null;
-    toast({ title: "Success", description: message });
+    toast({
+      title: successTitle(current, mode),
+      description: message,
+      variant: "success",
+    });
     if (live.current.open && live.current.generation === generation) {
       focusOnClose.current = focusTarget;
       onClose();
     }
   };
 
-  let mode: CandidateSubmissionMode | null = null;
   let flow: React.ReactNode = null;
   if (current) {
     const isAdmin = hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin);
     switch (current.kind) {
       case "add-member":
       case "replace-member":
-        mode = candidateSubmissionMode(current, actingPrivilege);
         flow = mode ? (
           <AddMemberFlow
             key={generation}

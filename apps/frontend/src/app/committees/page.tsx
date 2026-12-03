@@ -20,6 +20,7 @@ import {
   committeeMatchesJurisdictions,
 } from "~/app/api/lib/committeeValidation";
 import { CommitteeWorkspace } from "./workspace/CommitteeWorkspace";
+import { CommitteeWorkspaceSkeleton } from "./workspace/CommitteeWorkspaceSkeleton";
 
 export const dynamic = "force-dynamic";
 
@@ -71,7 +72,7 @@ const CommitteeLists = async () => {
   // CommitteeSelector. Ticket 16 makes it unconditional and deletes the flag.
   if (process.env.COMMITTEES_WORKSPACE === "1") {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<CommitteeWorkspaceSkeleton />}>
         <CommitteeWorkspace
           termLabel={activeTerm.label}
           initialScope={initialScope}

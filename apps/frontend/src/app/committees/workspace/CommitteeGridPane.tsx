@@ -1,7 +1,11 @@
 "use client";
 import React, { useId } from "react";
 
+import { SearchX } from "lucide-react";
+
 import { Button } from "~/components/ui/button";
+import { ListRowsSkeleton, LoadingRegion } from "~/components/ui/page-skeleton";
+import { StatusPanel } from "~/components/ui/status-panel";
 import {
   CommitteeFilters,
   type CommitteeFiltersProps,
@@ -21,7 +25,6 @@ export type CommitteeGridPaneProps = {
   selectedCommitteeId: number | null;
   onSelectCommittee: (committeeListId: number) => void;
   status: CommitteeGridStatus;
-  error: string | null;
   onRetry: () => void;
   /** Member name search (Leader and up). Hits replace the grid while it holds a query. */
   memberSearch?: MemberSearchControl;
@@ -33,7 +36,6 @@ export function CommitteeGridPane({
   selectedCommitteeId,
   onSelectCommittee,
   status,
-  error,
   onRetry,
   memberSearch,
 }: CommitteeGridPaneProps) {
@@ -72,8 +74,8 @@ export function CommitteeGridPane({
         >
           {status === "error" && (
             <div role="alert" className="space-y-2 border-b p-3 text-sm">
-              <p className="text-red-700 dark:text-red-400">
-                Could not load committees{error ? `: ${error}` : "."}
+              <p className="text-danger-fg">
+                Couldn&apos;t load committees. Try again in a moment.
               </p>
               <Button size="sm" variant="outline" onClick={onRetry}>
                 Retry
@@ -81,9 +83,9 @@ export function CommitteeGridPane({
             </div>
           )}
           {status === "loading" && !hasRows && (
-            <p className="p-6 text-center text-sm text-slate-500" role="status">
-              Loading committees…
-            </p>
+            <LoadingRegion label="Loading committees…">
+              <ListRowsSkeleton rows={8} />
+            </LoadingRegion>
           )}
           {hasRows && (
             <CommitteeGrid
@@ -93,9 +95,9 @@ export function CommitteeGridPane({
             />
           )}
           {!hasRows && (status === "ready" || status === "loading-more") && (
-            <p className="p-6 text-center text-sm text-slate-500">
-              No committees match.
-            </p>
+            <StatusPanel size="section" icon={SearchX} title="No committees match">
+              Try another ED number or town, or clear a filter.
+            </StatusPanel>
           )}
           {status === "loading-more" && (
             <p className="p-3 text-center text-xs text-slate-500" role="status">

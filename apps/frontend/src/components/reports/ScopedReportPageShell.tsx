@@ -1,5 +1,5 @@
 import React from "react";
-import { Card, CardContent } from "~/components/ui/card";
+import { PageAccessDenied } from "~/components/ui/PageAccessDenied";
 import { PageContainer } from "~/components/layout/PageContainer";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { ScopedReportForm } from "~/components/reports/ScopedReportForm";
@@ -23,13 +23,7 @@ export function ScopedReportPageShell({
 
   if (!pageData.canAccessPage) {
     return (
-      <div className="w-full p-4">
-        <Card>
-          <CardContent className="pt-6">
-            <p>You do not have permission to access this page.</p>
-          </CardContent>
-        </Card>
-      </div>
+      <PageAccessDenied />
     );
   }
 

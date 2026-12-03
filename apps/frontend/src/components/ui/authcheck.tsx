@@ -2,8 +2,10 @@
 
 import { useContext } from "react";
 import { useSession } from "next-auth/react";
-import { SignInButton } from "./signInButton";
-import type { PrivilegeLevel } from "@prisma/client";
+import PageSignInRequired from "./PageSignInRequired";
+import { ADMIN_ONLY_MESSAGE, PageAccessDenied } from "./PageAccessDenied";
+import { PageSkeleton } from "./page-skeleton";
+import { PrivilegeLevel } from "@prisma/client";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 
@@ -20,29 +22,17 @@ export default function AuthCheck({
 
   if (status === "authenticated") {
     if (privilegeLevel && !hasPrivilegeFor(actingPrivilege, privilegeLevel)) {
-      return (
-        <div className="w-full flex flex-col items-center">
-          <h1>
-            You do not have permission for this page. Contact an admin if you
-            believe this is an error.
-          </h1>
-        </div>
+      return privilegeLevel === PrivilegeLevel.Admin ? (
+        <PageAccessDenied>{ADMIN_ONLY_MESSAGE}</PageAccessDenied>
+      ) : (
+        <PageAccessDenied />
       );
     }
 
     return children;
   } else if (status === "loading") {
-    return (
-      <div className="w-full flex flex-col items-center">
-        <h1>Loading...</h1>
-      </div>
-    );
+    return <PageSkeleton />;
   } else {
-    return (
-      <div className="w-full flex flex-col items-center">
-        <h1>Please sign in to continue</h1>
-        <SignInButton />
-      </div>
-    );
+    return <PageSignInRequired />;
   }
 }

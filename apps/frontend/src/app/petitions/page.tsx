@@ -7,6 +7,7 @@ import PageSignInRequired from "~/components/ui/PageSignInRequired";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getAuthenticatedPageAccess } from "~/lib/getAdminPageAccess";
 import { hasPrivilegeFor } from "~/lib/utils";
+import { VoterDataNotLoaded } from "~/components/ui/VoterDataNotLoaded";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ const PetitionsPage: React.FC = async () => {
   const officeNames = await prisma.officeName.findMany();
 
   if (!dropdownLists) {
-    return <div>Something went wrong</div>;
+    return <VoterDataNotLoaded showImportLink />;
   }
 
   return (

@@ -48,7 +48,8 @@ export interface ListDetailLayoutProps {
  * dropped on <body>.
  *
  * Fills its parent: put it in a fixed-height flex column (e.g.
- * `flex h-[calc(100dvh-var(--app-bar-height))] flex-col`) under the page
+ * `flex h-[calc(100dvh-var(--app-bar-height))] flex-col`, shortened on phones by
+ * `--toast-inset` so the panes stay clear of an open toast) under the page
  * header. Each pane should scroll itself (`min-h-0 flex-1 overflow-y-auto`).
  * Pair with `useIsDesktop` when behaviour, not just layout, differs.
  */

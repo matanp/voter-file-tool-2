@@ -6,6 +6,9 @@ import * as Sentry from "@sentry/nextjs";
 import posthog from "posthog-js";
 import { useEffect } from "react";
 
+import "~/styles/globals.css";
+import { ErrorPanel } from "~/components/ui/ErrorPanel";
+
 export default function GlobalError({
   error,
   reset,
@@ -21,13 +24,10 @@ export default function GlobalError({
 
   return (
     <html lang="en">
-      <body>
-        <div role="alert" style={{ padding: "2rem", fontFamily: "sans-serif" }}>
-          <h2>Something went wrong!</h2>
-          <button type="button" onClick={() => reset()}>
-            Try again
-          </button>
-        </div>
+      <body className="font-sans antialiased">
+        <main>
+          <ErrorPanel digest={error.digest} onRetry={reset} />
+        </main>
       </body>
     </html>
   );

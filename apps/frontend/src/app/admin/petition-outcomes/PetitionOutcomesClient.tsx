@@ -90,13 +90,13 @@ export function PetitionOutcomesClient({
     }
   >("/api/admin/petition-outcomes/record", "POST", {
     onSuccess: () => {
-      toast({ title: "Outcome recorded" });
+      toast({ title: "Outcome recorded", variant: "success" });
       setShowConfirm(false);
       setCandidates([]);
     },
     onError: (err: Error) => {
       toast({
-        title: "Error",
+        title: "Couldn't record the outcome",
         description: err.message,
         variant: "destructive",
       });
@@ -129,7 +129,7 @@ export function PetitionOutcomesClient({
     const filled = candidates.filter((c) => c.voterRecordId.trim() !== "");
     if (filled.length === 0) {
       toast({
-        title: "Validation",
+        title: "Add a candidate",
         description: "Add at least one candidate with a Voter ID.",
         variant: "destructive",
       });
@@ -139,7 +139,7 @@ export function PetitionOutcomesClient({
     const unique = new Set(ids);
     if (unique.size !== ids.length) {
       toast({
-        title: "Validation",
+        title: "Duplicate Voter IDs",
         description: "Duplicate Voter IDs are not allowed.",
         variant: "destructive",
       });
@@ -151,7 +151,7 @@ export function PetitionOutcomesClient({
     const allTie = filled.every((c) => c.outcome === "TIE");
     if (!allTie && winners.length !== 1) {
       toast({
-        title: "Validation",
+        title: "Pick one winner",
         description:
           "Exactly one winner (Won primary or Unopposed winner) is required, unless all candidates are Tie.",
         variant: "destructive",
@@ -160,7 +160,7 @@ export function PetitionOutcomesClient({
     }
     if (!committeeListId || seatNumber == null) {
       toast({
-        title: "Validation",
+        title: "Select a committee and seat",
         description: "Select a committee and seat.",
         variant: "destructive",
       });
@@ -168,7 +168,7 @@ export function PetitionOutcomesClient({
     }
     if (!selectedSeatIsAvailable) {
       toast({
-        title: "Validation",
+        title: "Seat already recorded",
         description: "Select a seat that has not already had its outcome recorded.",
         variant: "destructive",
       });
@@ -176,7 +176,7 @@ export function PetitionOutcomesClient({
     }
     if (!primaryDate.trim()) {
       toast({
-        title: "Validation",
+        title: "Enter the primary date",
         description: "Enter the primary date.",
         variant: "destructive",
       });

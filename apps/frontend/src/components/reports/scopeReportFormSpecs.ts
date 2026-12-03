@@ -19,7 +19,7 @@ export const SCOPE_REPORT_FORM_MESSAGES: Record<
   committeeRoster: {
     submitLabel: "Generate Report",
     loadingMessage: "Generating committee roster...",
-    toastStartedTitle: "Report Generation Started",
+    toastStartedTitle: "Report queued",
     toastStartedDescription:
       "Your committee roster report is being generated.",
     successToast: "Committee roster report generated successfully!",
@@ -30,7 +30,7 @@ export const SCOPE_REPORT_FORM_MESSAGES: Record<
   signInSheet: {
     submitLabel: "Generate PDF",
     loadingMessage: "Generating sign-in sheet...",
-    toastStartedTitle: "Report Generation Started",
+    toastStartedTitle: "Report queued",
     toastStartedDescription:
       "Your sign-in sheet is being generated. You'll be notified when it's ready.",
     successToast: "Sign-in sheet generated successfully!",
@@ -41,7 +41,7 @@ export const SCOPE_REPORT_FORM_MESSAGES: Record<
   designationWeightSummary: {
     submitLabel: "Generate Report",
     loadingMessage: "Generating designation weight summary...",
-    toastStartedTitle: "Report Generation Started",
+    toastStartedTitle: "Report queued",
     toastStartedDescription:
       "Your designation weight summary is being generated.",
     successToast: "Designation weight summary generated!",
@@ -52,7 +52,7 @@ export const SCOPE_REPORT_FORM_MESSAGES: Record<
   vacancyReport: {
     submitLabel: "Generate Report",
     loadingMessage: "Generating vacancy report...",
-    toastStartedTitle: "Report Generation Started",
+    toastStartedTitle: "Report queued",
     toastStartedDescription: "Your vacancy report is being generated.",
     successToast: "Vacancy report generated!",
     successHeading: "Vacancy report generated successfully!",
@@ -62,7 +62,7 @@ export const SCOPE_REPORT_FORM_MESSAGES: Record<
   changesReport: {
     submitLabel: "Generate Report",
     loadingMessage: "Generating changes report...",
-    toastStartedTitle: "Report Generation Started",
+    toastStartedTitle: "Report queued",
     toastStartedDescription: "Your changes report is being generated.",
     successToast: "Changes report generated!",
     successHeading: "Changes report generated successfully!",
@@ -72,7 +72,7 @@ export const SCOPE_REPORT_FORM_MESSAGES: Record<
   petitionOutcomesReport: {
     submitLabel: "Generate Report",
     loadingMessage: "Generating petition outcomes report...",
-    toastStartedTitle: "Report Generation Started",
+    toastStartedTitle: "Report queued",
     toastStartedDescription:
       "Your petition outcomes report is being generated.",
     successToast: "Petition outcomes report generated!",

@@ -404,7 +404,8 @@ describe("Pending tab cross-pane refresh", () => {
     // Page 1 of the refresh loaded, page 2 failed.
     await waitFor(() => expect(rosterCalls(fetchMock)).toBe(rosterBefore + 2));
     const alert = await within(committeeList()).findByRole("alert");
-    expect(alert).toHaveTextContent("Could not load committees: Gateway timeout");
+    expect(alert).toHaveTextContent("Couldn't load committees.");
+    expect(alert).not.toHaveTextContent("Gateway timeout");
     expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect([1, 2, 3, 4].map((id) => queryRow(id) !== null)).toEqual([true, true, true, true]);
     expect(selectedRowIds()).toEqual([3]);

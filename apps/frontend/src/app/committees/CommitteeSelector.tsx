@@ -292,8 +292,8 @@ const CommitteeSelector: React.FC<CommitteeSelectorProps> = ({
         console.error("Error fetching committee list:", error);
         clearDetailState();
         toast({
-          title: "Error",
-          description: "Failed to load committee members.",
+          title: "Couldn't load committee members",
+          description: "Please try again.",
           variant: "destructive",
         });
       } finally {
@@ -317,8 +317,8 @@ const CommitteeSelector: React.FC<CommitteeSelectorProps> = ({
         } else {
           setRosterData(null);
           toast({
-            title: "Error",
-            description: "Failed to load committee roster.",
+            title: "Couldn't load the committee roster",
+            description: "Please try again.",
             variant: "destructive",
           });
         }
@@ -326,8 +326,8 @@ const CommitteeSelector: React.FC<CommitteeSelectorProps> = ({
         console.error("Error fetching committee roster:", error);
         setRosterData(null);
         toast({
-          title: "Error",
-          description: "Failed to load committee roster.",
+          title: "Couldn't load the committee roster",
+          description: "Please try again.",
           variant: "destructive",
         });
       } finally {
@@ -365,7 +365,14 @@ const CommitteeSelector: React.FC<CommitteeSelectorProps> = ({
       console.error("Error fetching committee list:", error);
     });
     refreshRosterIfScoped();
-    toast({ title: "Success", description: message });
+    toast({
+      title:
+        memberExit?.kind === "record-resignation"
+          ? "Resignation recorded"
+          : "Member removed",
+      description: message,
+      variant: "success",
+    });
   };
 
   /** The open removal / resignation as a drawer action (composite key only). */
@@ -390,7 +397,7 @@ const CommitteeSelector: React.FC<CommitteeSelectorProps> = ({
     { committeeListId: number; ltedWeight: number | null }
   >("/api/committee/updateLtedWeight", "PATCH", {
     onSuccess: () => {
-      toast({ title: "LTED weight updated" });
+      toast({ title: "LTED weight updated", variant: "success" });
       if (selectedCity && selectedDistrict >= 0) {
         fetchCommitteeList(
           selectedCity,
@@ -402,8 +409,8 @@ const CommitteeSelector: React.FC<CommitteeSelectorProps> = ({
     },
     onError: (error) => {
       toast({
-        title: "Error",
-        description: `Failed to update LTED weight: ${error.message}`,
+        title: "Couldn't update the LTED weight",
+        description: error.message || "Failed to update LTED weight",
         variant: "destructive",
       });
     },

@@ -148,11 +148,11 @@ export const LtedCrosswalkTab = () => {
         setEditRecord(null);
         setAddModalOpen(false);
         void listQuery.refetch(query);
-        toast({ title: "Saved" });
+        toast({ title: "Crosswalk entry saved", variant: "success" });
       },
       onError: (error) => {
         toast({
-          title: "Save failed",
+          title: "Couldn't save the crosswalk entry",
           description: error.message,
           variant: "destructive",
         });
@@ -167,11 +167,11 @@ export const LtedCrosswalkTab = () => {
       onSuccess: () => {
         setDeleteTarget(null);
         void listQuery.refetch(query);
-        toast({ title: "Deleted" });
+        toast({ title: "Crosswalk entry deleted", variant: "success" });
       },
       onError: (error) => {
         toast({
-          title: "Delete failed",
+          title: "Couldn't delete the crosswalk entry",
           description: error.message,
           variant: "destructive",
         });
