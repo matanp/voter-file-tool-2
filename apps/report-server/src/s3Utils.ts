@@ -10,7 +10,11 @@ import { Readable } from 'stream';
 
 config();
 
-const R2_ENDPOINT = `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+// Cloudflare R2 unless R2_ENDPOINT points at another S3-compatible store
+// (e.g. a local rclone server).
+const R2_ENDPOINT = process.env.R2_ENDPOINT
+  ? process.env.R2_ENDPOINT
+  : `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
 
 const s3 = new S3Client({
   region: 'auto', // Cloudflare R2 doesn't care about region
