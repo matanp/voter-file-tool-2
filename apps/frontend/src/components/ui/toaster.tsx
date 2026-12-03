@@ -39,9 +39,11 @@ const DURATION_MS: Record<Variant, number> = {
 
 /**
  * While a toast is showing, publishes the toast area's height as `--toast-inset` on
- * `<html>`. Layouts that end at the bottom of the screen reserve that much space (the
- * root `main`, the committees workspace, `ActionDrawerFooter`), so whatever a toast
- * would cover, often the button that just failed, stays reachable. Errors stay up
+ * `<html>`. On phones, where toasts span the full width, layouts that end at the bottom
+ * of the screen reserve that much space (`max-sm:`: the root `main`, the committees
+ * workspace, `ActionDrawerFooter`, `DialogContent`), so whatever a toast would cover,
+ * often the button that just failed, stays reachable. On wider screens a toast is a
+ * corner card and nothing moves. Errors stay up
  * until dismissed, so without this they could hide the control needed to retry,
  * most of all on phones where toasts span the full width.
  */

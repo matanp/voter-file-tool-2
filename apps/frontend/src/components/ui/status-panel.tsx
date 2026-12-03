@@ -20,7 +20,6 @@ const statusPanelVariants = cva("mx-auto w-full max-w-md text-center", {
 
 const iconToneClasses = {
   neutral: "bg-muted text-muted-foreground",
-  info: "bg-info-bg text-info-fg",
   warning: "bg-warning-bg text-warning-fg",
   danger: "bg-danger-bg text-danger-fg",
 } as const;
@@ -42,8 +41,6 @@ export interface StatusPanelProps
    * a `section` panel sits under the page's heading.
    */
   headingLevel?: "h1" | "h2" | "h3";
-  /** Id for the heading, for focus or `aria-labelledby`. */
-  headingId?: string;
   /** Live-region role, for panels that appear after the page has loaded. */
   role?: "status" | "alert";
   className?: string;
@@ -62,7 +59,6 @@ export function StatusPanel({
   action,
   size,
   headingLevel,
-  headingId,
   role,
   className,
 }: StatusPanelProps) {
@@ -82,7 +78,6 @@ export function StatusPanel({
         </div>
       )}
       <Heading
-        id={headingId}
         className={cn(
           "font-semibold text-foreground",
           isPage ? "text-lg" : "text-base",
