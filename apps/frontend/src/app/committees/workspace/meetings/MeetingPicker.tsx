@@ -29,7 +29,7 @@ const NEW_MEETING = "__new_meeting__";
  * focus ring), with room after the native arrow and a red invalid state.
  */
 const SELECT_CLASS =
-  "h-[var(--control-h)] w-full min-w-0 rounded-md border border-primary-200 bg-white pl-3 pr-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus-visible:ring-red-600 dark:border-slate-800 dark:bg-slate-950";
+  "h-[var(--control-h)] w-full min-w-0 rounded-md border border-primary-200 bg-white pl-3 pr-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus-visible:ring-red-600";
 
 /** The shape of a drawer form's `fieldProps(field)`, for the `<select>`. */
 export type MeetingSelectProps = {
@@ -154,13 +154,13 @@ export function MeetingPicker({
         {!loading && <option value={NEW_MEETING}>New meeting…</option>}
       </select>
       {description && (
-        <p id={descriptionId} className="text-sm text-slate-600 dark:text-slate-400">
+        <p id={descriptionId} className="text-sm text-slate-600">
           {description}
         </p>
       )}
       {error}
       {meetings.status === "error" && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        <p role="alert" className="text-sm text-red-700">
           {meetings.error}.{" "}
           <button type="button" className="underline" onClick={meetings.load}>
             Try again

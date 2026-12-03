@@ -79,7 +79,7 @@ export function NewMeetingStep({
       role="group"
       aria-labelledby={titleId}
       aria-busy={submitting || undefined}
-      className="grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900"
+      className="grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-3"
     >
       <h4 id={titleId} className="text-sm font-semibold">
         New meeting
@@ -101,7 +101,7 @@ export function NewMeetingStep({
             fieldErrors.clear(["meetingDate"]);
           }}
           onKeyDown={submitOnEnter}
-          className="aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus-visible:ring-red-600 dark:border-slate-800 dark:bg-slate-950"
+          className="aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus-visible:ring-red-600"
         />
         {fieldError("meetingDate")}
       </div>
@@ -141,7 +141,7 @@ export function NewMeetingStep({
         {fieldError("notes")}
       </div>
       {formError && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        <p role="alert" className="text-sm text-red-700">
           {formError}
         </p>
       )}

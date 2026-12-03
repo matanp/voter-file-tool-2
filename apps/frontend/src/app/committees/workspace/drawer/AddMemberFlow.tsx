@@ -304,7 +304,7 @@ export function AddMemberFlow({
       <div className="space-y-3">
         <div className="text-sm">
           <p className="font-medium">{candidateName}</p>
-          <p className="text-slate-600 dark:text-slate-400">
+          <p className="text-slate-600">
             {[`ID ${candidate.VRCNUM}`, candidateAddress(candidate)].filter(Boolean).join(" · ")}
           </p>
         </div>
@@ -448,7 +448,7 @@ export function AddMemberFlow({
           </div>
         )}
         {creatingMeeting && (
-          <p id={`${id}-creating-meeting`} className="text-sm text-slate-600 dark:text-slate-400">
+          <p id={`${id}-creating-meeting`} className="text-sm text-slate-600">
             Create the meeting or cancel it to continue.
           </p>
         )}
@@ -504,7 +504,7 @@ export function AddMemberFlow({
           ))}
         </ul>
         {!isAdd && (
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-slate-600">
             This sends the candidate to an Admin for review. They are not on the
             committee until an Admin accepts the submission.
           </p>
