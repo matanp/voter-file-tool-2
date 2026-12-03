@@ -218,8 +218,8 @@ export function CommitteeActionDrawer({
     <ActionDrawer
       open={action !== null}
       onClose={onClose}
-      title={current ? drawerTitle(current, mode) : undefined}
-      description={current ? committeeLabel(current.committee) : undefined}
+      title={current ? drawerTitle(current, mode) : null}
+      description={current ? committeeLabel(current.committee) : null}
       onCloseAutoFocus={(event) => {
         const completed = focusOnClose.current;
         focusOnClose.current = null;

@@ -33,10 +33,10 @@ export interface ActionDrawerProps {
   /** Escape, the close button or the overlay. */
   onClose: () => void;
   /**
-   * The sheet's `h2`. The title bar renders only when this is set, so a caller
-   * can keep the sheet mounted, with no content, while it animates closed.
+   * The sheet's `h2`. Pass null for no title bar, e.g. while nothing has been
+   * opened yet.
    */
-  title?: React.ReactNode;
+  title: React.ReactNode;
   description?: React.ReactNode;
   /**
    * Radix's close hook: call `event.preventDefault()` and focus something to
@@ -69,16 +69,14 @@ export function ActionDrawer({
         onCloseAutoFocus={onCloseAutoFocus}
       >
         {title !== undefined && title !== null && (
-          <>
-            <SheetHeader className="border-b px-4 py-3 pr-12 text-left">
-              <SheetTitle>{title}</SheetTitle>
-              {description !== undefined && description !== null && (
-                <SheetDescription>{description}</SheetDescription>
-              )}
-            </SheetHeader>
-            {children}
-          </>
+          <SheetHeader className="border-b px-4 py-3 pr-12 text-left">
+            <SheetTitle>{title}</SheetTitle>
+            {description !== undefined && description !== null && (
+              <SheetDescription>{description}</SheetDescription>
+            )}
+          </SheetHeader>
         )}
+        {children}
       </SheetContent>
     </Sheet>
   );

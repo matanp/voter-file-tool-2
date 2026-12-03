@@ -7,10 +7,14 @@ export interface FilterChipProps
   extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> {
   pressed: boolean;
   onPressedChange: (pressed: boolean) => void;
+  /** Trailing count, e.g. how many rows the filter would show. */
+  count?: number;
 }
 
 /**
- * A toggle chip for a quick filter (`aria-pressed`). Dark when on.
+ * A toggle chip for a quick filter (`aria-pressed`). Dark when on. For a
+ * one-of-several choice (All / Mine / Failed), give each chip
+ * `pressed={value === key}`.
  *
  * ```tsx
  * <ChipGroup aria-label="Quick filters">
@@ -23,6 +27,8 @@ export function FilterChip({
   onPressedChange,
   className,
   type = "button",
+  count,
+  children,
   ...props
 }: FilterChipProps) {
   return (
@@ -38,7 +44,12 @@ export function FilterChip({
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {count !== undefined && (
+        <span className="ml-1 tabular-nums opacity-70">{count}</span>
+      )}
+    </button>
   );
 }
 
