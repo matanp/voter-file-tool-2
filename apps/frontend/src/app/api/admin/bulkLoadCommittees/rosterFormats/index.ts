@@ -32,15 +32,6 @@ export const ROSTER_FORMAT_IDS = Object.keys(
   ROSTER_FORMATS,
 ) as RosterFormatId[];
 
-/** Format identifiers an Admin may import through the API. */
-export const CURRENT_ROSTER_FORMAT_IDS = ROSTER_FORMAT_IDS.filter(
-  (id) => ROSTER_FORMATS[id].status === "current",
-);
-
-export function isRosterFormatId(value: string): value is RosterFormatId {
-  return Object.prototype.hasOwnProperty.call(ROSTER_FORMATS, value);
-}
-
 export function parseWithFormat(
   formatId: RosterFormatId,
   fileContents: Buffer,

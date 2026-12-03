@@ -19,24 +19,12 @@ import {
   getUserJurisdictions,
   committeeMatchesJurisdictions,
 } from "~/app/api/lib/committeeValidation";
-import { CommitteesPrototype } from "./_prototype/CommitteesPrototype";
 import { CommitteeWorkspace } from "./workspace/CommitteeWorkspace";
 
 export const dynamic = "force-dynamic";
 
-interface CommitteeListsProps {
-  searchParams?: Promise<{ variant?: string }>;
-}
-
-const CommitteeLists = async ({ searchParams }: CommitteeListsProps) => {
+const CommitteeLists = async () => {
   const permissions = await auth();
-
-  // PROTOTYPE (ticket 01): development-only layout variants on this route,
-  // rendered from mock data. Removed once the layout decision is captured.
-  const { variant } = (await Promise.resolve(searchParams)) ?? {};
-  if (process.env.NODE_ENV !== "production" && variant && permissions?.user) {
-    return <CommitteesPrototype variant={variant} />;
-  }
 
   const isAdminUser = hasPrivilegeFor(
     permissions?.user?.privilegeLevel ?? PrivilegeLevel.ReadAccess,

@@ -1,5 +1,5 @@
 /**
- * Tests for SRS 1.4 seat utils: assignNextAvailableSeat, ensureSeatsExist, recomputeSeatWeights.
+ * Tests for SRS 1.4 seat utils: ensureSeatsExist, recomputeSeatWeights, activateMembershipInSeat.
  */
 
 import {
@@ -10,7 +10,6 @@ import {
   type Seat,
 } from "@prisma/client";
 import {
-  assignNextAvailableSeat,
   activateMembershipInSeat,
   ensureSeatsExist,
   recomputeSeatWeights,
@@ -37,38 +36,6 @@ describe("seatUtils", () => {
     prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
       createMockGovernanceConfig({ maxSeatsPerLted: 4 }),
     );
-  });
-
-  describe("assignNextAvailableSeat", () => {
-    it("returns 1 when no seats are occupied", async () => {
-      prismaMock.committeeMembership.findMany.mockResolvedValue([]);
-
-      const result = await assignNextAvailableSeat(1, "term-1");
-      expect(result).toBe(1);
-    });
-
-    it("returns smallest unused seat when some are occupied", async () => {
-      prismaMock.committeeMembership.findMany.mockResolvedValue([
-        createMockMembership({ seatNumber: 1 }),
-        createMockMembership({ seatNumber: 3 }),
-      ]);
-
-      const result = await assignNextAvailableSeat(1, "term-1");
-      expect(result).toBe(2);
-    });
-
-    it("throws when all seats are occupied", async () => {
-      prismaMock.committeeMembership.findMany.mockResolvedValue([
-        createMockMembership({ seatNumber: 1 }),
-        createMockMembership({ seatNumber: 2 }),
-        createMockMembership({ seatNumber: 3 }),
-        createMockMembership({ seatNumber: 4 }),
-      ]);
-
-      await expect(assignNextAvailableSeat(1, "term-1")).rejects.toThrow(
-        /All 4 seats are occupied/,
-      );
-    });
   });
 
   describe("ensureSeatsExist", () => {
@@ -413,6 +380,22 @@ describe("seatUtils", () => {
       });
       expect(prismaMock.seat.updateMany).not.toHaveBeenCalled();
       expect(prismaMock.auditLog.findMany).not.toHaveBeenCalled();
+    });
+
+    it("throws and writes nothing when every seat is occupied", async () => {
+      occupiedSeats(1, 2, 3, 4);
+
+      await expect(
+        activateMembershipInSeat(prismaMock, {
+          committeeListId: COMMITTEE,
+          termId: TERM,
+          maxSeats: 4,
+          membershipType: "APPOINTED",
+          existing: null,
+          data: { voterRecordId: "VRC1" },
+        }),
+      ).rejects.toThrow(/All 4 seats are occupied/);
+      expect(prismaMock.committeeMembership.create).not.toHaveBeenCalled();
     });
   });
 });
