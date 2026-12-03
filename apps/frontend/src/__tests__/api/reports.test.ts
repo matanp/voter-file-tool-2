@@ -1,6 +1,6 @@
 /**
  * Tests for GET /api/reports.
- * Tested: 401/403 auth, basic success, type filtering (public/my-reports/all),
+ * Tested: 401/403 auth, basic success, type=hub, type filtering (public/my-reports/all),
  * pagination, S3 error handling, DB error handling.
  */
 import { GET } from "~/app/api/reports/route";
@@ -93,6 +93,36 @@ describe("/api/reports", () => {
         totalPages: 0,
       });
       expect(prismaMock.report.findMany).toHaveBeenCalled();
+    });
+
+    it("type=hub returns the /reports list for the session user", async () => {
+      const mockSession = createMockSession();
+      mockAuthSession(mockSession);
+      mockHasPrivilege(true);
+      (prismaMock.report.groupBy as unknown as jest.Mock).mockResolvedValue([
+        { status: JobStatus.FAILED, _count: { _all: 1 } },
+      ]);
+      prismaMock.report.count.mockResolvedValue(0);
+      prismaMock.report.findMany.mockResolvedValue([]);
+
+      const response = await GET(
+        new NextRequest(
+          "http://localhost:3000/api/reports?type=hub&filter=failed&page=2",
+        ),
+      );
+
+      const json = await parseJsonResponse<{
+        filter: string;
+        page: number;
+        counts: { failed: number };
+      }>(response);
+      expect(response.status).toBe(200);
+      expect(json).toMatchObject({ filter: "failed", page: 1, counts: { failed: 1 } });
+      expect(prismaMock.report.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { generatedById: mockSession.user.id, deleted: false },
+        }),
+      );
     });
 
     describe("Type filtering", () => {

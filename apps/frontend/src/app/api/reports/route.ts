@@ -5,11 +5,25 @@ import { JobStatus } from "@prisma/client";
 import { withPrivilege, type SessionWithUser } from "~/app/api/lib/withPrivilege";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { PrivilegeLevel } from "@prisma/client";
+import {
+  loadReportsHub,
+  parseReportsHubFilter,
+  parseReportsHubPage,
+} from "~/lib/reportsHub";
 
 async function getReportsHandler(req: NextRequest, session: SessionWithUser) {
   try {
     const url = new URL(req.url);
-    const type = url.searchParams.get("type"); // "public", "my-reports", or "all"
+    const type = url.searchParams.get("type"); // "hub", "public", "my-reports", or "all"
+
+    // The /reports page's one list: the user's jobs plus public reports.
+    if (type === "hub") {
+      const data = await loadReportsHub(session.user.id, {
+        filter: parseReportsHubFilter(url.searchParams.get("filter")),
+        page: parseReportsHubPage(url.searchParams.get("page")),
+      });
+      return NextResponse.json(data);
+    }
 
     const isAdmin = hasPrivilegeFor(
       session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess,

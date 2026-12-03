@@ -1,0 +1,509 @@
+import React, { act } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { PrivilegeLevel } from "@prisma/client";
+import { ReportsHub } from "~/components/reports/ReportsHub";
+import { NewReportMenu } from "~/components/reports/NewReportMenu";
+import { GlobalContext } from "~/components/providers/GlobalContext";
+import { hasPrivilegeFor } from "~/lib/utils";
+import type { HubReport, ReportsHubData } from "~/lib/reportsHub";
+
+// The real GlobalContext module pulls in next-auth's useSession, which is not
+// transformed under jest; mock it down to a bare context like other UI tests do.
+jest.mock("~/components/providers/GlobalContext", () => ({
+  GlobalContext: React.createContext({
+    actingPrivilege: "ReadAccess",
+    setActingPrivilege: () => undefined,
+  }),
+}));
+
+const mockCapture = jest.fn<void, unknown[]>();
+jest.mock("posthog-js", () => ({
+  __esModule: true,
+  default: { capture: (...args: unknown[]) => mockCapture(...args) },
+}));
+
+const PRIVILEGE_ORDER = [
+  PrivilegeLevel.Developer,
+  PrivilegeLevel.Admin,
+  PrivilegeLevel.Leader,
+  PrivilegeLevel.RequestAccess,
+  PrivilegeLevel.ReadAccess,
+];
+
+function report(overrides: Partial<HubReport>): HubReport {
+  return {
+    id: "r",
+    title: "Vacancy Report - November 18, 2026",
+    reportType: "VacancyReport",
+    status: "COMPLETED",
+    fileType: "PDF",
+    fileSize: 353_000,
+    public: false,
+    mine: true,
+    author: null,
+    requestedAt: "2026-11-18T15:00:00.000Z",
+    presignedUrl: "https://files.example/r.pdf",
+    importStats: null,
+    ...overrides,
+  };
+}
+
+function hubData(overrides: Partial<ReportsHubData> = {}): ReportsHubData {
+  return {
+    filter: "all",
+    pinned: [],
+    reports: [],
+    page: 1,
+    pageSize: 25,
+    totalPages: 1,
+    reportCount: 0,
+    runningIds: [],
+    counts: { total: 0, running: 0, failed: 0 },
+    ...overrides,
+  };
+}
+
+function withPrivilege(actingPrivilege: PrivilegeLevel, node: React.ReactNode) {
+  return (
+    <GlobalContext.Provider
+      value={{ actingPrivilege, setActingPrivilege: jest.fn() }}
+    >
+      {node}
+    </GlobalContext.Provider>
+  );
+}
+
+beforeEach(() => {
+  mockCapture.mockReset();
+  jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
+    const userIdx = PRIVILEGE_ORDER.indexOf(user);
+    const requiredIdx = PRIVILEGE_ORDER.indexOf(required);
+    if (userIdx === -1 || requiredIdx === -1) return false;
+    return userIdx <= requiredIdx;
+  });
+  global.fetch = jest.fn(() => new Promise<Response>(() => undefined));
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+describe("ReportsHub rows", () => {
+  const data = hubData({
+    pinned: [
+      report({
+        id: "running",
+        title: "Sign-In Sheet - November 21, 2026",
+        reportType: "SignInSheet",
+        status: "PROCESSING",
+        presignedUrl: null,
+        fileType: null,
+        fileSize: null,
+      }),
+      report({
+        id: "failed",
+        title: null,
+        reportType: "ChangesReport",
+        status: "FAILED",
+        presignedUrl: null,
+        fileType: null,
+        fileSize: null,
+      }),
+    ],
+    reports: [
+      report({ id: "done" }),
+      report({
+        id: "shared",
+        title: "Countywide roster",
+        reportType: "CommitteeReport",
+        mine: false,
+        public: true,
+        author: "Pat Admin",
+        fileType: "XLSX",
+      }),
+    ],
+    reportCount: 2,
+    runningIds: ["running"],
+    counts: { total: 4, running: 1, failed: 1 },
+  });
+
+  it("shows the counts, the pinned jobs and the finished reports in one list", () => {
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Reports" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("4 reports · 1 generating · 1 failed"),
+    ).toBeInTheDocument();
+    const rows = within(
+      screen.getByRole("list", { name: "Reports" }),
+    ).getAllByRole("listitem");
+    expect(rows).toHaveLength(4);
+    expect(within(rows[0]!).getByText("Generating…")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("Failed")).toBeInTheDocument();
+    expect(
+      within(rows[1]!).getByText("Untitled Changes Report"),
+    ).toBeInTheDocument();
+  });
+
+  it("drops the date suffix and a type that repeats the title", () => {
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    const row = screen
+      .getByTitle("Vacancy Report - November 18, 2026")
+      .closest("li")!;
+    expect(within(row).getByText("Vacancy Report")).toBeInTheDocument();
+    expect(within(row).getAllByText("Vacancy Report")).toHaveLength(1);
+    expect(within(row).getByText("345 KB")).toBeInTheDocument();
+  });
+
+  it("offers Try again on a failed job, linking to that report's form", () => {
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      "/changes-reports",
+    );
+  });
+
+  it("marks other people's public reports and gives them no rename or delete", async () => {
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    const row = screen.getByText("Countywide roster").closest("li")!;
+    expect(within(row).getByText("Public")).toBeInTheDocument();
+    expect(within(row).getAllByText("by Pat Admin").length).toBeGreaterThan(0);
+    // An XLSX has nothing to open in a tab, and it isn't the user's: no menu.
+    expect(
+      within(row).queryByRole("button", { name: /More actions/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("records a download with the report's type and format", async () => {
+    jest
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Download Countywide roster" }),
+    );
+
+    expect(mockCapture).toHaveBeenCalledWith("report_downloaded", {
+      report_type: "CommitteeReport",
+      format: "xlsx",
+      via: "download",
+      ms_since_request: expect.any(Number) as unknown,
+    });
+  });
+
+  function jobsResponse(reports: { id: string; status: string }[]) {
+    return Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve({ reports }),
+    } as Response);
+  }
+
+  it("checks job statuses while one runs, without reloading if nothing changed", async () => {
+    jest.useFakeTimers();
+    jest.mocked(global.fetch).mockImplementation(() =>
+      jobsResponse([
+        { id: "running", status: "PROCESSING" },
+        { id: "failed", status: "FAILED" },
+      ]),
+    );
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(global.fetch).mock.calls[0]![0]).toMatch(
+      /^\/api\/reportJobs\?/,
+    );
+  });
+
+  it("reloads the list when a running job finishes", async () => {
+    jest.useFakeTimers();
+    jest
+      .mocked(global.fetch)
+      .mockImplementation((url) =>
+        String(url).startsWith("/api/reportJobs")
+          ? jobsResponse([{ id: "failed", status: "FAILED" }])
+          : new Promise<Response>(() => undefined),
+      );
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/reports?type=hub&filter=all&page=1",
+    );
+  });
+
+  it("checks less often when nothing is generating", async () => {
+    jest.useFakeTimers();
+    render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <ReportsHub
+          initial={hubData({
+            reports: [report({ id: "done" })],
+            counts: { total: 1, running: 0, failed: 0 },
+          })}
+        />,
+      ),
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(29000);
+    });
+    expect(global.fetch).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("points to the failed jobs that All doesn't pin", async () => {
+    render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <ReportsHub
+          initial={{ ...data, counts: { total: 9, running: 1, failed: 6 } }}
+        />,
+      ),
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "5 more failed reports" }),
+    );
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/reports?type=hub&filter=failed&page=1",
+    );
+  });
+
+  it("asks the API for the chosen filter", async () => {
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    await userEvent.click(screen.getByRole("button", { name: /Failed/ }));
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/reports?type=hub&filter=failed&page=1",
+    );
+    expect(screen.getByRole("button", { name: /Failed/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("says when there are no reports yet", () => {
+    render(
+      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={hubData()} />),
+    );
+
+    expect(screen.getByText("No reports yet")).toBeInTheDocument();
+  });
+});
+
+describe("ReportsHub row actions", () => {
+  const initial = hubData({
+    reports: [
+      report({ id: "done", title: "Vacancy Report - November 18, 2026" }),
+    ],
+    reportCount: 1,
+    counts: { total: 1, running: 0, failed: 0 },
+  });
+
+  function okFetch() {
+    jest
+      .mocked(global.fetch)
+      .mockImplementation((url) =>
+        String(url).startsWith("/api/reports/")
+          ? Promise.resolve({
+              ok: true,
+              json: () => Promise.resolve({}),
+            } as Response)
+          : new Promise<Response>(() => undefined),
+      );
+  }
+
+  async function openMenu() {
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "More actions for Vacancy Report - November 18, 2026",
+      }),
+    );
+  }
+
+  it("renames a report and closes the dialog", async () => {
+    okFetch();
+    render(
+      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
+    );
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const input = screen.getByLabelText("Name");
+    await userEvent.clear(input);
+    await userEvent.type(input, "LD 17 vacancies{Enter}");
+
+    expect(global.fetch).toHaveBeenCalledWith("/api/reports/done", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "LD 17 vacancies" }),
+    });
+    expect(await screen.findByText("Vacancy Report")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/reports?type=hub&filter=all&page=1",
+    );
+  });
+
+  it("asks before deleting, and keeps the dialog open if the delete fails", async () => {
+    jest
+      .mocked(global.fetch)
+      .mockImplementation(() =>
+        Promise.resolve({ ok: false, status: 500 } as Response),
+      );
+    render(
+      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
+    );
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(global.fetch).toHaveBeenCalledWith("/api/reports/done", {
+      method: "DELETE",
+    });
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+  });
+
+  it("offers Make public only when acting as an Admin", async () => {
+    okFetch();
+    const { unmount } = render(
+      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
+    );
+    await openMenu();
+    expect(
+      screen.queryByRole("menuitem", { name: "Make public" }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      withPrivilege(PrivilegeLevel.Admin, <ReportsHub initial={initial} />),
+    );
+    await openMenu();
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Make public" }),
+    );
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/reports/done",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ public: true }),
+      }),
+    );
+  });
+});
+
+describe("ReportsHub hydration", () => {
+  const RealDateTimeFormat = Intl.DateTimeFormat;
+  const realToLocaleDateString = Date.prototype.toLocaleDateString;
+
+  /** Makes dates format in `timeZone`, standing in for the runtime's zone. */
+  function useDefaultTimeZone(timeZone: string) {
+    jest
+      .spyOn(Intl, "DateTimeFormat")
+      .mockImplementation(
+        (
+          locales?: Intl.LocalesArgument,
+          options?: Intl.DateTimeFormatOptions,
+        ) => new RealDateTimeFormat(locales, { timeZone, ...options }),
+      );
+    jest
+      .spyOn(Date.prototype, "toLocaleDateString")
+      .mockImplementation(function (this: Date, locales, options) {
+        return realToLocaleDateString.call(this, locales, {
+          timeZone,
+          ...options,
+        });
+      });
+  }
+
+  it("hydrates without a mismatch when the server is in UTC and the browser is not", async () => {
+    // 6:19pm Pacific on Nov 20 is 02:19 UTC on Nov 21.
+    const initial = hubData({
+      reports: [
+        report({ id: "done", requestedAt: "2026-11-21T02:19:00.000Z" }),
+      ],
+      counts: { total: 1, running: 0, failed: 0 },
+    });
+    useDefaultTimeZone("UTC");
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(
+      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
+    );
+    document.body.appendChild(container);
+
+    jest.restoreAllMocks();
+    jest.mocked(hasPrivilegeFor).mockReturnValue(false);
+    useDefaultTimeZone("America/Los_Angeles");
+    const recoverableErrors: unknown[] = [];
+    await act(async () => {
+      hydrateRoot(
+        container,
+        withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
+        { onRecoverableError: (error) => recoverableErrors.push(error) },
+      );
+    });
+
+    expect(recoverableErrors).toEqual([]);
+    expect(container.textContent).toContain("Nov 20");
+    container.remove();
+  });
+});
+
+describe("NewReportMenu", () => {
+  async function openMenu(privilege: PrivilegeLevel) {
+    render(withPrivilege(privilege, <NewReportMenu />));
+    await userEvent.click(screen.getByRole("button", { name: /New report/ }));
+  }
+
+  it("lists the Leader reports but not the Admin-only ones to a Leader", async () => {
+    await openMenu(PrivilegeLevel.Leader);
+
+    expect(
+      screen.getByRole("menuitem", { name: /Committee Roster/ }),
+    ).toHaveAttribute("href", "/committee-roster-reports");
+    expect(
+      screen.getByRole("menuitem", { name: /Changes Report/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /Petition Outcomes/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /Designated Petition/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("adds Petition Outcomes and the full-page reports for an Admin", async () => {
+    await openMenu(PrivilegeLevel.Admin);
+
+    expect(
+      screen.getByRole("menuitem", { name: /Petition Outcomes/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: /Designated Petition/ }),
+    ).toHaveAttribute("href", "/petitions");
+    expect(
+      screen.getByRole("menuitem", { name: /Committee Report \(Advanced\)/ }),
+    ).toBeInTheDocument();
+  });
+});
