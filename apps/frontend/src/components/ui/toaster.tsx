@@ -38,22 +38,29 @@ const DURATION_MS: Record<Variant, number> = {
 }
 
 /**
- * While a toast is open, pads the bottom of the page by the toast area's height, so
- * whatever the toast covers (often the button that just failed) can still be scrolled
- * into view. Errors stay up until dismissed, so without this they could hide the very
- * control the user needs to retry with, most of all on phones where toasts are full width.
+ * While a toast is showing, publishes the toast area's height as `--toast-inset` on
+ * `<html>`. Layouts that end at the bottom of the screen reserve that much space (the
+ * root `main`, the committees workspace, `ActionDrawerFooter`), so whatever a toast
+ * would cover, often the button that just failed, stays reachable. Errors stay up
+ * until dismissed, so without this they could hide the control needed to retry,
+ * most of all on phones where toasts span the full width.
  */
-function useReserveSpaceForToasts(
+export const TOAST_INSET_VAR = "--toast-inset"
+
+function useToastInset(
   viewportRef: React.RefObject<HTMLOListElement | null>,
-  anyOpen: boolean,
+  showing: boolean,
 ) {
   React.useEffect(() => {
     const viewport = viewportRef.current
-    if (!anyOpen || !viewport) return
+    if (!showing || !viewport) return
 
-    const body = document.body
+    const root = document.documentElement
     const apply = () => {
-      body.style.paddingBottom = `${Math.ceil(viewport.getBoundingClientRect().height)}px`
+      root.style.setProperty(
+        TOAST_INSET_VAR,
+        `${Math.ceil(viewport.getBoundingClientRect().height)}px`,
+      )
     }
     apply()
     const observer =
@@ -62,18 +69,17 @@ function useReserveSpaceForToasts(
 
     return () => {
       observer?.disconnect()
-      body.style.paddingBottom = ""
+      root.style.removeProperty(TOAST_INSET_VAR)
     }
-  }, [viewportRef, anyOpen])
+  }, [viewportRef, showing])
 }
 
 export function Toaster() {
   const { toasts } = useToast()
   const viewportRef = React.useRef<HTMLOListElement>(null)
-  useReserveSpaceForToasts(
-    viewportRef,
-    toasts.some((t) => t.open !== false),
-  )
+  // A dismissed toast stays listed while it fades out, so the space is released
+  // only after it has gone and content doesn't jump behind it.
+  useToastInset(viewportRef, toasts.length > 0)
 
   return (
     <ToastProvider>
