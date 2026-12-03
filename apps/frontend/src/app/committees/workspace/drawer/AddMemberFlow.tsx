@@ -30,6 +30,11 @@
 import React, { useId, useMemo, useRef, useState } from "react";
 import type { MembershipType } from "@prisma/client";
 
+import {
+  ActionDrawerBody,
+  ActionDrawerFooter,
+  ActionDrawerStepHeading,
+} from "~/components/ui/action-drawer";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -59,9 +64,7 @@ import {
   type CandidateSearchState,
 } from "./CandidateSearchStep";
 import {
-  DrawerFooter,
   OutcomeAlert,
-  StepHeading,
   occupantLabel,
   personName,
   useActionSubmit,
@@ -254,7 +257,7 @@ export function AddMemberFlow({
   const { fieldProps, fieldError, inputId } = detailErrors;
 
   const heading = (
-    <StepHeading
+    <ActionDrawerStepHeading
       step={STEPS[step].n}
       total={4}
       title={STEPS[step].title}
@@ -542,7 +545,7 @@ export function AddMemberFlow({
 
   return (
     <>
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+      <ActionDrawerBody className="space-y-4">
         {target && (
           <p className="text-sm">
             Replacing <span className="font-medium">{target.label}</span>
@@ -550,8 +553,8 @@ export function AddMemberFlow({
         )}
         {heading}
         {body}
-      </div>
-      <DrawerFooter>{footer}</DrawerFooter>
+      </ActionDrawerBody>
+      <ActionDrawerFooter>{footer}</ActionDrawerFooter>
     </>
   );
 }
