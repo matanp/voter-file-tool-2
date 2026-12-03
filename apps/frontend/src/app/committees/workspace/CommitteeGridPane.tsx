@@ -25,7 +25,6 @@ export type CommitteeGridPaneProps = {
   selectedCommitteeId: number | null;
   onSelectCommittee: (committeeListId: number) => void;
   status: CommitteeGridStatus;
-  error: string | null;
   onRetry: () => void;
   /** Member name search (Leader and up). Hits replace the grid while it holds a query. */
   memberSearch?: MemberSearchControl;
@@ -37,7 +36,6 @@ export function CommitteeGridPane({
   selectedCommitteeId,
   onSelectCommittee,
   status,
-  error,
   onRetry,
   memberSearch,
 }: CommitteeGridPaneProps) {
@@ -77,7 +75,7 @@ export function CommitteeGridPane({
           {status === "error" && (
             <div role="alert" className="space-y-2 border-b p-3 text-sm">
               <p className="text-red-700">
-                Could not load committees{error ? `: ${error}` : "."}
+                Couldn&apos;t load committees. Try again in a moment.
               </p>
               <Button size="sm" variant="outline" onClick={onRetry}>
                 Retry

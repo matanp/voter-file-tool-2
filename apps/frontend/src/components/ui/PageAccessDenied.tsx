@@ -4,6 +4,10 @@ import { Lock } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { StatusPanel } from "~/components/ui/status-panel";
 
+/** The body for pages only Admins can open. */
+export const ADMIN_ONLY_MESSAGE =
+  "This page is for Admins. If you think you should have access, ask an Admin.";
+
 /**
  * Shown in place of a page the viewer's role can't open. Presentation only: the caller
  * decides access (server pages on the session privilege, `AuthCheck` on acting privilege).

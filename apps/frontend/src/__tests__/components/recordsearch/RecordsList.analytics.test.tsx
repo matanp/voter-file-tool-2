@@ -186,3 +186,23 @@ describe("RecordsList analytics", () => {
     expect(captured("voter_details_opened")).toEqual([{ from: "" }]);
   });
 });
+
+describe("RecordsList failed search", () => {
+  it("doesn't say no voters were found when a search after a good one fails", async () => {
+    let fail = false;
+    await search(async () =>
+      fail
+        ? fetchJsonResponse({ error: "boom" }, 500)
+        : fetchJsonResponse({ data: [], totalRecords: 0 }),
+    );
+    expect(await screen.findByText("No voters found")).toBeInTheDocument();
+
+    fail = true;
+    await userEvent.setup().click(screen.getByRole("button", { name: "Search" }));
+
+    await waitFor(() =>
+      expect(captured("record_search_performed").at(-1)).toMatchObject({ outcome: "error" }),
+    );
+    expect(screen.queryByText("No voters found")).not.toBeInTheDocument();
+  });
+});

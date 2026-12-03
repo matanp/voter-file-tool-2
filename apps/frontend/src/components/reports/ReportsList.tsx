@@ -228,7 +228,7 @@ const ReportsList: React.FC<ReportsListProps> = ({
               </Button>
             }
           >
-            Check your connection and try again.
+            Try again in a moment.
           </StatusPanel>
         </CardContent>
       </Card>
