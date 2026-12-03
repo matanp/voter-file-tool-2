@@ -160,7 +160,6 @@ jest.mock("@sentry/nextjs", () => ({
 // also throws at import without R2 credentials). Tests that care set results
 // with `jest.mocked(...)`, or mock the module themselves.
 jest.mock("~/lib/s3Utils", () => ({
-  uploadPdfToR2: jest.fn(async (key: string) => key),
   getPresignedReadUrl: jest.fn(async () => "https://r2.test/read"),
   getPresignedUploadUrl: jest.fn(async () => "https://r2.test/upload"),
   getPresignedSizedUploadUrl: jest.fn(async () => "https://r2.test/upload"),
@@ -342,7 +341,7 @@ beforeEach(() => {
   ).committeeMembership = {
     findUnique: jest.fn(),
     findFirst: jest.fn(),
-    findMany: jest.fn().mockResolvedValue([]), // assignNextAvailableSeat: no occupied seats
+    findMany: jest.fn().mockResolvedValue([]),
     count: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),

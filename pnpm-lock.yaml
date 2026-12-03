@@ -116,9 +116,6 @@ importers:
       cmdk:
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.1.9)(@types/react@19.1.12)(react-dom@19.1.1)(react@19.1.1)
-      csv-parser:
-        specifier: ^3.0.0
-        version: 3.2.0
       date-fns:
         specifier: ^3.6.0
         version: 3.6.0

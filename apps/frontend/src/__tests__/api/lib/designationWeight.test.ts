@@ -1,10 +1,10 @@
 /**
- * SRS 2.7 — Unit tests for calculateDesignationWeight.
+ * SRS 2.7 — Unit tests for computeDesignationWeightFromData, the frontend adapter
+ * over shared-prisma's designation-weight engine.
  */
 
 import { Prisma } from "@prisma/client";
-import { calculateDesignationWeight } from "~/lib/designationWeight";
-import { prismaMock } from "../../utils/mocks";
+import { computeDesignationWeightFromData } from "~/lib/designationWeight";
 import { DEFAULT_ACTIVE_TERM_ID } from "../../utils/testUtils";
 
 /** Helper to build a mock Seat record. */
@@ -20,9 +20,7 @@ function mockSeat(overrides: {
     seatNumber: overrides.seatNumber,
     isPetitioned: overrides.isPetitioned ?? false,
     weight:
-      overrides.weight != null
-        ? new Prisma.Decimal(overrides.weight)
-        : null,
+      overrides.weight != null ? new Prisma.Decimal(overrides.weight) : null,
   };
 }
 
@@ -35,37 +33,32 @@ function mockActiveMembership(overrides: {
   return {
     seatNumber: overrides.seatNumber,
     membershipType: overrides.membershipType ?? "PETITIONED",
-    voterRecordId: overrides.voterRecordId ?? `voter-${String(overrides.seatNumber)}`,
+    voterRecordId:
+      overrides.voterRecordId ?? `voter-${String(overrides.seatNumber)}`,
   };
 }
 
-type SeatMock = { findMany: jest.Mock };
-type MembershipMock = { findMany: jest.Mock };
+type SeatInput = ReturnType<typeof mockSeat>;
+type MembershipInput = ReturnType<typeof mockActiveMembership>;
 
-function getSeatMock(): SeatMock {
-  return prismaMock.seat as unknown as SeatMock;
-}
-
-function getMembershipMock(): MembershipMock {
-  return (prismaMock as unknown as { committeeMembership: MembershipMock })
-    .committeeMembership;
-}
-
-describe("calculateDesignationWeight", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
+function compute(seats: SeatInput[], activeMemberships: MembershipInput[]) {
+  return computeDesignationWeightFromData({
+    committeeListId: 1,
+    termId: DEFAULT_ACTIVE_TERM_ID,
+    seats,
+    activeMemberships,
   });
+}
 
-  it("returns total 0 when no petitioned seats exist", async () => {
-    getSeatMock().findMany.mockResolvedValue([
+describe("computeDesignationWeightFromData", () => {
+  it("returns total 0 when no petitioned seats exist", () => {
+    const seats = [
       mockSeat({ seatNumber: 1, isPetitioned: false, weight: 0.25 }),
       mockSeat({ seatNumber: 2, isPetitioned: false, weight: 0.25 }),
-    ]);
-    getMembershipMock().findMany.mockResolvedValue([
-      mockActiveMembership({ seatNumber: 1 }),
-    ]);
+    ];
+    const memberships = [mockActiveMembership({ seatNumber: 1 })];
 
-    const result = await calculateDesignationWeight(1, DEFAULT_ACTIVE_TERM_ID);
+    const result = compute(seats, memberships);
 
     expect(result.totalWeight).toBe(0);
     expect(result.totalContributingSeats).toBe(0);
@@ -75,17 +68,17 @@ describe("calculateDesignationWeight", () => {
     }
   });
 
-  it("contributes weight for petitioned + occupied seats", async () => {
-    getSeatMock().findMany.mockResolvedValue([
+  it("contributes weight for petitioned + occupied seats", () => {
+    const seats = [
       mockSeat({ seatNumber: 1, isPetitioned: true, weight: 0.25 }),
       mockSeat({ seatNumber: 2, isPetitioned: true, weight: 0.25 }),
-    ]);
-    getMembershipMock().findMany.mockResolvedValue([
+    ];
+    const memberships = [
       mockActiveMembership({ seatNumber: 1, membershipType: "PETITIONED" }),
       mockActiveMembership({ seatNumber: 2, membershipType: "PETITIONED" }),
-    ]);
+    ];
 
-    const result = await calculateDesignationWeight(1, DEFAULT_ACTIVE_TERM_ID);
+    const result = compute(seats, memberships);
 
     expect(result.totalWeight).toBe(0.5);
     expect(result.totalContributingSeats).toBe(2);
@@ -95,14 +88,14 @@ describe("calculateDesignationWeight", () => {
     expect(result.seats[1]?.contributionWeight).toBe(0.25);
   });
 
-  it("returns zero contribution for petitioned + vacant seats", async () => {
-    getSeatMock().findMany.mockResolvedValue([
+  it("returns zero contribution for petitioned + vacant seats", () => {
+    const seats = [
       mockSeat({ seatNumber: 1, isPetitioned: true, weight: 0.25 }),
       mockSeat({ seatNumber: 2, isPetitioned: true, weight: 0.25 }),
-    ]);
-    getMembershipMock().findMany.mockResolvedValue([]);
+    ];
+    const memberships: MembershipInput[] = [];
 
-    const result = await calculateDesignationWeight(1, DEFAULT_ACTIVE_TERM_ID);
+    const result = compute(seats, memberships);
 
     expect(result.totalWeight).toBe(0);
     expect(result.totalContributingSeats).toBe(0);
@@ -113,15 +106,15 @@ describe("calculateDesignationWeight", () => {
     }
   });
 
-  it("returns zero contribution for non-petitioned + occupied seats", async () => {
-    getSeatMock().findMany.mockResolvedValue([
+  it("returns zero contribution for non-petitioned + occupied seats", () => {
+    const seats = [
       mockSeat({ seatNumber: 1, isPetitioned: false, weight: 0.25 }),
-    ]);
-    getMembershipMock().findMany.mockResolvedValue([
+    ];
+    const memberships = [
       mockActiveMembership({ seatNumber: 1, membershipType: "APPOINTED" }),
-    ]);
+    ];
 
-    const result = await calculateDesignationWeight(1, DEFAULT_ACTIVE_TERM_ID);
+    const result = compute(seats, memberships);
 
     expect(result.totalWeight).toBe(0);
     expect(result.seats[0]?.isPetitioned).toBe(false);
@@ -129,15 +122,15 @@ describe("calculateDesignationWeight", () => {
     expect(result.seats[0]?.contributes).toBe(false);
   });
 
-  it("contributes weight for appointed occupant in petitioned seat", async () => {
-    getSeatMock().findMany.mockResolvedValue([
+  it("contributes weight for appointed occupant in petitioned seat", () => {
+    const seats = [
       mockSeat({ seatNumber: 1, isPetitioned: true, weight: 0.5 }),
-    ]);
-    getMembershipMock().findMany.mockResolvedValue([
+    ];
+    const memberships = [
       mockActiveMembership({ seatNumber: 1, membershipType: "APPOINTED" }),
-    ]);
+    ];
 
-    const result = await calculateDesignationWeight(1, DEFAULT_ACTIVE_TERM_ID);
+    const result = compute(seats, memberships);
 
     expect(result.totalWeight).toBe(0.5);
     expect(result.totalContributingSeats).toBe(1);
@@ -146,17 +139,17 @@ describe("calculateDesignationWeight", () => {
     expect(result.seats[0]?.contributionWeight).toBe(0.5);
   });
 
-  it("excludes petitioned seats with null weight and reports metadata", async () => {
-    getSeatMock().findMany.mockResolvedValue([
+  it("excludes petitioned seats with null weight and reports metadata", () => {
+    const seats = [
       mockSeat({ seatNumber: 1, isPetitioned: true, weight: null }),
       mockSeat({ seatNumber: 2, isPetitioned: true, weight: 0.25 }),
-    ]);
-    getMembershipMock().findMany.mockResolvedValue([
+    ];
+    const memberships = [
       mockActiveMembership({ seatNumber: 1 }),
       mockActiveMembership({ seatNumber: 2 }),
-    ]);
+    ];
 
-    const result = await calculateDesignationWeight(1, DEFAULT_ACTIVE_TERM_ID);
+    const result = compute(seats, memberships);
 
     expect(result.totalWeight).toBe(0.25);
     expect(result.totalContributingSeats).toBe(1);
@@ -165,11 +158,11 @@ describe("calculateDesignationWeight", () => {
     expect(result.seats[0]?.contributes).toBe(false);
   });
 
-  it("throws on duplicate active memberships for the same seat", async () => {
-    getSeatMock().findMany.mockResolvedValue([
+  it("throws on duplicate active memberships for the same seat", () => {
+    const seats = [
       mockSeat({ seatNumber: 1, isPetitioned: true, weight: 0.25 }),
-    ]);
-    getMembershipMock().findMany.mockResolvedValue([
+    ];
+    const memberships = [
       mockActiveMembership({
         seatNumber: 1,
         voterRecordId: "voter-a",
@@ -178,27 +171,27 @@ describe("calculateDesignationWeight", () => {
         seatNumber: 1,
         voterRecordId: "voter-b",
       }),
-    ]);
+    ];
 
-    await expect(
-      calculateDesignationWeight(1, DEFAULT_ACTIVE_TERM_ID),
-    ).rejects.toThrow(/Data integrity error.*duplicate active memberships.*seat 1/);
+    expect(() => compute(seats, memberships)).toThrow(
+      /Data integrity error.*duplicate active memberships.*seat 1/,
+    );
   });
 
-  it("handles mixed scenario: some petitioned, some not, some vacant", async () => {
-    getSeatMock().findMany.mockResolvedValue([
+  it("handles mixed scenario: some petitioned, some not, some vacant", () => {
+    const seats = [
       mockSeat({ seatNumber: 1, isPetitioned: true, weight: 0.25 }),
       mockSeat({ seatNumber: 2, isPetitioned: false, weight: 0.25 }),
       mockSeat({ seatNumber: 3, isPetitioned: true, weight: 0.25 }),
       mockSeat({ seatNumber: 4, isPetitioned: true, weight: null }),
-    ]);
-    getMembershipMock().findMany.mockResolvedValue([
+    ];
+    const memberships = [
       mockActiveMembership({ seatNumber: 1, membershipType: "PETITIONED" }),
       mockActiveMembership({ seatNumber: 2, membershipType: "APPOINTED" }),
       // seat 3 vacant, seat 4 also vacant
-    ]);
+    ];
 
-    const result = await calculateDesignationWeight(1, DEFAULT_ACTIVE_TERM_ID);
+    const result = compute(seats, memberships);
 
     // Only seat 1 contributes (petitioned + occupied)
     expect(result.totalWeight).toBe(0.25);
@@ -216,27 +209,11 @@ describe("calculateDesignationWeight", () => {
     expect(result.seats[3]?.contributes).toBe(false);
   });
 
-  it("defaults to active term when termId is not provided", async () => {
-    getSeatMock().findMany.mockResolvedValue([]);
-    getMembershipMock().findMany.mockResolvedValue([]);
+  it("returns empty seats array when no seats exist", () => {
+    const seats: SeatInput[] = [];
+    const memberships: MembershipInput[] = [];
 
-    const result = await calculateDesignationWeight(1);
-
-    expect(result.totalWeight).toBe(0);
-    expect(result.seats).toHaveLength(0);
-    // Verify it queried with the default active term
-    expect(getSeatMock().findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { committeeListId: 1, termId: DEFAULT_ACTIVE_TERM_ID },
-      }) as unknown,
-    );
-  });
-
-  it("returns empty seats array when no seats exist", async () => {
-    getSeatMock().findMany.mockResolvedValue([]);
-    getMembershipMock().findMany.mockResolvedValue([]);
-
-    const result = await calculateDesignationWeight(1, DEFAULT_ACTIVE_TERM_ID);
+    const result = compute(seats, memberships);
 
     expect(result.totalWeight).toBe(0);
     expect(result.totalContributingSeats).toBe(0);

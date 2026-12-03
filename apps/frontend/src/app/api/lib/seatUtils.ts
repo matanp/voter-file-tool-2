@@ -123,21 +123,6 @@ function firstFreeSeat(
 }
 
 /**
- * Returns the smallest available seat number (1-based) for committee+term.
- * Throws if all seats are occupied (capacity check should run before activation).
- */
-export async function assignNextAvailableSeat(
-  committeeListId: number,
-  termId: string,
-  options?: SeatUtilsOptions,
-): Promise<number> {
-  const db = (options?.tx ?? prisma) as SeatUtilsClient;
-  const maxSeats = await resolveMaxSeats(db, options?.maxSeats);
-  const occupied = await findOccupiedSeats(db, committeeListId, termId);
-  return firstFreeSeat(occupied, maxSeats, committeeListId, termId);
-}
-
-/**
  * Recomputes Seat.weight for all seats in the committee: each seat's weight is
  * the committee's LTED weight. Clears weights if ltedWeight is null.
  */
