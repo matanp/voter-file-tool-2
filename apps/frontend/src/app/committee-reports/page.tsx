@@ -3,7 +3,7 @@ import { auth } from "~/auth";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { PrivilegeLevel } from "@prisma/client";
 import { XLSXConfigForm } from "./XLSXConfigForm";
-import { Card, CardContent } from "~/components/ui/card";
+import { PageAccessDenied } from "~/components/ui/PageAccessDenied";
 import { PageContainer } from "~/components/layout/PageContainer";
 import { PageHeader } from "~/components/layout/PageHeader";
 
@@ -17,13 +17,7 @@ const XLSXConfigPage = async () => {
 
   if (!isAdminUser) {
     return (
-      <div className="w-full p-4">
-        <Card>
-          <CardContent className="pt-6">
-            <p>You do not have permission to access this page.</p>
-          </CardContent>
-        </Card>
-      </div>
+      <PageAccessDenied />
     );
   }
 

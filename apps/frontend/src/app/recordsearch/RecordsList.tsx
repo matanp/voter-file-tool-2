@@ -20,7 +20,8 @@ import type { SearchField } from "~/types/searchFields";
 import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 import { createSmartFieldsList } from "~/lib/searchFieldUtils";
 import { scrollToElement } from "~/lib/scrollUtils";
-import { Info } from "lucide-react";
+import { Info, SearchX } from "lucide-react";
+import { StatusPanel } from "~/components/ui/status-panel";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { useContext } from "react";
 import { GlobalContext } from "~/components/providers/GlobalContext";
@@ -316,15 +317,18 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
         )}
       </div>
 
-      {!records.length && !searchMutation.loading && (
-        <p className="mx-4 md:ml-10">
-          {hasSearched
-            ? "No results found."
-            : status === "authenticated"
+      {!records.length && !searchMutation.loading &&
+        (hasSearched ? (
+          <StatusPanel size="section" icon={SearchX} title="No voters found">
+            Check the spelling, or search with fewer details.
+          </StatusPanel>
+        ) : (
+          <p className="mx-4 md:ml-10">
+            {status === "authenticated"
               ? "Submit a search query to see results."
               : "Please log in to search voter records."}
-        </p>
-      )}
+          </p>
+        ))}
     </div>
   );
 };
