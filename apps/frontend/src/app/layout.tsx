@@ -25,9 +25,11 @@ export const metadata = {
 };
 
 const RootLayout = async ({ children }: { children: ReactNode }) => {
-  // The server's session seeds the client: the nav and privilege-gated UI
-  // render signed in on first paint, and SessionProvider doesn't fetch
-  // /api/auth/session on mount.
+  // The server's session is the client's starting session, so the nav and
+  // privilege-gated UI render signed in on first paint and SessionProvider
+  // skips its on-mount /api/auth/session fetch. SessionProvider reads this
+  // prop only once: later changes reach the client through useSession's
+  // update() or its refetch on window focus, not through this layout.
   const session = await getServerSession();
   return (
     <html lang="en">
