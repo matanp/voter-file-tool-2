@@ -7,7 +7,10 @@ import { StatusBadge } from "~/components/ui/status-badge";
 import { StatusPanel } from "~/components/ui/status-panel";
 import { ProgressDots, Ratio } from "~/components/ui/progress-dots";
 import { buildWorkspaceHref } from "~/app/committees/workspace/workspaceUrlState";
-import { formatTownName } from "~/app/committees/workspace/gridModel";
+import {
+  formatTownName,
+  openSeats,
+} from "~/app/committees/workspace/gridModel";
 import { CommitteeEmptyScope } from "~/app/committees/workspace/CommitteeEmptyScope";
 import type { Jurisdiction } from "~/app/api/lib/committeeValidation";
 import type { ReviewQueueCounts } from "~/app/api/lib/reviewQueueCounts";
@@ -53,7 +56,8 @@ function Section({
 }: {
   id: string;
   title: string;
-  link?: { href: string; label: string };
+  /** `srLabel` finishes the link's name for screen readers, e.g. "View all" + "committees". */
+  link?: { href: string; label: string; srLabel?: string };
   children: React.ReactNode;
 }) {
   return (
@@ -68,6 +72,7 @@ function Section({
             className="inline-flex items-center gap-0.5 rounded text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {link.label}
+            {link.srLabel && <span className="sr-only"> {link.srLabel}</span>}
             <ChevronRight className="h-3 w-3" aria-hidden />
           </Link>
         )}
@@ -104,7 +109,7 @@ function CommitteeRow({
   rollup: EdRollup;
   showTown: boolean;
 }) {
-  const open = rollup.totalSeats - rollup.filled;
+  const open = openSeats(rollup);
   return (
     <li>
       <Link
@@ -162,8 +167,22 @@ function StatLine({
   const pendingHref = countywide
     ? "/committees/requests"
     : firstPending
-      ? workspaceHref({ committee: firstPending.committeeListId, tab: "pending" })
+      ? workspaceHref({
+          committee: firstPending.committeeListId,
+          tab: "pending",
+        })
       : null;
+  const pendingLink = summary.pendingCount > 0 && pendingHref && (
+    <>
+      {" · "}
+      <Link
+        href={pendingHref}
+        className="whitespace-nowrap rounded font-medium text-warning-fg underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {summary.pendingCount.toLocaleString()} pending
+      </Link>
+    </>
+  );
   const parts = [
     scope,
     plural(summary.edCount, "committee"),
@@ -172,26 +191,17 @@ function StatLine({
   return (
     <p className="mt-0.5 text-sm text-muted-foreground">
       {parts.join(" · ")}
-      {summary.pendingCount > 0 && pendingHref && (
-        <>
-          {" · "}
-          <Link
-            href={pendingHref}
-            className="whitespace-nowrap rounded font-medium text-warning-fg underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {summary.pendingCount.toLocaleString()} pending
-          </Link>
-        </>
+      {/* The countywide link opens the Admin review queue: hide it while acting below Admin. */}
+      {countywide ? (
+        <ActingAdminOnly>{pendingLink}</ActingAdminOnly>
+      ) : (
+        pendingLink
       )}
     </p>
   );
 }
 
-function NeedsAttention({
-  queues,
-}: {
-  queues: ReviewQueueCounts;
-}) {
+function NeedsAttention({ queues }: { queues: ReviewQueueCounts }) {
   const rows = [
     {
       // Same label and count as the Admin sidebar entry.
@@ -210,28 +220,32 @@ function NeedsAttention({
       count: queues.discrepancies,
     },
   ];
+  const open = rows.filter((row) => row.count > 0);
   return (
     <ActingAdminOnly>
       <Section id="home-needs-attention" title="Needs attention">
-        <RowList>
-          {rows.map((row) => (
-            <li key={row.href}>
-              <Link href={row.href} className={LINK_ROW}>
-                <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                <StatusBadge
-                  tone={row.count > 0 ? "warning" : "neutral"}
-                  count={row.count}
-                >
-                  <span className="sr-only">open</span>
-                </StatusBadge>
-                <ChevronRight
-                  className="h-4 w-4 shrink-0 text-muted-foreground"
-                  aria-hidden
-                />
-              </Link>
-            </li>
-          ))}
-        </RowList>
+        {open.length === 0 ? (
+          <p className="rounded-md border bg-white px-3 py-3 text-sm text-muted-foreground">
+            All clear: nothing waiting for review.
+          </p>
+        ) : (
+          <RowList>
+            {open.map((row) => (
+              <li key={row.href}>
+                <Link href={row.href} className={LINK_ROW}>
+                  <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                  <StatusBadge tone="warning" count={row.count}>
+                    <span className="sr-only">open</span>
+                  </StatusBadge>
+                  <ChevronRight
+                    className="h-4 w-4 shrink-0 text-muted-foreground"
+                    aria-hidden
+                  />
+                </Link>
+              </li>
+            ))}
+          </RowList>
+        )}
       </Section>
     </ActingAdminOnly>
   );
@@ -264,7 +278,7 @@ function CommitteesSection({
     <Section
       id="home-committees"
       title={title}
-      link={{ href: "/committees", label: "View all" }}
+      link={{ href: "/committees", label: "View all", srLabel: "committees" }}
     >
       <RowList>
         {committees.top.map((rollup) => (

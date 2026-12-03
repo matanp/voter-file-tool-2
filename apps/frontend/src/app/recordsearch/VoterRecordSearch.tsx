@@ -77,6 +77,8 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
       return;
     }
     initialSearchRunRef.current = true;
+    // Drop the names from the URL so a reload after a later search doesn't rerun this one.
+    window.history.replaceState(null, "", window.location.pathname);
     void handleSubmit(
       submitSearchWithContext(mergeQuickNameIntoRows([], initialQuickName)),
     );

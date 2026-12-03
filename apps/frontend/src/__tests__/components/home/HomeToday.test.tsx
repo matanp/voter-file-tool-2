@@ -179,9 +179,10 @@ describe("HomeToday", () => {
     expect(
       within(queues).getByRole("link", { name: /Eligibility flags 2 open/ }),
     ).toHaveAttribute("href", "/admin/eligibility-flags");
+    // Empty queues are left out.
     expect(
-      within(queues).getByRole("link", { name: /Upload discrepancies 0 open/ }),
-    ).toHaveAttribute("href", "/admin/discrepancies");
+      within(queues).queryByRole("link", { name: /Upload discrepancies/ }),
+    ).not.toBeInTheDocument();
 
     const committees = screen.getByRole("region", { name: "Most open seats" });
     expect(committees).toHaveTextContent(/Gates ED 9\s*LD 3/);
@@ -197,6 +198,31 @@ describe("HomeToday", () => {
     expect(
       screen.queryByRole("region", { name: "Needs attention" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "4 pending" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/^Countywide · 2 committees/)).toBeInTheDocument();
+  });
+
+  it("says all clear when every review queue is empty", () => {
+    renderHome(
+      {
+        ...adminSummary,
+        reviewQueues: { pendingReview: 0, eligibilityFlags: 0, discrepancies: 0 },
+      },
+      PrivilegeLevel.Admin,
+    );
+
+    const queues = screen.getByRole("region", { name: "Needs attention" });
+    expect(within(queues).getByText(/All clear/)).toBeInTheDocument();
+    expect(within(queues).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  it("names the View all link for screen readers", () => {
+    renderHome(leaderSummary, PrivilegeLevel.Leader);
+    expect(
+      screen.getByRole("link", { name: "View all committees" }),
+    ).toHaveAttribute("href", "/committees");
   });
 
   it("gives a Leader with no assignments the empty-scope panel", () => {
