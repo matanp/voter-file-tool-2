@@ -11,7 +11,10 @@ import { Button } from "~/components/ui/button";
 import { VoterCard } from "~/app/recordsearch/VoterCard";
 import type { RosterContact } from "~/lib/validations/committee";
 import { fetchVoterRecord } from "../adapters";
-import { DrawerFooter } from "./drawerParts";
+import {
+  ActionDrawerBody,
+  ActionDrawerFooter,
+} from "~/components/ui/action-drawer";
 
 export type VoterDetailsViewProps = {
   memberId: string;
@@ -58,7 +61,7 @@ export function VoterDetailsView({
 
   return (
     <>
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      <ActionDrawerBody>
         {loaded.status === "loading" && (
           <p className="text-sm text-muted-foreground" role="status">
             Loading voter record…
@@ -82,12 +85,12 @@ export function VoterDetailsView({
             <AlertDescription>{loaded.message}</AlertDescription>
           </Alert>
         )}
-      </div>
-      <DrawerFooter>
+      </ActionDrawerBody>
+      <ActionDrawerFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Close
         </Button>
-      </DrawerFooter>
+      </ActionDrawerFooter>
     </>
   );
 }

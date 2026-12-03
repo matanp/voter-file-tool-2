@@ -6,7 +6,7 @@
  * form state and errors stay in here, and endpoint URLs stay in
  * `../adapters.ts`.
  *
- * Right-hand sheet on desktop, full screen below `md`. Radix supplies the
+ * An `ActionDrawer`: right-hand sheet on desktop, full screen below `md`. Radix supplies the
  * focus trap and Escape; on close, focus goes back to `returnFocusTo` (the
  * row's menu trigger, which outlives the menu item that opened the drawer).
  * Each new action mounts a fresh flow, so nothing carries over between
@@ -22,12 +22,9 @@ import { PrivilegeLevel } from "@prisma/client";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { Button } from "~/components/ui/button";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "~/components/ui/sheet";
+  ActionDrawer,
+  ActionDrawerFooter,
+} from "~/components/ui/action-drawer";
 import { toast } from "~/components/ui/use-toast";
 import { committeeLabel } from "~/lib/committees/committeeRef";
 import { hasPrivilegeFor } from "~/lib/utils";
@@ -35,7 +32,7 @@ import type { CommitteeDetailResponse } from "~/lib/validations/committee";
 import { candidateSubmissionMode, type CandidateSubmissionMode } from "../adapters";
 import type { CommitteeAction } from "../committeeAction";
 import { AddMemberFlow } from "./AddMemberFlow";
-import { DrawerFooter, occupantLabel, occupantRow } from "./drawerParts";
+import { occupantLabel, occupantRow } from "./drawerParts";
 import { ReportExitForm } from "./ExitReportForms";
 import { RecordResignationForm, RemoveMemberForm } from "./MemberExitForms";
 import { VoterDetailsView } from "./VoterDetailsView";
@@ -208,52 +205,37 @@ export function CommitteeActionDrawer({
         <p className="flex-1 px-4 py-4 text-sm text-slate-600">
           Your role can&apos;t change this committee.
         </p>
-        <DrawerFooter>
+        <ActionDrawerFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Close
           </Button>
-        </DrawerFooter>
+        </ActionDrawerFooter>
       </>
     );
   }
 
   return (
-    <Sheet
+    <ActionDrawer
       open={action !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onClose={onClose}
+      title={current ? drawerTitle(current, mode) : undefined}
+      description={current ? committeeLabel(current.committee) : undefined}
+      onCloseAutoFocus={(event) => {
+        const completed = focusOnClose.current;
+        focusOnClose.current = null;
+        const trigger = shown?.returnFocusTo;
+        const target = completed?.isConnected
+          ? completed
+          : trigger?.isConnected
+            ? trigger
+            : fallbackFocus?.();
+        if (target) {
+          event.preventDefault();
+          target.focus();
+        }
       }}
     >
-      <SheetContent
-        side="right"
-        // A form people fill in on phones: 40px controls (at every width) instead of the compact 36px default.
-        data-density="comfortable"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-none md:w-[34rem] md:max-w-[34rem]"
-        onCloseAutoFocus={(event) => {
-          const completed = focusOnClose.current;
-          focusOnClose.current = null;
-          const trigger = shown?.returnFocusTo;
-          const target = completed?.isConnected
-            ? completed
-            : trigger?.isConnected
-              ? trigger
-              : fallbackFocus?.();
-          if (target) {
-            event.preventDefault();
-            target.focus();
-          }
-        }}
-      >
-        {current && (
-          <>
-            <SheetHeader className="border-b px-4 py-3 pr-12 text-left">
-              <SheetTitle>{drawerTitle(current, mode)}</SheetTitle>
-              <SheetDescription>{committeeLabel(current.committee)}</SheetDescription>
-            </SheetHeader>
-            {flow}
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
+      {flow}
+    </ActionDrawer>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 
-/** Tailwind `md`: the split pane starts here; below it list and detail alternate. */
+/** Tailwind `md`: `ListDetailLayout` splits here; below it list and detail alternate. */
 export const DESKTOP_MEDIA_QUERY = "(min-width: 768px)";
 
 function subscribe(onChange: () => void) {

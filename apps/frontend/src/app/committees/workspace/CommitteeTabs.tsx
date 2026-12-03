@@ -2,7 +2,12 @@
 import React from "react";
 
 import { Button } from "~/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import {
+  Tabs,
+  TabsContent,
+  UnderlineTabsList,
+  UnderlineTabsTrigger,
+} from "~/components/ui/tabs";
 import type { CommitteeActionHandler } from "./committeeAction";
 import { COMMITTEE_TABS } from "./tabs/registry";
 import type { CommitteeDetailState } from "./useCommitteeDetail";
@@ -55,20 +60,13 @@ export function CommitteeTabs({
     >
       <div className="sticky top-0 z-10 border-b bg-white dark:bg-slate-950">
         {header}
-        <TabsList
-          aria-label="Committee sections"
-          className="flex h-auto w-full justify-start gap-0 overflow-x-auto rounded-none bg-transparent p-0 px-2"
-        >
+        <UnderlineTabsList aria-label="Committee sections">
           {WORKSPACE_TABS.map((t) => (
-            <TabsTrigger
-              key={t}
-              value={t}
-              className="shrink-0 rounded-none border-b-2 border-transparent px-3 py-2 data-[state=active]:border-slate-900 data-[state=active]:shadow-none dark:data-[state=active]:border-slate-100"
-            >
+            <UnderlineTabsTrigger key={t} value={t}>
               {COMMITTEE_TABS[t].label}
-            </TabsTrigger>
+            </UnderlineTabsTrigger>
           ))}
-        </TabsList>
+        </UnderlineTabsList>
       </div>
       {WORKSPACE_TABS.map((t) => {
         const { Component } = COMMITTEE_TABS[t];
