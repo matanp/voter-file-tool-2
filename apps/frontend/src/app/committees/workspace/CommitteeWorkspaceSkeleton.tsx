@@ -13,7 +13,7 @@ export function CommitteeWorkspaceSkeleton() {
   return (
     <LoadingRegion
       label="Loading committees"
-      className="flex h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] w-full flex-col overflow-hidden"
+      className="flex h-[calc(100dvh-var(--app-bar-height))] max-sm:h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] w-full flex-col overflow-hidden"
     >
       <div className="border-b px-4 py-2.5">
         <PageHeaderSkeleton />

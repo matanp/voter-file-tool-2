@@ -21,7 +21,7 @@ const ToastViewport = React.forwardRef<
   <ToastPrimitives.Viewport
     ref={ref}
     className={cn(
-      "pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex max-h-screen flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 sm:left-auto sm:w-full sm:max-w-[400px] sm:p-4",
+      "pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex max-h-screen flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 sm:left-auto sm:w-full sm:max-w-[400px] sm:p-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]",
       className
     )}
     {...props}
@@ -82,7 +82,7 @@ const ToastClose = React.forwardRef<
   <ToastPrimitives.Close
     ref={ref}
     className={cn(
-      "absolute right-2 top-2 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 group-[.destructive]:text-danger-fg/60 group-[.destructive]:hover:bg-red-100 group-[.destructive]:hover:text-danger-fg",
+      "absolute right-2 top-2 rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 group-[.destructive]:text-danger-fg group-[.destructive]:hover:bg-red-100 group-[.destructive]:hover:text-danger-fg",
       className
     )}
     toast-close=""

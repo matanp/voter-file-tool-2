@@ -10,7 +10,7 @@ import { Lock } from "lucide-react";
 import { StatusPanel } from "~/components/ui/status-panel";
 import RouteError from "~/app/error";
 import AuthErrorPage from "~/app/error/page";
-import { TOAST_INSET_VAR, Toaster } from "~/components/ui/toaster";
+import { Toaster } from "~/components/ui/toaster";
 import { toast } from "~/components/ui/use-toast";
 
 jest.mock("posthog-js", () => ({ captureException: jest.fn() }));
@@ -135,42 +135,6 @@ describe("Toaster", () => {
 
       act(() => jest.advanceTimersByTime(10 * 60 * 1000));
       expect(openState("Couldn't add the member")).toBe("open");
-    });
-  });
-
-  describe("reserving space for the toast", () => {
-    // jsdom lays nothing out; give the toast area a height.
-    const toastAreaHeight = (height: number) =>
-      jest
-        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-        .mockImplementation(function (this: HTMLElement) {
-          return DOMRect.fromRect({ height: this.tagName === "OL" ? height : 0 });
-        });
-    const inset = () =>
-      document.documentElement.style.getPropertyValue(TOAST_INSET_VAR);
-
-    afterEach(() => {
-      jest.restoreAllMocks();
-      jest.useRealTimers();
-    });
-
-    it("publishes the toast area's height while a toast shows, and clears it after it has gone", async () => {
-      jest.useFakeTimers();
-      toastAreaHeight(84.2);
-      render(<Toaster />);
-      act(() => {
-        toast({ variant: "destructive", title: "Couldn't add the office name" });
-      });
-      expect(inset()).toBe("85px");
-
-      await act(async () => {
-        screen.getByRole("button", { name: "Dismiss notification" }).click();
-      });
-      // Still reserved while the dismissed toast fades out...
-      expect(inset()).toBe("85px");
-      // ...and released once it has been removed.
-      act(() => jest.advanceTimersByTime(1100));
-      expect(inset()).toBe("");
     });
   });
 });

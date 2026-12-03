@@ -176,7 +176,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
         fields: [...new Set(flattenedQuery.map((q) => q.field))].sort(),
         startedAt: Date.now(),
       };
-      // onError shows the toast; mutate rethrows, so swallow it here.
+      // onError shows the "Search failed" panel; mutate rethrows, so swallow it here.
       searchMutation
         .mutate({
           searchQuery: flattenedQuery,
