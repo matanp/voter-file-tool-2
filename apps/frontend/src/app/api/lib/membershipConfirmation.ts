@@ -1,6 +1,13 @@
 /**
  * SUBMITTED → ACTIVE / REJECTED membership transitions for appointment paths.
  * Shared by handleRequest and meetings/decisions bulk confirm.
+ *
+ * A replacement is a Submission paired with an Exit Report on the member being
+ * replaced: the outgoing ACTIVE row's `replacementMembershipId` points at the
+ * candidate (ticket 09). Accepting the candidate records the outgoing member's
+ * exit as reported, in the same transaction; an Admin rejecting it rejects
+ * the paired report too, as the Admin's reject of a report would. A capacity
+ * auto-reject only unpairs: the reported exit stays pending on its own.
  */
 
 import {
@@ -11,17 +18,22 @@ import {
 } from "@prisma/client";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
+  ALREADY_IN_ANOTHER_COMMITTEE_ERROR,
   countActiveMembers,
+  isActiveMembershipPerTermConflict,
   isVoterActiveInAnotherCommittee,
 } from "~/app/api/lib/committeeValidation";
+import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
 import {
   activateMembershipInSeat,
   ensureSeatsExist,
   seatActivationAuditMetadata,
 } from "~/app/api/lib/seatUtils";
 import {
-  supersededExitReportMetadata,
+  rejectExitReport,
+  reportedExit,
   writeMembershipExit,
+  writeMembershipLeavingSubmitted,
 } from "~/app/api/lib/membershipExit";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import {
@@ -29,6 +41,19 @@ import {
   mergeAuditMetadata,
 } from "~/lib/auditMembershipSubject";
 import type { EligibilityWarning } from "~/lib/eligibility";
+
+/**
+ * The outgoing member's paired Exit Report changed between its read and its
+ * write (rejected, rewritten or confirmed meanwhile). Thrown, not returned, so
+ * the caller's transaction rolls back what this decision already wrote: the
+ * candidate's REJECTED status on a reject, the seats on an accept.
+ */
+export class PairedExitReportChanged extends Error {
+  constructor() {
+    super("Paired exit report changed");
+    this.name = "PairedExitReportChanged";
+  }
+}
 
 export type ConfirmMembershipActor = {
   userId: string;
@@ -51,6 +76,8 @@ export type ConfirmSubmittedMembershipResult =
   | { kind: "notSubmitted" }
   | { kind: "anotherCommittee" }
   | { kind: "replacementTargetInvalid" }
+  /** The paired report lacks what its exit needs; reject it, or the candidate. */
+  | { kind: "replacementExitIncomplete"; message: string }
   | { kind: "atCapacity" };
 
 export type RejectSubmittedMembershipParams = {
@@ -66,18 +93,36 @@ export type RejectSubmittedMembershipResult =
   | { kind: "notSubmitted" }
   | { kind: "notFound" };
 
-/** Reads removeMemberId from submissionMetadata JSON. */
-export function getRemoveMemberIdFromMetadata(metadata: unknown): string | null {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
-    return null;
-  }
+/**
+ * Rejects the Exit Report that was paired with `candidateId` (`outgoing`, as
+ * read before the candidate's rejection unpaired it): clears the report and
+ * its exit fields (the Admin's reject rule), leaving the outgoing member
+ * ACTIVE. Audited as `MEMBER_EXIT_REPORT_REJECTED` with
+ * `reason: "replacement_rejected"`. Throws `PairedExitReportChanged` when the
+ * report changed before the clear, so the caller's transaction rolls the
+ * candidate rejection back.
+ */
+async function rejectPairedExitReport(
+  tx: Prisma.TransactionClient,
+  outgoing: CommitteeMembership,
+  candidateId: string,
+  actor: ConfirmMembershipActor,
+  auditMetadata: Record<string, unknown> | undefined,
+): Promise<void> {
+  if (!outgoing.exitReportedAt) return;
 
-  const removeMemberId = (metadata as { removeMemberId?: unknown })
-    .removeMemberId;
-  if (typeof removeMemberId !== "string") return null;
-
-  const trimmed = removeMemberId.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  const cleared = await rejectExitReport(
+    tx,
+    { ...outgoing, exitReportedAt: outgoing.exitReportedAt },
+    actor,
+    {
+      ...auditMetadata,
+      reason: "replacement_rejected",
+      replacementMembershipId: candidateId,
+    },
+    await fetchMembershipAuditSubject(tx, outgoing),
+  );
+  if (!cleared) throw new PairedExitReportChanged();
 }
 
 /** Confirms a SUBMITTED membership: lock, capacity, seat assign, ACTIVE update, audit pair. */
@@ -128,28 +173,25 @@ export async function confirmSubmittedMembership(
     return { kind: "anotherCommittee" };
   }
 
-  const removeMemberId = getRemoveMemberIdFromMetadata(
-    submittedMembership.submissionMetadata,
-  );
-
-  let replacementTarget: CommitteeMembership | null = null;
-  if (removeMemberId) {
-    replacementTarget = await tx.committeeMembership.findUnique({
-      where: {
-        voterRecordId_committeeListId_termId: {
-          voterRecordId: removeMemberId,
-          committeeListId: submittedMembership.committeeListId,
-          termId: submittedMembership.termId,
-        },
-      },
-    });
-
-    if (!replacementTarget || replacementTarget.status !== ACTIVE_MEMBERSHIP_STATUS) {
+  // The CHECK constraint keeps a pairing only on an ACTIVE row with a pending
+  // report, so a row found here is the outgoing member as reported.
+  const replacementTarget = await tx.committeeMembership.findUnique({
+    where: { replacementMembershipId: submittedMembership.id },
+  });
+  let replacementExit: ReturnType<typeof reportedExit> | null = null;
+  if (replacementTarget) {
+    if (
+      replacementTarget.status !== ACTIVE_MEMBERSHIP_STATUS ||
+      replacementTarget.exitReportedAt === null
+    ) {
       return { kind: "replacementTargetInvalid" };
     }
-
-    if (replacementTarget.id === submittedMembership.id) {
-      return { kind: "replacementTargetInvalid" };
+    replacementExit = reportedExit(replacementTarget);
+    if (replacementExit.kind === "incomplete") {
+      return {
+        kind: "replacementExitIncomplete",
+        message: replacementExit.message,
+      };
     }
   }
 
@@ -167,14 +209,18 @@ export async function confirmSubmittedMembership(
       committeeListId: submittedMembership.committeeListId,
       termId: submittedMembership.termId,
     });
-    await tx.committeeMembership.update({
-      where: { id: membershipId },
-      data: {
+    // A full committee says nothing about whether the outgoing member left:
+    // their report stays pending on its own, unpaired, for the Admin to
+    // confirm or reject. The rejection's audit row names the report it let go.
+    const { unpairedReport } = await writeMembershipLeavingSubmitted(
+      tx,
+      submittedMembership,
+      {
         status: "REJECTED",
         rejectedAt: new Date(),
         rejectionNote: "Committee already full",
       },
-    });
+    );
     await logAuditEventOrThrow(
       userId,
       userRole,
@@ -183,7 +229,15 @@ export async function confirmSubmittedMembership(
       membershipId,
       { status: "SUBMITTED" },
       { status: "REJECTED", rejectionNote: "Committee already full" },
-      mergeAuditMetadata({ reason: "capacity" }, capacityRejectSubject),
+      mergeAuditMetadata(
+        {
+          reason: "capacity",
+          ...(unpairedReport
+            ? { unpairedExitReportMembershipId: unpairedReport.id }
+            : {}),
+        },
+        capacityRejectSubject,
+      ),
       tx,
     );
 
@@ -196,38 +250,41 @@ export async function confirmSubmittedMembership(
     { tx, maxSeats },
   );
 
-  if (replacementTarget) {
-    const exitResult = await writeMembershipExit(tx, replacementTarget, {
-      status: "REMOVED",
-      resignationDateReceived: null,
-      resignationMethod: null,
-      removalReason: "OTHER",
-      removalNotes: "Replacement request accepted",
-      extra: { seatNumber: null },
-    });
+  if (replacementTarget?.exitReportedAt && replacementExit?.kind === "ok") {
+    const reportedAt = replacementTarget.exitReportedAt;
+    const { exit, afterValue } = replacementExit;
+    // Exactly the report the pairing was read with: a report rejected or
+    // rewritten since is refused, like the Admin's confirm.
+    const exitResult = await writeMembershipExit(
+      tx,
+      replacementTarget,
+      { ...exit, extra: { seatNumber: null } },
+      { expectedExitReportedAt: reportedAt },
+    );
     if (exitResult.kind !== "written") {
-      return { kind: "replacementTargetInvalid" };
+      throw new PairedExitReportChanged();
     }
     await logAuditEventOrThrow(
       userId,
       userRole,
-      "MEMBER_REMOVED",
+      exit.status === "RESIGNED" ? "MEMBER_RESIGNED" : "MEMBER_REMOVED",
       "CommitteeMembership",
       replacementTarget.id,
-      { status: ACTIVE_MEMBERSHIP_STATUS },
-      { status: "REMOVED", removalReason: "OTHER" },
+      {
+        status: ACTIVE_MEMBERSHIP_STATUS,
+        ...(replacementTarget.seatNumber != null
+          ? { seatNumber: replacementTarget.seatNumber }
+          : {}),
+      },
+      afterValue,
       mergeAuditMetadata(
         {
           reason: "replacement",
           replacementMembershipId: submittedMembership.id,
-          ...supersededExitReportMetadata(exitResult),
+          reportedById: replacementTarget.exitReportedById,
+          reportedAt: reportedAt.toISOString(),
         },
-        await fetchMembershipAuditSubject(tx, {
-          voterRecordId: replacementTarget.voterRecordId,
-          committeeListId: replacementTarget.committeeListId,
-          termId: replacementTarget.termId,
-          seatNumber: replacementTarget.seatNumber,
-        }),
+        await fetchMembershipAuditSubject(tx, replacementTarget),
       ),
       tx,
     );
@@ -283,9 +340,7 @@ export async function confirmSubmittedMembership(
   };
 
   const acceptedSubject = await fetchMembershipAuditSubject(tx, {
-    voterRecordId: submittedMembership.voterRecordId,
-    committeeListId: submittedMembership.committeeListId,
-    termId: submittedMembership.termId,
+    ...submittedMembership,
     seatNumber,
   });
   const auditMetadataWithSubject = mergeAuditMetadata(
@@ -352,18 +407,30 @@ export async function rejectSubmittedMembership(
     meetingRecordId: membership.meetingRecordId,
   };
 
-  const updated = await tx.committeeMembership.updateMany({
-    where: { id: membershipId, status: "SUBMITTED" },
-    data: {
+  const left = await writeMembershipLeavingSubmitted(
+    tx,
+    membership,
+    {
       status: "REJECTED",
       rejectedAt: new Date(),
       ...(meetingRecordId !== undefined ? { meetingRecordId } : {}),
       ...(rejectionNote !== undefined ? { rejectionNote } : {}),
     },
-  });
+    { onlyIfSubmitted: true },
+  );
 
-  if (updated.count === 0) {
+  if (!left) {
     return { kind: "notSubmitted" };
+  }
+
+  if (left.unpairedReport) {
+    await rejectPairedExitReport(
+      tx,
+      left.unpairedReport,
+      membershipId,
+      actor,
+      auditMetadata,
+    );
   }
 
   const now = new Date();
@@ -391,4 +458,74 @@ export async function rejectSubmittedMembership(
   );
 
   return { kind: "rejected" };
+}
+
+/** Why a single accept or reject didn't go through. */
+export type MembershipDecisionFailure =
+  | Exclude<ConfirmSubmittedMembershipResult, { kind: "accepted" }>
+  | Exclude<RejectSubmittedMembershipResult, { kind: "rejected" }>
+  | { kind: "pairedExitReportChanged" };
+
+export type MembershipDecisionError = {
+  status: 400 | 404 | 409 | 422;
+  /** One line for a per-item result (meeting decisions). */
+  message: string;
+  /** The response body of a single-decision route (handleRequest). */
+  body: { error: string; reasons?: string[] };
+};
+
+function plainError(
+  status: MembershipDecisionError["status"],
+  message: string,
+): MembershipDecisionError {
+  return { status, message, body: { error: message } };
+}
+
+/** The status and message for a failed decision, shared by every decision route. */
+export function membershipDecisionError(
+  failure: MembershipDecisionFailure,
+): MembershipDecisionError {
+  switch (failure.kind) {
+    case "notFound":
+      return plainError(404, "Committee membership request not found");
+    case "notSubmitted":
+      return plainError(
+        400,
+        "This membership is not in a pending (SUBMITTED) state",
+      );
+    case "anotherCommittee":
+      return {
+        status: 422,
+        message: ALREADY_IN_ANOTHER_COMMITTEE_ERROR,
+        body: { error: "INELIGIBLE", reasons: ["ALREADY_IN_ANOTHER_COMMITTEE"] },
+      };
+    case "atCapacity":
+      return {
+        status: 422,
+        message: "Committee is at capacity",
+        body: { error: "INELIGIBLE", reasons: ["CAPACITY"] },
+      };
+    case "replacementTargetInvalid":
+      return plainError(422, "Replacement target not found or no longer active");
+    case "replacementExitIncomplete":
+      return plainError(422, failure.message);
+    case "pairedExitReportChanged":
+      return plainError(409, MEMBER_CHANGED_MESSAGE);
+  }
+}
+
+/**
+ * The decision failure a thrown error stands for (a changed paired report, or
+ * the one-active-membership-per-term index), or null for an unexpected error.
+ */
+export function membershipDecisionFailureFromError(
+  error: unknown,
+): MembershipDecisionFailure | null {
+  if (error instanceof PairedExitReportChanged) {
+    return { kind: "pairedExitReportChanged" };
+  }
+  if (isActiveMembershipPerTermConflict(error)) {
+    return { kind: "anotherCommittee" };
+  }
+  return null;
 }
