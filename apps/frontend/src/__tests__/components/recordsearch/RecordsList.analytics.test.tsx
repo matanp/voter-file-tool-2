@@ -28,6 +28,7 @@ jest.mock("posthog-js", () => ({
 }));
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 jest.mock("next-auth/react", () => ({
   useSession: () => ({

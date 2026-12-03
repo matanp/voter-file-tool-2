@@ -9,6 +9,8 @@ import { StatusPanel } from "~/components/ui/status-panel";
 
 export type CommitteeEmptyScopeProps = {
   termLabel: string;
+  /** `section` for a smaller panel inside another page, such as home. Default `page`. */
+  size?: "page" | "section";
 };
 
 /**
@@ -17,13 +19,17 @@ export type CommitteeEmptyScopeProps = {
  * active term. The server already decided the scope; the wording follows
  * `actingPrivilege` like any other client-only presentation.
  */
-export function CommitteeEmptyScope({ termLabel }: CommitteeEmptyScopeProps) {
+export function CommitteeEmptyScope({
+  termLabel,
+  size = "page",
+}: CommitteeEmptyScopeProps) {
   const { actingPrivilege } = useContext(GlobalContext);
   const countywide = hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin);
 
   return (
     <StatusPanel
       icon={Users}
+      size={size}
       title="No committees to show"
       headingLevel="h2"
       role="status"

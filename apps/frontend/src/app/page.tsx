@@ -1,14 +1,17 @@
-import { HeroSection } from "~/components/home/HeroSection";
-import { FeaturesGrid } from "~/components/home/FeaturesGrid";
-import { QuickActions } from "~/components/home/QuickActions";
-import { Footer } from "~/components/home/Footer";
-import { getServerSession } from "~/lib/serverSession";
-import { findValidUnusedInvite } from "~/lib/applyPendingInvite";
 import { PrivilegeLevel } from "@prisma/client";
 import { redirect } from "next/navigation";
+import { getServerSession } from "~/lib/serverSession";
+import { findValidUnusedInvite } from "~/lib/applyPendingInvite";
+import { SignedOutHero } from "~/components/home/SignedOutHero";
+import { HomeToday } from "~/components/home/HomeToday";
+import { loadHomeSummary } from "~/components/home/loadHomeSummary";
+import { homeGreeting } from "~/components/home/greeting";
+
+export const dynamic = "force-dynamic";
 
 /**
- * Main homepage component that composes all sections
+ * `/`: a short hero for signed-out visitors; for everyone else, a "today" page
+ * scoped by their actual privilege (a Leader's committees, an Admin's county).
  */
 export default async function HomePage({
   searchParams,
@@ -18,29 +21,27 @@ export default async function HomePage({
   const params = (await searchParams) ?? {};
   const skipInviteClaim = params.skipInviteClaim != null;
   const session = await getServerSession();
-  const email = session?.user?.email;
-  const privilegeLevel = session?.user?.privilegeLevel;
+  const user = session?.user;
+  const privilegeLevel = user?.privilegeLevel;
 
   if (
     !skipInviteClaim &&
-    email &&
+    user?.email &&
     privilegeLevel === PrivilegeLevel.ReadAccess
   ) {
-    const invite = await findValidUnusedInvite(email);
+    const invite = await findValidUnusedInvite(user.email);
     if (invite) {
       redirect(`/auth/invite/${encodeURIComponent(invite.token)}`);
     }
   }
 
-  return (
-    <div className="w-full min-h-screen bg-background">
-      <div className="container mx-auto px-4 py-16">
-        <HeroSection />
-        <FeaturesGrid />
-        {/* <KeyCapabilities /> */}
-        <QuickActions />
-        <Footer />
-      </div>
-    </div>
+  if (!user?.id) {
+    return <SignedOutHero />;
+  }
+
+  const summary = await loadHomeSummary(
+    user.id,
+    privilegeLevel ?? PrivilegeLevel.ReadAccess,
   );
+  return <HomeToday greeting={homeGreeting(user.name)} summary={summary} />;
 }

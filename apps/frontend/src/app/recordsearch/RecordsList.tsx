@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import VoterRecordSearch from "./VoterRecordSearch";
 import { type DropdownLists } from "@prisma/client";
@@ -28,6 +28,7 @@ import { GlobalContext } from "~/components/providers/GlobalContext";
 import { PrivilegeLevel } from "@prisma/client";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { useSearchModePreference } from "~/lib/useSearchModePreference";
+import { quickNameFromUrl } from "~/lib/recordSearchUrl";
 import { track } from "~/lib/analytics";
 
 const LOADING_SECTION_ID = "loading-section";
@@ -55,11 +56,14 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   const [hasSearched, setHasSearched] = React.useState(false);
   const [searchFailed, setSearchFailed] = React.useState(false);
   const [isHoveringInfo, setIsHoveringInfo] = React.useState(false);
+  // A name in the URL (the home page's "Find a voter") opens simple mode and runs once.
+  const searchParams = useSearchParams();
+  const [urlQuickName] = React.useState(() => quickNameFromUrl(searchParams));
   const {
     mode: searchMode,
     setMode: setSearchMode,
     ready: searchModeReady,
-  } = useSearchModePreference();
+  } = useSearchModePreference(urlQuickName ? "simple" : undefined);
 
   // API mutation hooks
   const searchMutation = useApiMutation<
@@ -247,6 +251,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
               isAuthenticated={status === "authenticated"}
               mode={searchMode}
               onModeChange={setSearchMode}
+              initialQuickName={urlQuickName}
             />
           )}
         </div>
