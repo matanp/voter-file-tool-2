@@ -4,7 +4,7 @@ import prisma from "~/lib/prisma";
 import { countPendingItems } from "~/app/api/lib/pendingExitReports";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { PrivilegeLevel } from "@prisma/client";
-import { auth } from "~/auth";
+import { getServerSession } from "~/lib/serverSession";
 import { Button } from "~/components/ui/button";
 import Link from "next/link";
 import CommitteeSelector from "./CommitteeSelector";
@@ -25,7 +25,7 @@ import { CommitteeWorkspaceSkeleton } from "./workspace/CommitteeWorkspaceSkelet
 export const dynamic = "force-dynamic";
 
 const CommitteeLists = async () => {
-  const permissions = await auth();
+  const permissions = await getServerSession();
 
   const isAdminUser = hasPrivilegeFor(
     permissions?.user?.privilegeLevel ?? PrivilegeLevel.ReadAccess,
