@@ -1,8 +1,12 @@
 "use client";
-/** Pieces every drawer flow shares: step headings, the footer, outcome alerts. */
+/**
+ * Committee pieces every drawer flow shares: names, mutations, field errors,
+ * outcome alerts. The layout pieces (body, footer, step heading, alert) are
+ * the shared `~/components/ui/action-drawer`.
+ */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import { ActionDrawerAlert } from "~/components/ui/action-drawer";
 import {
   ELIGIBILITY_ESCALATION_MESSAGE,
   getIneligibilityMessages,
@@ -75,47 +79,6 @@ export function useActionSubmit(onSuccess: (message: string) => void | Promise<v
     }
   };
   return { submitting, failure, clearFailure: () => setFailure(null), run };
-}
-
-/**
- * A step's `h3` (the drawer title is the `h2`). With `focusOnMount`, focus
- * moves to it when the step appears, so keyboard and screen-reader users
- * land on the new step instead of a removed button.
- */
-export function StepHeading({
-  step,
-  total,
-  title,
-  focusOnMount,
-}: {
-  step: number;
-  total: number;
-  title: string;
-  focusOnMount: boolean;
-}) {
-  const ref = useCallback(
-    (el: HTMLHeadingElement | null) => {
-      if (el && focusOnMount) el.focus();
-    },
-    [focusOnMount],
-  );
-  return (
-    <h3 ref={ref} tabIndex={-1} className="text-base font-semibold outline-none">
-      <span className="block text-xs font-normal text-slate-500">
-        Step {step} of {total}
-      </span>
-      {title}
-    </h3>
-  );
-}
-
-/** Sticky footer: secondary actions on the left, the primary on the right. */
-export function DrawerFooter({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2 border-t bg-white px-4 py-3 dark:bg-slate-950">
-      {children}
-    </div>
-  );
 }
 
 type FocusTarget<F> = { to: "field"; field: F } | { to: "alert" };
@@ -218,31 +181,21 @@ export function OutcomeAlert({
   ineligibleTitle: string;
   alertRef?: React.Ref<HTMLDivElement>;
 }) {
-  const alertProps = {
-    variant: "destructive",
-    ref: alertRef,
-    tabIndex: -1,
-    className: "outline-none",
-  } as const;
   if (outcome.kind === "ineligible") {
     return (
-      <Alert {...alertProps}>
-        <AlertTitle>{ineligibleTitle}</AlertTitle>
-        <AlertDescription>
-          <ul className="mt-1 list-inside list-disc space-y-1">
-            {getIneligibilityMessages(outcome.reasons).map((message, index) => (
-              <li key={`${message}-${index}`}>{message}</li>
-            ))}
-          </ul>
-          <p className="mt-2">{ELIGIBILITY_ESCALATION_MESSAGE}</p>
-        </AlertDescription>
-      </Alert>
+      <ActionDrawerAlert title={ineligibleTitle} alertRef={alertRef}>
+        <ul className="mt-1 list-inside list-disc space-y-1">
+          {getIneligibilityMessages(outcome.reasons).map((message, index) => (
+            <li key={`${message}-${index}`}>{message}</li>
+          ))}
+        </ul>
+        <p className="mt-2">{ELIGIBILITY_ESCALATION_MESSAGE}</p>
+      </ActionDrawerAlert>
     );
   }
   return (
-    <Alert {...alertProps}>
-      <AlertTitle>Something went wrong</AlertTitle>
-      <AlertDescription>{outcome.message}</AlertDescription>
-    </Alert>
+    <ActionDrawerAlert title="Something went wrong" alertRef={alertRef}>
+      {outcome.message}
+    </ActionDrawerAlert>
   );
 }

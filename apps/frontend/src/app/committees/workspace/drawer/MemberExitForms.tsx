@@ -44,7 +44,10 @@ import {
   type ResignationInput,
 } from "../adapters";
 import {
-  DrawerFooter,
+  ActionDrawerFooter,
+  actionDrawerBodyClass,
+} from "~/components/ui/action-drawer";
+import {
   OutcomeAlert,
   useActionSubmit,
   type ActionFailure,
@@ -79,7 +82,7 @@ type MemberExitFormProps<A> = {
   bodyClassName?: string;
 };
 
-const DRAWER_BODY = "flex-1 space-y-4 overflow-y-auto px-4 py-4";
+const DRAWER_BODY = `${actionDrawerBodyClass} space-y-4`;
 
 /**
  * Shared layout: body, failure alert, requirements hint, and footer buttons.
@@ -96,7 +99,7 @@ export function ExitFormLayout({
   busyLabel,
   onCancel,
   onSubmit,
-  Footer = DrawerFooter,
+  Footer = ActionDrawerFooter,
   bodyClassName = DRAWER_BODY,
 }: {
   children: React.ReactNode;
