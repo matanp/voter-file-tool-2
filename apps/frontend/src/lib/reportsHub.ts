@@ -6,8 +6,9 @@ import {
   type VoterImportMetadata,
 } from "~/types/reportMetadata";
 
-export const REPORTS_HUB_FILTERS = ["all", "mine", "public", "failed"] as const;
-export type ReportsHubFilter = (typeof REPORTS_HUB_FILTERS)[number];
+import type { ReportsHubFilter } from "~/lib/validations/reports";
+
+export type { ReportsHubFilter } from "~/lib/validations/reports";
 
 export const REPORTS_HUB_PAGE_SIZE = 25;
 /** Running jobs are pinned above the first page; cap them in case some never finish. */
@@ -17,17 +18,6 @@ const PINNED_LIMIT = 50;
  * the Failed chip lists them all.
  */
 export const PINNED_FAILED_LIMIT = 3;
-
-export function parseReportsHubFilter(value: unknown): ReportsHubFilter {
-  return REPORTS_HUB_FILTERS.includes(value as ReportsHubFilter)
-    ? (value as ReportsHubFilter)
-    : "all";
-}
-
-export function parseReportsHubPage(value: unknown): number {
-  const page = typeof value === "string" ? parseInt(value, 10) : NaN;
-  return Number.isNaN(page) ? 1 : Math.min(10000, Math.max(1, page));
-}
 
 /** One row of the /reports list, as the browser gets it. */
 export type HubReport = {
@@ -63,10 +53,10 @@ export type ReportsHubData = {
   /** Finished reports matching the filter, across all pages. */
   reportCount: number;
   /**
-   * Ids of the user's running jobs, whatever the filter. The page's cheap
-   * status poll compares against these to know when to reload.
+   * `ReportJobsStatus.signature` at load time, whatever the filter. The page
+   * polls GET /api/reports/status and reloads when the two differ.
    */
-  runningIds: string[];
+  jobsSignature: string;
   counts: {
     /** Everything under "All": the user's reports plus other people's public ones. */
     total: number;
@@ -76,6 +66,43 @@ export type ReportsHubData = {
 };
 
 const RUNNING: JobStatus[] = [JobStatus.PENDING, JobStatus.PROCESSING];
+
+/** What the /reports page polls to know when its list is out of date. */
+export type ReportJobsStatus = {
+  /** Changes when one of the user's jobs starts, finishes or fails. */
+  signature: string;
+  running: number;
+  failed: number;
+};
+
+/**
+ * The user's job status, without loading any rows or files. Both the list
+ * (`loadReportsHub`) and the poll (GET /api/reports/status) use this one
+ * function, so their signatures can't disagree.
+ */
+export async function loadReportJobsStatus(
+  userId: string,
+): Promise<ReportJobsStatus> {
+  const [runningRows, failed] = await Promise.all([
+    prisma.report.findMany({
+      where: { generatedById: userId, deleted: false, status: { in: RUNNING } },
+      select: { id: true },
+    }),
+    prisma.report.count({
+      where: {
+        generatedById: userId,
+        deleted: false,
+        status: JobStatus.FAILED,
+      },
+    }),
+  ]);
+  const runningIds = runningRows.map((r) => r.id).sort();
+  return {
+    signature: `${runningIds.join(",")}|${failed}`,
+    running: runningIds.length,
+    failed,
+  };
+}
 
 function pinnedStatuses(filter: ReportsHubFilter): JobStatus[] {
   if (filter === "failed") return [JobStatus.FAILED];
@@ -179,36 +206,24 @@ export async function loadReportsHub(
   const statuses = pinnedStatuses(filter);
   const listWhere = finishedWhere(filter, userId);
 
-  const [mineByStatus, othersPublic, reportCount, runningIdRows] =
-    await Promise.all([
-      prisma.report.groupBy({
-        by: ["status"],
-        where: { generatedById: userId, deleted: false },
-        _count: { _all: true },
-      }),
-      prisma.report.count({
-        where: {
-          deleted: false,
-          status: JobStatus.COMPLETED,
-          public: true,
-          NOT: { generatedById: userId },
-        },
-      }),
-      listWhere ? prisma.report.count({ where: listWhere }) : 0,
-      prisma.report.findMany({
-        where: {
-          generatedById: userId,
-          deleted: false,
-          status: { in: RUNNING },
-        },
-        select: { id: true },
-      }),
-    ]);
+  const mineWhere = { generatedById: userId, deleted: false };
+  const [mineTotal, othersPublic, reportCount, jobs] = await Promise.all([
+    prisma.report.count({ where: mineWhere }),
+    prisma.report.count({
+      where: {
+        deleted: false,
+        status: JobStatus.COMPLETED,
+        public: true,
+        NOT: { generatedById: userId },
+      },
+    }),
+    listWhere ? prisma.report.count({ where: listWhere }) : 0,
+    loadReportJobsStatus(userId),
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(reportCount / pageSize));
   const page = Math.min(requestedPage, totalPages);
 
-  const mineWhere = { generatedById: userId, deleted: false };
   const pinnedQuery = (inStatuses: JobStatus[], take: number) =>
     prisma.report.findMany({
       where: { ...mineWhere, status: { in: inStatuses } },
@@ -240,10 +255,6 @@ export async function loadReportsHub(
   ]);
   const pinnedSorted = [...runningRows, ...failedRows];
 
-  const countOf = (status: JobStatus) =>
-    mineByStatus.find((row) => row.status === status)?._count._all ?? 0;
-  const mineTotal = mineByStatus.reduce((sum, row) => sum + row._count._all, 0);
-
   const [pinned, reports] = await Promise.all([
     Promise.all(pinnedSorted.map((r) => toHubReport(r, userId))),
     Promise.all(listRows.map((r) => toHubReport(r, userId))),
@@ -257,11 +268,13 @@ export async function loadReportsHub(
     pageSize,
     totalPages,
     reportCount,
-    runningIds: runningIdRows.map((r) => r.id),
+    jobsSignature: jobs.signature,
     counts: {
       total: mineTotal + othersPublic,
-      running: countOf(JobStatus.PENDING) + countOf(JobStatus.PROCESSING),
-      failed: countOf(JobStatus.FAILED),
+      // From the same query as the signature, so a change the poll sees
+      // shows up in these counts too.
+      running: jobs.running,
+      failed: jobs.failed,
     },
   };
 }

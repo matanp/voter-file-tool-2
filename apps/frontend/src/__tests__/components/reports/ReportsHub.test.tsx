@@ -60,7 +60,7 @@ function hubData(overrides: Partial<ReportsHubData> = {}): ReportsHubData {
     pageSize: 25,
     totalPages: 1,
     reportCount: 0,
-    runningIds: [],
+    jobsSignature: "|0",
     counts: { total: 0, running: 0, failed: 0 },
     ...overrides,
   };
@@ -127,7 +127,7 @@ describe("ReportsHub rows", () => {
       }),
     ],
     reportCount: 2,
-    runningIds: ["running"],
+    jobsSignature: "running|1",
     counts: { total: 4, running: 1, failed: 1 },
   });
 
@@ -201,21 +201,18 @@ describe("ReportsHub rows", () => {
     });
   });
 
-  function jobsResponse(reports: { id: string; status: string }[]) {
+  function statusResponse(signature: string) {
     return Promise.resolve({
       ok: true,
-      json: () => Promise.resolve({ reports }),
+      json: () => Promise.resolve({ signature, running: 0, failed: 0 }),
     } as Response);
   }
 
   it("checks job statuses while one runs, without reloading if nothing changed", async () => {
     jest.useFakeTimers();
-    jest.mocked(global.fetch).mockImplementation(() =>
-      jobsResponse([
-        { id: "running", status: "PROCESSING" },
-        { id: "failed", status: "FAILED" },
-      ]),
-    );
+    jest
+      .mocked(global.fetch)
+      .mockImplementation(() => statusResponse("running|1"));
     render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
 
     await act(async () => {
@@ -223,8 +220,8 @@ describe("ReportsHub rows", () => {
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(jest.mocked(global.fetch).mock.calls[0]![0]).toMatch(
-      /^\/api\/reportJobs\?/,
+    expect(jest.mocked(global.fetch).mock.calls[0]![0]).toBe(
+      "/api/reports/status",
     );
   });
 
@@ -233,8 +230,8 @@ describe("ReportsHub rows", () => {
     jest
       .mocked(global.fetch)
       .mockImplementation((url) =>
-        String(url).startsWith("/api/reportJobs")
-          ? jobsResponse([{ id: "failed", status: "FAILED" }])
+        url === "/api/reports/status"
+          ? statusResponse("|1")
           : new Promise<Response>(() => undefined),
       );
     render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
@@ -243,9 +240,7 @@ describe("ReportsHub rows", () => {
       jest.advanceTimersByTime(5000);
     });
 
-    expect(global.fetch).toHaveBeenCalledWith(
-      "/api/reports?type=hub&filter=all&page=1",
-    );
+    expect(global.fetch).toHaveBeenCalledWith("/api/reports?filter=all&page=1");
   });
 
   it("checks less often when nothing is generating", async () => {
@@ -286,7 +281,7 @@ describe("ReportsHub rows", () => {
     );
 
     expect(global.fetch).toHaveBeenCalledWith(
-      "/api/reports?type=hub&filter=failed&page=1",
+      "/api/reports?filter=failed&page=1",
     );
   });
 
@@ -296,7 +291,7 @@ describe("ReportsHub rows", () => {
     await userEvent.click(screen.getByRole("button", { name: /Failed/ }));
 
     expect(global.fetch).toHaveBeenCalledWith(
-      "/api/reports?type=hub&filter=failed&page=1",
+      "/api/reports?filter=failed&page=1",
     );
     expect(screen.getByRole("button", { name: /Failed/ })).toHaveAttribute(
       "aria-pressed",
@@ -323,16 +318,14 @@ describe("ReportsHub row actions", () => {
   });
 
   function okFetch() {
-    jest
-      .mocked(global.fetch)
-      .mockImplementation((url) =>
-        String(url).startsWith("/api/reports/")
-          ? Promise.resolve({
-              ok: true,
-              json: () => Promise.resolve({}),
-            } as Response)
-          : new Promise<Response>(() => undefined),
-      );
+    jest.mocked(global.fetch).mockImplementation((url) =>
+      String(url).startsWith("/api/reports/")
+        ? Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({}),
+          } as Response)
+        : new Promise<Response>(() => undefined),
+    );
   }
 
   async function openMenu() {
@@ -361,9 +354,7 @@ describe("ReportsHub row actions", () => {
     });
     expect(await screen.findByText("Vacancy Report")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(global.fetch).toHaveBeenCalledWith(
-      "/api/reports?type=hub&filter=all&page=1",
-    );
+    expect(global.fetch).toHaveBeenCalledWith("/api/reports?filter=all&page=1");
   });
 
   it("asks before deleting, and keeps the dialog open if the delete fails", async () => {
