@@ -1,6 +1,7 @@
 services:
   postgres:
-    image: postgres:latest
+    # Same major as Neon production, so pg_dump/restore between them works.
+    image: postgres:17
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
