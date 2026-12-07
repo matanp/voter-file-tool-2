@@ -26,6 +26,8 @@ Post-merge P1 compliance gaps: [fix-plans/2026-07-06-srs-branch-findings-confirm
 
 - [SRS_REQUIREMENTS_IMPLEMENTATION_TRACEABILITY_2026-02-24.md](SRS_REQUIREMENTS_IMPLEMENTATION_TRACEABILITY_2026-02-24.md) — requirements ↔ code investigation; includes non-blocking gap list
 - [user-story-mapping/](user-story-mapping/) — per-scenario implementation mapping (Scenarios 1–7)
+- [SRS_SCENARIO1_SEAT_ASSIGNMENT_CLARIFICATION_2026-02-23.md](SRS_SCENARIO1_SEAT_ASSIGNMENT_CLARIFICATION_2026-02-23.md) — Scenario 1: seats are assigned at activation, not submission
+- [SRS_SECTION8_SEAT_WEIGHT_CLARIFICATION_2026-11-17.md](SRS_SECTION8_SEAT_WEIGHT_CLARIFICATION_2026-11-17.md) — §8.1: the LTED weight is per seat, not divided by the seat count
 
 ## Phase 1 Closeout (Historical)
 
