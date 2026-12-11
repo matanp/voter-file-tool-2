@@ -1,67 +1,35 @@
 import React from "react";
-import ReportsList from "~/components/reports/ReportsList";
-import PendingJobsIndicator from "~/components/reports/PendingJobsIndicator";
-import GenerateReportGrid from "~/components/reports/GenerateReportGrid";
 import PageSignInRequired from "~/components/ui/PageSignInRequired";
 import { getAuthenticatedPageAccess } from "~/lib/getAdminPageAccess";
 import { PageContainer } from "~/components/layout/PageContainer";
-import { PageHeader } from "~/components/layout/PageHeader";
-import prisma from "~/lib/prisma";
-import { JobStatus } from "@prisma/client";
+import { ReportsHub } from "~/components/reports/ReportsHub";
+import {
+  loadReportsHub,
+  parseReportsHubFilter,
+  parseReportsHubPage,
+} from "~/lib/reportsHub";
 
 export const dynamic = "force-dynamic";
 
-export default async function ReportsPage() {
+export default async function ReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const access = await getAuthenticatedPageAccess();
   if (!access.ok) {
     return <PageSignInRequired />;
   }
 
-  const initialPendingReports = await prisma.report.findMany({
-    where: {
-      generatedById: access.userId,
-      deleted: false,
-      status: {
-        in: [JobStatus.PENDING, JobStatus.PROCESSING, JobStatus.FAILED],
-      },
-    },
-    orderBy: { requestedAt: "desc" },
-    take: 5,
+  const params = await searchParams;
+  const initial = await loadReportsHub(access.userId, {
+    filter: parseReportsHubFilter(params.filter),
+    page: parseReportsHubPage(params.page),
   });
 
   return (
-    <PageContainer width="wide">
-      <PageHeader
-        title="Reports Dashboard"
-        description="View and manage your reports and report generation jobs"
-      />
-
-      <div className="space-y-6">
-        {/* Report Jobs - Always at the top */}
-        <PendingJobsIndicator initialJobs={initialPendingReports} />
-
-        {/* Generate Report - Card grid of available report types */}
-        <GenerateReportGrid />
-
-        {/* Reports Lists - Side by side with responsive layout */}
-        <div className="flex flex-col xl:flex-row gap-6 overflow-hidden">
-          <div className="flex-1 min-w-0">
-            <ReportsList
-              type="my-reports"
-              title="My Reports"
-              description="Reports you have generated"
-            />
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <ReportsList
-              type="public"
-              title="Public Reports"
-              description="Publicly available reports"
-            />
-          </div>
-        </div>
-      </div>
+    <PageContainer>
+      <ReportsHub initial={initial} />
     </PageContainer>
   );
 }
