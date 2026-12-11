@@ -1,0 +1,20 @@
+# Check out and commit text files with LF everywhere, including Windows.
+* text=auto eol=lf
+
+# Binary files: no line-ending conversion, no textual diff.
+*.pdf binary
+*.xlsx binary
+*.xls binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.zip binary
+*.gz binary
+*.tgz binary
