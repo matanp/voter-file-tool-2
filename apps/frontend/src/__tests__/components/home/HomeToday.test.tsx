@@ -1,0 +1,272 @@
+/**
+ * Signed-in home rendering (ui-makeover/10): a Leader sees their own
+ * committees; an Admin sees "Needs attention" and the county's most open seats.
+ */
+import React from "react";
+import { render, screen, within } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import { JobStatus, PrivilegeLevel } from "@prisma/client";
+import { HomeToday, jurisdictionLabel } from "~/components/home/HomeToday";
+import type { HomeSummary } from "~/components/home/loadHomeSummary";
+import { GlobalContext } from "~/components/providers/GlobalContext";
+import { hasPrivilegeFor } from "~/lib/utils";
+import type { EdRollup } from "~/lib/validations/committee";
+
+jest.mock("~/components/providers/GlobalContext", () => ({
+  GlobalContext: React.createContext({
+    actingPrivilege: "ReadAccess",
+    setActingPrivilege: () => undefined,
+  }),
+}));
+
+const PRIVILEGE_ORDER = [
+  PrivilegeLevel.Developer,
+  PrivilegeLevel.Admin,
+  PrivilegeLevel.Leader,
+  PrivilegeLevel.RequestAccess,
+  PrivilegeLevel.ReadAccess,
+];
+
+function rollup(overrides: Partial<EdRollup>): EdRollup {
+  return {
+    committeeListId: 1,
+    cityTown: "ROCHESTER",
+    legDistrict: 17,
+    electionDistrict: 1,
+    filled: 4,
+    totalSeats: 4,
+    unassignedCount: 0,
+    pendingCount: 0,
+    designationWeight: null,
+    missingWeightSeatNumbers: [],
+    ...overrides,
+  };
+}
+
+const SUMMARY = {
+  totalSeats: 8,
+  filled: 5,
+  vacant: 3,
+  edCount: 2,
+  unassignedCount: 0,
+  pendingCount: 1,
+  activeMemberCount: 5,
+};
+
+const leaderSummary: HomeSummary = {
+  kind: "committees",
+  countywide: false,
+  reviewQueues: null,
+  committees: {
+    termLabel: "2026–2028",
+    jurisdictions: [{ cityTown: "ROCHESTER", legDistrict: 17 }],
+    summary: SUMMARY,
+    top: [
+      rollup({ committeeListId: 7, electionDistrict: 7, filled: 3, pendingCount: 1 }),
+      rollup({ committeeListId: 12, electionDistrict: 12, filled: 2 }),
+    ],
+    firstPending: rollup({ committeeListId: 7, electionDistrict: 7, pendingCount: 1 }),
+  },
+  reports: [
+    {
+      id: "r1",
+      title: "Committee roster",
+      requestedAt: new Date("2026-11-18T15:00:00Z"),
+      status: JobStatus.COMPLETED,
+      fileUrl: "https://files.example/r1.xlsx",
+    },
+    {
+      id: "r2",
+      title: "Sign-in sheet",
+      requestedAt: new Date("2026-11-17T15:00:00Z"),
+      status: JobStatus.FAILED,
+      fileUrl: null,
+    },
+  ],
+};
+
+const adminSummary: HomeSummary = {
+  kind: "committees",
+  countywide: true,
+  reviewQueues: { pendingReview: 4, eligibilityFlags: 2, discrepancies: 0 },
+  committees: {
+    termLabel: "2026–2028",
+    jurisdictions: null,
+    summary: { ...SUMMARY, pendingCount: 4 },
+    top: [rollup({ committeeListId: 30, cityTown: "GATES", legDistrict: 3, electionDistrict: 9, filled: 0 })],
+    firstPending: null,
+  },
+  reports: [],
+};
+
+function renderHome(summary: HomeSummary, actingPrivilege: PrivilegeLevel) {
+  return render(
+    <GlobalContext.Provider
+      value={{ actingPrivilege, setActingPrivilege: jest.fn() }}
+    >
+      <HomeToday greeting="Good evening, Jane" summary={summary} />
+    </GlobalContext.Provider>,
+  );
+}
+
+describe("HomeToday", () => {
+  beforeEach(() => {
+    jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
+      const userIdx = PRIVILEGE_ORDER.indexOf(user);
+      const requiredIdx = PRIVILEGE_ORDER.indexOf(required);
+      return userIdx !== -1 && requiredIdx !== -1 && userIdx <= requiredIdx;
+    });
+  });
+
+  it("shows a Leader their scope, their committees and their pending ED", () => {
+    renderHome(leaderSummary, PrivilegeLevel.Leader);
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Good evening, Jane" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Rochester LD 17 · 2 committees · 3 open seats/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 pending" })).toHaveAttribute(
+      "href",
+      "/committees?committee=7&tab=pending",
+    );
+
+    const committees = screen.getByRole("region", { name: "My committees" });
+    const rows = within(committees).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]!).getByRole("link")).toHaveAttribute(
+      "href",
+      "/committees?committee=7",
+    );
+    expect(rows[0]).toHaveTextContent(/ED 7.*3\/4 seats filled.*1pending/);
+
+    expect(
+      screen.queryByRole("region", { name: "Needs attention" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("search", { name: "Find a voter" }),
+    ).toHaveAttribute("action", "/recordsearch");
+  });
+
+  it("opens a ready report's file and sends a failed one to Reports", () => {
+    renderHome(leaderSummary, PrivilegeLevel.Leader);
+
+    const reports = screen.getByRole("region", { name: "Recent reports" });
+    const [ready, failed] = within(reports).getAllByRole("link", {
+      name: /Committee roster|Sign-in sheet/,
+    });
+    expect(ready).toHaveAttribute("href", "https://files.example/r1.xlsx");
+    expect(ready).toHaveAttribute("target", "_blank");
+    expect(ready).toHaveTextContent("Ready");
+    expect(failed).toHaveAttribute("href", "/reports");
+    expect(failed).toHaveTextContent("Failed");
+  });
+
+  it("gives an Admin the review queues and the county's most open seats", () => {
+    renderHome(adminSummary, PrivilegeLevel.Admin);
+
+    expect(screen.getByText(/^Countywide · 2 committees/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "4 pending" })).toHaveAttribute(
+      "href",
+      "/committees/requests",
+    );
+
+    const queues = screen.getByRole("region", { name: "Needs attention" });
+    expect(
+      within(queues).getByRole("link", { name: /Pending review 4 open/ }),
+    ).toHaveAttribute("href", "/committees/requests");
+    expect(
+      within(queues).getByRole("link", { name: /Eligibility flags 2 open/ }),
+    ).toHaveAttribute("href", "/admin/eligibility-flags");
+    // Empty queues are left out.
+    expect(
+      within(queues).queryByRole("link", { name: /Upload discrepancies/ }),
+    ).not.toBeInTheDocument();
+
+    const committees = screen.getByRole("region", { name: "Most open seats" });
+    expect(committees).toHaveTextContent(/Gates ED 9\s*LD 3/);
+    expect(
+      screen.queryByRole("region", { name: "My committees" }),
+    ).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Recent reports" })).getByText(/No reports yet/)).toBeInTheDocument();
+  });
+
+  it("hides the Admin shortcuts while a Developer acts as a Leader", () => {
+    renderHome(adminSummary, PrivilegeLevel.Leader);
+
+    expect(
+      screen.queryByRole("region", { name: "Needs attention" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "4 pending" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/^Countywide · 2 committees/)).toBeInTheDocument();
+  });
+
+  it("says all clear when every review queue is empty", () => {
+    renderHome(
+      {
+        ...adminSummary,
+        reviewQueues: { pendingReview: 0, eligibilityFlags: 0, discrepancies: 0 },
+      },
+      PrivilegeLevel.Admin,
+    );
+
+    const queues = screen.getByRole("region", { name: "Needs attention" });
+    expect(within(queues).getByText(/All clear/)).toBeInTheDocument();
+    expect(within(queues).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  it("names the View all link for screen readers", () => {
+    renderHome(leaderSummary, PrivilegeLevel.Leader);
+    expect(
+      screen.getByRole("link", { name: "View all committees" }),
+    ).toHaveAttribute("href", "/committees");
+  });
+
+  it("gives a Leader with no assignments the empty-scope panel", () => {
+    const summary: HomeSummary = {
+      ...leaderSummary,
+      committees: {
+        ...leaderSummary.committees!,
+        jurisdictions: [],
+        summary: { ...SUMMARY, edCount: 0, vacant: 0, pendingCount: 0 },
+        top: [],
+        firstPending: null,
+      },
+    };
+    renderHome(summary, PrivilegeLevel.Leader);
+
+    expect(
+      screen.getByRole("heading", { name: "No committees to show" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/no committees assigned for the 2026–2028 term/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/open seats/)).not.toBeInTheDocument();
+  });
+
+  it("tells a user without committee access how to get it", () => {
+    renderHome({ kind: "basic", reports: [] }, PrivilegeLevel.ReadAccess);
+
+    expect(
+      screen.getByRole("heading", { name: "No committee access yet" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("search", { name: "Find a voter" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Recent reports" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("jurisdictionLabel", () => {
+  it("names each town, with its LD when narrowed", () => {
+    expect(
+      jurisdictionLabel([
+        { cityTown: "ROCHESTER", legDistrict: 17 },
+        { cityTown: "NORTH CHILI", legDistrict: null },
+      ]),
+    ).toBe("Rochester LD 17, North Chili");
+  });
+});
