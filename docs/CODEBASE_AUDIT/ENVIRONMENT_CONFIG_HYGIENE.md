@@ -64,7 +64,7 @@ Analysis of environment variable management, secrets handling, configuration con
 | `R2_BUCKET_NAME` | Yes | Yes | Match |
 | `POSTGRES_PRISMA_URL` | Yes | Yes | Match |
 | `NODE_ENV` | Yes | **Missing** | PM2 sets it via ecosystem.config.js |
-| `R2_ENDPOINT` | **No** | Yes | Missing from example |
+| `R2_ENDPOINT` | Yes (optional) | Yes | Optional override; local value equals the default |
 | `R2_TOKEN` | **No** | Yes | Missing from example |
 | `POSTGRES_USER/PASSWORD/DB/PORT/HOST` | **No** | Yes (separate vars) | Example uses flat URL; .env uses interpolation |
 
@@ -108,11 +108,13 @@ The frontend `.env.example` lists `PDF_SERVER_URL` as the report-server URL, but
 
 **Recommendation:** Add PostHog variables to `.env.example` with a comment noting they are optional (analytics).
 
-#### 5. `R2_ENDPOINT` Not in .env.example
+#### 5. `R2_ENDPOINT` (resolved)
 
-The report-server `.env` sets `R2_ENDPOINT` but it's not in `.env.example`. The `s3Utils.ts` reads `R2_ENDPOINT` via `process.env.R2_ENDPOINT!`. If unset, the S3 client gets `undefined` as the endpoint.
-
-**Recommendation:** Add `R2_ENDPOINT` to both `.env.example` files.
+The report-server `.env` sets `R2_ENDPOINT`. An earlier version of this audit said `s3Utils.ts` read it; it didn't.
+Both `s3Utils.ts` files built the endpoint from `R2_ACCOUNT_ID` and ignored `R2_ENDPOINT`. They now use
+`R2_ENDPOINT` when it's set and non-empty, and otherwise `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`. Both
+`.env.example` files list it as optional. Vercel and the Terraform report-server template don't set it, and the
+local report-server value equals the default.
 
 #### 6. `R2_TOKEN` Not Documented
 
@@ -237,7 +239,7 @@ PDF_SERVER_URL=http://localhost:8080
 
 ### Immediate
 1. Remove all commented-out production credentials from `.env` files
-2. Add missing variables to `.env.example` files (PostHog, R2_ENDPOINT, SENTRY_AUTH_TOKEN)
+2. Add missing variables to `.env.example` files (PostHog, SENTRY_AUTH_TOKEN). `R2_ENDPOINT` is done.
 3. Add `CALLBACK_URL` and `PDF_SERVER_URL` to their respective active `.env` files
 4. Expand `env.js` to validate all critical server env vars
 

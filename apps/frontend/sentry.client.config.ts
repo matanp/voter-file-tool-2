@@ -4,8 +4,13 @@
 
 import * as Sentry from "@sentry/nextjs";
 
+// Off unless NEXT_PUBLIC_SENTRY_DSN is set (Vercel production and preview set
+// it), so local, test and offline runs don't report to the production project.
+const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+
 Sentry.init({
-  dsn: "https://2c7ab9dad1f7cb61adb538c482757b57@o4508554176233472.ingest.us.sentry.io/4508554177675264",
+  dsn,
+  enabled: Boolean(dsn),
 
   // Add optional integrations for additional features
   integrations: [

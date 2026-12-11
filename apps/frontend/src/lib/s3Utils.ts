@@ -22,7 +22,11 @@ for (const [key, value] of Object.entries(requiredEnvVars)) {
   }
 }
 
-const R2_ENDPOINT = `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+// Cloudflare R2 unless R2_ENDPOINT points at another S3-compatible store
+// (e.g. a local rclone server).
+const R2_ENDPOINT = process.env.R2_ENDPOINT
+  ? process.env.R2_ENDPOINT
+  : `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
 
 // Initialize S3 client for R2
 const s3 = new S3Client({
