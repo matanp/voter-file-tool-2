@@ -7,6 +7,7 @@ import { act, render } from "@testing-library/react";
 
 import { ReportStatusTracker } from "~/app/components/ReportStatusTracker";
 import { trackReportRequested } from "~/lib/analytics";
+import { fetchJsonResponse, installFetchMock } from "../../utils/mocks";
 
 const mockCapture = jest.fn<void, unknown[]>();
 jest.mock("posthog-js", () => ({
@@ -25,6 +26,7 @@ jest.mock("ably/react", () => ({
   ),
   useChannel: (_channel: string, listener: Listener) => {
     mockListener = listener;
+    return { channel: { attach: () => Promise.resolve(null) } };
   },
 }));
 jest.mock("~/lib/ably", () => ({
@@ -42,7 +44,13 @@ const events = (name: string) =>
   mockCapture.mock.calls.filter(([event]) => event === name);
 
 describe("ReportStatusTracker analytics", () => {
-  beforeEach(() => mockCapture.mockClear());
+  beforeEach(() => {
+    mockCapture.mockClear();
+    // The catch-up check after attaching finds the report still running.
+    installFetchMock(() =>
+      Promise.resolve(fetchJsonResponse({ status: "PROCESSING", url: null })),
+    );
+  });
 
   it("records a failure once, with the requested report's type", async () => {
     trackReportRequested("job-1", { type: "voterList", format: "pdf" });
