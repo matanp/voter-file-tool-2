@@ -691,6 +691,75 @@ describePg("Replacements paired with Exit Reports (PostgreSQL)", () => {
       });
     });
 
+    it("attributes a rewrite to the original reporter when the candidate has no submitter", async () => {
+      const out = await member({
+        voter: "OUTR",
+        status: "ACTIVE",
+        seatNumber: 1,
+        exitReportedAt: new Date("2026-08-01T09:30:00.000Z"),
+        exitReportedById: ADMIN_ID,
+        exitReportedKind: "RESIGNATION",
+      });
+      const cand = await member({
+        voter: "CANDR",
+        status: "SUBMITTED",
+        submissionMetadata: { removeMemberId: "OUTR" },
+      });
+
+      await runMigrationData();
+
+      expect(await read(out.id)).toMatchObject({
+        exitReportedById: ADMIN_ID,
+        exitReportedKind: "REMOVAL",
+        removalReason: "OTHER",
+        replacementMembershipId: cand.id,
+      });
+      const audits = await prisma.auditLog.findMany({
+        where: { action: "MEMBER_EXIT_REPORTED", entityId: out.id },
+      });
+      expect(audits.map((a) => a.userId)).toEqual([ADMIN_ID]);
+    });
+
+    it("leaves an incomplete report unpaired and unchanged when a rewrite has nobody to attribute it to", async () => {
+      const reportedAt = new Date("2026-08-01T09:30:00.000Z");
+      const out = await member({
+        voter: "OUTN",
+        status: "ACTIVE",
+        seatNumber: 1,
+        exitReportedAt: reportedAt,
+        exitReportedKind: "RESIGNATION",
+      });
+      const cand = await member({
+        voter: "CANDN",
+        status: "SUBMITTED",
+        submissionMetadata: { removeMemberId: "OUTN" },
+      });
+      await prisma.auditLog.create({
+        data: {
+          id: "audit-candn",
+          userId: LEADER_ID,
+          userRole: PrivilegeLevel.Leader,
+          action: "MEMBER_SUBMITTED",
+          entityType: "CommitteeMembership",
+          entityId: cand.id,
+        },
+      });
+
+      await runMigrationData();
+
+      expect(await read(out.id)).toMatchObject({
+        exitReportedAt: reportedAt,
+        exitReportedById: null,
+        exitReportedKind: "RESIGNATION",
+        removalReason: null,
+        replacementMembershipId: null,
+      });
+      expect((await read(cand.id)).submissionMetadata).toEqual({});
+      const audits = await prisma.auditLog.findMany();
+      expect(audits).toHaveLength(1);
+      expect(audits[0]).toMatchObject({ id: "audit-candn", metadata: null });
+    });
+
     it("leaves a migrated replacement acceptable exactly as before: REMOVED, Other", async () => {
       const out = await member({ voter: "OUTM", status: "ACTIVE", seatNumber: 1 });
       const cand = await member({
