@@ -61,7 +61,7 @@ for p in $ports; do
 done
 
 C=vft-postgres-1
-docker ps --format '{{.Names}}' | grep -qx "$C" || die "$C is not running (pnpm dev starts it, or: docker compose up -d from the repo root)"
+docker ps --format '{{.Names}}' | grep -qx "$C" || die "$C is not running (pnpm dev from the repo root starts it)"
 U=$(docker exec $C printenv POSTGRES_USER)
 P=$(docker exec $C printenv POSTGRES_PASSWORD)
 D=${DB:-$(docker exec $C printenv POSTGRES_DB)}
