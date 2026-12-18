@@ -533,6 +533,7 @@ const ADMIN_EXIT_REPORT: PendingExitReport = {
   kind: "RESIGNATION",
   reportedAt: REPORTED_AT,
   isOwnReport: false,
+  complete: true,
   replacement: null,
   reportedBy: { id: "u-1", name: "Lee Leader" },
   removalReason: null,
@@ -552,6 +553,7 @@ const LEADER_EXIT_REPORT: PendingExitReport = {
   kind: "RESIGNATION",
   reportedAt: REPORTED_AT,
   isOwnReport: true,
+  complete: true,
   letter: null,
   replacement: null,
 };

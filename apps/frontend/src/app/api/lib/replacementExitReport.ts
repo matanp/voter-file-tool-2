@@ -20,6 +20,7 @@ import { ACTIVE_MEMBERSHIP_STATUS } from "~/app/api/lib/committeeValidation";
 import {
   fileExitReport,
   pairExitReportWithReplacement,
+  reportedExit,
 } from "~/app/api/lib/membershipExit";
 import {
   exitReportedAuditValue,
@@ -78,7 +79,8 @@ export type OutgoingMemberProblem = { status: 409 | 422; error: string };
 /**
  * The outgoing member must be ACTIVE here, and its pending report (if any) the
  * one the Leader saw. Without a pending report, the request must carry the
- * exit. Pairing (already paired with someone else) is checked separately, after
+ * exit. A pending report filed before its details were required can't be
+ * accepted as it stands, so the request must rewrite it. Pairing (already paired with someone else) is checked separately, after
  * the retry check.
  */
 export function outgoingMemberProblem(
@@ -115,8 +117,14 @@ export function outgoingMemberProblem(
   ) {
     return { status: 409, error: MEMBER_CHANGED_MESSAGE };
   }
+  if (!request.exitReport && reportedExit(outgoing).kind === "incomplete") {
+    return { status: 422, error: INCOMPLETE_REPORT_NEEDS_UPDATE_MESSAGE };
+  }
   return null;
 }
+
+export const INCOMPLETE_REPORT_NEEDS_UPDATE_MESSAGE =
+  "The report on the member being replaced is missing details. Update it with this replacement.";
 
 /**
  * A conditional write on the outgoing member lost a race. Thrown inside the

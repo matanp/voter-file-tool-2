@@ -145,6 +145,7 @@ describe("PendingExitReportItem letter", () => {
     reportedAt: "2026-10-30T15:04:05.678Z",
     replacement: null,
     isOwnReport: true,
+    complete: true,
     letter: LETTER,
   };
 

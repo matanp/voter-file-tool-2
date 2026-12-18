@@ -14,6 +14,7 @@ import {
 import type { PendingExitReport } from "~/lib/validations/committee";
 import { VOTER_NAME_SELECT } from "~/lib/personName";
 import { letterSummaryOf } from "~/lib/resignationLetter";
+import { reportedExit } from "~/app/api/lib/membershipExit";
 
 /** A membership row carrying a pending Exit Report, in any term. */
 const exitReportOnRow = {
@@ -99,6 +100,7 @@ export function toPendingExitReport(
     kind: m.exitReportedKind,
     reportedAt: m.exitReportedAt.toISOString(),
     isOwnReport: m.exitReportedById === viewer.userId,
+    complete: reportedExit(m).kind === "ok",
     // Everyone who sees a pending report may open its letter (ticket 08 decision 4).
     letter: letterSummaryOf(m),
     replacement: candidate

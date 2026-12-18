@@ -38,6 +38,7 @@ describe("toPendingExitReport", () => {
       kind: "REMOVAL",
       reportedAt: reportedAt.toISOString(),
       isOwnReport: false,
+      complete: true,
       letter: null,
       replacement: null,
       reportedBy: { id: "leader-1", name: "Leader One" },
@@ -56,6 +57,24 @@ describe("toPendingExitReport", () => {
     expect(report).toMatchObject({ isOwnReport: true, kind: "REMOVAL" });
     expect(report).not.toHaveProperty("reportedBy");
     expect(report).not.toHaveProperty("removalNotes");
+  });
+
+  it("marks a report missing its kind's details incomplete, for a Leader too", () => {
+    const viewer = { userId: "leader-2", isAdmin: false };
+    expect(
+      toPendingExitReport(row({ removalReason: null }), viewer)?.complete,
+    ).toBe(false);
+    expect(
+      toPendingExitReport(
+        row({
+          exitReportedKind: "RESIGNATION",
+          removalReason: null,
+          resignationDateReceived: new Date("2026-10-28"),
+          resignationMethod: null,
+        }),
+        viewer,
+      )?.complete,
+    ).toBe(false);
   });
 
   it("names the candidate of a replacement it is paired with", () => {

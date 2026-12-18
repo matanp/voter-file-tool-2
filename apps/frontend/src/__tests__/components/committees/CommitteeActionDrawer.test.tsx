@@ -1345,6 +1345,7 @@ describe("CommitteeActionDrawer: submission roles", () => {
             kind: "RESIGNATION",
             reportedAt: "2026-10-30T15:04:05.678Z",
             isOwnReport: true,
+            complete: true,
             replacement: null,
             letter: null,
           },
@@ -1404,6 +1405,7 @@ describe("CommitteeActionDrawer: submission roles", () => {
             kind: "RESIGNATION",
             reportedAt: "2026-10-30T15:04:05.678Z",
             isOwnReport: true,
+            complete: true,
             replacement: null,
             letter: { fileName: "letter.pdf", contentType: "application/pdf" },
           },
@@ -1423,6 +1425,68 @@ describe("CommitteeActionDrawer: submission roles", () => {
         "The attached letter (letter.pdf) stays if it is still a resignation.",
       ) as string,
     );
+  });
+
+  it("makes the Leader rewrite a pending report that is missing details", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/committee/exit-instructions": [{ body: { text: null } }],
+      "/api/committee/requestAdd": [{ body: { success: true, message: "ok" } }],
+    });
+    const { onComplete } = renderDrawer({
+      role: PrivilegeLevel.Leader,
+      action: { kind: "replace-member", committee: REF, memberId: "V-SEATED" },
+      committeeDetail: {
+        ...detail(),
+        pendingExitReports: [
+          {
+            membershipId: "m-seated",
+            voterRecordId: "V-SEATED",
+            firstName: "Sam",
+            lastName: "Seated",
+            seatNumber: 1,
+            kind: "RESIGNATION",
+            reportedAt: "2026-10-30T15:04:05.678Z",
+            isOwnReport: true,
+            complete: false,
+            replacement: null,
+            letter: null,
+          },
+        ],
+      },
+    });
+
+    await searchAndSelect();
+    await within(drawer()).findByText("Eligibility Snapshot");
+    await userEvent.click(continueButton());
+    await userEvent.click(continueButton());
+
+    expect(drawer()).toHaveTextContent(/That report is missing details/);
+    expect(within(drawer()).queryByLabelText(/Update the report/)).not.toBeInTheDocument();
+    expect(continueButton()).toBeDisabled();
+    await userEvent.click(within(drawer()).getByLabelText("Should be removed"));
+    await chooseSelectOption(
+      within(drawer()).getByLabelText(/^Reason/),
+      "Deceased",
+    );
+    await userEvent.click(continueButton());
+    await userEvent.click(
+      within(drawer()).getByRole("button", { name: "Submit candidate" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      await within(dialog).findByRole("button", {
+        name: "I understand, submit replacement",
+      }),
+    );
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalled());
+    expect(bodyOf(callsTo(fetchMock, "/api/committee/requestAdd")[0])).toMatchObject({
+      removeMemberId: "V-SEATED",
+      existingExitReportedAt: "2026-10-30T15:04:05.678Z",
+      exitReport: { kind: "REMOVAL", removalReason: "DECEASED" },
+    });
   });
 
   it("blocks a second replacement for a member already being replaced", async () => {
@@ -1446,6 +1510,7 @@ describe("CommitteeActionDrawer: submission roles", () => {
             kind: "REMOVAL",
             reportedAt: "2026-10-30T15:04:05.678Z",
             isOwnReport: false,
+            complete: true,
             letter: null,
             replacement: {
               membershipId: "m-other",

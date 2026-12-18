@@ -848,6 +848,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
             kind: "REMOVAL",
             reportedAt: "2025-03-01T12:00:00.000Z",
             isOwnReport: true,
+            complete: true,
             letter: null,
             replacement: {
               membershipId: "m-pending",
@@ -961,6 +962,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
           kind: "RESIGNATION",
           reportedAt: REPORTED_AT.toISOString(),
           isOwnReport: true,
+          complete: true,
           letter: null,
           replacement: null,
         },

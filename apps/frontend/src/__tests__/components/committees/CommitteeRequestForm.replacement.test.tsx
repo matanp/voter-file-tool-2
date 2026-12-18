@@ -56,6 +56,7 @@ function pendingReportOn(voterRecordId: string): PendingExitReport {
     kind: "RESIGNATION",
     reportedAt: REPORTED_AT,
     isOwnReport: true,
+    complete: true,
     replacement: null,
     letter: null,
   } satisfies PendingExitReport;
@@ -136,6 +137,22 @@ describe("CommitteeRequestForm replacement", () => {
       existingExitReportedAt: REPORTED_AT,
     });
     expect(body).not.toHaveProperty("exitReport");
+  });
+
+  it("rewrites a pending report that is missing details to a removal (Other)", async () => {
+    const body = await submitReplacement([
+      { ...pendingReportOn(OUTGOING_ID), complete: false },
+    ]);
+
+    expect(body).toMatchObject({
+      removeMemberId: OUTGOING_ID,
+      existingExitReportedAt: REPORTED_AT,
+      exitReport: {
+        kind: "REMOVAL",
+        removalReason: "OTHER",
+        removalNotes: "Replacement request",
+      },
+    });
   });
 
   it("files a removal (Other) when the outgoing member has no pending report", async () => {
