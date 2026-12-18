@@ -4,9 +4,10 @@ import { z } from "zod";
 import { PrivilegeLevel } from "@prisma/client";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { withPrivilege, type SessionWithUser } from "~/app/api/lib/withPrivilege";
+import { REPORT_TITLE_MAX_LENGTH } from "~/lib/validations/reports";
 
 const updateReportSchema = z.object({
-  title: z.string().optional(),
+  title: z.string().trim().min(1).max(REPORT_TITLE_MAX_LENGTH).optional(),
   description: z.string().optional(),
   public: z.boolean().optional(),
 });
