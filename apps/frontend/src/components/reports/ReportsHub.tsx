@@ -1,82 +1,25 @@
 "use client";
 
-import React, {
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import Link from "next/link";
-import { PrivilegeLevel, ReportType } from "@prisma/client";
-import {
-  AlertCircle,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  FileText,
-  Loader2,
-  RotateCw,
-  XCircle,
-} from "lucide-react";
+import { useCallback, useContext, useRef, useState } from "react";
+import { PrivilegeLevel } from "@prisma/client";
+import { AlertCircle, ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Button } from "~/components/ui/button";
 import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
-import { StatusBadge } from "~/components/ui/status-badge";
 import { StatusPanel } from "~/components/ui/status-panel";
-import {
-  RowActionMenu,
-  type RowActionMenuItem,
-} from "~/components/ui/row-action-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "~/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "~/components/ui/alert-dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
 import { toast } from "~/components/ui/use-toast";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { useHasMounted } from "~/hooks/useHasMounted";
-import { track } from "~/lib/analytics";
+import { useReportJobsPoll } from "~/hooks/useReportJobsPoll";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
 import type {
   HubReport,
-  ReportJobsStatus,
   ReportsHubData,
   ReportsHubFilter,
 } from "~/lib/reportsHub";
-import { formatReportType } from "./reportUtils";
-import { reportFormHref } from "./reportTypeLinks";
 import { NewReportMenu } from "./NewReportMenu";
-
-/** How often to check job statuses: often while one runs, else for jobs started elsewhere. */
-const POLL_RUNNING_MS = 5000;
-const POLL_IDLE_MS = 30000;
-
-/**
- * The user's job signature, from the light status endpoint (no rows or
- * files), so polling doesn't re-sign every file in the list.
- */
-async function fetchJobsSignature(): Promise<string> {
-  const response = await fetch("/api/reports/status");
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const body = (await response.json()) as ReportJobsStatus;
-  return body.signature;
-}
+import { ReportRow, type RowHandlers } from "./ReportRow";
+import { RenameReportDialog } from "./RenameReportDialog";
+import { DeleteReportDialog } from "./DeleteReportDialog";
 
 const FILTER_LABELS: Record<ReportsHubFilter, string> = {
   all: "All",
@@ -84,247 +27,6 @@ const FILTER_LABELS: Record<ReportsHubFilter, string> = {
   public: "Public",
   failed: "Failed",
 };
-
-export function formatFileSize(bytes: number | null): string | null {
-  if (!bytes) return null;
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-/**
- * Drops the " - November 18, 2026" the report forms append to default
- * names; the row has its own date column.
- */
-export function shortReportTitle(title: string): string {
-  return title.replace(/\s+-\s+[A-Z][a-z]+ \d{1,2}, \d{4}$/, "");
-}
-
-function formatRowDate(iso: string, now: Date): string {
-  const date = new Date(iso);
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-  });
-}
-
-/**
- * The app route that signs the file's URL on each click, so a link on a page
- * left open never goes stale. `inline` opens it in the tab instead of saving.
- */
-export function reportFileHref(id: string, inline = false): string {
-  return `/api/reports/${id}/file${inline ? "?disposition=inline" : ""}`;
-}
-
-function StatusGlyph({ status }: { status: HubReport["status"] }) {
-  if (status === "COMPLETED") {
-    return (
-      <span className="h-2 w-2 rounded-full bg-success-solid" aria-hidden />
-    );
-  }
-  if (status === "FAILED") {
-    return <XCircle className="h-4 w-4 text-danger-solid" aria-hidden />;
-  }
-  return (
-    <Loader2 className="h-4 w-4 animate-spin text-info-solid" aria-hidden />
-  );
-}
-
-type RowHandlers = {
-  onRename: (report: HubReport, trigger: HTMLButtonElement | null) => void;
-  onDelete: (report: HubReport, trigger: HTMLButtonElement | null) => void;
-  onTogglePublic: (report: HubReport) => void;
-};
-
-function trackOpened(report: HubReport, via: "download" | "view") {
-  track("report_downloaded", {
-    report_type: report.reportType,
-    // Lowercase, as report_requested's format is.
-    format: (report.fileType ?? "unknown").toLowerCase(),
-    via,
-    ms_since_request: Date.now() - new Date(report.requestedAt).getTime(),
-  });
-}
-
-function ReportRow({
-  report,
-  canTogglePublic,
-  handlers,
-}: {
-  report: HubReport;
-  canTogglePublic: boolean;
-  handlers: RowHandlers;
-}) {
-  const hasMounted = useHasMounted();
-  const typeLabel = formatReportType(report.reportType);
-  const fullTitle = report.title?.trim()
-    ? report.title
-    : `Untitled ${typeLabel}`;
-  const title = shortReportTitle(fullTitle);
-  // "Committee Roster" titled "Committee Roster - Nov 7" needn't say its type twice.
-  const showType = title.toLowerCase() !== typeLabel.toLowerCase();
-  const size = formatFileSize(report.fileSize);
-  const isImport = report.reportType === ReportType.VoterImport;
-  const canOpenFile =
-    report.status === "COMPLETED" && !isImport && report.fileType !== null;
-  const retryHref =
-    report.status === "FAILED" ? reportFormHref(report.reportType) : null;
-
-  const items: RowActionMenuItem[] = [];
-  if (canOpenFile && report.fileType !== "XLSX") {
-    items.push({
-      key: "open",
-      label: "Open in new tab",
-      onSelect: () => {
-        trackOpened(report, "view");
-        window.open(reportFileHref(report.id, true), "_blank", "noopener");
-      },
-    });
-  }
-  if (report.mine && report.status === "COMPLETED") {
-    items.push({
-      key: "rename",
-      label: "Rename",
-      onSelect: (trigger) => handlers.onRename(report, trigger),
-    });
-    if (canTogglePublic) {
-      items.push({
-        key: "visibility",
-        label: report.public ? "Make private" : "Make public",
-        onSelect: () => handlers.onTogglePublic(report),
-      });
-    }
-  }
-  if (
-    report.mine &&
-    report.status !== "PENDING" &&
-    report.status !== "PROCESSING"
-  ) {
-    items.push({
-      key: "delete",
-      label: "Delete",
-      onSelect: (trigger) => handlers.onDelete(report, trigger),
-    });
-  }
-
-  return (
-    <li className="flex items-center gap-3 border-b border-slate-100 px-4 py-1.5 last:border-b-0 hover:bg-slate-50 md:min-h-[2.5625rem]">
-      <span className="grid w-4 shrink-0 place-items-center">
-        <StatusGlyph status={report.status} />
-      </span>
-      <div className="min-w-0 flex-1 md:flex md:items-center md:gap-4">
-        <div className="flex min-w-0 items-center gap-2 md:flex-1">
-          <p className="truncate text-sm font-medium" title={fullTitle}>
-            {title}
-          </p>
-          {report.public && <StatusBadge tone="neutral">Public</StatusBadge>}
-          {report.author && (
-            <span className="hidden truncate text-xs text-muted-foreground md:inline">
-              by {report.author}
-            </span>
-          )}
-        </div>
-        {/* Fixed height so badge rows match plain ones; on phones the type goes last, where it can truncate. */}
-        <div className="mt-0.5 flex h-5 min-w-0 items-center gap-x-2 text-xs text-muted-foreground md:mt-0 md:h-auto md:shrink-0 md:gap-x-4">
-          <span
-            className={cn(
-              "order-last truncate md:order-none md:w-44",
-              !showType && "hidden md:inline-block",
-              // Phones have room for one of type and author; who made it matters more.
-              report.author && "max-md:hidden",
-            )}
-          >
-            {showType ? typeLabel : null}
-          </span>
-          <span className="flex shrink-0 items-center gap-2 md:w-32">
-            {report.status === "COMPLETED" ? (
-              isImport ? (
-                report.importStats && (
-                  <span
-                    className="truncate tabular-nums"
-                    title={`${report.importStats.recordsCreated.toLocaleString()} created, ${report.importStats.recordsUpdated.toLocaleString()} updated`}
-                  >
-                    {report.importStats.recordsProcessed.toLocaleString()}{" "}
-                    records
-                  </span>
-                )
-              ) : (
-                <>
-                  {report.fileType && (
-                    <span className="rounded border px-1 font-mono text-[10px] leading-4">
-                      {report.fileType}
-                    </span>
-                  )}
-                  {size && <span className="tabular-nums">{size}</span>}
-                </>
-              )
-            ) : report.status === "FAILED" ? (
-              <StatusBadge tone="danger">Failed</StatusBadge>
-            ) : (
-              <StatusBadge tone="info">Generating…</StatusBadge>
-            )}
-          </span>
-          {/* Local time zone: filled in after hydration, the column keeps its width meanwhile. */}
-          <span className="shrink-0 tabular-nums md:w-24 md:text-right">
-            {hasMounted ? formatRowDate(report.requestedAt, new Date()) : null}
-          </span>
-          {report.author && (
-            <span className="order-last truncate md:hidden">
-              by {report.author}
-            </span>
-          )}
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        {canOpenFile ? (
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="h-7 w-7 p-0 text-xs md:w-28 md:px-3"
-          >
-            {/* The route answers `attachment`, so the tab stays on /reports. */}
-            <a
-              href={reportFileHref(report.id)}
-              aria-label={`Download ${fullTitle}`}
-              onClick={() => trackOpened(report, "download")}
-            >
-              <Download className="h-3.5 w-3.5 md:mr-1.5" aria-hidden />
-              <span className="max-md:hidden">Download</span>
-            </a>
-          </Button>
-        ) : retryHref ? (
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="h-7 w-7 p-0 text-xs md:w-28 md:px-3"
-          >
-            <Link
-              href={retryHref}
-              aria-label={`Try again: open the ${typeLabel} form`}
-            >
-              <RotateCw className="h-3.5 w-3.5 md:mr-1.5" aria-hidden />
-              <span className="max-md:hidden">Try again</span>
-            </Link>
-          </Button>
-        ) : (
-          <span className="w-7 md:w-28" aria-hidden />
-        )}
-        {items.length > 0 ? (
-          <RowActionMenu
-            label={`More actions for ${fullTitle}`}
-            items={items}
-            className="h-7 w-7"
-          />
-        ) : (
-          <span className="w-7" aria-hidden />
-        )}
-      </div>
-    </li>
-  );
-}
 
 function emptyCopy(filter: ReportsHubFilter): { title: string; body: string } {
   switch (filter) {
@@ -367,11 +69,16 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
   const [page, setPage] = useState(initial.page);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
-  const [renaming, setRenaming] = useState<HubReport | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [deleting, setDeleting] = useState<HubReport | null>(null);
-  const [busy, setBusy] = useState(false);
-  const returnFocus = useRef<HTMLButtonElement | null>(null);
+  /**
+   * The rename or delete dialog. Closing keeps the report and the row's
+   * trigger, so the closing dialog keeps its text and can refocus the trigger.
+   */
+  const [dialog, setDialog] = useState<{
+    kind: "rename" | "delete";
+    open: boolean;
+    report: HubReport;
+    trigger: HTMLButtonElement | null;
+  } | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
   // The latest request wins, so a slow poll can't overwrite a newer filter.
   const requestSeq = useRef(0);
@@ -432,118 +139,51 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
     }
   };
 
-  // Poll the cheap jobs endpoint; reload the list only when a job started,
-  // finished or failed (here or in another tab).
-  const running = data.counts.running > 0;
-  const signature = useRef("");
-  signature.current = data.jobsSignature;
-  const checkJobs = useCallback(() => {
-    if (document.visibilityState !== "visible") return;
-    fetchJobsSignature()
-      .then((latest) => {
-        if (latest !== signature.current) void reload();
-      })
-      .catch((err) => console.error("Error checking report jobs:", err));
-  }, [reload]);
-  useEffect(() => {
-    const id = setInterval(checkJobs, running ? POLL_RUNNING_MS : POLL_IDLE_MS);
-    return () => clearInterval(id);
-  }, [running, checkJobs]);
+  // Reload the list only when a job started, finished or failed.
+  useReportJobsPoll({
+    signature: data.jobsSignature,
+    running: data.counts.running > 0,
+    onChange: () => void reload(),
+  });
 
-  // Coming back from a report form in another tab: show what changed.
-  useEffect(() => {
-    const onVisible = () => checkJobs();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [checkJobs]);
-
-  const mutate = async (
-    report: HubReport,
-    init: RequestInit,
-    messages: { success: string; failure: string },
-  ): Promise<boolean> => {
-    setBusy(true);
+  const togglePublic = async (report: HubReport) => {
+    const failure = "Couldn't change who can see the report";
     try {
-      const response = await fetch(`/api/reports/${report.id}`, init);
+      const response = await fetch(`/api/reports/${report.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ public: !report.public }),
+      });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      toast({ title: messages.success, variant: "success" });
-      // Close the dialog now; the list catches up when the reload lands.
-      void reload();
-      return true;
-    } catch (err) {
-      console.error(messages.failure, err);
       toast({
-        title: messages.failure,
+        title: report.public ? "Report is now private" : "Report is now public",
+        variant: "success",
+      });
+      void reload();
+    } catch (err) {
+      console.error(failure, err);
+      toast({
+        title: failure,
         description: "Try again in a moment.",
         variant: "destructive",
       });
-      return false;
-    } finally {
-      setBusy(false);
     }
   };
-
-  const patch = (body: object): RequestInit => ({
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
 
   const handlers: RowHandlers = {
-    onRename: (report, trigger) => {
-      returnFocus.current = trigger;
-      setRenameValue(report.title ?? "");
-      setRenaming(report);
-    },
-    onDelete: (report, trigger) => {
-      returnFocus.current = trigger;
-      setDeleting(report);
-    },
-    onTogglePublic: (report) => {
-      void mutate(report, patch({ public: !report.public }), {
-        success: report.public
-          ? "Report is now private"
-          : "Report is now public",
-        failure: "Couldn't change who can see the report",
-      });
-    },
+    onRename: (report, trigger) =>
+      setDialog({ kind: "rename", open: true, report, trigger }),
+    onDelete: (report, trigger) =>
+      setDialog({ kind: "delete", open: true, report, trigger }),
+    onTogglePublic: (report) => void togglePublic(report),
   };
-
-  const submitRename = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!renaming) return;
-    const title = renameValue.trim();
-    if (!title || title === renaming.title) {
-      setRenaming(null);
-      return;
-    }
-    const ok = await mutate(renaming, patch({ title }), {
-      success: "Report renamed",
-      failure: "Couldn't rename the report",
-    });
-    if (ok) setRenaming(null);
+  const closeDialog = (open: boolean) => {
+    if (!open) setDialog((d) => d && { ...d, open: false });
   };
-
-  const confirmDelete = async () => {
-    if (!deleting) return;
-    const ok = await mutate(
-      deleting,
-      { method: "DELETE" },
-      { success: "Report deleted", failure: "Couldn't delete the report" },
-    );
-    if (ok) {
-      // The row and its menu are gone; don't send focus to a detached node.
-      returnFocus.current = null;
-      setDeleting(null);
-    }
-  };
-
-  const restoreFocus = (event: Event) => {
-    if (returnFocus.current?.isConnected) {
-      event.preventDefault();
-      returnFocus.current.focus();
-    }
-    returnFocus.current = null;
+  // Close now; the list catches up when the reload lands.
+  const dialogDone = () => {
+    closeDialog(false);
+    void reload();
   };
 
   const { counts } = data;
@@ -692,78 +332,20 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
         </nav>
       )}
 
-      <Dialog
-        open={renaming !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy) setRenaming(null);
-        }}
-      >
-        <DialogContent onCloseAutoFocus={restoreFocus} className="sm:max-w-md">
-          <form onSubmit={(e) => void submitRename(e)} className="space-y-4">
-            <DialogHeader>
-              <DialogTitle>Rename report</DialogTitle>
-              <DialogDescription>
-                The new name shows in this list.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-1.5">
-              <Label htmlFor="report-rename">Name</Label>
-              <Input
-                id="report-rename"
-                value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
-                maxLength={200}
-                autoFocus
-              />
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setRenaming(null)}
-                disabled={busy}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={busy || !renameValue.trim()}>
-                Save
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <AlertDialog
-        open={deleting !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy) setDeleting(null);
-        }}
-      >
-        <AlertDialogContent onCloseAutoFocus={restoreFocus}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this report?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleting
-                ? `"${shortReportTitle(deleting.title?.trim() ? deleting.title : formatReportType(deleting.reportType))}" will be removed from your reports. This can't be undone.`
-                : null}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={busy}
-              onClick={(event) => {
-                // Stay open until the delete lands, so a failure can be retried.
-                event.preventDefault();
-                void confirmDelete();
-              }}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <RenameReportDialog
+        report={dialog?.kind === "rename" ? dialog.report : null}
+        open={dialog?.kind === "rename" && dialog.open}
+        onOpenChange={closeDialog}
+        onDone={dialogDone}
+        returnFocusTo={dialog?.trigger ?? null}
+      />
+      <DeleteReportDialog
+        report={dialog?.kind === "delete" ? dialog.report : null}
+        open={dialog?.kind === "delete" && dialog.open}
+        onOpenChange={closeDialog}
+        onDone={dialogDone}
+        returnFocusTo={dialog?.trigger ?? null}
+      />
     </section>
   );
 }

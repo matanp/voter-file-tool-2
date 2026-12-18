@@ -247,23 +247,7 @@ describe("ReportsHub rows", () => {
     } as Response);
   }
 
-  it("checks job statuses while one runs, without reloading if nothing changed", async () => {
-    jest.useFakeTimers();
-    jest
-      .mocked(global.fetch)
-      .mockImplementation(() => statusResponse("running|1"));
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
-
-    await act(async () => {
-      jest.advanceTimersByTime(5000);
-    });
-
-    expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(jest.mocked(global.fetch).mock.calls[0]![0]).toBe(
-      "/api/reports/status",
-    );
-  });
-
+  // The interval and visibility rules are tested in hooks/useReportJobsPoll.test.ts.
   it("reloads the list when a running job finishes", async () => {
     jest.useFakeTimers();
     jest
@@ -280,29 +264,6 @@ describe("ReportsHub rows", () => {
     });
 
     expect(global.fetch).toHaveBeenCalledWith("/api/reports?filter=all&page=1");
-  });
-
-  it("checks less often when nothing is generating", async () => {
-    jest.useFakeTimers();
-    render(
-      withPrivilege(
-        PrivilegeLevel.Leader,
-        <ReportsHub
-          initial={hubData({
-            reports: [report({ id: "done" })],
-            counts: { total: 1, running: 0, failed: 0 },
-          })}
-        />,
-      ),
-    );
-    await act(async () => {
-      jest.advanceTimersByTime(29000);
-    });
-    expect(global.fetch).not.toHaveBeenCalled();
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-    });
-    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
   it("points to the failed jobs that All doesn't pin", async () => {
@@ -394,6 +355,22 @@ describe("ReportsHub row actions", () => {
     expect(await screen.findByText("Vacancy Report")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(global.fetch).toHaveBeenCalledWith("/api/reports?filter=all&page=1");
+  });
+
+  it("returns focus to the row's menu button when the rename is cancelled", async () => {
+    render(
+      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
+    );
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "More actions for Vacancy Report - November 18, 2026",
+      }),
+    ).toHaveFocus();
   });
 
   it("asks before deleting, and keeps the dialog open if the delete fails", async () => {
