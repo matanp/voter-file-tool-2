@@ -45,7 +45,6 @@ function report(overrides: Partial<HubReport>): HubReport {
     mine: true,
     author: null,
     requestedAt: "2026-11-18T15:00:00.000Z",
-    presignedUrl: "https://files.example/r.pdf",
     importStats: null,
     ...overrides,
   };
@@ -100,7 +99,6 @@ describe("ReportsHub rows", () => {
         title: "Sign-In Sheet - November 21, 2026",
         reportType: "SignInSheet",
         status: "PROCESSING",
-        presignedUrl: null,
         fileType: null,
         fileSize: null,
       }),
@@ -109,7 +107,6 @@ describe("ReportsHub rows", () => {
         title: null,
         reportType: "ChangesReport",
         status: "FAILED",
-        presignedUrl: null,
         fileType: null,
         fileSize: null,
       }),
@@ -162,6 +159,47 @@ describe("ReportsHub rows", () => {
     expect(within(row).getByText("345 KB")).toBeInTheDocument();
   });
 
+  it("offers no download until the file's type is known", () => {
+    render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <ReportsHub
+          initial={hubData({
+            reports: [report({ id: "done", fileType: null })],
+          })}
+        />,
+      ),
+    );
+
+    expect(
+      screen.queryByRole("link", { name: /^Download/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens a PDF inline in a new tab through the file route", async () => {
+    const open = jest.spyOn(window, "open").mockImplementation(() => null);
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "More actions for Vacancy Report - November 18, 2026",
+      }),
+    );
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Open in new tab" }),
+    );
+
+    expect(open).toHaveBeenCalledWith(
+      "/api/reports/done/file?disposition=inline",
+      "_blank",
+      "noopener",
+    );
+    expect(mockCapture).toHaveBeenCalledWith(
+      "report_downloaded",
+      expect.objectContaining({ via: "view" }),
+    );
+  });
+
   it("offers Try again on a failed job, linking to that report's form", () => {
     render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
 
@@ -183,15 +221,16 @@ describe("ReportsHub rows", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("records a download with the report's type and format", async () => {
-    jest
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => undefined);
+  it("downloads through the file route and records it with the report's type and format", async () => {
     render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    const link = screen.getByRole("link", {
+      name: "Download Countywide roster",
+    });
+    expect(link).toHaveAttribute("href", "/api/reports/shared/file");
+    // jsdom can't navigate; the click is only for the analytics event.
+    link.addEventListener("click", (event) => event.preventDefault());
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Download Countywide roster" }),
-    );
+    await userEvent.click(link);
 
     expect(mockCapture).toHaveBeenCalledWith("report_downloaded", {
       report_type: "CommitteeReport",

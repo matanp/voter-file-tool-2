@@ -1,6 +1,7 @@
-import { JobStatus, type Prisma, type ReportType } from "@prisma/client";
+import { JobStatus, ReportType, type Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma";
-import { getFileMetadata, getPresignedReadUrl } from "~/lib/s3Utils";
+import { getFileMetadata } from "~/lib/s3Utils";
+import { formatReportType } from "~/components/reports/reportUtils";
 import {
   isVoterImportMetadata,
   type VoterImportMetadata,
@@ -34,7 +35,6 @@ export type HubReport = {
   /** Who generated it, shown only on other people's public reports. */
   author: string | null;
   requestedAt: string;
-  presignedUrl: string | null;
   importStats: VoterImportMetadata | null;
 };
 
@@ -110,21 +110,76 @@ function pinnedStatuses(filter: ReportsHubFilter): JobStatus[] {
   return [...RUNNING, JobStatus.FAILED];
 }
 
+/**
+ * The finished reports a user can see: their own, and other people's public
+ * ones. The list (`finishedWhere`) and the file route (`findReportFile`) both
+ * start from this, so they can't disagree about who sees what.
+ */
+function visibleFinishedWhere(userId: string): Prisma.ReportWhereInput {
+  return {
+    deleted: false,
+    status: JobStatus.COMPLETED,
+    OR: [{ generatedById: userId }, { public: true }],
+  };
+}
+
 function finishedWhere(
   filter: ReportsHubFilter,
   userId: string,
 ): Prisma.ReportWhereInput | null {
-  const base = { deleted: false, status: JobStatus.COMPLETED };
   switch (filter) {
     case "all":
-      return { ...base, OR: [{ generatedById: userId }, { public: true }] };
+      return visibleFinishedWhere(userId);
     case "mine":
-      return { ...base, generatedById: userId };
+      return { deleted: false, status: JobStatus.COMPLETED, generatedById: userId };
     case "public":
-      return { ...base, public: true };
+      return { deleted: false, status: JobStatus.COMPLETED, public: true };
     case "failed":
       return null;
   }
+}
+
+const CONTENT_TYPES: Record<string, string> = {
+  PDF: "application/pdf",
+  XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  CSV: "text/csv",
+};
+
+/** A report's stored file, and what to call it when it's served. */
+export type ReportFile = {
+  key: string;
+  /** The title, or the type's label when untitled, plus the extension. */
+  fileName: string;
+  contentType: string | null;
+};
+
+/**
+ * The file of a report the user can see (`visibleFinishedWhere`), or null if
+ * there's none: not theirs and not public, deleted, unfinished or file-less.
+ * Voter imports are left out, as the list offers no file for them.
+ */
+export async function findReportFile(
+  userId: string,
+  reportId: string,
+): Promise<ReportFile | null> {
+  const report = await prisma.report.findFirst({
+    where: {
+      ...visibleFinishedWhere(userId),
+      id: reportId,
+      fileKey: { not: null },
+      ReportType: { not: ReportType.VoterImport },
+    },
+    select: { title: true, ReportType: true, fileType: true, fileKey: true },
+  });
+  if (!report?.fileKey) return null;
+  const fileType = fileTypeFrom(report.fileType, null, report.fileKey);
+  const title = report.title?.trim();
+  const base = title ? title : formatReportType(report.ReportType);
+  return {
+    key: report.fileKey,
+    fileName: fileType ? `${base}.${fileType.toLowerCase()}` : base,
+    contentType: fileType ? (CONTENT_TYPES[fileType] ?? null) : null,
+  };
 }
 
 function fileTypeFrom(
@@ -151,16 +206,12 @@ async function toHubReport(
   report: ReportWithAuthor,
   userId: string,
 ): Promise<HubReport> {
-  let presignedUrl: string | null = null;
   let fileSize: number | null = null;
   let contentType: string | null = null;
+  // The file itself is served by GET /api/reports/[id]/file, signed on click.
   if (report.fileKey && report.status === JobStatus.COMPLETED) {
     try {
-      const [url, meta] = await Promise.all([
-        getPresignedReadUrl(report.fileKey),
-        getFileMetadata(report.fileKey),
-      ]);
-      presignedUrl = url;
+      const meta = await getFileMetadata(report.fileKey);
       fileSize = meta?.size ?? null;
       contentType = meta?.contentType ?? null;
     } catch (error) {
@@ -179,7 +230,6 @@ async function toHubReport(
     mine,
     author: mine ? null : (report.generatedBy.name ?? report.generatedBy.email),
     requestedAt: report.requestedAt.toISOString(),
-    presignedUrl,
     importStats: isVoterImportMetadata(report.metadata, report.ReportType)
       ? report.metadata
       : null,

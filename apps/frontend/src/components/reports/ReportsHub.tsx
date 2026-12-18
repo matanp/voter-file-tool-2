@@ -109,14 +109,12 @@ function formatRowDate(iso: string, now: Date): string {
   });
 }
 
-/** Asks for a download; a cross-origin URL may open in the tab instead. */
-function downloadFile(url: string, title: string, fileType: string | null) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${title}.${(fileType ?? "pdf").toLowerCase()}`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+/**
+ * The app route that signs the file's URL on each click, so a link on a page
+ * left open never goes stale. `inline` opens it in the tab instead of saving.
+ */
+export function reportFileHref(id: string, inline = false): string {
+  return `/api/reports/${id}/file${inline ? "?disposition=inline" : ""}`;
 }
 
 function StatusGlyph({ status }: { status: HubReport["status"] }) {
@@ -169,7 +167,7 @@ function ReportRow({
   const size = formatFileSize(report.fileSize);
   const isImport = report.reportType === ReportType.VoterImport;
   const canOpenFile =
-    report.status === "COMPLETED" && !isImport && Boolean(report.presignedUrl);
+    report.status === "COMPLETED" && !isImport && report.fileType !== null;
   const retryHref =
     report.status === "FAILED" ? reportFormHref(report.reportType) : null;
 
@@ -180,7 +178,7 @@ function ReportRow({
       label: "Open in new tab",
       onSelect: () => {
         trackOpened(report, "view");
-        window.open(report.presignedUrl!, "_blank", "noopener");
+        window.open(reportFileHref(report.id, true), "_blank", "noopener");
       },
     });
   }
@@ -281,17 +279,20 @@ function ReportRow({
       <div className="flex shrink-0 items-center gap-1">
         {canOpenFile ? (
           <Button
+            asChild
             variant="outline"
             size="sm"
             className="h-7 w-7 p-0 text-xs md:w-28 md:px-3"
-            aria-label={`Download ${fullTitle}`}
-            onClick={() => {
-              trackOpened(report, "download");
-              downloadFile(report.presignedUrl!, fullTitle, report.fileType);
-            }}
           >
-            <Download className="h-3.5 w-3.5 md:mr-1.5" aria-hidden />
-            <span className="max-md:hidden">Download</span>
+            {/* The route answers `attachment`, so the tab stays on /reports. */}
+            <a
+              href={reportFileHref(report.id)}
+              aria-label={`Download ${fullTitle}`}
+              onClick={() => trackOpened(report, "download")}
+            >
+              <Download className="h-3.5 w-3.5 md:mr-1.5" aria-hidden />
+              <span className="max-md:hidden">Download</span>
+            </a>
           </Button>
         ) : retryHref ? (
           <Button

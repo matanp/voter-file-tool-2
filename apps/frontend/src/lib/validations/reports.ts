@@ -21,3 +21,13 @@ export const reportsHubQuerySchema = z.object({
 });
 
 export type ReportsHubQuery = z.infer<typeof reportsHubQuerySchema>;
+
+/**
+ * Query for GET /api/reports/[id]/file. `inline` opens the file in the tab,
+ * `attachment` (the default) saves it. A bad value falls back to the default.
+ */
+export const reportFileQuerySchema = z.object({
+  disposition: z.enum(["attachment", "inline"]).catch("attachment"),
+});
+
+export type ReportFileQuery = z.infer<typeof reportFileQuerySchema>;
