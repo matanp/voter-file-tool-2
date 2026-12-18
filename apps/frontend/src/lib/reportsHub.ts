@@ -58,7 +58,11 @@ export type ReportsHubData = {
    */
   jobsSignature: string;
   counts: {
-    /** Everything under "All": the user's reports plus other people's public ones. */
+    /**
+     * The reports the user can use or is waiting on: their own completed and
+     * running ones, plus other people's public completed ones. Failed jobs
+     * are left out; they're counted in `failed`.
+     */
     total: number;
     running: number;
     failed: number;
@@ -131,7 +135,11 @@ function finishedWhere(
     case "all":
       return visibleFinishedWhere(userId);
     case "mine":
-      return { deleted: false, status: JobStatus.COMPLETED, generatedById: userId };
+      return {
+        deleted: false,
+        status: JobStatus.COMPLETED,
+        generatedById: userId,
+      };
     case "public":
       return { deleted: false, status: JobStatus.COMPLETED, public: true };
     case "failed":
@@ -258,7 +266,12 @@ export async function loadReportsHub(
 
   const mineWhere = { generatedById: userId, deleted: false };
   const [mineTotal, othersPublic, reportCount, jobs] = await Promise.all([
-    prisma.report.count({ where: mineWhere }),
+    prisma.report.count({
+      where: {
+        ...mineWhere,
+        status: { in: [...RUNNING, JobStatus.COMPLETED] },
+      },
+    }),
     prisma.report.count({
       where: {
         deleted: false,

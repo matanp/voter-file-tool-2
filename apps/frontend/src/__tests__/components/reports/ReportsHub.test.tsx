@@ -393,6 +393,12 @@ describe("ReportsHub row actions", () => {
     );
     await openMenu();
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    // Several rows can read "Vacancy Report": the format and date say which.
+    expect(
+      within(screen.getByRole("alertdialog")).getByText(
+        /^"Vacancy Report" \(PDF, Nov 18(, 2026)?\) will be removed/,
+      ),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     expect(global.fetch).toHaveBeenCalledWith(

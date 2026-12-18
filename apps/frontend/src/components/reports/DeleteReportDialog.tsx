@@ -13,9 +13,10 @@ import {
 } from "~/components/ui/alert-dialog";
 import { toast } from "~/components/ui/use-toast";
 import { useApiDelete } from "~/hooks/useApiMutation";
+import { useHasMounted } from "~/hooks/useHasMounted";
 import type { HubReport } from "~/lib/reportsHub";
 import { formatReportType } from "./reportUtils";
-import { shortReportTitle } from "./ReportRow";
+import { formatRowDate, shortReportTitle } from "./ReportRow";
 
 /**
  * Asks before deleting one of the user's reports. Stays open on failure so
@@ -36,6 +37,7 @@ export function DeleteReportDialog({
   /** The row's "⋯" trigger, unless the row was just deleted. */
   returnFocusTo: HTMLButtonElement | null;
 }) {
+  const hasMounted = useHasMounted();
   const remove = useApiDelete("/api/reports");
   const busy = remove.loading;
   // The row and its menu are gone after a delete; don't focus a stale node.
@@ -58,6 +60,8 @@ export function DeleteReportDialog({
     }
   };
 
+  // Several rows can share a name, so say which one: its format and date.
+  // The date is local time, so only after mount, as the row does.
   const name = report
     ? shortReportTitle(
         report.title?.trim()
@@ -65,6 +69,13 @@ export function DeleteReportDialog({
           : formatReportType(report.reportType),
       )
     : "";
+  const details = report
+    ? [
+        report.fileType,
+        hasMounted ? formatRowDate(report.requestedAt, new Date()) : null,
+      ].filter(Boolean)
+    : [];
+  const which = details.length > 0 ? ` (${details.join(", ")})` : "";
 
   return (
     <AlertDialog
@@ -86,7 +97,7 @@ export function DeleteReportDialog({
           <AlertDialogTitle>Delete this report?</AlertDialogTitle>
           <AlertDialogDescription>
             {report
-              ? `"${name}" will be removed from your reports. This can't be undone.`
+              ? `"${name}"${which} will be removed from your reports. This can't be undone.`
               : null}
           </AlertDialogDescription>
         </AlertDialogHeader>
