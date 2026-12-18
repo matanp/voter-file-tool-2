@@ -77,6 +77,8 @@ function withPrivilege(actingPrivilege: PrivilegeLevel, node: React.ReactNode) {
 }
 
 beforeEach(() => {
+  // The hub writes its filter and page to the URL, and reads them on mount.
+  window.history.replaceState(null, "", "/reports");
   mockCapture.mockReset();
   jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
     const userIdx = PRIVILEGE_ORDER.indexOf(user);
@@ -301,6 +303,7 @@ describe("ReportsHub rows", () => {
       totalPages: 3,
       reportCount: 60,
     };
+    window.history.replaceState(null, "", "/reports?filter=failed");
     const { rerender } = render(
       withPrivilege(
         PrivilegeLevel.Leader,
@@ -309,13 +312,11 @@ describe("ReportsHub rows", () => {
     );
     expect(screen.getByText("1–1 of 60 failed")).toBeInTheDocument();
 
+    window.history.replaceState(null, "", "/reports");
     rerender(
       withPrivilege(
         PrivilegeLevel.Leader,
-        <ReportsHub
-          key="all"
-          initial={hubData({ ...page, filter: "all" })}
-        />,
+        <ReportsHub key="all" initial={hubData({ ...page, filter: "all" })} />,
       ),
     );
     expect(screen.getByText("1–1 of 60 finished")).toBeInTheDocument();
@@ -333,6 +334,83 @@ describe("ReportsHub rows", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("follows a navigation to /reports while mounted, and drops the old filter's request", async () => {
+    let answerMine: (response: Response) => void = () => undefined;
+    jest.mocked(global.fetch).mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          answerMine = resolve;
+        }),
+    );
+    const { rerender } = render(
+      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Mine" }));
+    expect(screen.getByRole("button", { name: "Mine" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // The header's Reports link: the server sends All, page 1 again, as new data.
+    window.history.replaceState(null, "", "/reports");
+    rerender(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <ReportsHub
+          initial={hubData({
+            reports: [report({ id: "fresh", title: "Fresh from the server" })],
+          })}
+        />,
+      ),
+    );
+
+    const expectAll = () => {
+      expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(screen.getByText("Fresh from the server")).toBeInTheDocument();
+      expect(
+        screen.getByRole("list", { name: "Reports" }).parentElement,
+      ).toHaveAttribute("aria-busy", "false");
+    };
+    expectAll();
+
+    await act(async () => {
+      answerMine({
+        ok: true,
+        json: () =>
+          Promise.resolve(
+            hubData({
+              filter: "mine",
+              reports: [report({ id: "stale", title: "Stale" })],
+            }),
+          ),
+      } as Response);
+    });
+    expectAll();
+    expect(screen.queryByText("Stale")).not.toBeInTheDocument();
+  });
+
+  it("follows the URL when Back restores older data than it", () => {
+    window.history.replaceState(null, "", "/reports?filter=mine&page=2");
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    expect(screen.getByRole("button", { name: "Mine" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/reports?filter=mine&page=2",
+    );
+  });
+
+  it("doesn't load again when the URL matches the server's data", () => {
+    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("says when there are no reports yet", () => {

@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useContext, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { PrivilegeLevel } from "@prisma/client";
 import { AlertCircle, ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { PageHeader } from "~/components/layout/PageHeader";
@@ -12,6 +19,7 @@ import { GlobalContext } from "~/components/providers/GlobalContext";
 import { useApiPatch } from "~/hooks/useApiMutation";
 import { useReportJobsPoll } from "~/hooks/useReportJobsPoll";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
+import { reportsHubQuerySchema } from "~/lib/validations/reports";
 import type {
   HubReport,
   ReportsHubData,
@@ -84,6 +92,22 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
   // The latest request wins, so a slow poll can't overwrite a newer filter.
   const requestSeq = useRef(0);
 
+  // A link to /reports (the header's) keeps this mounted and only passes a new
+  // `initial`, so show that instead of the filter and page the user had.
+  const [shownInitial, setShownInitial] = useState(initial);
+  if (initial !== shownInitial) {
+    setShownInitial(initial);
+    setData(initial);
+    setFilter(initial.filter);
+    setPage(initial.page);
+    setLoading(false);
+    setError(false);
+  }
+  // Also drop a request still in flight for the old filter or page.
+  useLayoutEffect(() => {
+    requestSeq.current++;
+  }, [initial]);
+
   const load = useCallback(
     async (
       next: { filter: ReportsHubFilter; page: number },
@@ -114,6 +138,18 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
     },
     [],
   );
+
+  // Back from another page restores the URL the chips wrote, but the router's
+  // cached `initial` from before them. The URL wins.
+  useEffect(() => {
+    const url = reportsHubQuerySchema.parse(
+      Object.fromEntries(new URLSearchParams(window.location.search)),
+    );
+    if (url.filter === initial.filter && url.page === initial.page) return;
+    setFilter(url.filter);
+    setPage(url.page);
+    void load(url);
+  }, [initial, load]);
 
   const current = useRef({ filter, page });
   current.current = { filter, page };
