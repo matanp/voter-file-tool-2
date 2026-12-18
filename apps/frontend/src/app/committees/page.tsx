@@ -21,10 +21,64 @@ import {
 } from "~/app/api/lib/committeeValidation";
 import { CommitteeWorkspace } from "./workspace/CommitteeWorkspace";
 import { CommitteeWorkspaceSkeleton } from "./workspace/CommitteeWorkspaceSkeleton";
+import { loadWorkspaceSeed } from "./workspace/loadWorkspaceSeed";
+import { parseWorkspaceUrlState } from "./workspace/workspaceUrlState";
 
 export const dynamic = "force-dynamic";
 
-const CommitteeLists = async () => {
+type SearchParams = Record<string, string | string[] | undefined>;
+
+/**
+ * The committees workspace with its first view's data: waits for the grid, and
+ * streams the first committee's detail after it.
+ */
+const SeededCommitteeWorkspace = async ({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) => {
+  const [session, activeTerm, params] = await Promise.all([
+    getServerSession(),
+    getActiveTerm(),
+    searchParams,
+  ]);
+  const seed = await loadWorkspaceSeed({
+    user: session?.user,
+    termId: activeTerm.id,
+    url: parseWorkspaceUrlState({
+      get: (name) => [params[name]].flat()[0] ?? null,
+    }),
+  });
+  // Leaders assigned a single city/LD scope start with it applied.
+  const initialScope =
+    session?.user?.privilegeLevel === PrivilegeLevel.Leader && seed
+      ? singleCommitteeScope(seed.grid.filters.legDistricts)
+      : null;
+  return (
+    <CommitteeWorkspace
+      termLabel={activeTerm.label}
+      initialScope={initialScope}
+      seed={seed}
+    />
+  );
+};
+
+const CommitteeLists = async ({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) => {
+  // Committees workspace (plan §6): a server-side switch, never derived from
+  // actingPrivilege. A top-level branch — the workspace does not wrap
+  // CommitteeSelector. Ticket 16 makes it unconditional and deletes the flag.
+  if (process.env.COMMITTEES_WORKSPACE === "1") {
+    return (
+      <Suspense fallback={<CommitteeWorkspaceSkeleton />}>
+        <SeededCommitteeWorkspace searchParams={searchParams} />
+      </Suspense>
+    );
+  }
+
   const permissions = await getServerSession();
 
   const isAdminUser = hasPrivilegeFor(
@@ -66,20 +120,6 @@ const CommitteeLists = async () => {
     privilegeLevel === PrivilegeLevel.Leader
       ? singleCommitteeScope(committeeLists)
       : null;
-
-  // Committees workspace (plan §6): a server-side switch, never derived from
-  // actingPrivilege. A top-level branch — the workspace does not wrap
-  // CommitteeSelector. Ticket 16 makes it unconditional and deletes the flag.
-  if (process.env.COMMITTEES_WORKSPACE === "1") {
-    return (
-      <Suspense fallback={<CommitteeWorkspaceSkeleton />}>
-        <CommitteeWorkspace
-          termLabel={activeTerm.label}
-          initialScope={initialScope}
-        />
-      </Suspense>
-    );
-  }
 
   const dropdownLists = await prisma.dropdownLists.findFirst({});
 

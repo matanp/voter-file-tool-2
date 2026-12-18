@@ -98,6 +98,20 @@ export function legDistrictsForTown(
   return Array.from(lds).sort((a, b) => a - b);
 }
 
+/** The URL's town and LD, each ignored (null) when outside the caller's scope. */
+export function scopedUrlFilters(
+  url: { town: string | null; ld: number | null },
+  scope: RosterFilters,
+): { town: string | null; ld: number | null } {
+  const town =
+    url.town !== null && scope.towns.includes(url.town) ? url.town : null;
+  const ld =
+    url.ld !== null && legDistrictsForTown(scope, town).includes(url.ld)
+      ? url.ld
+      : null;
+  return { town, ld };
+}
+
 /**
  * Corrections that bring URL state back inside what the caller can see, once
  * the whole grid has loaded: a town or LD outside the caller's scope is
@@ -111,16 +125,9 @@ export function reconcileUrlState(
   visible: EdRollup[],
 ): { committee?: null; town?: null; ld?: null } | null {
   const patch: { committee?: null; town?: null; ld?: null } = {};
-  const townValid = url.town === null || scope.towns.includes(url.town);
-  if (!townValid) {
-    patch.town = null;
-  }
-  if (
-    url.ld !== null &&
-    !legDistrictsForTown(scope, townValid ? url.town : null).includes(url.ld)
-  ) {
-    patch.ld = null;
-  }
+  const { town, ld } = scopedUrlFilters(url, scope);
+  if (town !== url.town) patch.town = null;
+  if (ld !== url.ld) patch.ld = null;
   if (
     url.committeeId !== null &&
     !visible.some((r) => r.committeeListId === url.committeeId)
