@@ -21,6 +21,7 @@ import { useApiQuery } from "~/hooks/useApiQuery";
 import {
   type CommitteeRequestData,
   type CommitteeRequestResponse,
+  type PendingExitReport,
   committeeDetailResponseSchema,
 } from "~/lib/validations/committee";
 import type { EligibilityPreflightResponse } from "~/lib/eligibilityPreflight";
@@ -53,41 +54,49 @@ const pendingExitReportsResponseSchema = committeeDetailResponseSchema.pick({
 });
 
 type PendingExitReportsResponse = {
-  pendingExitReports: { voterRecordId: string; reportedAt: string }[];
+  pendingExitReports: Pick<
+    PendingExitReport,
+    "voterRecordId" | "reportedAt" | "complete"
+  >[];
 };
 
 /**
- * The outgoing member's pending Exit Report time from a committee detail
- * payload, or null when that member has none.
+ * The outgoing member's pending Exit Report from a committee detail payload,
+ * or null when that member has none.
  */
-function pendingExitReportedAt(
+function pendingExitReportOf(
   detail: PendingExitReportsResponse | null,
   voterRecordId: string,
-): string | null {
+): { reportedAt: string; complete: boolean } | null {
   return (
     detail?.pendingExitReports.find(
       (report) => report.voterRecordId === voterRecordId,
-    )?.reportedAt ?? null
+    ) ?? null
   );
 }
+
+/** What accepting a replacement always recorded before ticket 09. */
+const LEGACY_REPLACEMENT_EXIT = {
+  kind: "REMOVAL",
+  removalReason: "OTHER",
+  removalNotes: "Replacement request",
+} as const;
 
 /**
  * A replacement's outgoing half (ticket 09). With a pending report on the
  * outgoing member, the replacement pairs with it as reported. Otherwise it
  * files one: this legacy form doesn't ask why they're leaving, so it reports
- * what accepting a replacement always recorded before, removal, Other. The
- * workspace's Replace member asks.
+ * what accepting a replacement always recorded before, removal, Other. A
+ * pending report missing its details can't be accepted as it stands, so it is
+ * rewritten to that too. The workspace's Replace member asks.
  */
 function replacementExitBody(
-  existingExitReportedAt: string | null,
+  existing: { reportedAt: string; complete: boolean } | null,
 ): Pick<CommitteeRequestData, "exitReport" | "existingExitReportedAt"> {
-  if (existingExitReportedAt) return { existingExitReportedAt };
+  if (!existing) return { exitReport: LEGACY_REPLACEMENT_EXIT };
   return {
-    exitReport: {
-      kind: "REMOVAL",
-      removalReason: "OTHER",
-      removalNotes: "Replacement request",
-    },
+    existingExitReportedAt: existing.reportedAt,
+    ...(existing.complete ? {} : { exitReport: LEGACY_REPLACEMENT_EXIT }),
   };
 }
 
@@ -292,22 +301,22 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
     }
 
     try {
-      let existingExitReportedAt: string | null = null;
+      let existingReport: { reportedAt: string; complete: boolean } | null = null;
       if (requestRemoveMember && committeeListId != null) {
         try {
           const detail = await pendingExitReports.refetch(
             `/api/committee/${committeeListId}/detail`,
           );
-          existingExitReportedAt = pendingExitReportedAt(
+          existingReport = pendingExitReportOf(
             detail,
             requestRemoveMember.VRCNUM,
           );
         } catch {
-          existingExitReportedAt = null;
+          existingReport = null;
         }
       }
       const outgoingExit = requestRemoveMember
-        ? replacementExitBody(existingExitReportedAt)
+        ? replacementExitBody(existingReport)
         : {};
       await requestMutation.mutate({
         cityTown: city,

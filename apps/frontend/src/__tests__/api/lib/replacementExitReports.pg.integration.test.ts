@@ -479,6 +479,15 @@ describePg("Replacements paired with Exit Reports (PostgreSQL)", () => {
             entityId: cand1.id,
             metadata: { subject: { memberName: "Cand One" } },
           },
+          // Pending submissions left plain adds get no replacement in History.
+          ...[cand3, cand4a, cand4b].map((m) => ({
+            id: `audit-${m.voterRecordId.toLowerCase()}`,
+            userId: LEADER_ID,
+            userRole: PrivilegeLevel.Leader,
+            action: "MEMBER_SUBMITTED" as const,
+            entityType: "CommitteeMembership",
+            entityId: m.id,
+          })),
           {
             id: "audit-cand5-old",
             userId: LEADER_ID,
@@ -566,6 +575,9 @@ describePg("Replacements paired with Exit Reports (PostgreSQL)", () => {
       expect(metadataOf("audit-cand5-old")).toEqual({ removeMemberId: "OUT1" });
       expect(metadataOf("audit-cand5-named")).toEqual({ removeMemberId: "OUT2" });
       expect(metadataOf("audit-cand5-other-action")).toBeNull();
+      expect(metadataOf("audit-cand3")).toBeNull();
+      expect(metadataOf("audit-cand4a")).toEqual({ removeMemberId: "OUT4" });
+      expect(metadataOf("audit-cand4b")).toBeNull();
 
       // No submissionMetadata.removeMemberId is left on a pending row.
       const leftovers = await prisma.$queryRaw<Array<{ n: bigint }>>`
@@ -573,6 +585,110 @@ describePg("Replacements paired with Exit Reports (PostgreSQL)", () => {
         WHERE "status" = 'SUBMITTED' AND "submissionMetadata" ? 'removeMemberId'
       `;
       expect(Number(leftovers[0]?.n)).toBe(0);
+    });
+
+    it("rewrites a paired report missing its details to REMOVAL, Other, and audits it", async () => {
+      const out = await member({ voter: "OUTI", status: "ACTIVE", seatNumber: 1 });
+      const oldReportedAt = new Date("2026-08-01T09:30:00.123Z");
+      // A resignation filed before date and method were required, with a letter.
+      await prisma.committeeMembership.update({
+        where: { id: out.id },
+        data: {
+          exitReportedAt: oldReportedAt,
+          exitReportedById: ADMIN_ID,
+          exitReportedKind: "RESIGNATION",
+          removalNotes: "Said so at the meeting",
+          resignationLetterKey: "letters/x.pdf",
+          resignationLetterContentType: "application/pdf",
+          resignationLetterFileName: "x.pdf",
+        },
+      });
+      const cand = await member({
+        voter: "CANDI",
+        status: "SUBMITTED",
+        submittedById: LEADER_ID,
+        submissionMetadata: { removeMemberId: "OUTI" },
+      });
+      // A complete report on another member is paired as it is.
+      const outOk = await member({ voter: "OUTOK", status: "ACTIVE", seatNumber: 2 });
+      const okReportedAt = await prisma.$transaction((tx) =>
+        exits.fileExitReport(tx, outOk.id, REPORT),
+      );
+      await member({
+        voter: "CANDOK",
+        status: "SUBMITTED",
+        submissionMetadata: { removeMemberId: "OUTOK" },
+      });
+
+      await runMigrationData();
+
+      const rewritten = await read(out.id);
+      expect(rewritten).toMatchObject({
+        status: "ACTIVE",
+        exitReportedById: LEADER_ID,
+        exitReportedKind: "REMOVAL",
+        removalReason: "OTHER",
+        removalNotes: "Replacement request",
+        resignationDateReceived: null,
+        resignationMethod: null,
+        resignationLetterKey: null,
+        resignationLetterFileName: null,
+        replacementMembershipId: cand.id,
+      });
+      expect(rewritten.exitReportedAt!.getTime()).toBeGreaterThan(oldReportedAt.getTime());
+      expect(await read(outOk.id)).toMatchObject({
+        exitReportedAt: okReportedAt,
+        removalReason: "MOVED_OUT_OF_DISTRICT",
+      });
+
+      const audits = await prisma.auditLog.findMany({
+        where: { action: "MEMBER_EXIT_REPORTED" },
+      });
+      expect(audits).toHaveLength(1);
+      expect(audits[0]).toMatchObject({
+        userId: LEADER_ID,
+        userRole: PrivilegeLevel.Leader,
+        entityId: out.id,
+        timestamp: rewritten.exitReportedAt,
+        beforeValue: {
+          status: "ACTIVE",
+          exitReportedAt: oldReportedAt.toISOString(),
+          exitReportedKind: "RESIGNATION",
+          removalReason: null,
+          removalNotes: "Said so at the meeting",
+          resignationDateReceived: null,
+          resignationMethod: null,
+        },
+        afterValue: {
+          status: "ACTIVE",
+          exitReportedAt: rewritten.exitReportedAt!.toISOString(),
+          exitReportedKind: "REMOVAL",
+          removalReason: "OTHER",
+          removalNotes: "Replacement request",
+        },
+        metadata: expect.objectContaining({
+          reason: "replacement",
+          replacementMembershipId: cand.id,
+          updatedReport: true,
+        }) as unknown,
+      });
+
+      // Accepting it now records what acceptance did before the migration.
+      const result = await prisma.$transaction((tx) =>
+        confirmation.confirmSubmittedMembership(tx, {
+          membershipId: cand.id,
+          meetingRecordId,
+          actor: ACTOR,
+          maxSeats: 2,
+          membershipType: "APPOINTED",
+        }),
+      );
+      expect(result).toEqual({ kind: "accepted" });
+      expect(await read(out.id)).toMatchObject({
+        status: "REMOVED",
+        removalReason: "OTHER",
+        removalNotes: "Replacement request",
+      });
     });
 
     it("leaves a migrated replacement acceptable exactly as before: REMOVED, Other", async () => {

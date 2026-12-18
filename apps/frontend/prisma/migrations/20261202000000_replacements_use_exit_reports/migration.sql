@@ -77,12 +77,93 @@ FROM "_replacement_pairs" p
 WHERE m."id" = p.outgoing_id
   AND p.outgoing_reported_at IS NOT NULL;
 
+-- ...unless it was filed before its kind's details were required (SRS §6.5). Acceptance
+-- refuses such a report, so pairing with it as is would leave a replacement that can't be
+-- accepted, where acceptance used to record REMOVED / OTHER. Rewrite it to that, as the
+-- submitter, with a new report instant (a rewrite always gets one, so an Admin who saw the
+-- old report can't confirm the new fields), and audit it like the Replace flow's rewrite.
+-- A removal has no letter, so a letter on such a resignation is cleared.
+CREATE TEMP TABLE "_incomplete_rewrites" AS
+SELECT
+  m."id"                          AS outgoing_id,
+  p.candidate_id,
+  COALESCE(p.submitted_by_id, m."exitReportedById") AS actor_id,
+  p.submitted_by_id,
+  m."exitReportedAt"              AS old_reported_at,
+  m."exitReportedKind"            AS old_kind,
+  m."removalReason"               AS old_reason,
+  m."removalNotes"                AS old_notes,
+  m."resignationDateReceived"     AS old_date_received,
+  m."resignationMethod"           AS old_method,
+  date_trunc('milliseconds', clock_timestamp()) AS rewritten_at
+FROM "CommitteeMembership" m
+JOIN "_replacement_pairs" p ON p.outgoing_id = m."id"
+WHERE p.outgoing_reported_at IS NOT NULL
+  AND (
+    (m."exitReportedKind" = 'RESIGNATION'
+      AND (m."resignationDateReceived" IS NULL OR m."resignationMethod" IS NULL))
+    OR (m."exitReportedKind" = 'REMOVAL' AND m."removalReason" IS NULL)
+  );
+
+INSERT INTO "AuditLog"
+  ("id", "userId", "userRole", "action", "entityType", "entityId", "timestamp",
+   "beforeValue", "afterValue", "metadata")
+SELECT
+  gen_random_uuid()::text,
+  r.actor_id,
+  u."privilegeLevel",
+  'MEMBER_EXIT_REPORTED',
+  'CommitteeMembership',
+  r.outgoing_id,
+  r.rewritten_at,
+  jsonb_build_object(
+    'status', 'ACTIVE',
+    'exitReportedAt', to_char(r.old_reported_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'exitReportedKind', r.old_kind,
+    'removalReason', r.old_reason,
+    'removalNotes', r.old_notes,
+    'resignationDateReceived', to_char(r.old_date_received, 'YYYY-MM-DD'),
+    'resignationMethod', r.old_method
+  ),
+  jsonb_build_object(
+    'status', 'ACTIVE',
+    'exitReportedAt', to_char(r.rewritten_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'exitReportedKind', 'REMOVAL',
+    'removalReason', 'OTHER',
+    'removalNotes', 'Replacement request'
+  ),
+  jsonb_build_object(
+    'reason', 'replacement',
+    'replacementMembershipId', r.candidate_id,
+    'updatedReport', true,
+    'source', 'migration:20261202000000_replacements_use_exit_reports'
+  )
+FROM "_incomplete_rewrites" r
+JOIN "User" u ON u."id" = r.actor_id;
+
+UPDATE "CommitteeMembership" m
+SET
+  "exitReportedAt" = r.rewritten_at,
+  "exitReportedById" = r.submitted_by_id,
+  "exitReportedKind" = 'REMOVAL',
+  "resignationDateReceived" = NULL,
+  "resignationMethod" = NULL,
+  "removalReason" = 'OTHER',
+  "removalNotes" = 'Replacement request',
+  "resignationLetterKey" = NULL,
+  "resignationLetterContentType" = NULL,
+  "resignationLetterFileName" = NULL
+FROM "_incomplete_rewrites" r
+WHERE m."id" = r.outgoing_id;
+
 -- Committee History names the member a submission would replace. It read that from the
 -- candidate's current submissionMetadata and showed it on every MEMBER_SUBMITTED event for the
 -- membership (a resubmission included); it now reads each submission's audit row, where new
 -- submissions record it. Copy it onto every MEMBER_SUBMITTED row of such a membership that
--- lacks it, so History reads the same before and after. Every status, not only SUBMITTED:
--- accepted and rejected submissions show it too.
+-- lacks it, so History reads the same before and after: for decided submissions (accepted and
+-- rejected ones show it too), and for pending ones only when paired above. A pending
+-- submission left a plain add (its target no longer ACTIVE, or a later candidate for the same
+-- member) gets none, so History doesn't call it a replacement the Pending tab doesn't show.
 UPDATE "AuditLog" a
 SET "metadata" = COALESCE(a."metadata", '{}'::jsonb)
   || jsonb_build_object('removeMemberId', btrim(m."submissionMetadata" ->> 'removeMemberId'))
@@ -93,6 +174,10 @@ WHERE a."entityType" = 'CommitteeMembership'
   AND jsonb_typeof(m."submissionMetadata") = 'object'
   AND jsonb_typeof(m."submissionMetadata" -> 'removeMemberId') = 'string'
   AND btrim(m."submissionMetadata" ->> 'removeMemberId') <> ''
+  AND (
+    m."status" <> 'SUBMITTED'
+    OR m."id" IN (SELECT candidate_id FROM "_replacement_pairs")
+  )
   AND (a."metadata" IS NULL OR NOT (a."metadata" ? 'removeMemberId'));
 
 -- Pending submissions no longer carry removeMemberId: paired ones are on the outgoing row,
@@ -104,4 +189,5 @@ WHERE "status" = 'SUBMITTED'
   AND jsonb_typeof("submissionMetadata") = 'object'
   AND "submissionMetadata" ? 'removeMemberId';
 
+DROP TABLE "_incomplete_rewrites";
 DROP TABLE "_replacement_pairs";

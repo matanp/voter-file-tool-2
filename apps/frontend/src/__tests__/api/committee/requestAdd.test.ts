@@ -34,6 +34,7 @@ import {
 import { CLEARED_LETTER_FIELDS } from "~/lib/resignationLetter";
 import { MEMBER_PHONE_MESSAGE } from "~/lib/validations/committee";
 import { deleteObject } from "~/lib/s3Utils";
+import { INCOMPLETE_REPORT_NEEDS_UPDATE_MESSAGE } from "~/app/api/lib/replacementExitReport";
 import {
   mockAuthSession,
   mockHasPrivilege,
@@ -992,6 +993,55 @@ describe("/api/committee/requestAdd", () => {
       expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalledWith(
         expectAuditLogCreate({ action: "MEMBER_EXIT_REPORTED" }),
       );
+    });
+
+    it("refuses to pair with a pending report that is missing details (422)", async () => {
+      setup([
+        outgoingRow({
+          exitReportedAt: REPORTED_AT,
+          exitReportedKind: "RESIGNATION",
+          resignationDateReceived: null,
+          resignationMethod: null,
+        }),
+      ]);
+
+      const response = await POST(
+        createMockRequest(
+          replacementBody({
+            exitReport: undefined,
+            existingExitReportedAt: REPORTED_AT.toISOString(),
+          }),
+        ),
+      );
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        error: INCOMPLETE_REPORT_NEEDS_UPDATE_MESSAGE,
+      });
+      expect(prismaMock.committeeMembership.create).not.toHaveBeenCalled();
+      expect(outgoingUpdateMany()).toEqual([]);
+    });
+
+    it("pairs with a pending report that is missing details when the Leader rewrites it", async () => {
+      setup([
+        outgoingRow({
+          exitReportedAt: REPORTED_AT,
+          exitReportedKind: "REMOVAL",
+          removalReason: null,
+        }),
+      ]);
+
+      const response = await POST(
+        createMockRequest(
+          replacementBody({ existingExitReportedAt: REPORTED_AT.toISOString() }),
+        ),
+      );
+
+      expect(response.status).toBe(201);
+      expect(outgoingUpdateMany()[0]?.data).toMatchObject({
+        exitReportedKind: "RESIGNATION",
+        replacementMembershipId: CANDIDATE_ID,
+      });
     });
 
     it("rewrites every field of the pending report when the Leader updates it, and audits it", async () => {

@@ -1099,6 +1099,12 @@ export const pendingExitReportSchema = detailVoterSchema.extend({
   /** true when the caller filed it. */
   isOwnReport: z.boolean(),
   /**
+   * false for a report filed before its kind's details were required
+   * (SRS §6.5): it can't be confirmed, or accepted with a replacement, as it
+   * stands. A replacement must rewrite it instead of pairing with it as is.
+   */
+  complete: z.boolean(),
+  /**
    * The pending candidate this report is the outgoing half of (a
    * replacement), or null for a standalone report. Leader-visible, like a
    * Submission's `replacementFor`.

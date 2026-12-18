@@ -209,6 +209,10 @@ export function AddMemberFlow({
     : null;
   const [exitInput, setExitInput] = useState<ExitReportInput>(EMPTY_EXIT_REPORT);
   const [updateExisting, setUpdateExisting] = useState(false);
+  // A report filed before its details were required can't be accepted as it
+  // stands, so the replacement must rewrite it.
+  const mustUpdate = existingReport !== null && !existingReport.complete;
+  const rewriting = updateExisting || mustUpdate;
   const [confirmingExit, setConfirmingExit] = useState(false);
   useEffect(() => {
     if (isReplace) prefetchExitInstructions();
@@ -217,7 +221,7 @@ export function AddMemberFlow({
     ? undefined
     : existingReport === null
       ? { kind: "new", input: exitInput }
-      : updateExisting
+      : rewriting
         ? { kind: "update", reportedAt: existingReport.reportedAt, input: exitInput }
         : { kind: "keep", reportedAt: existingReport.reportedAt };
   const exitProblems =
@@ -544,20 +548,29 @@ export function AddMemberFlow({
               {formatInstantDateForDisplay(existingReport.reportedAt)}. The replacement
               uses that report; it isn&apos;t filed twice.
             </p>
-            <div className="flex items-start gap-2 rounded-md border p-3 text-sm">
-              <Checkbox
-                id={`${id}-update-exit`}
-                checked={updateExisting}
-                onCheckedChange={(v) => setUpdateExisting(v === true)}
-              />
-              <Label htmlFor={`${id}-update-exit`} className="leading-snug">
-                Update the report. Everything it says is replaced by what you
-                enter here.
+            {mustUpdate ? (
+              <p className="text-sm">
+                That report is missing details, so it can&apos;t be used as it is. Enter
+                them here; they replace everything it says.
                 {existingReport.letter &&
                   ` The attached letter (${existingReport.letter.fileName}) stays if it is still a resignation.`}
-              </Label>
-            </div>
-            {updateExisting && <ExitReportFields value={exitInput} onChange={setExitField} />}
+              </p>
+            ) : (
+              <div className="flex items-start gap-2 rounded-md border p-3 text-sm">
+                <Checkbox
+                  id={`${id}-update-exit`}
+                  checked={updateExisting}
+                  onCheckedChange={(v) => setUpdateExisting(v === true)}
+                />
+                <Label htmlFor={`${id}-update-exit`} className="leading-snug">
+                  Update the report. Everything it says is replaced by what you
+                  enter here.
+                  {existingReport.letter &&
+                    ` The attached letter (${existingReport.letter.fileName}) stays if it is still a resignation.`}
+                </Label>
+              </div>
+            )}
+            {rewriting && <ExitReportFields value={exitInput} onChange={setExitField} />}
           </>
         ) : (
           <>

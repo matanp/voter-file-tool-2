@@ -50,6 +50,7 @@ const REPORT: PendingExitReport = {
   kind: "REMOVAL",
   reportedAt: "2026-11-14T15:04:05.678Z",
   isOwnReport: false,
+  complete: true,
   reportedBy: { id: "u-1", name: "Pat Leader" },
   removalReason: null,
   removalNotes: "Moved out of the district",
