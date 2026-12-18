@@ -106,4 +106,81 @@ describe("Record search criteria builder, one Submit", () => {
     await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
     expect(nameValues(submittedRows())).toEqual({ firstName: ["Jane"] });
   });
+
+  it("prefills and runs a name passed in from the URL, once", async () => {
+    const handleSubmit = jest
+      .fn<Promise<void>, [SearchField[]]>()
+      .mockResolvedValue(undefined);
+    const { rerender } = renderWithVoterSearchProvider(
+      <VoterRecordSearch
+        {...createMockVoterRecordSearchProps({
+          handleSubmit,
+          mode: "simple",
+          initialQuickName: { firstName: "Jane", lastName: "Doe" },
+        })}
+      />,
+    );
+
+    await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+    expect(nameValues(firstCallArg<SearchField[]>(handleSubmit))).toEqual({
+      firstName: ["Jane"],
+      lastName: ["Doe"],
+    });
+    expect(screen.getByLabelText("First name")).toHaveValue("Jane");
+    expect(screen.getByLabelText("Last name")).toHaveValue("Doe");
+
+    rerender(
+      <VoterRecordSearch
+        {...createMockVoterRecordSearchProps({
+          handleSubmit,
+          mode: "simple",
+          initialQuickName: { firstName: "Jane", lastName: "Doe" },
+        })}
+      />,
+    );
+    expect(handleSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes only the deep-link names from the URL", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/recordsearch?firstName=Jane&lastName=Doe&qa_agent=1",
+    );
+    const handleSubmit = jest
+      .fn<Promise<void>, [SearchField[]]>()
+      .mockResolvedValue(undefined);
+    renderWithVoterSearchProvider(
+      <VoterRecordSearch
+        {...createMockVoterRecordSearchProps({
+          handleSubmit,
+          mode: "simple",
+          initialQuickName: { firstName: "Jane", lastName: "Doe" },
+        })}
+      />,
+    );
+
+    await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+    expect(window.location.pathname).toBe("/recordsearch");
+    expect(window.location.search).toBe("?qa_agent=1");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("waits for the session before running the URL name search", async () => {
+    const handleSubmit = jest
+      .fn<Promise<void>, [SearchField[]]>()
+      .mockResolvedValue(undefined);
+    renderWithVoterSearchProvider(
+      <VoterRecordSearch
+        {...createMockVoterRecordSearchProps({
+          handleSubmit,
+          mode: "simple",
+          isAuthenticated: false,
+          initialQuickName: { firstName: "Jane", lastName: "" },
+        })}
+      />,
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
 });

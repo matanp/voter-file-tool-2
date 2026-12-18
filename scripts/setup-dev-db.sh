@@ -12,7 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 FRONTEND_DIR="$WORKSPACE_ROOT/apps/frontend"
 ENV_FILE="$FRONTEND_DIR/.env"
-COMPOSE_FILE="$FRONTEND_DIR/docker-compose.yml"
+COMPOSE_FILE="$WORKSPACE_ROOT/compose.yaml"
 
 # Function to print colored messages
 print_info() {
@@ -108,10 +108,27 @@ if [[ ! -f "$ENV_FILE" ]]; then
 fi
 print_success ".env file found"
 
-# Load environment variables
-set -a
-source "$ENV_FILE"
-set +a
+compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
+
+# Read only the values this script needs. Never source the .env: it can hold
+# unkeyed lines (e.g. a pasted database URL) that the shell would print.
+env_value() {
+    local v
+    v=$(sed -nE "s/^(export[[:space:]]+)?$1=//p" "$ENV_FILE" | tail -n 1)
+    case $v in
+        \"*) v=${v#\"}; v=${v%%\"*} ;;
+        \'*) v=${v#\'}; v=${v%%\'*} ;;
+        *) v=$(printf '%s' "$v" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//') ;;
+    esac
+    printf '%s' "$v"
+}
+# Compose and Prisma prefer exported variables over the .env. Drop them, so that a
+# remote POSTGRES_PRISMA_URL or POSTGRES_HOST in the shell can't become the migration target.
+unset POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB POSTGRES_PORT POSTGRES_HOST POSTGRES_PRISMA_URL
+POSTGRES_USER=$(env_value POSTGRES_USER)
+POSTGRES_PASSWORD=$(env_value POSTGRES_PASSWORD)
+POSTGRES_DB=$(env_value POSTGRES_DB)
+POSTGRES_PORT=$(env_value POSTGRES_PORT)
 
 # Validate required environment variables
 REQUIRED_VARS=("POSTGRES_USER" "POSTGRES_PASSWORD" "POSTGRES_DB" "POSTGRES_PORT")
@@ -132,12 +149,28 @@ fi
 print_success "Environment variables loaded"
 
 # Step 3: Determine if we need to handle existing volume
-CONTAINER_NAME="frontend-postgres-1"
+CONTAINER_NAME="vft-postgres-1"
 VOLUME_EXISTS=false
 
 # Check if volume exists
-if docker volume ls | grep -q "frontend_postgres"; then
+if docker volume inspect vft_pgdata >/dev/null 2>&1; then
     VOLUME_EXISTS=true
+fi
+
+# The old apps/frontend/docker-compose.yml kept its data in this container's anonymous volume
+if [[ "$VOLUME_EXISTS" == false ]] && docker container inspect frontend-postgres-1 >/dev/null 2>&1; then
+    print_error "Your local database is still in the old container frontend-postgres-1"
+    echo "Move it first: docs/LOCAL_DEVELOPMENT.md, \"Moving from the old container\""
+    exit 1
+fi
+
+# Lets a bare `docker compose` from the repo root read the same variables
+ROOT_ENV="$WORKSPACE_ROOT/.env"
+if [[ ! -e "$ROOT_ENV" && ! -L "$ROOT_ENV" ]]; then
+    ln -s apps/frontend/.env "$ROOT_ENV"
+    print_info "Linked .env at the repo root to apps/frontend/.env, for docker compose"
+elif [[ "$(readlink "$ROOT_ENV")" != "apps/frontend/.env" ]]; then
+    print_warning "The repo root .env isn't a link to apps/frontend/.env, so a bare \`docker compose\` reads it instead"
 fi
 
 # Determine action based on flags and existing state
@@ -168,19 +201,17 @@ fi
 
 # Step 4: Stop and remove containers
 print_info "Stopping existing containers..."
-cd "$FRONTEND_DIR"
-
 if [[ "$REMOVE_VOLUME" == true ]]; then
-    docker compose down -v 2>/dev/null
+    compose down -v 2>/dev/null
     print_success "Containers stopped and volumes removed"
 else
-    docker compose down 2>/dev/null
+    compose down 2>/dev/null
     print_success "Containers stopped"
 fi
 
 # Step 5: Start containers
 print_info "Starting Docker containers..."
-if ! docker compose up -d; then
+if ! compose up -d; then
     print_error "Failed to start Docker containers"
     exit 1
 fi
