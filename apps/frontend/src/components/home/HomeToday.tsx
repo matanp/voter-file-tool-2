@@ -15,6 +15,7 @@ import { CommitteeEmptyScope } from "~/app/committees/workspace/CommitteeEmptySc
 import type { Jurisdiction } from "~/app/api/lib/committeeValidation";
 import type { ReviewQueueCounts } from "~/app/api/lib/reviewQueueCounts";
 import type { EdRollup } from "~/lib/validations/committee";
+import { adminSidebarGroups } from "~/config/adminNav";
 import { ActingAdminOnly } from "./ActingAdminOnly";
 import { VoterQuickSearch } from "./VoterQuickSearch";
 import { HOME_TIME_ZONE } from "./greeting";
@@ -82,6 +83,34 @@ function Section({
   );
 }
 
+/** A one-line note in the same frame as a row list, for an empty list. */
+function EmptyNote({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="rounded-md border bg-white px-3 py-3 text-sm text-muted-foreground">
+      {children}
+    </p>
+  );
+}
+
+/** A section-sized status panel in the same frame as a row list. */
+function PanelSection(props: React.ComponentProps<typeof StatusPanel>) {
+  return (
+    <section className="mt-6 rounded-md border bg-white">
+      <StatusPanel size="section" headingLevel="h2" {...props} />
+    </section>
+  );
+}
+
+/** The trailing arrow on a row that opens another page. */
+function RowChevron() {
+  return (
+    <ChevronRight
+      className="h-4 w-4 shrink-0 text-muted-foreground"
+      aria-hidden
+    />
+  );
+}
+
 function RowList({ children }: { children: React.ReactNode }) {
   return (
     <ul className="divide-y overflow-hidden rounded-md border bg-white">
@@ -145,6 +174,7 @@ function CommitteeRow({
             <PendingChip count={rollup.pendingCount} />
           )}
         </span>
+        <RowChevron />
       </Link>
     </li>
   );
@@ -157,77 +187,67 @@ function StatLine({
   committees: HomeCommittees;
   countywide: boolean;
 }) {
-  const { summary, jurisdictions, firstPending } = committees;
+  const { summary, jurisdictions, mostPending } = committees;
   // A Leader with no assignments gets the empty panel below instead.
   if (!countywide && summary.edCount === 0) return null;
   const scope = countywide
     ? "Countywide"
     : jurisdictionLabel(jurisdictions ?? []);
-  // Admins review everything pending in one queue; a Leader opens the ED with the most.
-  const pendingHref = countywide
-    ? "/committees/requests"
-    : firstPending
-      ? workspaceHref({
-          committee: firstPending.committeeListId,
-          tab: "pending",
-        })
-      : null;
-  const pendingLink = summary.pendingCount > 0 && pendingHref && (
-    <>
-      {" · "}
-      <Link
-        href={pendingHref}
-        className="whitespace-nowrap rounded font-medium text-warning-fg underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {summary.pendingCount.toLocaleString()} pending
-      </Link>
-    </>
-  );
-  const parts = [
-    scope,
-    plural(summary.edCount, "committee"),
-    plural(summary.vacant, "open seat"),
-  ].filter(Boolean);
+  // An Admin's pending count is the first Needs attention row, so only a Leader's line carries it.
+  const pendingLink = !countywide &&
+    summary.pendingCount > 0 &&
+    mostPending && (
+      <>
+        {" · "}
+        <Link
+          href={workspaceHref({
+            committee: mostPending.committeeListId,
+            tab: "pending",
+          })}
+          className="whitespace-nowrap rounded font-medium text-warning-fg underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {summary.pendingCount.toLocaleString()} pending
+        </Link>
+      </>
+    );
   return (
     <p className="mt-0.5 text-sm text-muted-foreground">
-      {parts.join(" · ")}
-      {/* The countywide link opens the Admin review queue: hide it while acting below Admin. */}
-      {countywide ? (
-        <ActingAdminOnly>{pendingLink}</ActingAdminOnly>
-      ) : (
-        pendingLink
-      )}
+      {[
+        scope,
+        plural(summary.edCount, "committee"),
+        plural(summary.vacant, "open seat"),
+      ].join(" · ")}
+      {pendingLink}
     </p>
   );
 }
 
+/** Home's order (most actionable first), with each queue's Admin sidebar entry. */
+const REVIEW_QUEUE_ROWS = [
+  ["pending-review", "pendingReview"],
+  ["eligibility-flags", "eligibilityFlags"],
+  ["discrepancies", "discrepancies"],
+] as const satisfies ReadonlyArray<readonly [string, keyof ReviewQueueCounts]>;
+
+/** Label and link from the sidebar config, so home and the sidebar name a queue the same way. */
+function reviewQueueNavItem(id: string): { label: string; href: string } {
+  const item = adminSidebarGroups
+    .flatMap((group) => group.items)
+    .find((navItem) => navItem.id === id);
+  if (!item) throw new Error(`No Admin nav item "${id}"`);
+  return { label: item.label, href: item.href };
+}
+
 function NeedsAttention({ queues }: { queues: ReviewQueueCounts }) {
-  const rows = [
-    {
-      // Same label and count as the Admin sidebar entry.
-      label: "Pending review",
-      href: "/committees/requests",
-      count: queues.pendingReview,
-    },
-    {
-      label: "Eligibility flags",
-      href: "/admin/eligibility-flags",
-      count: queues.eligibilityFlags,
-    },
-    {
-      label: "Upload discrepancies",
-      href: "/admin/discrepancies",
-      count: queues.discrepancies,
-    },
-  ];
-  const open = rows.filter((row) => row.count > 0);
+  const open = REVIEW_QUEUE_ROWS.map(([navId, countKey]) => ({
+    ...reviewQueueNavItem(navId),
+    count: queues[countKey],
+  })).filter((row) => row.count > 0);
   return (
     <ActingAdminOnly>
       <Section id="home-needs-attention" title="Needs attention">
         {open.length === 0 ? (
-          <p className="rounded-md border bg-white px-3 py-3 text-sm text-muted-foreground">
-            All clear: nothing waiting for review.
-          </p>
+          <EmptyNote>All clear: nothing waiting for review.</EmptyNote>
         ) : (
           <RowList>
             {open.map((row) => (
@@ -237,10 +257,7 @@ function NeedsAttention({ queues }: { queues: ReviewQueueCounts }) {
                   <StatusBadge tone="warning" count={row.count}>
                     <span className="sr-only">open</span>
                   </StatusBadge>
-                  <ChevronRight
-                    className="h-4 w-4 shrink-0 text-muted-foreground"
-                    aria-hidden
-                  />
+                  <RowChevron />
                 </Link>
               </li>
             ))}
@@ -338,10 +355,7 @@ function ReportRow({ report }: { report: HomeReport }) {
     <li>
       <Link href="/reports" className={LINK_ROW}>
         {content}
-        <ChevronRight
-          className="h-4 w-4 shrink-0 text-muted-foreground"
-          aria-hidden
-        />
+        <RowChevron />
       </Link>
     </li>
   );
@@ -352,10 +366,10 @@ function ReportsSection({ reports }: { reports: HomeReport[] }) {
     <Section
       id="home-reports"
       title="Recent reports"
-      link={{ href: "/reports", label: "Reports" }}
+      link={{ href: "/reports", label: "View all", srLabel: "reports" }}
     >
       {reports.length === 0 ? (
-        <p className="rounded-md border bg-white px-3 py-3 text-sm text-muted-foreground">
+        <EmptyNote>
           No reports yet.{" "}
           <Link
             href="/reports"
@@ -364,7 +378,7 @@ function ReportsSection({ reports }: { reports: HomeReport[] }) {
             Generate one
           </Link>
           .
-        </p>
+        </EmptyNote>
       ) : (
         <RowList>
           {reports.map((report) => (
@@ -403,18 +417,11 @@ export function HomeToday({
 
       {summary.kind === "basic" ? (
         <>
-          <section className="mt-6 rounded-md border bg-white">
-            <StatusPanel
-              size="section"
-              icon={KeyRound}
-              title="No committee access yet"
-              headingLevel="h2"
-            >
-              Committee rosters and reports are for Leaders and Admins. If you
-              were invited, open the link in your invite email; otherwise ask an
-              Admin for access.
-            </StatusPanel>
-          </section>
+          <PanelSection icon={KeyRound} title="No committee access yet">
+            Committee rosters are for Leaders and Admins. If you were invited,
+            open the link in your invite email; otherwise ask an Admin for
+            access.
+          </PanelSection>
           {summary.reports.length > 0 && (
             <ReportsSection reports={summary.reports} />
           )}
@@ -429,15 +436,9 @@ export function HomeToday({
               <CommitteesSection committees={summary.committees} />
             )
           ) : (
-            <section className="mt-6 rounded-md border bg-white">
-              <StatusPanel
-                size="section"
-                title="No active term"
-                headingLevel="h2"
-              >
-                Committees appear here once an Admin starts a term.
-              </StatusPanel>
-            </section>
+            <PanelSection title="No active term">
+              Committees appear here once an Admin starts a term.
+            </PanelSection>
           )}
           <ReportsSection reports={summary.reports} />
         </>

@@ -3,7 +3,7 @@
  * Leader's committees are their jurisdictions only; an Admin's are countywide
  * and come with the review-queue counts; below Leader there is no committee data.
  */
-import { JobStatus, PrivilegeLevel } from "@prisma/client";
+import { JobStatus, PrivilegeLevel, type Report } from "@prisma/client";
 import {
   HOME_REPORT_LINK_SECONDS,
   loadHomeSummary,
@@ -19,7 +19,8 @@ import {
 import { getPresignedReadUrl } from "~/lib/s3Utils";
 import { hasPrivilegeFor } from "~/lib/utils";
 import type { EdRollup } from "~/lib/validations/committee";
-import { prismaMock } from "../../utils/mocks";
+import { mockRealPrivilegeHierarchy, prismaMock } from "../../utils/mocks";
+import { selectedRow } from "../../utils/testUtils";
 
 jest.mock("~/app/api/lib/committeeRollups", () => ({
   loadCommitteeRollups: jest.fn(),
@@ -33,13 +34,11 @@ jest.mock("~/app/api/lib/committeeValidation", () => ({
   getUserJurisdictions: jest.fn(),
 }));
 
-const PRIVILEGE_ORDER = [
-  PrivilegeLevel.Developer,
-  PrivilegeLevel.Admin,
-  PrivilegeLevel.Leader,
-  PrivilegeLevel.RequestAccess,
-  PrivilegeLevel.ReadAccess,
-];
+/** The columns `loadRecentReports` selects. */
+type HomeReportRow = Pick<
+  Report,
+  "id" | "title" | "requestedAt" | "status" | "fileKey"
+>;
 
 const TERM = { id: "term-1", label: "2026–2028" };
 
@@ -62,11 +61,7 @@ function rollup(overrides: Partial<EdRollup>): EdRollup {
 describe("loadHomeSummary", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
-      const userIdx = PRIVILEGE_ORDER.indexOf(user);
-      const requiredIdx = PRIVILEGE_ORDER.indexOf(required);
-      return userIdx !== -1 && requiredIdx !== -1 && userIdx <= requiredIdx;
-    });
+    mockRealPrivilegeHierarchy();
     jest.mocked(findActiveTerm).mockResolvedValue({
       ...TERM,
       isActive: true,
@@ -170,7 +165,7 @@ describe("loadHomeSummary", () => {
       });
       // No committee list countywide; the pending link goes to the review queue.
       expect(summary.committees?.top).toEqual([]);
-      expect(summary.committees?.firstPending).toBeNull();
+      expect(summary.committees?.mostPending).toBeNull();
     },
   );
 
@@ -196,36 +191,34 @@ describe("loadHomeSummary", () => {
   });
 
   it("lists only the viewer's own reports, linking ready files", async () => {
-    prismaMock.report.findMany.mockResolvedValue([
-      {
-        id: "r1",
-        title: "Committee roster - Nov 18, 2026",
-        requestedAt: new Date("2026-11-18T15:00:00Z"),
-        status: JobStatus.COMPLETED,
-        fileKey: "reports/r1.xlsx",
-      },
-      {
-        id: "r2",
-        title: "Sign-in sheet",
-        requestedAt: new Date("2026-11-17T15:00:00Z"),
-        status: JobStatus.FAILED,
-        fileKey: null,
-      },
-    ] as unknown as Awaited<ReturnType<typeof prismaMock.report.findMany>>);
+    prismaMock.report.findMany.mockResolvedValue(
+      selectedRow<HomeReportRow[]>([
+        {
+          id: "r1",
+          title: "Committee roster - Nov 18, 2026",
+          requestedAt: new Date("2026-11-18T15:00:00Z"),
+          status: JobStatus.COMPLETED,
+          fileKey: "reports/r1.xlsx",
+        },
+        {
+          id: "r2",
+          title: "Sign-in sheet",
+          requestedAt: new Date("2026-11-17T15:00:00Z"),
+          status: JobStatus.FAILED,
+          fileKey: null,
+        },
+      ]),
+    );
     jest
       .mocked(getPresignedReadUrl)
       .mockResolvedValue("https://files.example/r1.xlsx");
 
     const summary = await loadHomeSummary("leader-1", PrivilegeLevel.Leader);
 
-    expect(prismaMock.report.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          generatedById: "leader-1",
-          deleted: false,
-        }),
-      }),
-    );
+    expect(prismaMock.report.findMany.mock.calls[0]?.[0]?.where).toMatchObject({
+      generatedById: "leader-1",
+      deleted: false,
+    });
     expect(summary.reports).toEqual([
       expect.objectContaining({
         id: "r1",
@@ -245,21 +238,27 @@ describe("loadHomeSummary report links", () => {
   });
 
   it("falls back to no link when presigning fails, with a long-lived link otherwise", async () => {
-    prismaMock.report.findMany.mockResolvedValue([
-      {
-        id: "r1",
-        title: "Vacancy report",
-        requestedAt: new Date("2026-11-18T15:00:00Z"),
-        status: JobStatus.COMPLETED,
-        fileKey: "reports/r1.pdf",
-      },
-    ] as unknown as Awaited<ReturnType<typeof prismaMock.report.findMany>>);
+    prismaMock.report.findMany.mockResolvedValue(
+      selectedRow<HomeReportRow[]>([
+        {
+          id: "r1",
+          title: "Vacancy report",
+          requestedAt: new Date("2026-11-18T15:00:00Z"),
+          status: JobStatus.COMPLETED,
+          fileKey: "reports/r1.pdf",
+        },
+      ]),
+    );
     jest.mocked(getPresignedReadUrl).mockRejectedValue(new Error("R2 down"));
 
     const summary = await loadHomeSummary("user-1", PrivilegeLevel.ReadAccess);
 
     expect(summary.reports).toEqual([
-      expect.objectContaining({ id: "r1", status: JobStatus.COMPLETED, fileUrl: null }),
+      expect.objectContaining({
+        id: "r1",
+        status: JobStatus.COMPLETED,
+        fileUrl: null,
+      }),
     ]);
     expect(getPresignedReadUrl).toHaveBeenCalledWith(
       "reports/r1.pdf",
