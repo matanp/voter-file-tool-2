@@ -20,7 +20,6 @@ import { type NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { PrivilegeLevel } from "@prisma/client";
 import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
-import { blankToNull } from "~/lib/blankToNull";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
@@ -39,6 +38,10 @@ import {
   promoteStagedLetter,
   releaseStagedLetter,
 } from "~/app/api/lib/resignationLetterStorage";
+import {
+  exitReportedAuditValue,
+  toExitReportInput,
+} from "~/app/api/lib/exitReportInput";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import {
   buildMembershipAuditSubject,
@@ -65,12 +68,8 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
     legDistrict,
     electionDistrict,
     memberId,
-    kind,
-    removalReason,
-    removalNotes,
-    resignationDateReceived,
-    resignationMethod,
     letter: stagedLetter,
+    ...fields
   } = validation.data;
   const userId = session.user.id;
   const userRole = session.user.privilegeLevel;
@@ -169,20 +168,7 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
       promoted = result.letter;
     }
 
-    const notes = blankToNull(removalNotes);
-    const isResignation = kind === "RESIGNATION";
-    const reported = {
-      kind,
-      reportedById: userId,
-      resignationDateReceived:
-        isResignation && resignationDateReceived
-          ? new Date(resignationDateReceived)
-          : null,
-      resignationMethod: isResignation ? (resignationMethod ?? null) : null,
-      removalReason: isResignation ? null : (removalReason ?? null),
-      removalNotes: notes,
-      letter: isResignation ? promoted : null,
-    };
+    const reported = toExitReportInput(fields, userId, promoted);
 
     const reportedAt = await prisma.$transaction(async (tx) => {
       const at = await fileExitReport(tx, membership.id, reported);
@@ -195,21 +181,7 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
         "CommitteeMembership",
         membership.id,
         { status: ACTIVE_MEMBERSHIP_STATUS },
-        {
-          status: ACTIVE_MEMBERSHIP_STATUS,
-          exitReportedAt: at.toISOString(),
-          exitReportedKind: kind,
-          ...(reported.removalReason
-            ? { removalReason: reported.removalReason }
-            : {}),
-          ...(notes ? { removalNotes: notes } : {}),
-          ...(reported.resignationDateReceived && resignationDateReceived
-            ? { resignationDateReceived }
-            : {}),
-          ...(reported.resignationMethod
-            ? { resignationMethod: reported.resignationMethod }
-            : {}),
-        },
+        exitReportedAuditValue(at, reported),
         mergeAuditMetadata(
           promoted
             ? {
