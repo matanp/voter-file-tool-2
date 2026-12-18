@@ -1,5 +1,7 @@
 import {
   formatInstantDateForDisplay,
+  formatInstantDateNumeric,
+  formatInstantDateTime,
   formatCalendarDateForDisplay,
   formatCalendarDateForForm,
   parseCalendarDate,
@@ -181,5 +183,37 @@ describe("formatInstantDateForDisplay", () => {
 
   it("returns an empty string for an invalid instant", () => {
     expect(formatInstantDateForDisplay("not a date")).toBe("");
+  });
+});
+
+describe("instant formatters in another zone", () => {
+  // 9pm Eastern on Nov 17, 02:00 UTC on Nov 18.
+  const EVENING_EASTERN = "2026-11-18T02:00:00.000Z";
+
+  it("print the Eastern day and time by default", () => {
+    expect(formatInstantDateNumeric(EVENING_EASTERN)).toBe("11/17/2026");
+    expect(formatInstantDateTime(EVENING_EASTERN)).toBe(
+      "11/17/2026, 9:00 PM EST",
+    );
+  });
+
+  it("print the day and time in the zone they're given", () => {
+    expect(formatInstantDateForDisplay(EVENING_EASTERN, "UTC")).toBe(
+      "Nov 18, 2026",
+    );
+    expect(
+      formatInstantDateForDisplay(EVENING_EASTERN, "America/Los_Angeles"),
+    ).toBe("Nov 17, 2026");
+    expect(formatInstantDateNumeric(EVENING_EASTERN, "UTC")).toBe(
+      "11/18/2026",
+    );
+    expect(formatInstantDateTime(EVENING_EASTERN, "America/Chicago")).toBe(
+      "11/17/2026, 8:00 PM CST",
+    );
+  });
+
+  it("return an empty string for an invalid instant", () => {
+    expect(formatInstantDateNumeric("not a date")).toBe("");
+    expect(formatInstantDateTime("not a date")).toBe("");
   });
 });

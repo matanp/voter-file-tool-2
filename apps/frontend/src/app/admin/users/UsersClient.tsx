@@ -19,6 +19,7 @@ import {
 } from "~/components/ui/dialog";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
+import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import type { UserWithJurisdictions, JurisdictionMeta } from "./page";
 
 type JurisdictionRow = UserWithJurisdictions["jurisdictions"][number];
@@ -271,9 +272,7 @@ export function UsersClient({
                                         ? ` — LD ${j.legDistrict}`
                                         : " (all districts)"}{" "}
                                       — assigned{" "}
-                                      {new Date(
-                                        j.createdAt,
-                                      ).toLocaleDateString()}
+                                      {formatInstantDateNumeric(j.createdAt)}
                                     </span>
                                     <Button
                                       variant="ghost"

@@ -1,3 +1,5 @@
+import { APP_TIME_ZONE } from "./appTimeZone";
+
 /**
  * Safely parses calendar dates, avoiding timezone pitfalls.
  *
@@ -104,24 +106,76 @@ export function formatCalendarDateNumeric(date: Date | string): string {
   return value.toLocaleDateString("en-US", { timeZone: "UTC" });
 }
 
-/** The zone every user is in (Monroe County, NY). */
-export const APP_TIME_ZONE = "America/New_York";
+const instantFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/**
- * The Eastern calendar day of an Instant (e.g. when a request was submitted),
- * "Jan 1, 2026". Unlike `formatCalendarDateForDisplay`, not UTC: a request
- * submitted at 9pm Eastern shows that day, not the next. A fixed zone, not the
- * runtime's, so a server in UTC and the browser print the same day.
- */
-export function formatInstantDateForDisplay(instant: Date | string): string {
+/** One cached formatter per zone and style; the options never vary per call. */
+function instantFormatter(
+  style: "short" | "numeric" | "dateTime",
+  timeZone: string,
+): Intl.DateTimeFormat {
+  const key = `${style}|${timeZone}`;
+  let formatter = instantFormatters.get(key);
+  if (!formatter) {
+    const options: Intl.DateTimeFormatOptions =
+      style === "short"
+        ? { year: "numeric", month: "short", day: "numeric" }
+        : style === "numeric"
+          ? { year: "numeric", month: "numeric", day: "numeric" }
+          : {
+              year: "numeric",
+              month: "numeric",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+              timeZoneName: "short",
+            };
+    formatter = new Intl.DateTimeFormat("en-US", { ...options, timeZone });
+    instantFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+function formatInstant(
+  instant: Date | string,
+  style: "short" | "numeric" | "dateTime",
+  timeZone: string,
+): string {
   const value = typeof instant === "string" ? new Date(instant) : instant;
   if (isNaN(value.getTime())) {
     return "";
   }
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: APP_TIME_ZONE,
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(value);
+  return instantFormatter(style, timeZone).format(value);
+}
+
+/**
+ * The calendar day of an Instant (e.g. when a request was submitted) in the
+ * App Time Zone, "Jan 1, 2026". Unlike `formatCalendarDateForDisplay`, not
+ * UTC: a request submitted at 9pm Eastern shows that day, not the next. Not
+ * the runtime's zone either, so a server in UTC and the browser print the
+ * same day.
+ */
+export function formatInstantDateForDisplay(
+  instant: Date | string,
+  timeZone: string = APP_TIME_ZONE,
+): string {
+  return formatInstant(instant, "short", timeZone);
+}
+
+/** As `formatInstantDateForDisplay`, but numeric: "1/1/2026". For tables. */
+export function formatInstantDateNumeric(
+  instant: Date | string,
+  timeZone: string = APP_TIME_ZONE,
+): string {
+  return formatInstant(instant, "numeric", timeZone);
+}
+
+/**
+ * An Instant's date and time of day in the App Time Zone, named so a viewer
+ * elsewhere can tell: "1/1/2026, 9:05 PM EST".
+ */
+export function formatInstantDateTime(
+  instant: Date | string,
+  timeZone: string = APP_TIME_ZONE,
+): string {
+  return formatInstant(instant, "dateTime", timeZone);
 }
