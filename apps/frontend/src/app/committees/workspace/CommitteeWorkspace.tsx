@@ -6,14 +6,19 @@
  * loading/error coordination.
  *
  * URL is the source of truth for `committee`, `tab`, `town`, and `ld`:
- * - committee selection is `router.push` (back/forward moves between
- *   committees); filter and tab changes are `router.replace`.
+ * - committee selection pushes a history entry (back/forward moves between
+ *   committees); filter and tab changes replace it. Both go through
+ *   `window.history`, which Next syncs with `useSearchParams`, not the router:
+ *   a router navigation re-runs the page on the server, and its grid query.
  * - a committee in the URL is restored if visible; otherwise, once the whole
  *   grid has loaded, it is cleared. With no valid committee, desktop selects
  *   the first visible row (without writing it to the URL) and mobile shows
  *   the list.
  * - a town/LD outside the caller's scope is cleared once scope is known.
  * - a Leader whose scope is a single (town, LD) starts with it applied.
+ *
+ * First view: the grid and the first committee's detail come with the page
+ * (`seed`, built by `loadWorkspaceSeed`), so it makes no API call.
  *
  * Detail: the selected committee loads from the detail endpoint
  * (`useCommitteeDetail`, which aborts and ignores stale requests). Desktop
@@ -29,7 +34,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
 
 import type { CommitteeScope } from "../committeeScope";
@@ -54,6 +59,7 @@ import {
   groupRollupsByTown,
   legDistrictsForTown,
   reconcileUrlState,
+  scopedUrlFilters,
   type CommitteeGridFilters,
 } from "./gridModel";
 import { useCommitteeDetail } from "./useCommitteeDetail";
@@ -61,6 +67,7 @@ import { useCommitteeGridData } from "./useCommitteeGridData";
 import { useGridRefresh } from "./useGridRefresh";
 import { rosterRowKey } from "./tabs/roster/rowActions";
 import { useMemberSearch } from "./useMemberSearch";
+import { settledDetail, type CommitteeWorkspaceSeed } from "./workspaceSeed";
 import {
   buildWorkspaceHref,
   parseWorkspaceUrlState,
@@ -76,7 +83,19 @@ export type CommitteeWorkspaceProps = {
    * town/LD filters when the URL carries neither. Null for everyone else.
    */
   initialScope: CommitteeScope | null;
+  /**
+   * The first view's data. Null when the server couldn't load it: the grid and
+   * detail then load from the API. Later values are ignored.
+   */
+  seed?: CommitteeWorkspaceSeed | null;
 };
+
+/**
+ * Seeds a workspace has already shown. Browser Back to this page can remount it
+ * with the payload Next kept from the first visit, which may predate the user's
+ * own changes, so a seed is used once and a remount loads fresh data.
+ */
+const usedSeeds = new WeakSet<CommitteeWorkspaceSeed>();
 
 const DETAIL_PANE_ID = "committee-detail-pane";
 /** How long a completed action waits for the refreshed detail before closing anyway. */
@@ -94,12 +113,23 @@ type LocalFilters = Pick<
 export function CommitteeWorkspace({
   termLabel,
   initialScope,
+  seed = null,
 }: CommitteeWorkspaceProps) {
-  const router = useRouter();
   const pathname = usePathname() ?? "/committees";
   const searchParams = useSearchParams();
   const isDesktop = useIsDesktop();
-  const rawGrid = useCommitteeGridData();
+  const [firstView] = useState(() =>
+    seed !== null && !usedSeeds.has(seed)
+      ? {
+          grid: seed.grid,
+          detail: seed.detail ? settledDetail(seed.detail) : null,
+        }
+      : { grid: null, detail: null },
+  );
+  useEffect(() => {
+    if (seed !== null) usedSeeds.add(seed);
+  }, [seed]);
+  const rawGrid = useCommitteeGridData(firstView.grid);
 
   const url = parseWorkspaceUrlState(searchParams);
 
@@ -116,9 +146,10 @@ export function CommitteeWorkspace({
     (patch: WorkspaceUrlPatch, mode: "push" | "replace") => {
       const href = buildWorkspaceHref(pathname, latestParams.current, patch);
       latestParams.current = new URL(href, "http://workspace.local").searchParams;
-      router[mode](href, { scroll: false });
+      if (mode === "push") window.history.pushState(null, "", href);
+      else window.history.replaceState(null, "", href);
     },
-    [pathname, router],
+    [pathname],
   );
 
   // Leader single-scope shortcut: once, on arrival without town/LD filters.
@@ -144,16 +175,13 @@ export function CommitteeWorkspace({
   const scope = grid.scopeFilters;
 
   // URL filters outside the caller's scope are ignored now and cleared below.
-  const town =
-    scope && url.town !== null && !scope.towns.includes(url.town)
-      ? null
-      : url.town;
+  const { town, ld } = scope
+    ? scopedUrlFilters(url, scope)
+    : { town: url.town, ld: url.ld };
   const ldOptions = useMemo(
     () => (scope ? legDistrictsForTown(scope, town) : []),
     [scope, town],
   );
-  const ld =
-    scope && url.ld !== null && !ldOptions.includes(url.ld) ? null : url.ld;
 
   const visible = useMemo(
     () =>
@@ -240,7 +268,10 @@ export function CommitteeWorkspace({
   );
 
   // --- Detail ----------------------------------------------------------------
-  const loadedDetail = useCommitteeDetail(selectedCommitteeId);
+  const loadedDetail = useCommitteeDetail(
+    selectedCommitteeId,
+    firstView.detail,
+  );
   // A tab's `onRefresh` (and Retry) refreshes the detail, the grid row, and
   // member search, so a removed or resigned member leaves the results.
   const { reload: reloadDetail } = loadedDetail;

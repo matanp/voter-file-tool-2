@@ -9,7 +9,7 @@
  * returns today rather than a parallel copy.
  */
 
-import type { Prisma, PrivilegeLevel } from "@prisma/client";
+import { PrivilegeLevel, type Prisma } from "@prisma/client";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
   committeeMatchesJurisdictions,
@@ -53,6 +53,19 @@ export async function canAccessCommittee(params: {
     committee.cityTown,
     committee.legDistrict,
     jurisdictions,
+  );
+}
+
+/**
+ * POLICY: contact (email/phone) and the other committee PII are Admin-only.
+ * Leaders get names at jurisdiction scope (consistent with sign-in sheets) but
+ * not contact. Takes the session's actual privilege. To expose more to
+ * Leaders, change this one predicate.
+ */
+export function canSeeCommitteePii(privilegeLevel: PrivilegeLevel): boolean {
+  return (
+    privilegeLevel === PrivilegeLevel.Admin ||
+    privilegeLevel === PrivilegeLevel.Developer
   );
 }
 

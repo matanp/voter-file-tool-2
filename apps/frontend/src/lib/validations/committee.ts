@@ -765,8 +765,11 @@ export const ROCHESTER_CITY = "ROCHESTER";
 
 /** Page size when `limit` is omitted. Sized so a single town fits in one page. */
 export const ROSTER_DEFAULT_LIMIT = 200;
-/** Hard ceiling on `limit`; larger values are rejected with 400. */
-export const ROSTER_MAX_LIMIT = 500;
+/**
+ * Hard ceiling on `limit`; larger values are rejected with 400. Above a whole
+ * county's committees (659 in 2026), so the workspace grid loads in one request.
+ */
+export const ROSTER_MAX_LIMIT = 1000;
 
 /** Empty string → undefined so `?legDistrict=` behaves like an omitted param. */
 const emptyToUndefined = (v: string) => (v === "" ? undefined : v);
