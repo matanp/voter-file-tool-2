@@ -52,7 +52,7 @@ export type HomeCommittees = {
    */
   top: EdRollup[];
   /** A Leader's committee with the most pending items, for the "N pending" link. */
-  firstPending: EdRollup | null;
+  mostPending: EdRollup | null;
 };
 
 export type HomeSummary =
@@ -81,7 +81,7 @@ export function rankCommittees(rollups: EdRollup[]): EdRollup[] {
     .map(({ rollup }) => rollup);
 }
 
-function firstPendingCommittee(rollups: EdRollup[]): EdRollup | null {
+function mostPendingCommittee(rollups: EdRollup[]): EdRollup | null {
   let best: EdRollup | null = null;
   for (const rollup of rollups) {
     if (rollup.pendingCount > (best?.pendingCount ?? 0)) best = rollup;
@@ -170,8 +170,7 @@ async function loadCommittees(
       jurisdictions === null
         ? []
         : rankCommittees(rollups).slice(0, HOME_COMMITTEE_LIMIT),
-    firstPending:
-      jurisdictions === null ? null : firstPendingCommittee(rollups),
+    mostPending: jurisdictions === null ? null : mostPendingCommittee(rollups),
   };
 }
 

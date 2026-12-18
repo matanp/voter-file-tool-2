@@ -12,6 +12,7 @@ import { findValidUnusedInvite } from "~/lib/applyPendingInvite";
 import { loadHomeSummary } from "~/components/home/loadHomeSummary";
 import { SignedOutHero } from "~/components/home/SignedOutHero";
 import { HomeToday } from "~/components/home/HomeToday";
+import { createMockSession } from "../utils/testUtils";
 
 jest.mock("next/navigation", () => ({
   redirect: jest.fn(() => {
@@ -32,18 +33,16 @@ jest.mock("~/components/home/HomeToday", () => ({
   HomeToday: () => null,
 }));
 
-type Session = Awaited<ReturnType<typeof getServerSession>>;
-
-function session(privilegeLevel: PrivilegeLevel): Session {
-  return {
+function session(privilegeLevel: PrivilegeLevel) {
+  return createMockSession({
     user: {
       id: "user-1",
       name: "Jane Doe",
       email: "jane@example.test",
       privilegeLevel,
     },
-    expires: "2099-01-01",
-  } as unknown as Session;
+    privilegeLevel,
+  });
 }
 
 async function renderPage(search: Record<string, string> = {}) {

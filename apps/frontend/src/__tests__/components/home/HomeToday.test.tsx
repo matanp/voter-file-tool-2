@@ -9,8 +9,8 @@ import { JobStatus, PrivilegeLevel } from "@prisma/client";
 import { HomeToday, jurisdictionLabel } from "~/components/home/HomeToday";
 import type { HomeSummary } from "~/components/home/loadHomeSummary";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
 import type { EdRollup } from "~/lib/validations/committee";
+import { mockRealPrivilegeHierarchy } from "../../utils/mocks";
 
 jest.mock("~/components/providers/GlobalContext", () => ({
   GlobalContext: React.createContext({
@@ -19,13 +19,9 @@ jest.mock("~/components/providers/GlobalContext", () => ({
   }),
 }));
 
-const PRIVILEGE_ORDER = [
-  PrivilegeLevel.Developer,
-  PrivilegeLevel.Admin,
-  PrivilegeLevel.Leader,
-  PrivilegeLevel.RequestAccess,
-  PrivilegeLevel.ReadAccess,
-];
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: jest.fn() }),
+}));
 
 function rollup(overrides: Partial<EdRollup>): EdRollup {
   return {
@@ -62,10 +58,19 @@ const leaderSummary: HomeSummary = {
     jurisdictions: [{ cityTown: "ROCHESTER", legDistrict: 17 }],
     summary: SUMMARY,
     top: [
-      rollup({ committeeListId: 7, electionDistrict: 7, filled: 3, pendingCount: 1 }),
+      rollup({
+        committeeListId: 7,
+        electionDistrict: 7,
+        filled: 3,
+        pendingCount: 1,
+      }),
       rollup({ committeeListId: 12, electionDistrict: 12, filled: 2 }),
     ],
-    firstPending: rollup({ committeeListId: 7, electionDistrict: 7, pendingCount: 1 }),
+    mostPending: rollup({
+      committeeListId: 7,
+      electionDistrict: 7,
+      pendingCount: 1,
+    }),
   },
   reports: [
     {
@@ -94,7 +99,7 @@ const adminSummary: HomeSummary = {
     jurisdictions: null,
     summary: { ...SUMMARY, pendingCount: 4 },
     top: [],
-    firstPending: null,
+    mostPending: null,
   },
   reports: [],
 };
@@ -111,11 +116,7 @@ function renderHome(summary: HomeSummary, actingPrivilege: PrivilegeLevel) {
 
 describe("HomeToday", () => {
   beforeEach(() => {
-    jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
-      const userIdx = PRIVILEGE_ORDER.indexOf(user);
-      const requiredIdx = PRIVILEGE_ORDER.indexOf(required);
-      return userIdx !== -1 && requiredIdx !== -1 && userIdx <= requiredIdx;
-    });
+    mockRealPrivilegeHierarchy();
   });
 
   it("shows a Leader their scope, their committees and their pending ED", () => {
@@ -166,22 +167,24 @@ describe("HomeToday", () => {
   it("gives an Admin the review queues and no committee list", () => {
     renderHome(adminSummary, PrivilegeLevel.Admin);
 
-    expect(screen.getByText(/^Countywide · 2 committees/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "4 pending" })).toHaveAttribute(
-      "href",
-      "/committees/requests",
-    );
+    expect(
+      screen.getByText("Countywide · 2 committees · 3 open seats"),
+    ).toBeInTheDocument();
+    // The pending count lives in Needs attention, not twice on the page.
+    expect(
+      screen.queryByRole("link", { name: "4 pending" }),
+    ).not.toBeInTheDocument();
 
     const queues = screen.getByRole("region", { name: "Needs attention" });
     expect(
       within(queues).getByRole("link", { name: /Pending review 4 open/ }),
     ).toHaveAttribute("href", "/committees/requests");
     expect(
-      within(queues).getByRole("link", { name: /Eligibility flags 2 open/ }),
+      within(queues).getByRole("link", { name: /Eligibility Flags 2 open/ }),
     ).toHaveAttribute("href", "/admin/eligibility-flags");
-    // Empty queues are left out.
+    // Empty queues are left out; labels match the Admin sidebar.
     expect(
-      within(queues).queryByRole("link", { name: /Upload discrepancies/ }),
+      within(queues).queryByRole("link", { name: /Discrepancies/ }),
     ).not.toBeInTheDocument();
 
     // A county's "top five" would be arbitrary empty EDs, so Admins get no list.
@@ -189,7 +192,11 @@ describe("HomeToday", () => {
       screen.queryByRole("region", { name: "My committees" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/Gates ED 9/)).not.toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Recent reports" })).getByText(/No reports yet/)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Recent reports" })).getByText(
+        /No reports yet/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("hides the Admin shortcuts while a Developer acts as a Leader", () => {
@@ -208,7 +215,11 @@ describe("HomeToday", () => {
     renderHome(
       {
         ...adminSummary,
-        reviewQueues: { pendingReview: 0, eligibilityFlags: 0, discrepancies: 0 },
+        reviewQueues: {
+          pendingReview: 0,
+          eligibilityFlags: 0,
+          discrepancies: 0,
+        },
       },
       PrivilegeLevel.Admin,
     );
@@ -233,7 +244,7 @@ describe("HomeToday", () => {
         jurisdictions: [],
         summary: { ...SUMMARY, edCount: 0, vacant: 0, pendingCount: 0 },
         top: [],
-        firstPending: null,
+        mostPending: null,
       },
     };
     renderHome(summary, PrivilegeLevel.Leader);
@@ -247,13 +258,29 @@ describe("HomeToday", () => {
     expect(screen.queryByText(/open seats/)).not.toBeInTheDocument();
   });
 
+  it("keeps a user's own reports under the no-access panel", () => {
+    renderHome(
+      { kind: "basic", reports: leaderSummary.reports },
+      PrivilegeLevel.ReadAccess,
+    );
+
+    expect(
+      screen.getByText(/Committee rosters are for Leaders and Admins/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Recent reports" }),
+    ).toBeInTheDocument();
+  });
+
   it("tells a user without committee access how to get it", () => {
     renderHome({ kind: "basic", reports: [] }, PrivilegeLevel.ReadAccess);
 
     expect(
       screen.getByRole("heading", { name: "No committee access yet" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("search", { name: "Find a voter" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("search", { name: "Find a voter" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("region", { name: "Recent reports" }),
     ).not.toBeInTheDocument();

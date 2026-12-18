@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -9,14 +10,28 @@ import {
 } from "~/lib/recordSearchUrl";
 
 /**
- * "Find a voter": a plain GET form into Voters, which reads the names from the
- * URL and runs the search. Works without client JavaScript.
+ * "Find a voter": a GET form into Voters, which reads the names from the URL
+ * and runs the search. Works without client JavaScript; with it, blank names
+ * stay out of the URL, so an empty submit just opens Voters.
  */
 export function VoterQuickSearch() {
+  const router = useRouter();
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const params = new URLSearchParams();
+    for (const [key, value] of new FormData(event.currentTarget)) {
+      if (typeof value === "string" && value.trim() !== "") {
+        params.set(key, value.trim());
+      }
+    }
+    const query = params.toString();
+    router.push(query ? `/recordsearch?${query}` : "/recordsearch");
+  };
   return (
     <form
       action="/recordsearch"
       method="get"
+      onSubmit={handleSubmit}
       role="search"
       aria-label="Find a voter"
       className="flex gap-2"

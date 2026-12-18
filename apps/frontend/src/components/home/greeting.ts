@@ -16,7 +16,10 @@ export function timeOfDayGreeting(now: Date = new Date()): string {
 }
 
 /** "Good evening, Jane", or no name when the account has none. */
-export function homeGreeting(name: string | null | undefined, now?: Date): string {
+export function homeGreeting(
+  name: string | null | undefined,
+  now?: Date,
+): string {
   const first = name?.trim().split(/\s+/)[0];
   const greeting = timeOfDayGreeting(now);
   return first ? `${greeting}, ${first}` : greeting;
