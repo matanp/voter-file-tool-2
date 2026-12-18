@@ -19,6 +19,14 @@ jest.mock("~/components/providers/GlobalContext", () => ({
   }),
 }));
 
+// Next's hook updates on replaceState, links and Back; here, a render reads the URL.
+jest.mock("next/navigation", () => ({
+  useSearchParams: () => {
+    const { search } = window.location;
+    return React.useMemo(() => new URLSearchParams(search), [search]);
+  },
+}));
+
 const mockCapture = jest.fn<void, unknown[]>();
 jest.mock("posthog-js", () => ({
   __esModule: true,
@@ -405,6 +413,41 @@ describe("ReportsHub rows", () => {
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/reports?filter=mine&page=2",
     );
+  });
+
+  it("follows the URL on Back between two views of the mounted page", () => {
+    const hub = withPrivilege(
+      PrivilegeLevel.Leader,
+      <ReportsHub initial={data} />,
+    );
+    const { rerender } = render(hub);
+
+    // The router keeps the page, and the same `initial`; only the URL changes.
+    window.history.replaceState(null, "", "/reports?filter=mine");
+    rerender(
+      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />),
+    );
+
+    expect(screen.getByRole("button", { name: "Mine" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/reports?filter=mine&page=1",
+    );
+  });
+
+  it("keeps the last page the server sent for a page past the end", () => {
+    window.history.replaceState(null, "", "/reports?page=99");
+    render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <ReportsHub initial={{ ...data, page: 3, totalPages: 3 }} />,
+      ),
+    );
+
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("doesn't load again when the URL matches the server's data", () => {
