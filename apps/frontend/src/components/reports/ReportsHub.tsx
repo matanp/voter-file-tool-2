@@ -9,6 +9,7 @@ import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
 import { StatusPanel } from "~/components/ui/status-panel";
 import { toast } from "~/components/ui/use-toast";
 import { GlobalContext } from "~/components/providers/GlobalContext";
+import { useApiPatch } from "~/hooks/useApiMutation";
 import { useReportJobsPoll } from "~/hooks/useReportJobsPoll";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
 import type {
@@ -146,15 +147,16 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
     onChange: () => void reload(),
   });
 
+  const setVisibility = useApiPatch<unknown, { public: boolean }>(
+    "/api/reports",
+  );
   const togglePublic = async (report: HubReport) => {
     const failure = "Couldn't change who can see the report";
     try {
-      const response = await fetch(`/api/reports/${report.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ public: !report.public }),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await setVisibility.mutate(
+        { public: !report.public },
+        `/api/reports/${report.id}`,
+      );
       toast({
         title: report.public ? "Report is now private" : "Report is now public",
         variant: "success",
