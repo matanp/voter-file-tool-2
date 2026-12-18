@@ -15,6 +15,7 @@ import { Label } from "~/components/ui/label";
 import { toast } from "~/components/ui/use-toast";
 import { useApiPatch } from "~/hooks/useApiMutation";
 import type { HubReport } from "~/lib/reportsHub";
+import { REPORT_TITLE_MAX_LENGTH } from "~/lib/validations/reports";
 
 /**
  * Renames one of the user's reports. Stays open on failure so the user can
@@ -98,7 +99,7 @@ export function RenameReportDialog({
               id="report-rename"
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              maxLength={200}
+              maxLength={REPORT_TITLE_MAX_LENGTH}
               autoFocus
             />
           </div>

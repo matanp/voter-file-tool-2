@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** Longest report title a rename may set; the title also names the downloaded file. */
+export const REPORT_TITLE_MAX_LENGTH = 200;
+
 export const REPORTS_HUB_FILTERS = ["all", "mine", "public", "failed"] as const;
 export type ReportsHubFilter = (typeof REPORTS_HUB_FILTERS)[number];
 
