@@ -106,45 +106,43 @@ export function formatCalendarDateNumeric(date: Date | string): string {
   return value.toLocaleDateString("en-US", { timeZone: "UTC" });
 }
 
-const instantFormatters = new Map<string, Intl.DateTimeFormat>();
+const INSTANT_STYLES = {
+  date: { year: "numeric", month: "short", day: "numeric" },
+  numericDate: { year: "numeric", month: "numeric", day: "numeric" },
+  dateTime: {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
 
-/** One cached formatter per zone and style; the options never vary per call. */
-function instantFormatter(
-  style: "short" | "numeric" | "dateTime",
-  timeZone: string,
-): Intl.DateTimeFormat {
-  const key = `${style}|${timeZone}`;
-  let formatter = instantFormatters.get(key);
-  if (!formatter) {
-    const options: Intl.DateTimeFormatOptions =
-      style === "short"
-        ? { year: "numeric", month: "short", day: "numeric" }
-        : style === "numeric"
-          ? { year: "numeric", month: "numeric", day: "numeric" }
-          : {
-              year: "numeric",
-              month: "numeric",
-              day: "numeric",
-              hour: "numeric",
-              minute: "2-digit",
-              timeZoneName: "short",
-            };
-    formatter = new Intl.DateTimeFormat("en-US", { ...options, timeZone });
-    instantFormatters.set(key, formatter);
-  }
-  return formatter;
-}
+type InstantStyle = keyof typeof INSTANT_STYLES;
+
+/** One formatter per style and zone: they're costly to build once per row. */
+const instantFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatInstant(
   instant: Date | string,
-  style: "short" | "numeric" | "dateTime",
+  style: InstantStyle,
   timeZone: string,
 ): string {
   const value = typeof instant === "string" ? new Date(instant) : instant;
   if (isNaN(value.getTime())) {
     return "";
   }
-  return instantFormatter(style, timeZone).format(value);
+  const key = `${style}|${timeZone}`;
+  let formatter = instantFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      ...INSTANT_STYLES[style],
+      timeZone,
+    });
+    instantFormatters.set(key, formatter);
+  }
+  return formatter.format(value);
 }
 
 /**
@@ -158,7 +156,7 @@ export function formatInstantDateForDisplay(
   instant: Date | string,
   timeZone: string = APP_TIME_ZONE,
 ): string {
-  return formatInstant(instant, "short", timeZone);
+  return formatInstant(instant, "date", timeZone);
 }
 
 /** As `formatInstantDateForDisplay`, but numeric: "1/1/2026". For tables. */
@@ -166,12 +164,12 @@ export function formatInstantDateNumeric(
   instant: Date | string,
   timeZone: string = APP_TIME_ZONE,
 ): string {
-  return formatInstant(instant, "numeric", timeZone);
+  return formatInstant(instant, "numericDate", timeZone);
 }
 
 /**
  * An Instant's date and time of day in the App Time Zone, named so a viewer
- * elsewhere can tell: "1/1/2026, 9:05 PM EST".
+ * elsewhere can tell: "Jan 1, 2026, 9:05 PM EST".
  */
 export function formatInstantDateTime(
   instant: Date | string,
