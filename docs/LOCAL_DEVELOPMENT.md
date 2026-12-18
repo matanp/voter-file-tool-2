@@ -33,7 +33,9 @@ until docker exec vft-postgres-1 pg_isready -q -h 127.0.0.1; do sleep 1; done &&
 docker exec -i vft-postgres-1 sh -c 'psql -q -U "$POSTGRES_USER" -d postgres' < ~/vft-pg-backup.sql
 ```
 
-- The steps are chained, so a failure stops the rest. Fix it and run the block again.
+- The steps are chained, so a failure stops the rest. If a step before the last one fails, fix it and run the block again.
+- If the last step (the restore) is interrupted, don't just run it again: that can duplicate rows. Empty the new database first with `docker compose --env-file apps/frontend/.env down -v`, then run the block again. This deletes `vft_pgdata`, so only do it while the old container still has your data.
+- If it keeps waiting for a database, press Ctrl-C and check `docker logs` for that container.
 - If `vft_pgdata` already exists, first check which database has your data. These steps are for an empty `vft_pgdata`: don't restore over data you need. Stop `vft-postgres-1` before starting the old container, since both use the same port.
 - "already exists" errors for the role and the default database are expected.
 - `pg_dumpall` skips `vft_ust_base`. Rebuild it with `reset-ust-db.sh --rebuild-base`.
