@@ -110,11 +110,16 @@ if $START_DB; then
     done
     docker info >/dev/null 2>&1 || { echo "dev: Docker didn't start within 90s" >&2; exit 1; }
   fi
-  # Branches from before compose.yaml moved to the root recreate this container from
-  # apps/frontend/docker-compose.yml; it holds no data and fights vft-postgres-1 for the port.
+  # frontend-postgres-1 comes from the old apps/frontend/docker-compose.yml. Without vft_pgdata it
+  # probably holds the only local data, so stop before creating an empty database beside it.
   if docker container inspect frontend-postgres-1 >/dev/null 2>&1; then
-    echo "dev: found the old container frontend-postgres-1, made by a branch older than the root compose.yaml." >&2
-    echo "dev: merge main into that branch, then remove it and its volume: docker rm -v frontend-postgres-1" >&2
+    if ! docker volume inspect vft_pgdata >/dev/null 2>&1; then
+      echo "dev: your local database is still in the old container frontend-postgres-1." >&2
+      echo "dev: move it first: docs/LOCAL_DEVELOPMENT.md, \"Moving from the old container\"" >&2
+      exit 1
+    fi
+    echo "dev: the old container frontend-postgres-1 still exists and may hold data or take the database port." >&2
+    echo "dev: see docs/LOCAL_DEVELOPMENT.md, \"Moving from the old container\", before removing it" >&2
   fi
   # Same project as scripts/setup-dev-db.sh, so this reuses the existing container and data.
   "${COMPOSE[@]}" up -d
