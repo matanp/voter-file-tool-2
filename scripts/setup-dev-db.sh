@@ -122,10 +122,17 @@ compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 # unkeyed lines (e.g. a pasted database URL) that the shell would print.
 env_value() {
     local v
-    v=$(grep "^$1=" "$ENV_FILE" | tail -n 1 | cut -d= -f2-)
-    v=${v%\"}; v=${v#\"}; v=${v%\'}; v=${v#\'}
+    v=$(sed -nE "s/^(export[[:space:]]+)?$1=//p" "$ENV_FILE" | tail -n 1)
+    case $v in
+        \"*) v=${v#\"}; v=${v%%\"*} ;;
+        \'*) v=${v#\'}; v=${v%%\'*} ;;
+        *) v=$(printf '%s' "$v" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//') ;;
+    esac
     printf '%s' "$v"
 }
+# Compose and Prisma prefer exported variables over the .env. Drop them, so that a
+# remote POSTGRES_PRISMA_URL in the shell can't become the migration target.
+unset POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB POSTGRES_PORT POSTGRES_PRISMA_URL
 POSTGRES_USER=$(env_value POSTGRES_USER)
 POSTGRES_PASSWORD=$(env_value POSTGRES_PASSWORD)
 POSTGRES_DB=$(env_value POSTGRES_DB)
@@ -156,6 +163,13 @@ VOLUME_EXISTS=false
 # Check if volume exists
 if docker volume inspect vft_pgdata >/dev/null 2>&1; then
     VOLUME_EXISTS=true
+fi
+
+# The old apps/frontend/docker-compose.yml kept its data in this container's anonymous volume
+if [[ "$VOLUME_EXISTS" == false ]] && docker container inspect frontend-postgres-1 >/dev/null 2>&1; then
+    print_error "Your local database is still in the old container frontend-postgres-1"
+    echo "Move it first: docs/LOCAL_DEVELOPMENT.md, \"Moving from the old container\""
+    exit 1
 fi
 
 # Determine action based on flags and existing state
