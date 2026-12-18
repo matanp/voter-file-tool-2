@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
 import { AlertCircle, ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { PageHeader } from "~/components/layout/PageHeader";
@@ -139,20 +140,31 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
     [],
   );
 
-  // Back from another page restores the URL the chips wrote, but the router's
-  // cached `initial` from before them. The URL wins.
+  const current = useRef({ filter, page });
+  current.current = { filter, page };
+
+  // Back and Forward change the URL, but the router restores an older `initial`
+  // or keeps the one it has. The URL wins.
+  const searchParams = useSearchParams();
   useEffect(() => {
+    // `searchParams` says when to look; it can lag behind quick chip clicks.
     const url = reportsHubQuerySchema.parse(
       Object.fromEntries(new URLSearchParams(window.location.search)),
     );
-    if (url.filter === initial.filter && url.page === initial.page) return;
+    const shown = current.current;
+    if (url.filter === shown.filter && url.page === shown.page) return;
+    // Past the end, the server sends the last page: that's already the answer.
+    const pastEnd =
+      url.filter === initial.filter &&
+      url.filter === shown.filter &&
+      url.page > initial.totalPages &&
+      shown.page === initial.totalPages;
+    if (pastEnd) return;
     setFilter(url.filter);
     setPage(url.page);
     void load(url);
-  }, [initial, load]);
+  }, [initial, searchParams, load]);
 
-  const current = useRef({ filter, page });
-  current.current = { filter, page };
   const reload = useCallback(
     (silent = true) => load(current.current, silent),
     [load],
