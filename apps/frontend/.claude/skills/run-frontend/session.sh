@@ -8,7 +8,7 @@
 #                                              active-term jurisdiction ("CITY", "CITY N" or "CITY LD N")
 #   session.sh [--db NAME] --list                                 -> users, privilege, active-term jurisdictions
 #   session.sh [--db NAME] --cleanup                              -> delete every session this script made in the DB
-# --db defaults to the container's POSTGRES_DB; --user and --jurisdiction require it. LOCAL DB ONLY (frontend-postgres-1).
+# --db defaults to the container's POSTGRES_DB; --user and --jurisdiction require it. LOCAL DB ONLY (vft-postgres-1).
 set -euo pipefail
 die() { echo "session.sh: $*" >&2; exit 1; }
 usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
@@ -41,7 +41,7 @@ done
 [[ ( -z $USER_ID && -z $JUR ) || -n $DB ]] || die "--user and --jurisdiction need --db NAME"
 [[ -z $DB || $DB =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "bad --db name '$DB'"
 
-C=frontend-postgres-1
+C=vft-postgres-1
 U=$(docker exec $C printenv POSTGRES_USER)
 D=${DB:-$(docker exec $C printenv POSTGRES_DB)}
 # SQL goes in on stdin, so values are passed as psql variables (:'name') and quoted by psql.
