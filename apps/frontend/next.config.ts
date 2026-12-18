@@ -29,6 +29,9 @@ const nextConfig: NextConfig = {
   // redirect, so batches sent late in a page's life were lost.
   skipTrailingSlashRedirect: true,
   async rewrites() {
+    // PostHog is off without a key (see providers/PostHog.tsx), and then the
+    // hosts may be unset too. Skip the proxy rather than build `undefined/...`.
+    if (!POSTHOG_HOST || !POSTHOG_ASSETS_HOST) return [];
     return [
       {
         source: "/ingest/static/:path*",

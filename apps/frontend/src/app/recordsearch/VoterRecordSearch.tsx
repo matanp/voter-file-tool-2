@@ -23,6 +23,10 @@ import {
 } from "~/lib/quickNameSearch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SearchMode } from "~/lib/useSearchModePreference";
+import {
+  RECORD_SEARCH_FIRST_NAME_PARAM,
+  RECORD_SEARCH_LAST_NAME_PARAM,
+} from "~/lib/recordSearchUrl";
 
 /** How long to wait when blur does not change the rows, matching the submit handler. */
 const PENDING_CHIP_WAIT_MS = 100;
@@ -34,15 +38,22 @@ interface VoterRecordSearchProps {
   /** "simple" shows only the name box; "advanced" shows only the criteria builder. */
   mode: SearchMode;
   onModeChange: (mode: SearchMode) => void;
+  /** Names to start the simple search with; the search runs once on load. */
+  initialQuickName?: QuickName | null;
 }
 
 const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   const searchState = useSearchState();
-  const [quickName, setQuickName] = useState<QuickName>({
-    firstName: "",
-    lastName: "",
-  });
-  const { handleSubmit, isAuthenticated, mode, onModeChange } = props;
+  const {
+    handleSubmit,
+    isAuthenticated,
+    mode,
+    onModeChange,
+    initialQuickName,
+  } = props;
+  const [quickName, setQuickName] = useState<QuickName>(
+    () => initialQuickName ?? { firstName: "", lastName: "" },
+  );
   const isSimple = mode === "simple";
   const { submitSearchWithContext, searchRows, setSearchRowsDirect } =
     searchState;
@@ -67,6 +78,28 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     },
     [handleSubmit, submitSearchWithContext, quickName, isSimple],
   );
+
+  // Runs the deep-linked name search once, as soon as the session allows searching.
+  const initialSearchRunRef = useRef(false);
+  useEffect(() => {
+    if (!initialQuickName || !isAuthenticated || initialSearchRunRef.current) {
+      return;
+    }
+    initialSearchRunRef.current = true;
+    // Drop the names (only) from the URL so a reload after a later search doesn't rerun this one.
+    const url = new URL(window.location.href);
+    url.searchParams.delete(RECORD_SEARCH_FIRST_NAME_PARAM);
+    url.searchParams.delete(RECORD_SEARCH_LAST_NAME_PARAM);
+    window.history.replaceState(null, "", url);
+    void handleSubmit(
+      submitSearchWithContext(mergeQuickNameIntoRows([], initialQuickName)),
+    );
+  }, [
+    initialQuickName,
+    isAuthenticated,
+    handleSubmit,
+    submitSearchWithContext,
+  ]);
 
   // Moves the name between the box and the builder, then reports the new mode.
   const applyModeChange = useCallback(

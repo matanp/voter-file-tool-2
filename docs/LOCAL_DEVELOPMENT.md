@@ -16,7 +16,31 @@ Choose one:
 
 - Follow [scripts/README.md](../scripts/README.md): run `./scripts/setup-dev-db.sh` from the repo root.
 - Ensure `apps/frontend/.env` has `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, and `POSTGRES_PRISMA_URL` (see [apps/frontend/.env.example](../apps/frontend/.env.example)).
-- If the database already exists: `cd apps/frontend && docker compose up -d`, then `pnpm db_migrate` after pulling new migrations.
+- If the database already exists: run `pnpm dev`, which starts it, then `pnpm db_migrate` after pulling new migrations.
+- The compose file is `compose.yaml` at the repo root: `postgres:17` (Neon production's major), container `vft-postgres-1`, data in the named volume `vft_pgdata`. It takes `POSTGRES_*` from `apps/frontend/.env`: the scripts pass it with `--env-file`, and `setup-dev-db.sh` links a root `.env` to it (`ln -s apps/frontend/.env .env`) so a bare `docker compose` works.
+
+#### Moving from the old container
+
+Before the root `compose.yaml`, local Postgres ran as `frontend-postgres-1`, with its data in an anonymous volume. `pnpm dev` and `setup-dev-db.sh` stop if that container exists and `vft_pgdata` doesn't. To move the data, from the repo root:
+
+```sh
+docker start frontend-postgres-1 &&
+until docker exec frontend-postgres-1 pg_isready -q -h 127.0.0.1; do sleep 1; done &&
+docker exec frontend-postgres-1 sh -c 'pg_dumpall -U "$POSTGRES_USER"' > ~/vft-pg-backup.sql &&
+docker update --restart=no frontend-postgres-1 && docker stop frontend-postgres-1 &&
+docker compose --env-file apps/frontend/.env up -d &&
+until docker exec vft-postgres-1 pg_isready -q -h 127.0.0.1; do sleep 1; done &&
+docker exec -i vft-postgres-1 sh -c 'psql -q -U "$POSTGRES_USER" -d postgres' < ~/vft-pg-backup.sql
+```
+
+- The steps are chained, so a failure stops the rest. If a step before the last one fails, fix it and run the block again.
+- If the last step (the restore) is interrupted, don't just run it again: that can duplicate rows. Empty the new database first with `docker compose --env-file apps/frontend/.env down -v`, then run the block again. This deletes `vft_pgdata`, so only do it while the old container still has your data.
+- If it keeps waiting for a database, press Ctrl-C and check `docker logs` for that container.
+- If `vft_pgdata` already exists, first check which database has your data. These steps are for an empty `vft_pgdata`: don't restore over data you need. Stop `vft-postgres-1` before starting the old container, since both use the same port.
+- "already exists" errors for the role and the default database are expected.
+- `pg_dumpall` skips `vft_ust_base`. Rebuild it with `reset-ust-db.sh --rebuild-base`.
+- **`docker rm -v frontend-postgres-1` deletes the old data for good.** Run it only after checking the new database, or if you don't need the old data.
+- A branch older than the root `compose.yaml` recreates the old container when you run `pnpm dev` there. Merge `main` into that branch.
 
 ### Option B – Connect to production (or remote) database
 
@@ -55,7 +79,7 @@ Use a **separate dev R2 instance** in the cloud (different bucket/credentials fr
 
 `pnpm dev [--port N] [--report-port M] [--no-db]` from the repo root ([scripts/dev.sh](../scripts/dev.sh)):
 
-- Starts Docker Desktop if it isn't running, then `docker compose up -d` on `apps/frontend/docker-compose.yml` (the same container `setup-dev-db.sh` created). `--no-db` skips this when using a remote database.
+- Starts Docker Desktop if it isn't running, then `docker compose up -d` on the root `compose.yaml` (the same container `setup-dev-db.sh` created). `--no-db` skips this when using a remote database.
 - Starts the frontend on port N (default 3000) and the report-server on M (default N+1), and links them by setting `PDF_SERVER_URL`, `NEXTAUTH_URL`, `PORT` and `CALLBACK_URL`. These override the values in the `.env` files.
 - Builds the workspace packages (`pnpm run build:packages`) if any haven't been built yet.
 - Exits with an error if either port is already taken.

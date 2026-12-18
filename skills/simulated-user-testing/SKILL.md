@@ -93,7 +93,7 @@ first run. Inside a story: Sonnet D, Sonnet M, Opus D, Haiku D, Haiku M. Run-id:
 
 1. **Reset:** `.claude/skills/run-frontend/reset-ust-db.sh` (~2–5 s). First check no other session is
    mid-run on `vft_ust`, since the reset ends every connection and deletes every session:
-   `docker exec frontend-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "select pid, backend_start from pg_stat_activity where datname = \$\$vft_ust\$\$"'`.
+   `docker exec vft-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "select pid, backend_start from pg_stat_activity where datname = \$\$vft_ust\$\$"'`.
    The script warms the server afterwards, absorbing the one failed query each cut connection causes; if the warm-up
    fails, restart the stack.
 2. **Story state:** if the story needs state the base doesn't have (a pending proposal, a reported resignation),
