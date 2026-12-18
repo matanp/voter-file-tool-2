@@ -1,6 +1,6 @@
 #!/bin/bash
 # Reset the persona-run database `vft_ust` to a pristine copy, in about a second.
-# Usage: reset-ust-db.sh [--rebuild-base] [--url URL] [--no-warm] [--db vft_ust] [--container frontend-postgres-1]
+# Usage: reset-ust-db.sh [--rebuild-base] [--url URL] [--no-warm] [--db vft_ust] [--container vft-postgres-1]
 #   (no option)     drop vft_ust and copy it from vft_ust_base (CREATE DATABASE ... TEMPLATE), then seed fixtures:
 #                   a fake Admin `ust-admin`, no sessions and no reports, so sign in again after each reset with
 #                   `session.sh --db vft_ust --user ust-admin Admin` (always name the user: a plain `Admin`
@@ -15,7 +15,7 @@ set -euo pipefail
 
 TARGET=vft_ust
 BASE=vft_ust_base
-C=frontend-postgres-1
+C=vft-postgres-1
 URL=http://127.0.0.1:3003
 REBUILD=
 WARM=1
@@ -32,7 +32,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ $C == frontend-postgres-1 ]] || die "refusing container '$C': only frontend-postgres-1"
+[[ $C == vft-postgres-1 ]] || die "refusing container '$C': only vft-postgres-1"
 [[ $TARGET == vft_ust ]] || die "refusing --db '$TARGET': only vft_ust"
 docker ps --format '{{.Names}}' | grep -qx "$C" || die "$C is not running"
 

@@ -21,17 +21,17 @@ import {
 import {
   ACTIVE_MEMBERSHIP_STATUS,
   getActiveTermId,
-  getGovernanceConfig,
   getUserJurisdictions,
   buildJurisdictionWhere,
 } from "~/app/api/lib/committeeValidation";
-import { pendingItemsWhere } from "~/app/api/lib/pendingExitReports";
 import {
-  buildEdRollups,
+  loadCommitteeRollups,
+  ROSTER_ORDER,
+} from "~/app/api/lib/committeeRollups";
+import {
   buildSeatRosterRows,
   summarizeEdRollups,
   type RosterCommittee,
-  type RosterCommitteeCore,
 } from "./buildSeatRosterRows";
 import {
   rosterQuerySchema,
@@ -40,12 +40,6 @@ import {
   type RosterResponse,
 } from "~/lib/validations/committee";
 
-/** Grid order; also the cursor order. The triple is unique within a term. */
-const ROSTER_ORDER: Prisma.CommitteeListOrderByWithRelationInput[] = [
-  { cityTown: "asc" },
-  { legDistrict: "asc" },
-  { electionDistrict: "asc" },
-];
 
 /** Distinct (cityTown, legDistrict) pairs → filter values, in grid order. */
 function toFilters(
@@ -146,59 +140,19 @@ async function getRoster(req: NextRequest, session: SessionWithUser) {
     };
 
     // Whole requested scope, lean: no voter records. This is what makes the
-    // summary scope-wide rather than page-wide; cost is O(committees in scope)
-    // rows of ids/seat numbers, not O(rows rendered).
-    const [scopeCommittees, filterPairs, config] = await Promise.all([
-      prisma.committeeList.findMany({
-        where,
-        select: {
-          id: true,
-          cityTown: true,
-          legDistrict: true,
-          electionDistrict: true,
-          seats: {
-            select: { seatNumber: true, isPetitioned: true, weight: true },
-            orderBy: { seatNumber: "asc" },
-          },
-          memberships: {
-            where: { status: ACTIVE_MEMBERSHIP_STATUS, termId: activeTermId },
-            select: {
-              seatNumber: true,
-              membershipType: true,
-              voterRecordId: true,
-            },
-          },
-          _count: {
-            select: {
-              memberships: { where: pendingItemsWhere(activeTermId) },
-            },
-          },
-        },
-        orderBy: ROSTER_ORDER,
-      }),
-      prisma.committeeList.findMany({
-        where: baseWhere,
-        select: { cityTown: true, legDistrict: true },
-        distinct: ["cityTown", "legDistrict"],
-        orderBy: [{ cityTown: "asc" }, { legDistrict: "asc" }],
-      }),
-      getGovernanceConfig(),
-    ]);
-
-    const rollupOptions = {
-      termId: activeTermId,
-      maxSeatsPerLted: config.maxSeatsPerLted,
-    };
-
-    const scopeRollups = buildEdRollups(
-      scopeCommittees.map(
-        (c): RosterCommitteeCore => ({
-          ...c,
-          pendingCount: c._count.memberships,
+    // summary scope-wide rather than page-wide.
+    const [{ rollups: scopeRollups, maxSeatsPerLted }, filterPairs] =
+      await Promise.all([
+        loadCommitteeRollups(where, activeTermId),
+        prisma.committeeList.findMany({
+          where: baseWhere,
+          select: { cityTown: true, legDistrict: true },
+          distinct: ["cityTown", "legDistrict"],
+          orderBy: [{ cityTown: "asc" }, { legDistrict: "asc" }],
         }),
-      ),
-      rollupOptions,
-    );
+      ]);
+
+    const rollupOptions = { termId: activeTermId, maxSeatsPerLted };
     const summary = summarizeEdRollups(scopeRollups);
 
     const paged = paginateRollups(scopeRollups, cursor, limit);
