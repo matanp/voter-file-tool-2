@@ -104,19 +104,24 @@ export function formatCalendarDateNumeric(date: Date | string): string {
   return value.toLocaleDateString("en-US", { timeZone: "UTC" });
 }
 
+/** The zone every user is in (Monroe County, NY). */
+export const APP_TIME_ZONE = "America/New_York";
+
 /**
- * The viewer's local calendar day of an Instant (e.g. when a report was
- * filed), "Jan 1, 2026". Unlike `formatCalendarDateForDisplay`, not UTC: a
- * report filed at 9pm Eastern shows that day, not the next.
+ * The Eastern calendar day of an Instant (e.g. when a request was submitted),
+ * "Jan 1, 2026". Unlike `formatCalendarDateForDisplay`, not UTC: a request
+ * submitted at 9pm Eastern shows that day, not the next. A fixed zone, not the
+ * runtime's, so a server in UTC and the browser print the same day.
  */
 export function formatInstantDateForDisplay(instant: Date | string): string {
   const value = typeof instant === "string" ? new Date(instant) : instant;
   if (isNaN(value.getTime())) {
     return "";
   }
-  return value.toLocaleDateString("en-US", {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: APP_TIME_ZONE,
     year: "numeric",
     month: "short",
     day: "numeric",
-  });
+  }).format(value);
 }

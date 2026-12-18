@@ -237,6 +237,14 @@ describe("PendingTab (Admin)", () => {
     expect(sam).toHaveTextContent("Eligibility: no warnings at submission");
   });
 
+  it("dates an evening submission by its Eastern day, not UTC's", () => {
+    serve();
+    // 9pm Eastern on Nov 17, 02:00 UTC on Nov 18.
+    renderTab([{ ...ADMIN_SUBMISSION, submittedAt: "2026-11-18T02:00:00.000Z" }]);
+
+    expect(item("Jane Doe")).toHaveTextContent("Submitted Nov 17, 2026 by Lee Leader");
+  });
+
   it("links to the bulk review queue", () => {
     serve();
     renderTab([ADMIN_SUBMISSION]);

@@ -1,4 +1,5 @@
 import {
+  formatInstantDateForDisplay,
   formatCalendarDateForDisplay,
   formatCalendarDateForForm,
   parseCalendarDate,
@@ -119,5 +120,66 @@ describe("formatCalendarDateForForm and display", () => {
     expect(
       formatCalendarDateForDisplay(new Date("2026-01-01T12:00:00.000Z")),
     ).toBe("Jan 1, 2026");
+  });
+});
+
+describe("formatInstantDateForDisplay", () => {
+  // 9pm Eastern on Nov 17, 02:00 UTC on Nov 18.
+  const EVENING_EASTERN = "2026-11-18T02:00:00.000Z";
+  const RealDateTimeFormat = Intl.DateTimeFormat;
+  const realToLocaleDateString = Date.prototype.toLocaleDateString;
+
+  /**
+   * Makes `Intl.DateTimeFormat` and `Date#toLocaleDateString` default to
+   * `timeZone`, standing in for the runtime's zone (Jest runs in Eastern).
+   */
+  function useDefaultTimeZone(timeZone: string) {
+    jest
+      .spyOn(Intl, "DateTimeFormat")
+      .mockImplementation(
+        (
+          locales?: Intl.LocalesArgument,
+          options?: Intl.DateTimeFormatOptions,
+        ) => new RealDateTimeFormat(locales, { timeZone, ...options }),
+      );
+    jest
+      .spyOn(Date.prototype, "toLocaleDateString")
+      .mockImplementation(function (
+        this: Date,
+        locales?: Intl.LocalesArgument,
+        options?: Intl.DateTimeFormatOptions,
+      ) {
+        return realToLocaleDateString.call(this, locales, {
+          timeZone,
+          ...options,
+        });
+      });
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("shows an evening submission on its Eastern day", () => {
+    expect(formatInstantDateForDisplay(EVENING_EASTERN)).toBe("Nov 17, 2026");
+    expect(formatInstantDateForDisplay(new Date(EVENING_EASTERN))).toBe(
+      "Nov 17, 2026",
+    );
+  });
+
+  it.each(["UTC", "America/Los_Angeles"])(
+    "prints the Eastern day when the runtime is in %s",
+    (zone) => {
+      useDefaultTimeZone(zone);
+      expect(formatInstantDateForDisplay(EVENING_EASTERN)).toBe("Nov 17, 2026");
+      // 11pm Pacific on Nov 17 is already Nov 18 in the East.
+      expect(formatInstantDateForDisplay("2026-11-18T07:00:00.000Z")).toBe(
+        "Nov 18, 2026",
+      );
+    },
+  );
+
+  it("returns an empty string for an invalid instant", () => {
+    expect(formatInstantDateForDisplay("not a date")).toBe("");
   });
 });
