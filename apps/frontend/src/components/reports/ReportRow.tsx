@@ -31,6 +31,17 @@ export function shortReportTitle(title: string): string {
   return title.replace(/\s+-\s+[A-Z][a-z]+ \d{1,2}, \d{4}$/, "");
 }
 
+/** A report's name as the row shows it, without the date suffix. */
+export function reportDisplayTitle(report: HubReport): string {
+  return shortReportTitle(reportFullTitle(report));
+}
+
+function reportFullTitle(report: HubReport): string {
+  return report.title?.trim()
+    ? report.title
+    : `Untitled ${formatReportType(report.reportType)}`;
+}
+
 export function formatRowDate(iso: string, now: Date): string {
   const date = new Date(iso);
   return date.toLocaleDateString("en-US", {
@@ -137,16 +148,14 @@ export function ReportRow({
 }) {
   const hasMounted = useHasMounted();
   const typeLabel = formatReportType(report.reportType);
-  const fullTitle = report.title?.trim()
-    ? report.title
-    : `Untitled ${typeLabel}`;
+  const fullTitle = reportFullTitle(report);
   const title = shortReportTitle(fullTitle);
   // "Committee Roster" titled "Committee Roster - Nov 7" needn't say its type twice.
   const showType = title.toLowerCase() !== typeLabel.toLowerCase();
   const size = formatFileSize(report.fileSize);
   const isImport = report.reportType === ReportType.VoterImport;
-  const canOpenFile =
-    report.status === "COMPLETED" && !isImport && report.fileType !== null;
+  // The same rule as the file route's: a stored file, and not an import.
+  const canOpenFile = report.hasFile && !isImport && report.fileType !== null;
   const retryHref =
     report.status === "FAILED" ? reportFormHref(report.reportType) : null;
 

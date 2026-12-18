@@ -259,6 +259,7 @@ describe("loadReportsHub", () => {
       id: "done",
       fileType: "PDF",
       fileSize: 2048,
+      hasFile: true,
       mine: true,
       author: null,
       requestedAt: "2026-11-18T15:00:00.000Z",

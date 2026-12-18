@@ -41,6 +41,7 @@ function report(overrides: Partial<HubReport>): HubReport {
     status: "COMPLETED",
     fileType: "PDF",
     fileSize: 353_000,
+    hasFile: true,
     public: false,
     mine: true,
     author: null,
@@ -101,6 +102,7 @@ describe("ReportsHub rows", () => {
         status: "PROCESSING",
         fileType: null,
         fileSize: null,
+        hasFile: false,
       }),
       report({
         id: "failed",
@@ -109,6 +111,7 @@ describe("ReportsHub rows", () => {
         status: "FAILED",
         fileType: null,
         fileSize: null,
+        hasFile: false,
       }),
     ],
     reports: [
@@ -159,13 +162,16 @@ describe("ReportsHub rows", () => {
     expect(within(row).getByText("345 KB")).toBeInTheDocument();
   });
 
-  it("offers no download until the file's type is known", () => {
+  it("offers no download until the file's type is known, nor without a stored file", () => {
     render(
       withPrivilege(
         PrivilegeLevel.Leader,
         <ReportsHub
           initial={hubData({
-            reports: [report({ id: "done", fileType: null })],
+            reports: [
+              report({ id: "untyped", fileType: null }),
+              report({ id: "file-less", hasFile: false }),
+            ],
           })}
         />,
       ),
@@ -329,11 +335,13 @@ describe("ReportsHub row actions", () => {
   }
 
   function okFetch() {
-    jest.mocked(global.fetch).mockImplementation((url) =>
-      String(url).startsWith("/api/reports/")
-        ? jsonResponse(true)
-        : new Promise<Response>(() => undefined),
-    );
+    jest
+      .mocked(global.fetch)
+      .mockImplementation((url) =>
+        String(url).startsWith("/api/reports/")
+          ? jsonResponse(true)
+          : new Promise<Response>(() => undefined),
+      );
   }
 
   async function openMenu() {
