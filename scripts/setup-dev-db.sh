@@ -12,7 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 FRONTEND_DIR="$WORKSPACE_ROOT/apps/frontend"
 ENV_FILE="$FRONTEND_DIR/.env"
-COMPOSE_FILE="$FRONTEND_DIR/docker-compose.yml"
+COMPOSE_FILE="$WORKSPACE_ROOT/compose.yaml"
 
 # Function to print colored messages
 print_info() {
@@ -108,6 +108,13 @@ if [[ ! -f "$ENV_FILE" ]]; then
 fi
 print_success ".env file found"
 
+# Lets a bare `docker compose` from the repo root read the same variables
+if [[ ! -e "$WORKSPACE_ROOT/.env" ]]; then
+    ln -s apps/frontend/.env "$WORKSPACE_ROOT/.env"
+    print_info "Linked .env at the repo root to apps/frontend/.env, for docker compose"
+fi
+compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
+
 # Load environment variables
 set -a
 source "$ENV_FILE"
@@ -132,11 +139,11 @@ fi
 print_success "Environment variables loaded"
 
 # Step 3: Determine if we need to handle existing volume
-CONTAINER_NAME="frontend-postgres-1"
+CONTAINER_NAME="vft-postgres-1"
 VOLUME_EXISTS=false
 
 # Check if volume exists
-if docker volume ls | grep -q "frontend_postgres"; then
+if docker volume inspect vft_pgdata >/dev/null 2>&1; then
     VOLUME_EXISTS=true
 fi
 
@@ -168,19 +175,17 @@ fi
 
 # Step 4: Stop and remove containers
 print_info "Stopping existing containers..."
-cd "$FRONTEND_DIR"
-
 if [[ "$REMOVE_VOLUME" == true ]]; then
-    docker compose down -v 2>/dev/null
+    compose down -v 2>/dev/null
     print_success "Containers stopped and volumes removed"
 else
-    docker compose down 2>/dev/null
+    compose down 2>/dev/null
     print_success "Containers stopped"
 fi
 
 # Step 5: Start containers
 print_info "Starting Docker containers..."
-if ! docker compose up -d; then
+if ! compose up -d; then
     print_error "Failed to start Docker containers"
     exit 1
 fi

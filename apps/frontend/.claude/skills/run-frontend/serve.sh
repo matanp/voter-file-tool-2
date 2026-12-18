@@ -3,7 +3,7 @@
 # Usage: serve.sh [--workspace] [--port N] [--db NAME] [--host HOST] [--with-report-server [--report-port M]]
 #   --workspace           set COMMITTEES_WORKSPACE=1 (default here is off, legacy /committees)
 #   --port N              frontend port (default 3000)
-#   --db NAME             database in frontend-postgres-1 (default: the container's POSTGRES_DB)
+#   --db NAME             database in vft-postgres-1 (default: the container's POSTGRES_DB)
 #   --host HOST           serve on http://HOST:PORT: sets NEXTAUTH_URL and AUTH_URL to it and binds
 #                         next dev to 127.0.0.1 (default: http://localhost:PORT, bound to every interface).
 #                         Use a *.localhost name: Next.js rewrites 127.0.0.1 to localhost, so Sign Out and
@@ -60,8 +60,8 @@ for p in $ports; do
   [[ -z $pid ]] || die "port $p is in use by $(ps -o comm= -p "$pid") (pid $pid)"
 done
 
-C=frontend-postgres-1
-docker ps --format '{{.Names}}' | grep -qx "$C" || die "$C is not running (docker compose -f apps/frontend/docker-compose.yml up -d)"
+C=vft-postgres-1
+docker ps --format '{{.Names}}' | grep -qx "$C" || die "$C is not running (pnpm dev starts it, or: docker compose up -d from the repo root)"
 U=$(docker exec $C printenv POSTGRES_USER)
 P=$(docker exec $C printenv POSTGRES_PASSWORD)
 D=${DB:-$(docker exec $C printenv POSTGRES_DB)}

@@ -28,7 +28,7 @@ Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh`
 - Node.js 24.x, pnpm, installed workspace dependencies, and the frontend env values from `.env.example`.
 - Shared packages built from the repo root with `pnpm run build:packages` (and rebuilt after changing
   them). `serve.sh` doesn't build them.
-- Docker container `frontend-postgres-1` running, with current migrations and data for the flow you
+- Docker container `vft-postgres-1` running, with current migrations and data for the flow you
   want. `serve.sh` finds its published port for container port 5432.
 - At least one local `User` per role you want. Google sign-in creates users; this helper only creates
   sessions for existing ones. Check with `.claude/skills/run-frontend/session.sh --list`.

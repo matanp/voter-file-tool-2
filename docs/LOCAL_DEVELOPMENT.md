@@ -16,7 +16,8 @@ Choose one:
 
 - Follow [scripts/README.md](../scripts/README.md): run `./scripts/setup-dev-db.sh` from the repo root.
 - Ensure `apps/frontend/.env` has `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, and `POSTGRES_PRISMA_URL` (see [apps/frontend/.env.example](../apps/frontend/.env.example)).
-- If the database already exists: `cd apps/frontend && docker compose up -d`, then `pnpm db_migrate` after pulling new migrations.
+- If the database already exists: `docker compose up -d` from the repo root (or just `pnpm dev`), then `pnpm db_migrate` after pulling new migrations.
+- The compose file is `compose.yaml` at the repo root: `postgres:17` (Neon production's major), container `vft-postgres-1`, data in the named volume `vft_pgdata`. It takes `POSTGRES_*` from `apps/frontend/.env`: the scripts pass it with `--env-file`, and `setup-dev-db.sh` links a root `.env` to it (`ln -s apps/frontend/.env .env`) so a bare `docker compose` works.
 
 ### Option B – Connect to production (or remote) database
 
@@ -55,7 +56,7 @@ Use a **separate dev R2 instance** in the cloud (different bucket/credentials fr
 
 `pnpm dev [--port N] [--report-port M] [--no-db]` from the repo root ([scripts/dev.sh](../scripts/dev.sh)):
 
-- Starts Docker Desktop if it isn't running, then `docker compose up -d` on `apps/frontend/docker-compose.yml` (the same container `setup-dev-db.sh` created). `--no-db` skips this when using a remote database.
+- Starts Docker Desktop if it isn't running, then `docker compose up -d` on the root `compose.yaml` (the same container `setup-dev-db.sh` created). `--no-db` skips this when using a remote database.
 - Starts the frontend on port N (default 3000) and the report-server on M (default N+1), and links them by setting `PDF_SERVER_URL`, `NEXTAUTH_URL`, `PORT` and `CALLBACK_URL`. These override the values in the `.env` files.
 - Builds the workspace packages (`pnpm run build:packages`) if any haven't been built yet.
 - Exits with an error if either port is already taken.
