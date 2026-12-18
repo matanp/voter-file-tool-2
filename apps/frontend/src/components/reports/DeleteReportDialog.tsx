@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
 import { toast } from "~/components/ui/use-toast";
+import { useApiDelete } from "~/hooks/useApiMutation";
 import type { HubReport } from "~/lib/reportsHub";
 import { formatReportType } from "./reportUtils";
 import { shortReportTitle } from "./ReportRow";
@@ -35,18 +36,15 @@ export function DeleteReportDialog({
   /** The row's "⋯" trigger, unless the row was just deleted. */
   returnFocusTo: HTMLButtonElement | null;
 }) {
-  const [busy, setBusy] = useState(false);
+  const remove = useApiDelete("/api/reports");
+  const busy = remove.loading;
   // The row and its menu are gone after a delete; don't focus a stale node.
   const deleted = useRef(false);
 
   const confirm = async () => {
     if (!report) return;
-    setBusy(true);
     try {
-      const response = await fetch(`/api/reports/${report.id}`, {
-        method: "DELETE",
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await remove.mutate(undefined, `/api/reports/${report.id}`);
       toast({ title: "Report deleted", variant: "success" });
       deleted.current = true;
       onDone();
@@ -57,8 +55,6 @@ export function DeleteReportDialog({
         description: "Try again in a moment.",
         variant: "destructive",
       });
-    } finally {
-      setBusy(false);
     }
   };
 

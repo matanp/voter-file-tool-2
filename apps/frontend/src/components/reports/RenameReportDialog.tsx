@@ -13,6 +13,7 @@ import {
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { toast } from "~/components/ui/use-toast";
+import { useApiPatch } from "~/hooks/useApiMutation";
 import type { HubReport } from "~/lib/reportsHub";
 
 /**
@@ -34,7 +35,8 @@ export function RenameReportDialog({
   returnFocusTo: HTMLButtonElement | null;
 }) {
   const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
+  const rename = useApiPatch<unknown, { title: string }>("/api/reports");
+  const busy = rename.loading;
 
   useEffect(() => {
     if (open && report) setValue(report.title ?? "");
@@ -48,14 +50,8 @@ export function RenameReportDialog({
       onOpenChange(false);
       return;
     }
-    setBusy(true);
     try {
-      const response = await fetch(`/api/reports/${report.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title }),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await rename.mutate({ title }, `/api/reports/${report.id}`);
       toast({ title: "Report renamed", variant: "success" });
       onDone();
     } catch (err) {
@@ -65,8 +61,6 @@ export function RenameReportDialog({
         description: "Try again in a moment.",
         variant: "destructive",
       });
-    } finally {
-      setBusy(false);
     }
   };
 

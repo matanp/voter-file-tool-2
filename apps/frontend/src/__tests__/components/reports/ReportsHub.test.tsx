@@ -317,13 +317,21 @@ describe("ReportsHub row actions", () => {
     counts: { total: 1, running: 0, failed: 0 },
   });
 
+  /** A JSON answer, as useApiMutation reads it. */
+  function jsonResponse(ok: boolean, status = ok ? 200 : 500) {
+    return Promise.resolve({
+      ok,
+      status,
+      statusText: "",
+      headers: { get: () => "application/json" },
+      json: () => Promise.resolve(ok ? {} : { error: "Internal Server Error" }),
+    } as unknown as Response);
+  }
+
   function okFetch() {
     jest.mocked(global.fetch).mockImplementation((url) =>
       String(url).startsWith("/api/reports/")
-        ? Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve({}),
-          } as Response)
+        ? jsonResponse(true)
         : new Promise<Response>(() => undefined),
     );
   }
@@ -347,11 +355,15 @@ describe("ReportsHub row actions", () => {
     await userEvent.clear(input);
     await userEvent.type(input, "LD 17 vacancies{Enter}");
 
-    expect(global.fetch).toHaveBeenCalledWith("/api/reports/done", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: "LD 17 vacancies" }),
-    });
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/reports/done",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ title: "LD 17 vacancies" }),
+        // useApiMutation's timeout, so a hung request can't lock the dialog.
+        signal: expect.any(AbortSignal) as unknown,
+      }),
+    );
     expect(await screen.findByText("Vacancy Report")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(global.fetch).toHaveBeenCalledWith("/api/reports?filter=all&page=1");
@@ -374,11 +386,8 @@ describe("ReportsHub row actions", () => {
   });
 
   it("asks before deleting, and keeps the dialog open if the delete fails", async () => {
-    jest
-      .mocked(global.fetch)
-      .mockImplementation(() =>
-        Promise.resolve({ ok: false, status: 500 } as Response),
-      );
+    jest.mocked(global.fetch).mockImplementation(() => jsonResponse(false));
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
     render(
       withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
     );
@@ -386,10 +395,12 @@ describe("ReportsHub row actions", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
 
-    expect(global.fetch).toHaveBeenCalledWith("/api/reports/done", {
-      method: "DELETE",
-    });
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/reports/done",
+      expect.objectContaining({ method: "DELETE" }),
+    );
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
   });
 
   it("offers Make public only when acting as an Admin", async () => {
