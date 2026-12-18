@@ -108,14 +108,6 @@ if [[ ! -f "$ENV_FILE" ]]; then
 fi
 print_success ".env file found"
 
-# Lets a bare `docker compose` from the repo root read the same variables
-ROOT_ENV="$WORKSPACE_ROOT/.env"
-if [[ ! -e "$ROOT_ENV" && ! -L "$ROOT_ENV" ]]; then
-    ln -s apps/frontend/.env "$ROOT_ENV"
-    print_info "Linked .env at the repo root to apps/frontend/.env, for docker compose"
-elif [[ "$(readlink "$ROOT_ENV")" != "apps/frontend/.env" ]]; then
-    print_warning "The repo root .env isn't a link to apps/frontend/.env, so a bare \`docker compose\` reads it instead"
-fi
 compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 
 # Read only the values this script needs. Never source the .env: it can hold
@@ -131,8 +123,8 @@ env_value() {
     printf '%s' "$v"
 }
 # Compose and Prisma prefer exported variables over the .env. Drop them, so that a
-# remote POSTGRES_PRISMA_URL in the shell can't become the migration target.
-unset POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB POSTGRES_PORT POSTGRES_PRISMA_URL
+# remote POSTGRES_PRISMA_URL or POSTGRES_HOST in the shell can't become the migration target.
+unset POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB POSTGRES_PORT POSTGRES_HOST POSTGRES_PRISMA_URL
 POSTGRES_USER=$(env_value POSTGRES_USER)
 POSTGRES_PASSWORD=$(env_value POSTGRES_PASSWORD)
 POSTGRES_DB=$(env_value POSTGRES_DB)
@@ -170,6 +162,15 @@ if [[ "$VOLUME_EXISTS" == false ]] && docker container inspect frontend-postgres
     print_error "Your local database is still in the old container frontend-postgres-1"
     echo "Move it first: docs/LOCAL_DEVELOPMENT.md, \"Moving from the old container\""
     exit 1
+fi
+
+# Lets a bare `docker compose` from the repo root read the same variables
+ROOT_ENV="$WORKSPACE_ROOT/.env"
+if [[ ! -e "$ROOT_ENV" && ! -L "$ROOT_ENV" ]]; then
+    ln -s apps/frontend/.env "$ROOT_ENV"
+    print_info "Linked .env at the repo root to apps/frontend/.env, for docker compose"
+elif [[ "$(readlink "$ROOT_ENV")" != "apps/frontend/.env" ]]; then
+    print_warning "The repo root .env isn't a link to apps/frontend/.env, so a bare \`docker compose\` reads it instead"
 fi
 
 # Determine action based on flags and existing state
