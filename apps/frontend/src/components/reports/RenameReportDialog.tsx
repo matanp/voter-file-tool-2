@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -38,9 +38,14 @@ export function RenameReportDialog({
   const rename = useApiPatch<unknown, { title: string }>("/api/reports");
   const busy = rename.loading;
 
-  useEffect(() => {
-    if (open && report) setValue(report.title ?? "");
-  }, [open, report]);
+  // Fill the input as the dialog opens, during render, so the last report's
+  // name never shows for a frame.
+  const [filledFor, setFilledFor] = useState<HubReport | null>(null);
+  if (open && report && filledFor !== report) {
+    setFilledFor(report);
+    setValue(report.title ?? "");
+  }
+  if (!open && filledFor) setFilledFor(null);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();

@@ -15,8 +15,7 @@ import { toast } from "~/components/ui/use-toast";
 import { useApiDelete } from "~/hooks/useApiMutation";
 import { useHasMounted } from "~/hooks/useHasMounted";
 import type { HubReport } from "~/lib/reportsHub";
-import { formatReportType } from "./reportUtils";
-import { formatRowDate, shortReportTitle } from "./ReportRow";
+import { formatRowDate, reportDisplayTitle } from "./ReportRow";
 
 /**
  * Asks before deleting one of the user's reports. Stays open on failure so
@@ -62,13 +61,7 @@ export function DeleteReportDialog({
 
   // Several rows can share a name, so say which one: its format and date.
   // The date is local time, so only after mount, as the row does.
-  const name = report
-    ? shortReportTitle(
-        report.title?.trim()
-          ? report.title
-          : formatReportType(report.reportType),
-      )
-    : "";
+  const name = report ? reportDisplayTitle(report) : "";
   const details = report
     ? [
         report.fileType,
