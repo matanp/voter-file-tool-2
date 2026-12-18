@@ -10,7 +10,7 @@ import {
 } from "~/lib/reportsHub";
 import { reportsHubQuerySchema } from "~/lib/validations/reports";
 import { prismaMock } from "../utils/mocks";
-import { getPresignedReadUrl } from "~/lib/s3Utils";
+import { getFileMetadata, getPresignedReadUrl } from "~/lib/s3Utils";
 
 jest.mock("~/lib/s3Utils", () => ({
   getPresignedReadUrl: jest.fn(() =>
@@ -238,7 +238,7 @@ describe("loadReportsHub", () => {
     );
   });
 
-  it("gives a finished row its file link, type and size, and no author when it is the user's", async () => {
+  it("gives a finished row its type and size, and no author when it is the user's", async () => {
     mockCounts({ mine: 1, list: 1 });
     mockRows({ finished: [row({ id: "done", fileKey: "reports/done.pdf" })] });
 
@@ -248,19 +248,19 @@ describe("loadReportsHub", () => {
       id: "done",
       fileType: "PDF",
       fileSize: 2048,
-      presignedUrl: "https://files.example/r",
       mine: true,
       author: null,
       requestedAt: "2026-11-18T15:00:00.000Z",
     });
+    expect(data.reports[0]).not.toHaveProperty("presignedUrl");
+    // Files are signed on click by GET /api/reports/[id]/file, not per load.
+    expect(getPresignedReadUrl).not.toHaveBeenCalled();
   });
 });
 
 describe("loadReportsHub file lookups", () => {
-  it("still lists a report whose file can't be read, without a link or size", async () => {
-    jest
-      .mocked(getPresignedReadUrl)
-      .mockRejectedValueOnce(new Error("S3 error"));
+  it("still lists a report whose file can't be read, without a size", async () => {
+    jest.mocked(getFileMetadata).mockRejectedValueOnce(new Error("S3 error"));
     mockCounts({ mine: 1, list: 1 });
     mockRows({ finished: [row({ id: "done", fileKey: "reports/done.pdf" })] });
 
@@ -268,7 +268,6 @@ describe("loadReportsHub file lookups", () => {
 
     expect(data.reports[0]).toMatchObject({
       id: "done",
-      presignedUrl: null,
       fileSize: null,
       // Still known from the file name.
       fileType: "PDF",
