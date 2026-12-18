@@ -307,7 +307,7 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
           <span className="tabular-nums">
             {firstShown}–
             {Math.min(firstShown + data.reports.length - 1, data.reportCount)}{" "}
-            of {data.reportCount} finished
+            of {data.reportCount} {filter === "failed" ? "failed" : "finished"}
           </span>
           <div className="flex gap-1">
             <Button
