@@ -258,6 +258,43 @@ describe("HomeToday", () => {
     expect(screen.queryByText(/open seats/)).not.toBeInTheDocument();
   });
 
+  it("points an Admin with no active term at Committee Terms", () => {
+    renderHome(
+      { ...adminSummary, committees: null, reviewQueues: null },
+      PrivilegeLevel.Admin,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "No active term" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Committee Terms" }),
+    ).toHaveAttribute("href", "/admin/terms");
+  });
+
+  it("tells a Leader with no active term that an Admin starts one", () => {
+    renderHome({ ...leaderSummary, committees: null }, PrivilegeLevel.Leader);
+    expect(
+      screen.getByText("Committees appear here once an Admin starts a term."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Committee Terms" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the Committee Terms link while a Developer acts as a Leader", () => {
+    renderHome(
+      { ...adminSummary, committees: null, reviewQueues: null },
+      PrivilegeLevel.Leader,
+    );
+    expect(
+      screen.getByText("Committees appear here once an Admin starts a term."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Committee Terms" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps a user's own reports under the no-access panel", () => {
     renderHome(
       { kind: "basic", reports: leaderSummary.reports },

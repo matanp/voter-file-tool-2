@@ -165,7 +165,7 @@ async function loadCommittees(
         legDistrict,
       })) ?? null,
     summary: summarizeEdRollups(rollups),
-    // Countywide, the stat line links to the review queue and there is no list.
+    // Countywide there is no list or pending link; the count is in Needs attention.
     top:
       jurisdictions === null
         ? []

@@ -38,6 +38,21 @@ describe("VoterQuickSearch", () => {
     expect(push).toHaveBeenCalledWith("/recordsearch?lastName=Doe");
   });
 
+  it("stays a plain GET form into Voters without JavaScript", () => {
+    render(<VoterQuickSearch />);
+    const form = screen.getByRole("search", { name: "Find a voter" });
+    expect(form).toHaveAttribute("action", "/recordsearch");
+    expect(form).toHaveAttribute("method", "get");
+    expect(screen.getByLabelText("First name")).toHaveAttribute(
+      "name",
+      "firstName",
+    );
+    expect(screen.getByLabelText("Last name")).toHaveAttribute(
+      "name",
+      "lastName",
+    );
+  });
+
   it("opens plain Voters when both names are blank", () => {
     submitWith(" ", "");
     expect(push).toHaveBeenCalledWith("/recordsearch");

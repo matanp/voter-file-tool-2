@@ -10,8 +10,17 @@ import { hasPrivilegeFor } from "~/lib/utils";
  * Developer acting as a Leader loses the Admin shortcuts. Presentation only:
  * the server has already decided, from the actual privilege, what to load.
  */
-export function ActingAdminOnly({ children }: { children: React.ReactNode }) {
+export function ActingAdminOnly({
+  children,
+  fallback = null,
+}: {
+  children: React.ReactNode;
+  /** Shown instead below Admin. */
+  fallback?: React.ReactNode;
+}) {
   const { actingPrivilege } = useContext(GlobalContext);
-  if (!hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin)) return null;
+  if (!hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin)) {
+    return <>{fallback}</>;
+  }
   return <>{children}</>;
 }

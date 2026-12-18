@@ -15,7 +15,7 @@ import { CommitteeEmptyScope } from "~/app/committees/workspace/CommitteeEmptySc
 import type { Jurisdiction } from "~/app/api/lib/committeeValidation";
 import type { ReviewQueueCounts } from "~/app/api/lib/reviewQueueCounts";
 import type { EdRollup } from "~/lib/validations/committee";
-import { adminSidebarGroups } from "~/config/adminNav";
+import { adminSidebarConfig } from "~/config/adminNav";
 import { ActingAdminOnly } from "./ActingAdminOnly";
 import { VoterQuickSearch } from "./VoterQuickSearch";
 import { HOME_TIME_ZONE } from "./greeting";
@@ -222,25 +222,26 @@ function StatLine({
   );
 }
 
-/** Home's order (most actionable first), with each queue's Admin sidebar entry. */
-const REVIEW_QUEUE_ROWS = [
-  ["pending-review", "pendingReview"],
-  ["eligibility-flags", "eligibilityFlags"],
-  ["discrepancies", "discrepancies"],
-] as const satisfies ReadonlyArray<readonly [string, keyof ReviewQueueCounts]>;
-
-/** Label and link from the sidebar config, so home and the sidebar name a queue the same way. */
-function reviewQueueNavItem(id: string): { label: string; href: string } {
-  const item = adminSidebarGroups
-    .flatMap((group) => group.items)
-    .find((navItem) => navItem.id === id);
-  if (!item) throw new Error(`No Admin nav item "${id}"`);
-  return { label: item.label, href: item.href };
-}
+/**
+ * The review queues in home's order (most actionable first), each named and
+ * linked as in the Admin sidebar. Resolved once, so a bad id fails at import.
+ */
+const REVIEW_QUEUE_ROWS = (
+  [
+    ["pending-review", "pendingReview"],
+    ["eligibility-flags", "eligibilityFlags"],
+    ["discrepancies", "discrepancies"],
+  ] as const
+).map(([navId, countKey]) => {
+  const item = adminSidebarConfig.find((navItem) => navItem.id === navId);
+  if (!item) throw new Error(`No Admin nav item "${navId}"`);
+  return { label: item.label, href: item.href, countKey };
+});
 
 function NeedsAttention({ queues }: { queues: ReviewQueueCounts }) {
-  const open = REVIEW_QUEUE_ROWS.map(([navId, countKey]) => ({
-    ...reviewQueueNavItem(navId),
+  const open = REVIEW_QUEUE_ROWS.map(({ label, href, countKey }) => ({
+    label,
+    href,
     count: queues[countKey],
   })).filter((row) => row.count > 0);
   return (
@@ -390,6 +391,8 @@ function ReportsSection({ reports }: { reports: HomeReport[] }) {
   );
 }
 
+const NO_TERM_TEXT = "Committees appear here once an Admin starts a term.";
+
 /**
  * The signed-in home: who and where I am, a voter search, and the few things
  * worth opening today. Server-rendered from `loadHomeSummary`.
@@ -437,7 +440,20 @@ export function HomeToday({
             )
           ) : (
             <PanelSection title="No active term">
-              Committees appear here once an Admin starts a term.
+              {summary.countywide ? (
+                <ActingAdminOnly fallback={NO_TERM_TEXT}>
+                  Start one in{" "}
+                  <Link
+                    href="/admin/terms"
+                    className="font-medium text-foreground underline underline-offset-2"
+                  >
+                    Committee Terms
+                  </Link>
+                  .
+                </ActingAdminOnly>
+              ) : (
+                NO_TERM_TEXT
+              )}
             </PanelSection>
           )}
           <ReportsSection reports={summary.reports} />
