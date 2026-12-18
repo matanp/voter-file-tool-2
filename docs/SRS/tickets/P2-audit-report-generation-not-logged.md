@@ -27,7 +27,7 @@ The two write paths that should be emitting these events do not:
 - **Report generation** — `apps/frontend/src/app/api/generateReport/route.ts:92` creates the
   `Report` row and dispatches the job with no audit call anywhere in the request, the
   `reportComplete` callback (`apps/frontend/src/app/api/reportComplete/route.ts`), or the
-  `reportJobs` route.
+  `reports` routes.
 - **Term creation** — `apps/frontend/src/app/api/admin/terms/route.ts:76` creates the
   `CommitteeTerm` with no audit call.
 
