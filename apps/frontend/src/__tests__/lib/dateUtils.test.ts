@@ -162,7 +162,7 @@ describe("formatInstantDateForDisplay", () => {
     jest.restoreAllMocks();
   });
 
-  it("shows an evening submission on its Eastern day", () => {
+  it("shows an evening submission on its App Time Zone day", () => {
     expect(formatInstantDateForDisplay(EVENING_EASTERN)).toBe("Nov 17, 2026");
     expect(formatInstantDateForDisplay(new Date(EVENING_EASTERN))).toBe(
       "Nov 17, 2026",
@@ -170,13 +170,23 @@ describe("formatInstantDateForDisplay", () => {
   });
 
   it.each(["UTC", "America/Los_Angeles"])(
-    "prints the Eastern day when the runtime is in %s",
-    (zone) => {
+    "prints the App Time Zone day when the runtime is in %s",
+    async (zone) => {
       useDefaultTimeZone(zone);
-      expect(formatInstantDateForDisplay(EVENING_EASTERN)).toBe("Nov 17, 2026");
+      // A fresh module: formatters cached by earlier tests would skip the spy.
+      jest.resetModules();
+      const fresh = await import("~/lib/dateUtils");
+
+      expect(fresh.formatInstantDateForDisplay(EVENING_EASTERN)).toBe(
+        "Nov 17, 2026",
+      );
       // 11pm Pacific on Nov 17 is already Nov 18 in the East.
-      expect(formatInstantDateForDisplay("2026-11-18T07:00:00.000Z")).toBe(
+      expect(fresh.formatInstantDateForDisplay("2026-11-18T07:00:00.000Z")).toBe(
         "Nov 18, 2026",
+      );
+      expect(fresh.formatInstantDateNumeric(EVENING_EASTERN)).toBe("11/17/2026");
+      expect(fresh.formatInstantDateTime(EVENING_EASTERN)).toBe(
+        "Nov 17, 2026, 9:00 PM EST",
       );
     },
   );
@@ -190,10 +200,10 @@ describe("instant formatters in another zone", () => {
   // 9pm Eastern on Nov 17, 02:00 UTC on Nov 18.
   const EVENING_EASTERN = "2026-11-18T02:00:00.000Z";
 
-  it("print the Eastern day and time by default", () => {
+  it("print the App Time Zone day and time by default", () => {
     expect(formatInstantDateNumeric(EVENING_EASTERN)).toBe("11/17/2026");
     expect(formatInstantDateTime(EVENING_EASTERN)).toBe(
-      "11/17/2026, 9:00 PM EST",
+      "Nov 17, 2026, 9:00 PM EST",
     );
   });
 
@@ -208,7 +218,7 @@ describe("instant formatters in another zone", () => {
       "11/18/2026",
     );
     expect(formatInstantDateTime(EVENING_EASTERN, "America/Chicago")).toBe(
-      "11/17/2026, 8:00 PM CST",
+      "Nov 17, 2026, 8:00 PM CST",
     );
   });
 

@@ -330,7 +330,7 @@ describe("/api/committee/requestAdd", () => {
       expect(prismaMock.auditLog.create).not.toHaveBeenCalled();
     });
 
-    it("should date the 409 by the Eastern day for an evening submission", async () => {
+    it("should date the 409 by the App Time Zone day for an evening submission", async () => {
       const mockRequestData = createMockRequestData();
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),

@@ -1,5 +1,6 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
+import { isTimeZone } from "./lib/isTimeZone.js";
 
 export const env = createEnv({
   /**
@@ -24,18 +25,9 @@ export const env = createEnv({
     NEXT_PUBLIC_APP_TIME_ZONE: z
       .string()
       .optional()
-      .refine(
-        (zone) => {
-          if (zone === undefined) return true;
-          try {
-            new Intl.DateTimeFormat("en-US", { timeZone: zone });
-            return true;
-          } catch {
-            return false;
-          }
-        },
-        { message: "Must be an IANA time zone, e.g. America/New_York" },
-      ),
+      .refine((zone) => zone === undefined || isTimeZone(zone), {
+        message: "Must be an IANA time zone, e.g. America/New_York",
+      }),
   },
 
   /**
