@@ -1,6 +1,6 @@
 /**
  * Signed-in home rendering (ui-makeover/10): a Leader sees their own
- * committees; an Admin sees "Needs attention" and the county's most open seats.
+ * committees; an Admin sees "Needs attention" and no committee list.
  */
 import React from "react";
 import { render, screen, within } from "@testing-library/react";
@@ -93,7 +93,7 @@ const adminSummary: HomeSummary = {
     termLabel: "2026–2028",
     jurisdictions: null,
     summary: { ...SUMMARY, pendingCount: 4 },
-    top: [rollup({ committeeListId: 30, cityTown: "GATES", legDistrict: 3, electionDistrict: 9, filled: 0 })],
+    top: [],
     firstPending: null,
   },
   reports: [],
@@ -163,7 +163,7 @@ describe("HomeToday", () => {
     expect(failed).toHaveTextContent("Failed");
   });
 
-  it("gives an Admin the review queues and the county's most open seats", () => {
+  it("gives an Admin the review queues and no committee list", () => {
     renderHome(adminSummary, PrivilegeLevel.Admin);
 
     expect(screen.getByText(/^Countywide · 2 committees/)).toBeInTheDocument();
@@ -184,11 +184,11 @@ describe("HomeToday", () => {
       within(queues).queryByRole("link", { name: /Upload discrepancies/ }),
     ).not.toBeInTheDocument();
 
-    const committees = screen.getByRole("region", { name: "Most open seats" });
-    expect(committees).toHaveTextContent(/Gates ED 9\s*LD 3/);
+    // A county's "top five" would be arbitrary empty EDs, so Admins get no list.
     expect(
       screen.queryByRole("region", { name: "My committees" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Gates ED 9/)).not.toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Recent reports" })).getByText(/No reports yet/)).toBeInTheDocument();
   });
 

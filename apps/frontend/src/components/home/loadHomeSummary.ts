@@ -46,9 +46,12 @@ export type HomeCommittees = {
   /** null for countywide (Admin); otherwise the Leader's jurisdictions, possibly none. */
   jurisdictions: Jurisdiction[] | null;
   summary: RosterSummary;
-  /** Most open seats first, at most `HOME_COMMITTEE_LIMIT`. */
+  /**
+   * A Leader's committees, most open seats first, at most `HOME_COMMITTEE_LIMIT`.
+   * Empty countywide: a county's top five are just its first empty EDs.
+   */
   top: EdRollup[];
-  /** The committee with the most pending items, for the "N pending" link. */
+  /** A Leader's committee with the most pending items, for the "N pending" link. */
   firstPending: EdRollup | null;
 };
 
@@ -162,8 +165,13 @@ async function loadCommittees(
         legDistrict,
       })) ?? null,
     summary: summarizeEdRollups(rollups),
-    top: rankCommittees(rollups).slice(0, HOME_COMMITTEE_LIMIT),
-    firstPending: firstPendingCommittee(rollups),
+    // Countywide, the stat line links to the review queue and there is no list.
+    top:
+      jurisdictions === null
+        ? []
+        : rankCommittees(rollups).slice(0, HOME_COMMITTEE_LIMIT),
+    firstPending:
+      jurisdictions === null ? null : firstPendingCommittee(rollups),
   };
 }
 
