@@ -70,25 +70,19 @@ FROM "_replacement_pairs" p
 WHERE m."id" = p.outgoing_id
   AND p.outgoing_reported_at IS NULL;
 
--- A standalone report already pending (ticket 01): pair with it, leave its fields alone.
-UPDATE "CommitteeMembership" m
-SET "replacementMembershipId" = p.candidate_id
-FROM "_replacement_pairs" p
-WHERE m."id" = p.outgoing_id
-  AND p.outgoing_reported_at IS NOT NULL;
-
--- ...unless it was filed before its kind's details were required (SRS §6.5). Acceptance
--- refuses such a report, so pairing with it as is would leave a replacement that can't be
--- accepted, where acceptance used to record REMOVED / OTHER. Rewrite it to that, as the
--- submitter, with a new report instant (a rewrite always gets one, so an Admin who saw the
--- old report can't confirm the new fields), and audit it like the Replace flow's rewrite.
--- A removal has no letter, so a letter on such a resignation is cleared.
+-- A standalone report already pending (ticket 01) is paired as it is, unless it was filed
+-- before its kind's details were required (SRS §6.5). Acceptance refuses such a report, so
+-- pairing with it as is would leave a replacement that can't be accepted, where acceptance
+-- used to record REMOVED / OTHER. Those are rewritten to that below, reported by the
+-- candidate's submitter (or the original reporter when no submitter is recorded), with a new
+-- report instant (a rewrite always gets one, so an Admin who saw the old report can't confirm
+-- the new fields), and audited like the Replace flow's rewrite. A removal has no letter, so a
+-- letter on such a resignation is cleared.
 CREATE TEMP TABLE "_incomplete_rewrites" AS
 SELECT
   m."id"                          AS outgoing_id,
   p.candidate_id,
   COALESCE(p.submitted_by_id, m."exitReportedById") AS actor_id,
-  p.submitted_by_id,
   m."exitReportedAt"              AS old_reported_at,
   m."exitReportedKind"            AS old_kind,
   m."removalReason"               AS old_reason,
@@ -104,6 +98,21 @@ WHERE p.outgoing_reported_at IS NOT NULL
       AND (m."resignationDateReceived" IS NULL OR m."resignationMethod" IS NULL))
     OR (m."exitReportedKind" = 'REMOVAL' AND m."removalReason" IS NULL)
   );
+
+-- Nobody to attribute a rewrite to, so it couldn't be audited: leave the report as it is and
+-- the candidate a plain add.
+DELETE FROM "_replacement_pairs" p
+USING "_incomplete_rewrites" r
+WHERE r.outgoing_id = p.outgoing_id
+  AND r.actor_id IS NULL;
+
+DELETE FROM "_incomplete_rewrites" WHERE actor_id IS NULL;
+
+UPDATE "CommitteeMembership" m
+SET "replacementMembershipId" = p.candidate_id
+FROM "_replacement_pairs" p
+WHERE m."id" = p.outgoing_id
+  AND p.outgoing_reported_at IS NOT NULL;
 
 INSERT INTO "AuditLog"
   ("id", "userId", "userRole", "action", "entityType", "entityId", "timestamp",
@@ -144,7 +153,7 @@ JOIN "User" u ON u."id" = r.actor_id;
 UPDATE "CommitteeMembership" m
 SET
   "exitReportedAt" = r.rewritten_at,
-  "exitReportedById" = r.submitted_by_id,
+  "exitReportedById" = r.actor_id,
   "exitReportedKind" = 'REMOVAL',
   "resignationDateReceived" = NULL,
   "resignationMethod" = NULL,
