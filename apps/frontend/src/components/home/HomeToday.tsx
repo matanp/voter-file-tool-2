@@ -18,7 +18,7 @@ import type { EdRollup } from "~/lib/validations/committee";
 import { adminSidebarConfig } from "~/config/adminNav";
 import { ActingAdminOnly } from "./ActingAdminOnly";
 import { VoterQuickSearch } from "./VoterQuickSearch";
-import { HOME_TIME_ZONE } from "./greeting";
+import { APP_TIME_ZONE } from "~/lib/appTimeZone";
 import type {
   HomeCommittees,
   HomeReport,
@@ -309,7 +309,7 @@ function CommitteesSection({ committees }: { committees: HomeCommittees }) {
 const reportDate = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
-  timeZone: HOME_TIME_ZONE,
+  timeZone: APP_TIME_ZONE,
 });
 
 function ReportStatus({ report }: { report: HomeReport }) {
