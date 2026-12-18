@@ -1,0 +1,22 @@
+# Local Postgres for development. Container: vft-postgres-1, data in the named volume vft_pgdata.
+# POSTGRES_* come from apps/frontend/.env: scripts pass it with --env-file, and the root .env links
+# to it (`ln -s apps/frontend/.env .env`) so a bare `docker compose` from the root works too.
+name: vft
+
+services:
+  postgres:
+    # Same major as Neon production, so pg_dump/restore between them works.
+    image: postgres:17
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in apps/frontend/.env, and link it (ln -s apps/frontend/.env .env)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in apps/frontend/.env, and link it (ln -s apps/frontend/.env .env)}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in apps/frontend/.env, and link it (ln -s apps/frontend/.env .env)}
+    command: postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all -c max_connections=200
+    ports:
+      - ${POSTGRES_PORT:?set POSTGRES_PORT in apps/frontend/.env, and link it (ln -s apps/frontend/.env .env)}:5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

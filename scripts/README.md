@@ -154,7 +154,7 @@ pnpm db:setup --fresh   # Remove old volume, start fresh
 
 #### "Postgres failed to become ready"
 **Solution**: 
-- Check container logs: `docker logs frontend-postgres-1`
+- Check container logs: `docker logs vft-postgres-1`
 - Ensure port is not already in use
 - Try running with `--fresh` flag
 
@@ -167,19 +167,17 @@ pnpm dbconnect
 
 #### View container logs:
 ```bash
-docker logs frontend-postgres-1
+docker logs vft-postgres-1
 ```
 
 #### Stop database without removing data:
 ```bash
-cd apps/frontend
-docker compose down
+docker compose down   # from the repo root
 ```
 
 #### Remove database and all data:
 ```bash
-cd apps/frontend
-docker compose down -v
+docker compose down -v   # from the repo root; deletes the vft_pgdata volume
 ```
 
 #### Run migrations manually:

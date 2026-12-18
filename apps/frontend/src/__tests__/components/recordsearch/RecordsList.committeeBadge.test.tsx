@@ -26,6 +26,7 @@ import {
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 // next-auth/react is ESM-only and not transformed under jest.
 let mockRealRole: PrivilegeLevel = PrivilegeLevel.Developer;
