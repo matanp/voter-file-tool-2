@@ -168,10 +168,9 @@ describe("loadHomeSummary", () => {
         vacant: 5,
         pendingCount: 5,
       });
-      expect(summary.committees?.top.map((r) => r.committeeListId)).toEqual([
-        2, 3, 1,
-      ]);
-      expect(summary.committees?.firstPending?.committeeListId).toBe(3);
+      // No committee list countywide; the pending link goes to the review queue.
+      expect(summary.committees?.top).toEqual([]);
+      expect(summary.committees?.firstPending).toBeNull();
     },
   );
 

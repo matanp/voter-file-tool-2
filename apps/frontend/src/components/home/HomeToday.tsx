@@ -251,14 +251,9 @@ function NeedsAttention({ queues }: { queues: ReviewQueueCounts }) {
   );
 }
 
-function CommitteesSection({
-  committees,
-  countywide,
-}: {
-  committees: HomeCommittees;
-  countywide: boolean;
-}) {
-  const title = countywide ? "Most open seats" : "My committees";
+/** A Leader's committees. Admins get none: their county's top five would be arbitrary empty EDs. */
+function CommitteesSection({ committees }: { committees: HomeCommittees }) {
+  const title = "My committees";
   if (committees.summary.edCount === 0) {
     return (
       <Section id="home-committees" title={title}>
@@ -271,9 +266,9 @@ function CommitteesSection({
       </Section>
     );
   }
-  // A Leader in one town knows it; a countywide list or a multi-town Leader needs it.
+  // A Leader in one town knows it; a multi-town Leader needs it.
   const towns = new Set(committees.top.map((r) => r.cityTown));
-  const showTown = countywide || towns.size > 1;
+  const showTown = towns.size > 1;
   return (
     <Section
       id="home-committees"
@@ -430,10 +425,9 @@ export function HomeToday({
             <NeedsAttention queues={summary.reviewQueues} />
           )}
           {summary.committees ? (
-            <CommitteesSection
-              committees={summary.committees}
-              countywide={summary.countywide}
-            />
+            !summary.countywide && (
+              <CommitteesSection committees={summary.committees} />
+            )
           ) : (
             <section className="mt-6 rounded-md border bg-white">
               <StatusPanel
