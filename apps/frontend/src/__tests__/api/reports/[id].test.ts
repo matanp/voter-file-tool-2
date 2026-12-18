@@ -5,7 +5,7 @@
 import { GET, PATCH, DELETE } from "~/app/api/reports/[id]/route";
 import { getPresignedReadUrl } from "~/lib/s3Utils";
 import { NextRequest } from "next/server";
-import { PrivilegeLevel } from "@prisma/client";
+import { PrivilegeLevel, type Report } from "@prisma/client";
 import {
   createMockSession,
   createMockRequest,
@@ -14,8 +14,13 @@ import {
   expectErrorResponse,
   parseJsonResponse,
   type AuthTestConfig,
+  selectedRow,
 } from "../../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege, prismaMock } from "../../utils/mocks";
+import {
+  mockAuthSession,
+  mockHasPrivilege,
+  prismaMock,
+} from "../../utils/mocks";
 
 const REPORT_ID = "report-123";
 const USER_ID = "user-456";
@@ -27,7 +32,11 @@ function createPatchRequest(
   body: Record<string, unknown>,
   headers: Record<string, string> = {},
 ) {
-  return createMockRequest(body, {}, { headers: { "Content-Type": "application/json", ...headers } });
+  return createMockRequest(
+    body,
+    {},
+    { headers: { "Content-Type": "application/json", ...headers } },
+  );
 }
 
 describe("/api/reports/[id]", () => {
@@ -36,6 +45,7 @@ describe("/api/reports/[id]", () => {
   });
 
   describe("GET /api/reports/[id]", () => {
+    type StatusRow = Pick<Report, "status" | "fileKey">;
     const getRequest = () =>
       new NextRequest(`http://localhost:3000/api/reports/${REPORT_ID}`);
     const asOwner = () => {
@@ -58,10 +68,12 @@ describe("/api/reports/[id]", () => {
         mockAuthSession,
         mockHasPrivilege,
         () => {
-          prismaMock.report.findFirst.mockResolvedValue({
-            status: "PROCESSING",
-            fileKey: null,
-          } as never);
+          prismaMock.report.findFirst.mockResolvedValue(
+            selectedRow<StatusRow>({
+              status: "PROCESSING",
+              fileKey: null,
+            }),
+          );
         },
         200,
       );
@@ -72,10 +84,12 @@ describe("/api/reports/[id]", () => {
 
     it("looks up only the caller's own, undeleted report", async () => {
       asOwner();
-      prismaMock.report.findFirst.mockResolvedValue({
-        status: "PROCESSING",
-        fileKey: null,
-      } as never);
+      prismaMock.report.findFirst.mockResolvedValue(
+        selectedRow<StatusRow>({
+          status: "PROCESSING",
+          fileKey: null,
+        }),
+      );
 
       const res = await GET(getRequest(), routeContext);
 
@@ -93,10 +107,12 @@ describe("/api/reports/[id]", () => {
 
     it("returns a download URL once the report has a file", async () => {
       asOwner();
-      prismaMock.report.findFirst.mockResolvedValue({
-        status: "COMPLETED",
-        fileKey: "reports/a.pdf",
-      } as never);
+      prismaMock.report.findFirst.mockResolvedValue(
+        selectedRow<StatusRow>({
+          status: "COMPLETED",
+          fileKey: "reports/a.pdf",
+        }),
+      );
 
       const res = await GET(getRequest(), routeContext);
 
@@ -121,8 +137,7 @@ describe("/api/reports/[id]", () => {
       const authConfig: AuthTestConfig = {
         endpointName: "/api/reports/[id]",
         requiredPrivilege: "Authenticated",
-        mockRequest: () =>
-          createPatchRequest({ title: "New Title" }),
+        mockRequest: () => createPatchRequest({ title: "New Title" }),
       };
 
       const setupMocks = () => {
@@ -153,7 +168,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 404 when params missing", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
 
       const response = await PATCH(
@@ -165,7 +184,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 400 when request body is invalid JSON", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
@@ -179,7 +202,9 @@ describe("/api/reports/[id]", () => {
         body: "this is not json",
       });
       // Override .json() to simulate unparseable body
-      jest.spyOn(request, "json").mockRejectedValue(new SyntaxError("Unexpected token"));
+      jest
+        .spyOn(request, "json")
+        .mockRejectedValue(new SyntaxError("Unexpected token"));
 
       const response = await PATCH(request, routeContext);
 
@@ -187,7 +212,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 404 when updateMany returns count 0 (race condition)", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
@@ -208,7 +237,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 500 when updateMany throws in PATCH", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
@@ -225,7 +258,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 400 when Content-Type is not application/json", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
@@ -246,7 +283,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 404 when report not found or not owned", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue(null);
 
@@ -263,7 +304,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 403 when non-admin tries to set public", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(false);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
@@ -283,23 +328,20 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 400 when no updatable fields provided", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
       } as never);
 
-      const response = await PATCH(
-        createPatchRequest({}),
-        routeContext,
-      );
+      const response = await PATCH(createPatchRequest({}), routeContext);
 
-      await expectErrorResponse(
-        response,
-        400,
-        "No updatable fields provided",
-      );
+      await expectErrorResponse(response, 400, "No updatable fields provided");
     });
 
     it("should successfully update title", async () => {
@@ -310,7 +352,11 @@ describe("/api/reports/[id]", () => {
         public: false,
         generatedBy: { id: USER_ID, name: "User", email: "u@e.com" },
       };
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
@@ -348,9 +394,11 @@ describe("/api/reports/[id]", () => {
         public: true,
         generatedBy: { id: USER_ID, name: "User", email: "u@e.com" },
       };
-      mockAuthSession(createMockSession({
-        user: { id: USER_ID, privilegeLevel: PrivilegeLevel.Admin },
-      }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.Admin },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
@@ -377,7 +425,8 @@ describe("/api/reports/[id]", () => {
       const authConfig: AuthTestConfig = {
         endpointName: "/api/reports/[id] DELETE",
         requiredPrivilege: "Authenticated",
-        mockRequest: () => new NextRequest("http://localhost:3000/api/reports/1"),
+        mockRequest: () =>
+          new NextRequest("http://localhost:3000/api/reports/1"),
       };
 
       const setupMocks = () => {
@@ -402,7 +451,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 404 when params missing", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
 
       const response = await DELETE(
@@ -414,7 +467,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 404 when report not found or not owned", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue(null);
 
@@ -431,7 +488,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should successfully soft-delete report", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
@@ -456,7 +517,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should return 500 when updateMany throws", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,

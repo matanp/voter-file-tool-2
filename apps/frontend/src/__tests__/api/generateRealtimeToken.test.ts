@@ -1,8 +1,8 @@
 /**
- * Tests for /api/generateRealtimeToken: realtime on (Ably key set) and off.
+ * Tests for POST /api/generateRealtimeToken: realtime on (Ably key set) and off.
  */
 import { NextRequest } from "next/server";
-import { GET, POST } from "~/app/api/generateRealtimeToken/route";
+import { POST } from "~/app/api/generateRealtimeToken/route";
 import { createMockSession, parseJsonResponse } from "../utils/testUtils";
 import { mockAuthSession, mockHasPrivilege } from "../utils/mocks";
 
@@ -13,9 +13,9 @@ jest.mock("ably", () => ({
   },
 }));
 
-const request = (method: "GET" | "POST") =>
+const request = () =>
   new NextRequest("http://localhost:3000/api/generateRealtimeToken", {
-    method,
+    method: "POST",
   });
 
 describe("/api/generateRealtimeToken", () => {
@@ -38,13 +38,8 @@ describe("/api/generateRealtimeToken", () => {
       process.env.ABLY_API_KEY = "ably-key";
     });
 
-    it("GET reports realtime on", async () => {
-      const res = await GET(request("GET"));
-      expect(await parseJsonResponse(res)).toEqual({ realtime: true });
-    });
-
-    it("POST returns a token request", async () => {
-      const res = await POST(request("POST"));
+    it("returns a token request", async () => {
+      const res = await POST(request());
       expect(res.status).toBe(200);
       expect(await parseJsonResponse(res)).toEqual({ keyName: "k" });
     });
@@ -55,14 +50,8 @@ describe("/api/generateRealtimeToken", () => {
       delete process.env.ABLY_API_KEY;
     });
 
-    it("GET reports realtime off", async () => {
-      const res = await GET(request("GET"));
-      expect(res.status).toBe(200);
-      expect(await parseJsonResponse(res)).toEqual({ realtime: false });
-    });
-
-    it("POST reports realtime off without creating a token", async () => {
-      const res = await POST(request("POST"));
+    it("reports realtime off without creating a token", async () => {
+      const res = await POST(request());
       expect(res.status).toBe(503);
       expect(await parseJsonResponse(res)).toEqual(
         expect.objectContaining({ realtime: false }),
@@ -73,7 +62,7 @@ describe("/api/generateRealtimeToken", () => {
 
   it("requires a signed-in user", async () => {
     mockAuthSession(null);
-    const res = await GET(request("GET"));
+    const res = await POST(request());
     expect(res.status).toBe(401);
   });
 });

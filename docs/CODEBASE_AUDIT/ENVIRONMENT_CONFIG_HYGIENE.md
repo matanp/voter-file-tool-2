@@ -110,11 +110,9 @@ The frontend `.env.example` lists `PDF_SERVER_URL` as the report-server URL, but
 
 #### 5. `R2_ENDPOINT` (resolved)
 
-The report-server `.env` sets `R2_ENDPOINT`. An earlier version of this audit said `s3Utils.ts` read it; it didn't.
-Both `s3Utils.ts` files built the endpoint from `R2_ACCOUNT_ID` and ignored `R2_ENDPOINT`. They now use
-`R2_ENDPOINT` when it's set and non-empty, and otherwise `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`. Both
-`.env.example` files list it as optional. Vercel and the Terraform report-server template don't set it, and the
-local report-server value equals the default.
+Both `s3Utils.ts` files use `R2_ENDPOINT` when it's set and non-empty, and otherwise
+`https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`. Both `.env.example` files list it as optional. Vercel and the
+Terraform report-server template don't set it, and the local report-server `.env` sets it to the default.
 
 #### 6. `R2_TOKEN` Not Documented
 
@@ -239,7 +237,7 @@ PDF_SERVER_URL=http://localhost:8080
 
 ### Immediate
 1. Remove all commented-out production credentials from `.env` files
-2. Add missing variables to `.env.example` files (PostHog, SENTRY_AUTH_TOKEN). `R2_ENDPOINT` is done.
+2. Add missing variables to `.env.example` files (PostHog, SENTRY_AUTH_TOKEN)
 3. Add `CALLBACK_URL` and `PDF_SERVER_URL` to their respective active `.env` files
 4. Expand `env.js` to validate all critical server env vars
 

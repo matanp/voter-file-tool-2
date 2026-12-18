@@ -1,9 +1,10 @@
-import { JobStatus } from "@prisma/client";
+import { JobStatus, type Report } from "@prisma/client";
 import { POST } from "~/app/api/reportComplete/route";
 import { reportCompleteVerifier } from "~/app/api/reportComplete/reportCompleteVerifier";
 import { createWebhookSignature } from "~/lib/webhookUtils";
 import type { NextRequest } from "next/server";
 import { prismaMock } from "../utils/mocks";
+import { selectedRow } from "../utils/testUtils";
 
 const mockPublish = jest.fn<Promise<void>, unknown[]>();
 const mockAblyKeys: string[] = [];
@@ -113,10 +114,13 @@ describe("POST /api/reportComplete", () => {
     };
     mockPublish.mockReset().mockResolvedValue(undefined);
     mockAblyKeys.length = 0;
-    prismaMock.report.findUnique.mockResolvedValue({
-      status: JobStatus.PROCESSING,
-    } as never);
-    prismaMock.report.update.mockResolvedValue({} as never);
+    prismaMock.report.findUnique.mockResolvedValue(
+      selectedRow<Pick<Report, "status">>({ status: JobStatus.PROCESSING }),
+    );
+    // The route doesn't read what update returns.
+    prismaMock.report.update.mockResolvedValue(
+      selectedRow<Pick<Report, "id">>({ id: JOB_ID }),
+    );
     jest.spyOn(console, "error").mockImplementation(() => undefined);
   });
 

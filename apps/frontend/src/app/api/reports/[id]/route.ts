@@ -8,6 +8,7 @@ import {
   type SessionWithUser,
 } from "~/app/api/lib/withPrivilege";
 import { getPresignedReadUrl } from "~/lib/s3Utils";
+import type { ReportStatusResponse } from "~/lib/reportStatus";
 
 const updateReportSchema = z.object({
   title: z.string().optional(),
@@ -155,7 +156,8 @@ async function patchReportHandler(
 
 /**
  * GET: the status of one of the caller's own reports, with a download URL once
- * it has a file. ReportStatusTracker polls this when realtime (Ably) is off.
+ * it has a file. ReportStatusTracker polls this when realtime (Ably) is off,
+ * and checks it once after subscribing when realtime is on.
  */
 async function getReportStatusHandler(
   _req: NextRequest,
@@ -185,7 +187,10 @@ async function getReportStatusHandler(
       report.status === JobStatus.COMPLETED && report.fileKey
         ? await getPresignedReadUrl(report.fileKey)
         : null;
-    return NextResponse.json({ status: report.status, url });
+    return NextResponse.json({
+      status: report.status,
+      url,
+    } satisfies ReportStatusResponse);
   } catch (error) {
     console.error("Error fetching report status:", error);
     return NextResponse.json(

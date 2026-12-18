@@ -2,15 +2,25 @@
 
 import type * as Ably from "ably";
 import { AblyProvider, ChannelProvider, useChannel } from "ably/react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getAblyClient, isRealtimeEnabled } from "~/lib/ably";
 import { trackReportStatus } from "~/lib/analytics";
+import {
+  fetchReportStatus,
+  reportStatusUpdateSchema,
+  type ReportStatusUpdate,
+} from "~/lib/reportStatus";
 
 /** How often to ask for a report's status when realtime is off. */
 export const REPORT_STATUS_POLL_MS = 3000;
 
-// Ask early, so the answer is in hand by the time a report is requested.
-if (typeof window !== "undefined") void isRealtimeEnabled();
+/** How long to keep asking before telling the user to check back later. */
+export const REPORT_STATUS_POLL_LIMIT_MS = 30 * 60 * 1000;
+
+export const REPORT_FAILED_MESSAGE = "Report generation failed.";
+export const REPORT_GONE_MESSAGE = "This report could not be found.";
+export const REPORT_STILL_RUNNING_MESSAGE =
+  "This report is taking a long time. It will be on the Reports page when it's done.";
 
 interface ReportStatusTrackerProps {
   reportId: string;
@@ -18,11 +28,39 @@ interface ReportStatusTrackerProps {
   onError?: (error: string) => void;
 }
 
-export function ReportStatusTracker({
+/**
+ * Handles a report's final status once, whichever way it arrives (Ably, the
+ * catch-up check, or polling): records it and calls back. Returns whether the
+ * update was final.
+ */
+function useReportFinisher({
   reportId,
   onComplete,
   onError,
 }: ReportStatusTrackerProps) {
+  // The latest callbacks, without re-subscribing or restarting the poll.
+  const callbacks = useRef({ onComplete, onError });
+  callbacks.current = { onComplete, onError };
+  const finished = useRef(false);
+
+  return useCallback(
+    ({ status, url, error }: ReportStatusUpdate): boolean => {
+      if (status !== "COMPLETED" && status !== "FAILED") return false;
+      if (finished.current) return true;
+      finished.current = true;
+      trackReportStatus(reportId, status);
+      if (status === "COMPLETED") {
+        if (url) callbacks.current.onComplete?.(url);
+      } else {
+        callbacks.current.onError?.(error ?? REPORT_FAILED_MESSAGE);
+      }
+      return true;
+    },
+    [reportId],
+  );
+}
+
+export function ReportStatusTracker(props: ReportStatusTrackerProps) {
   const [realtime, setRealtime] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
@@ -35,134 +73,90 @@ export function ReportStatusTracker({
   }, []);
 
   if (realtime === null) return null;
-  if (!realtime) {
-    return (
-      <ReportStatusPoller
-        reportId={reportId}
-        onComplete={onComplete}
-        onError={onError}
-      />
-    );
-  }
-  return (
-    <RealtimeReportStatus
-      reportId={reportId}
-      onComplete={onComplete}
-      onError={onError}
-    />
+  return realtime ? (
+    <RealtimeReportStatus {...props} />
+  ) : (
+    <ReportStatusPoller {...props} />
   );
 }
 
-function RealtimeReportStatus({
-  reportId,
-  onComplete,
-  onError,
-}: ReportStatusTrackerProps) {
+function RealtimeReportStatus(props: ReportStatusTrackerProps) {
   const client = getAblyClient();
 
   // Use a dynamic channel per report
-  const channelName = `report-status-${reportId}`;
+  const channelName = `report-status-${props.reportId}`;
 
   return (
     <AblyProvider client={client}>
       <ChannelProvider channelName={channelName}>
-        <ReportStatusSubscriber
-          reportId={reportId}
-          onComplete={onComplete}
-          onError={onError}
-          channel={channelName}
-        />
+        <ReportStatusSubscriber {...props} channel={channelName} />
       </ChannelProvider>
     </AblyProvider>
   );
 }
 
-interface ReportStatusSubscriberProps {
-  reportId: string;
-  onComplete?: (url: string) => void;
-  onError?: (error: string) => void;
-  channel: string;
-}
-
 function ReportStatusSubscriber({
-  reportId,
-  onComplete,
-  onError,
-  channel,
-}: ReportStatusSubscriberProps) {
-  // Record the final status once, even if Ably redelivers it.
-  const tracked = useRef(false);
-  useChannel(channel, (message: Ably.Message) => {
-    const data = message.data as {
-      jobId: string;
-      status: "PROCESSING" | "COMPLETED" | "FAILED";
-      url?: string;
-      error?: string;
-    };
+  channel: channelName,
+  ...props
+}: ReportStatusTrackerProps & { channel: string }) {
+  const finish = useReportFinisher(props);
+  const { reportId } = props;
 
-    if (
-      !tracked.current &&
-      (data.status === "COMPLETED" || data.status === "FAILED")
-    ) {
-      tracked.current = true;
-      trackReportStatus(reportId, data.status);
-    }
-
-    if (data.status === "COMPLETED" && data.url && onComplete) {
-      onComplete(data.url);
-    }
-
-    if (data.status === "FAILED" && data.error && onError) {
-      onError(data.error);
-    }
+  const { channel } = useChannel(channelName, (message: Ably.Message) => {
+    const update = reportStatusUpdateSchema.safeParse(message.data);
+    if (update.success) finish(update.data);
   });
+
+  // Ably doesn't replay messages sent before the channel attached. The server
+  // saves the report before it publishes, so one check after attaching
+  // catches a report that finished before we were listening.
+  useEffect(() => {
+    let live = true;
+    void channel
+      .attach()
+      .then(() => fetchReportStatus(reportId))
+      .then((check) => {
+        if (live && check.kind === "status") finish(check.report);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [channel, reportId, finish]);
 
   return null;
 }
 
 /**
  * Realtime is off (no Ably key, e.g. a local or offline copy): ask the server
- * for the report's status every few seconds until it finishes.
+ * for the report's status every few seconds until it finishes, it's gone, or
+ * the time limit passes.
  */
-function ReportStatusPoller({
-  reportId,
-  onComplete,
-  onError,
-}: ReportStatusTrackerProps) {
-  // The latest callbacks, without restarting the poll when they change.
-  const callbacks = useRef({ onComplete, onError });
-  callbacks.current = { onComplete, onError };
+function ReportStatusPoller(props: ReportStatusTrackerProps) {
+  const finish = useReportFinisher(props);
+  const { reportId } = props;
+  const onError = useRef(props.onError);
+  onError.current = props.onError;
 
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = Date.now() + REPORT_STATUS_POLL_LIMIT_MS;
 
     const poll = async () => {
-      try {
-        const res = await fetch(`/api/reports/${encodeURIComponent(reportId)}`);
-        if (stopped) return;
-        if (res.ok) {
-          const data = (await res.json()) as {
-            status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
-            url: string | null;
-          };
-          if (stopped) return;
-          if (data.status === "COMPLETED" || data.status === "FAILED") {
-            trackReportStatus(reportId, data.status);
-            if (data.status === "COMPLETED" && data.url) {
-              callbacks.current.onComplete?.(data.url);
-            }
-            if (data.status === "FAILED") {
-              callbacks.current.onError?.("Report generation failed.");
-            }
-            return;
-          }
-        }
-      } catch {
-        // A network blip: try again on the next tick.
+      const check = await fetchReportStatus(reportId);
+      if (stopped) return;
+      if (check.kind === "gone") {
+        onError.current?.(REPORT_GONE_MESSAGE);
+        return;
       }
-      if (!stopped)
-        timer = setTimeout(() => void poll(), REPORT_STATUS_POLL_MS);
+      // The server keeps no failure text, so a failure gets the generic message.
+      if (check.kind === "status" && finish(check.report)) return;
+      if (Date.now() >= deadline) {
+        onError.current?.(REPORT_STILL_RUNNING_MESSAGE);
+        return;
+      }
+      timer = setTimeout(() => void poll(), REPORT_STATUS_POLL_MS);
     };
 
     timer = setTimeout(() => void poll(), REPORT_STATUS_POLL_MS);
@@ -170,7 +164,7 @@ function ReportStatusPoller({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [reportId]);
+  }, [reportId, finish]);
 
   return null;
 }
