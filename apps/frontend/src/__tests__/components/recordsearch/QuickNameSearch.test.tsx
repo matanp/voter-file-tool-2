@@ -141,6 +141,31 @@ describe("Record search criteria builder, one Submit", () => {
     expect(handleSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("removes only the deep-link names from the URL", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/recordsearch?firstName=Jane&lastName=Doe&qa_agent=1",
+    );
+    const handleSubmit = jest
+      .fn<Promise<void>, [SearchField[]]>()
+      .mockResolvedValue(undefined);
+    renderWithVoterSearchProvider(
+      <VoterRecordSearch
+        {...createMockVoterRecordSearchProps({
+          handleSubmit,
+          mode: "simple",
+          initialQuickName: { firstName: "Jane", lastName: "Doe" },
+        })}
+      />,
+    );
+
+    await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+    expect(window.location.pathname).toBe("/recordsearch");
+    expect(window.location.search).toBe("?qa_agent=1");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("waits for the session before running the URL name search", async () => {
     const handleSubmit = jest
       .fn<Promise<void>, [SearchField[]]>()

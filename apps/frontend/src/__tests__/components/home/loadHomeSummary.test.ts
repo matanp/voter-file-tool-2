@@ -163,7 +163,7 @@ describe("loadHomeSummary", () => {
         vacant: 5,
         pendingCount: 5,
       });
-      // No committee list countywide; the pending link goes to the review queue.
+      // Countywide there is no list or pending link; the count is in Needs attention.
       expect(summary.committees?.top).toEqual([]);
       expect(summary.committees?.mostPending).toBeNull();
     },
