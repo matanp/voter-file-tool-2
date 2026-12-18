@@ -61,7 +61,8 @@ function mockCounts({
     const { where } = args;
     if (where.NOT) return Promise.resolve(othersPublic);
     if (where.status === JobStatus.FAILED) return Promise.resolve(failed);
-    if (where.generatedById && where.status === undefined) {
+    // The user's own completed and running reports, for the header total.
+    if (where.generatedById && (where.status as { in?: unknown })?.in) {
       return Promise.resolve(mine);
     }
     return Promise.resolve(list);
@@ -120,8 +121,8 @@ function findManyWheres() {
 }
 
 describe("loadReportsHub", () => {
-  it("counts the user's reports plus other people's public ones", async () => {
-    mockCounts({ mine: 8, failed: 2, othersPublic: 3, list: 7 });
+  it("counts the user's usable and running reports plus other people's public ones, not failed ones", async () => {
+    mockCounts({ mine: 5, failed: 3, othersPublic: 3, list: 7 });
     mockRows({
       running: [
         row({ id: "a", status: JobStatus.PROCESSING }),
@@ -131,8 +132,18 @@ describe("loadReportsHub", () => {
 
     const data = await loadReportsHub(USER, { filter: "all", page: 1 });
 
-    expect(data.counts).toEqual({ total: 11, running: 2, failed: 2 });
+    // "8 reports · 2 generating · 3 failed": the failed ones aren't in the 8.
+    expect(data.counts).toEqual({ total: 8, running: 2, failed: 3 });
     expect(data.reportCount).toBe(7);
+    expect(prismaMock.report.count).toHaveBeenCalledWith({
+      where: {
+        generatedById: USER,
+        deleted: false,
+        status: {
+          in: [JobStatus.PENDING, JobStatus.PROCESSING, JobStatus.COMPLETED],
+        },
+      },
+    });
   });
 
   it("pins running jobs above failed ones and lists finished reports of the user or public", async () => {

@@ -1,9 +1,11 @@
 /**
- * PostgreSQL-backed checks of who may read a report's file
- * (`findReportFile`, behind GET /api/reports/[id]/file). The rule is a Prisma
- * filter, so only a real database shows it holds: the user's own finished
- * reports and other people's public ones, nothing deleted, unfinished,
- * file-less or a voter import.
+ * PostgreSQL-backed checks of the /reports rules that are Prisma filters, so
+ * only a real database shows they hold:
+ * - who may read a report's file (`findReportFile`, behind
+ *   GET /api/reports/[id]/file): the user's own finished reports and other
+ *   people's public ones, nothing deleted, unfinished, file-less or a voter
+ *   import;
+ * - the header counts (`loadReportsHub`): the total leaves out failed jobs.
  *
  * Run with `pnpm --filter voter-file-tool test:pg`; skips without a local
  * test URL.
@@ -30,7 +32,7 @@ const describePg = canRunPg ? describe : describe.skip;
 const ME = "pg-rh-me";
 const OTHER = "pg-rh-other";
 
-describePg("findReportFile (PostgreSQL)", () => {
+describePg("reports hub rules (PostgreSQL)", () => {
   let prisma: PrismaClient;
   let hub: typeof ReportsHub;
 
@@ -119,5 +121,13 @@ describePg("findReportFile (PostgreSQL)", () => {
       contentType:
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
+  });
+
+  it("counts usable and running reports in the total, and failed ones apart", async () => {
+    const data = await hub.loadReportsHub(ME, { filter: "all", page: 1 });
+
+    // Own: mine, running, no-file, import, untitled-xlsx; others: others-public.
+    // Not failed, deleted or others-private.
+    expect(data.counts).toEqual({ total: 6, running: 1, failed: 1 });
   });
 });
