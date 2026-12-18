@@ -226,7 +226,8 @@ Represent the selected committee, tab, and active filters in the URL:
 This provides browser back/forward support, reload stability, and shareable
 committee links. Filters belong in the URL too: without them a shared link
 drops its context and "select the first visible committee" picks the wrong row.
-Use `router.replace` for filter and tab changes and `router.push` for committee
+Use `window.history.replaceState` for filter and tab changes and `pushState` (not the
+router, which re-runs the page and its grid query on the server) for committee
 selection so back/forward moves between committees, not between keystrokes.
 
 Selection behavior:

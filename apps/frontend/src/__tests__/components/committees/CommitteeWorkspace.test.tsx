@@ -5,8 +5,8 @@
  * loading and failure, stale detail requests, empty scopes, the list collapse
  * toggle, mobile list ↔ detail navigation, and keyboard access.
  *
- * `next/navigation` is backed by a tiny in-memory URL store: router writes
- * update it and `useSearchParams` re-renders from it, like the real router.
+ * `next/navigation` is backed by a tiny in-memory URL store: `window.history`
+ * writes update it and `useSearchParams` re-renders from it, as Next does.
  */
 import React from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -25,6 +25,7 @@ import type {
   RosterResponse,
 } from "~/lib/validations/committee";
 import type { CommitteeScope } from "~/app/committees/committeeScope";
+import type { CommitteeWorkspaceSeed } from "~/app/committees/workspace/workspaceSeed";
 
 // --- next/navigation backed by an in-memory URL --------------------------------
 
@@ -49,11 +50,18 @@ const mockUrl = (() => {
 
 const mockPush = jest.fn((href: string) => mockUrl.set(href));
 const mockReplace = jest.fn((href: string) => mockUrl.set(href));
+// Next syncs `useSearchParams` with these; the workspace never uses the router,
+// which would re-run the page on the server.
+jest
+  .spyOn(window.history, "pushState")
+  .mockImplementation((_state, _unused, href) => mockPush(String(href)));
+jest
+  .spyOn(window.history, "replaceState")
+  .mockImplementation((_state, _unused, href) => mockReplace(String(href)));
 
 jest.mock("next/navigation", () => {
   const { useSyncExternalStore } = jest.requireActual<typeof React>("react");
   return {
-    useRouter: () => ({ push: mockPush, replace: mockReplace }),
     usePathname: () => "/committees",
     useSearchParams: () =>
       useSyncExternalStore(mockUrl.subscribe, mockUrl.get, mockUrl.get),
@@ -246,17 +254,23 @@ function renderWorkspace({
   query = "",
   role = PrivilegeLevel.Admin,
   initialScope = null,
+  seed = null,
 }: {
   query?: string;
   role?: PrivilegeLevel;
   initialScope?: CommitteeScope | null;
+  seed?: CommitteeWorkspaceSeed | null;
 } = {}) {
   mockUrl.reset(query);
   return render(
     <GlobalContext.Provider
       value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}
     >
-      <CommitteeWorkspace termLabel="2024–2026" initialScope={initialScope} />
+      <CommitteeWorkspace
+        termLabel="2024–2026"
+        initialScope={initialScope}
+        seed={seed}
+      />
     </GlobalContext.Provider>,
   );
 }
@@ -892,6 +906,118 @@ describe("CommitteeWorkspace detail loading", () => {
       ).toBeInTheDocument();
       expect(panel).toHaveAttribute("aria-labelledby", screen.getByRole("tab", { name }).id);
     }
+  });
+});
+
+// --- First view sent with the page -----------------------------------------------
+
+describe("CommitteeWorkspace seeded first view", () => {
+  function seedOf(
+    selected: EdRollup,
+    response: Promise<CommitteeDetailResponse | null> = Promise.resolve(
+      detailFor(selected),
+    ),
+  ): CommitteeWorkspaceSeed {
+    return {
+      grid: {
+        rollups: ALL,
+        summary: summarizeEdRollups(ALL),
+        filters: filtersFor(ALL),
+      },
+      detail: { committeeListId: selected.committeeListId, response },
+    };
+  }
+  const weightText = (r: EdRollup) =>
+    within(detailPane()).findByText(`LTED weight ${r.committeeListId}.5 per seat`);
+  const renderSeeded = (options: Parameters<typeof renderWorkspace>[0]) =>
+    act(async () => renderWorkspace(options));
+
+  it("shows the grid and the first committee's detail without an API call", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    await renderSeeded({ seed: seedOf(GREECE_1) });
+
+    expect(await weightText(GREECE_1)).toBeInTheDocument();
+    expect(selectedRowIds()).toEqual([1]);
+    expect(queryRow(ROCHESTER_29)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the grid, and lets the user change tab, while the detail is still streaming", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    const detail = deferred<CommitteeDetailResponse | null>();
+    await renderSeeded({ seed: seedOf(GREECE_1, detail.promise) });
+
+    expect(queryRow(ROCHESTER_29)).toBeInTheDocument();
+    expect(screen.getByText("Loading committee details…")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Seats & Weight" }));
+    expect(lastWrite(mockReplace)?.get("tab")).toBe("seats");
+
+    await act(async () => detail.resolve(detailFor(GREECE_1)));
+    expect(await weightText(GREECE_1)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a later selection when the seeded detail arrives after it", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    const detail = deferred<CommitteeDetailResponse | null>();
+    await renderSeeded({ seed: seedOf(GREECE_1, detail.promise) });
+
+    await userEvent.click(rowFor(PENFIELD_1));
+    expect(await weightText(PENFIELD_1)).toBeInTheDocument();
+    await act(async () => detail.resolve(detailFor(GREECE_1)));
+
+    expect(await weightText(PENFIELD_1)).toBeInTheDocument();
+    expect(detailRequests(fetchMock).map(([id]) => id)).toEqual([3]);
+  });
+
+  it("fetches the seeded committee afresh when the user comes back to it", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    await renderSeeded({ seed: seedOf(GREECE_1) });
+
+    await userEvent.click(rowFor(PENFIELD_1));
+    await weightText(PENFIELD_1);
+    await userEvent.click(rowFor(GREECE_1));
+    await weightText(GREECE_1);
+
+    expect(detailRequests(fetchMock).map(([id]) => id)).toEqual([3, 1]);
+  });
+
+  it.each([
+    ["failed on the server", () => Promise.resolve(null)],
+    ["was cut off mid-stream", () => Promise.reject(new Error("Connection closed."))],
+  ])("asks the endpoint for a detail that %s", async (_case, response) => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    await renderSeeded({ seed: seedOf(GREECE_1, response()) });
+
+    expect(await weightText(GREECE_1)).toBeInTheDocument();
+    expect(detailRequests(fetchMock).map(([id]) => id)).toEqual([1]);
+  });
+
+  it("loads fresh data when remounted with a payload it already showed (browser Back)", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    const seed = seedOf(GREECE_1);
+    const { unmount } = await renderSeeded({ seed });
+    unmount();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await renderSeeded({ seed });
+    await waitForGrid();
+    await weightText(GREECE_1);
+
+    const paths = fetchMock.mock.calls.map(
+      ([u]) => new URL(String(u), "http://localhost").pathname,
+    );
+    expect(paths).toEqual(["/api/committee/roster", "/api/committee/1/detail"]);
+  });
+
+  it("on mobile shows only the list, with no API call", async () => {
+    setViewport(false);
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    await renderSeeded({ seed: seedOf(GREECE_1) });
+
+    expect(selectedRowIds()).toEqual([]);
+    expect(committeeList()).not.toHaveClass("hidden");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
