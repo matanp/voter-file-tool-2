@@ -33,17 +33,3 @@ const PRIVILEGE_LABELS: Record<PrivilegeLevel, string> = {
 export function privilegeLabel(level: PrivilegeLevel): string {
   return PRIVILEGE_LABELS[level];
 }
-
-/** Formats an invite date/time string for display. */
-export function formatInviteDate(
-  dateString: string,
-  options?: { month?: "short" | "long" },
-): string {
-  return new Date(dateString).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: options?.month ?? "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}

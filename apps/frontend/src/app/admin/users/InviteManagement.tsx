@@ -24,9 +24,9 @@ import { Calendar, User, Mail, MapPin, AlertCircle } from "lucide-react";
 import { useToast } from "~/components/ui/use-toast";
 import { DeleteButton } from "~/components/ui/DeleteButton";
 import { CopyButton } from "~/components/ui/CopyButton";
+import { formatInstantDateTime } from "~/lib/dateUtils";
 import { useApiMutation, useApiDelete } from "~/hooks/useApiMutation";
 import {
-  formatInviteDate,
   privilegeLabel,
   jurisdictionLabel,
   type SerializedInviteJurisdiction,
@@ -707,15 +707,15 @@ export function InviteManagement({
                       <Calendar className="h-4 w-4" />
                       <span>
                         {invite.usedAt
-                          ? `Used: ${formatInviteDate(invite.usedAt, { month: "short" })}`
-                          : `Expires: ${formatInviteDate(invite.expiresAt, { month: "short" })}`}
+                          ? `Used: ${formatInstantDateTime(invite.usedAt)}`
+                          : `Expires: ${formatInstantDateTime(invite.expiresAt)}`}
                       </span>
                     </div>
                     <div className="flex items-center space-x-1">
                       <User className="h-4 w-4" />
                       <span>
                         Created:{" "}
-                        {formatInviteDate(invite.createdAt, { month: "short" })}
+                        {formatInstantDateTime(invite.createdAt)}
                       </span>
                     </div>
                   </div>

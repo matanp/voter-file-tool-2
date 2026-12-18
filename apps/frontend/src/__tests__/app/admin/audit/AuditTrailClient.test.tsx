@@ -316,6 +316,27 @@ describe("AuditTrailClient", () => {
     expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
   });
 
+  it("shows an entry's time in the App Time Zone, with the zone named", async () => {
+    global.fetch = jest.fn((input: RequestInfo | URL) =>
+      Promise.resolve(
+        mockJsonResponse(
+          String(input).includes("/api/admin/audit/users")
+            ? { users: [] }
+            : buildAuditListResponse({
+                // 02:00 UTC on Nov 18 is the evening of Nov 17 in New York.
+                items: [buildAuditItem({ timestamp: "2026-11-18T02:00:00.000Z" })],
+              }),
+        ),
+      ),
+    ) as unknown as typeof fetch;
+
+    renderAuditTrailClient();
+
+    expect(
+      await screen.findByText("Nov 17, 2026, 9:00 PM EST"),
+    ).toBeInTheDocument();
+  });
+
   it("keeps prior rows visible and shows refreshing while a follow-up fetch is in flight", async () => {
     const page2Deferred = createDeferred<ReturnType<typeof mockJsonResponse>>();
     const page1Response = buildAuditListResponse();

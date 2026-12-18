@@ -330,6 +330,47 @@ describe("/api/committee/requestAdd", () => {
       expect(prismaMock.auditLog.create).not.toHaveBeenCalled();
     });
 
+    it("should date the 409 by the App Time Zone day for an evening submission", async () => {
+      const mockRequestData = createMockRequestData();
+      mockAuthSession(
+        createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
+      );
+      mockHasPrivilege(true);
+      setupEligibilityPass(prismaMock);
+      prismaMock.committeeList.findUnique.mockImplementation(
+        (args: { where: { id?: number } }) => {
+          if (args.where.id !== undefined) {
+            return Promise.resolve({
+              cityTown: "Test City",
+              legDistrict: 1,
+              electionDistrict: 1,
+            }) as never;
+          }
+          return Promise.resolve(createMockCommittee()) as never;
+        },
+      );
+      prismaMock.committeeMembership.findUnique.mockResolvedValue(
+        createMockMembership({
+          status: "SUBMITTED",
+          // 9pm Eastern on Nov 17; the server runs in UTC, where it is Nov 18.
+          submittedAt: new Date("2026-11-18T02:00:00Z"),
+        }),
+      );
+
+      const response = await POST(createMockRequest(mockRequestData));
+
+      expect(response.status).toBe(409);
+      const body = await parseJsonResponse(response);
+      expect(body).toEqual({
+        success: false,
+        error:
+          "Already pending for this committee: submitted Nov 17, 2026, waiting for an Admin to review it.",
+      });
+      expect(prismaMock.committeeMembership.create).not.toHaveBeenCalled();
+      expect(prismaMock.committeeMembership.update).not.toHaveBeenCalled();
+      expect(prismaMock.auditLog.create).not.toHaveBeenCalled();
+    });
+
     it("should report the duplicate before eligibility (409, not INELIGIBLE)", async () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
