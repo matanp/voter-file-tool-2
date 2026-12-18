@@ -291,6 +291,36 @@ describe("ReportsHub rows", () => {
     );
   });
 
+  it("labels the pager by what the filter lists", () => {
+    const failedRow = data.pinned.find((r) => r.status === "FAILED")!;
+    const page = {
+      reports: [failedRow],
+      pinned: [],
+      page: 1,
+      pageSize: 25,
+      totalPages: 3,
+      reportCount: 60,
+    };
+    const { rerender } = render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <ReportsHub initial={hubData({ ...page, filter: "failed" })} />,
+      ),
+    );
+    expect(screen.getByText("1–1 of 60 failed")).toBeInTheDocument();
+
+    rerender(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <ReportsHub
+          key="all"
+          initial={hubData({ ...page, filter: "all" })}
+        />,
+      ),
+    );
+    expect(screen.getByText("1–1 of 60 finished")).toBeInTheDocument();
+  });
+
   it("asks the API for the chosen filter", async () => {
     render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
 

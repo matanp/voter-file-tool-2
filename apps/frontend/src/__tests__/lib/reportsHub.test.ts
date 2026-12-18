@@ -166,7 +166,7 @@ describe("loadReportsHub", () => {
     });
   });
 
-  it("pins only the newest failed jobs under All, and all of them under Failed", async () => {
+  it("pins only the newest failed jobs under All", async () => {
     mockCounts({ mine: 9, failed: 9 });
     mockRows({});
 
@@ -179,20 +179,41 @@ describe("loadReportsHub", () => {
         take: PINNED_FAILED_LIMIT,
       }),
     );
+  });
 
-    prismaMock.report.findMany.mockClear();
-    prismaMock.report.count.mockReset();
-    prismaMock.report.count.mockResolvedValue(0);
-    const data = await loadReportsHub(USER, { filter: "failed", page: 1 });
+  it("pages through every failed job under Failed, with nothing pinned", async () => {
+    // More failed jobs than fit on two pages: the third must be reachable.
+    mockCounts({ failed: 60 });
+    const failedRow = row({ id: "failed-51", status: JobStatus.FAILED });
+    // The status query (`select`) finds no running jobs; any row query gets the row.
+    prismaMock.report.findMany.mockImplementation(((args: {
+      select?: unknown;
+    }) => Promise.resolve(args.select ? [] : [failedRow])) as never);
+
+    const data = await loadReportsHub(USER, { filter: "failed", page: 3 });
+
+    expect(data.reportCount).toBe(60);
+    expect(data.totalPages).toBe(3);
+    expect(data.page).toBe(3);
+    expect(data.pinned).toEqual([]);
+    expect(data.reports.map((r) => r.id)).toEqual(["failed-51"]);
+    // One row query: the page. No pinned queries.
+    const rowQueries = prismaMock.report.findMany.mock.calls.filter(
+      ([args]) => !(args as { select?: unknown }).select,
+    );
+    expect(rowQueries).toHaveLength(1);
     expect(prismaMock.report.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({
-          status: { in: ["FAILED"] },
-        }) as unknown,
-        take: 50,
+        where: {
+          deleted: false,
+          status: JobStatus.FAILED,
+          generatedById: USER,
+        },
+        orderBy: { requestedAt: "desc" },
+        skip: 50,
+        take: 25,
       }),
     );
-    expect(data.reports).toEqual([]);
   });
 
   it("pins nothing past the first page", async () => {

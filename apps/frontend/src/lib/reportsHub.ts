@@ -16,7 +16,7 @@ export const REPORTS_HUB_PAGE_SIZE = 25;
 const PINNED_LIMIT = 50;
 /**
  * Failed jobs stay until deleted, so All and Mine pin only the newest few;
- * the Failed chip lists them all.
+ * the Failed filter pages through all of them.
  */
 export const PINNED_FAILED_LIMIT = 3;
 
@@ -44,15 +44,15 @@ export type ReportsHubData = {
   filter: ReportsHubFilter;
   /**
    * The user's running jobs and newest failed ones, shown above the first page
-   * of finished reports (all failed jobs under the Failed filter).
+   * of All and Mine. Empty under Public and Failed.
    */
   pinned: HubReport[];
-  /** One page of finished reports. */
+  /** One page of the list: finished reports, or the user's failed ones under Failed. */
   reports: HubReport[];
   page: number;
   pageSize: number;
   totalPages: number;
-  /** Finished reports matching the filter, across all pages. */
+  /** Reports on the list's pages, across all of them (not the pinned ones). */
   reportCount: number;
   /**
    * `ReportJobsStatus.signature` at load time, whatever the filter. The page
@@ -110,15 +110,14 @@ export async function loadReportJobsStatus(
   };
 }
 
-function pinnedStatuses(filter: ReportsHubFilter): JobStatus[] {
-  if (filter === "failed") return [JobStatus.FAILED];
-  if (filter === "public") return [];
-  return [...RUNNING, JobStatus.FAILED];
+/** All and Mine pin the user's jobs above their first page; the others don't. */
+function pinsJobs(filter: ReportsHubFilter): boolean {
+  return filter === "all" || filter === "mine";
 }
 
 /**
  * The finished reports a user can see: their own, and other people's public
- * ones. The list (`finishedWhere`) and the file route (`findReportFile`) both
+ * ones. The list (`listWhere`) and the file route (`findReportFile`) both
  * start from this, so they can't disagree about who sees what.
  */
 function visibleFinishedWhere(userId: string): Prisma.ReportWhereInput {
@@ -129,10 +128,11 @@ function visibleFinishedWhere(userId: string): Prisma.ReportWhereInput {
   };
 }
 
-function finishedWhere(
+/** The paged part of the list: finished reports, or the user's failed jobs. */
+function listWhere(
   filter: ReportsHubFilter,
   userId: string,
-): Prisma.ReportWhereInput | null {
+): Prisma.ReportWhereInput {
   switch (filter) {
     case "all":
       return visibleFinishedWhere(userId);
@@ -145,7 +145,11 @@ function finishedWhere(
     case "public":
       return { deleted: false, status: JobStatus.COMPLETED, public: true };
     case "failed":
-      return null;
+      return {
+        deleted: false,
+        status: JobStatus.FAILED,
+        generatedById: userId,
+      };
   }
 }
 
@@ -252,9 +256,10 @@ const include = {
 } as const;
 
 /**
- * The /reports list for one user: their running and failed jobs pinned on
- * top, then a page of finished reports (theirs and other people's public
- * ones, narrowed by `filter`), plus the counts for the header.
+ * The /reports list for one user: under All and Mine, their running and
+ * newest failed jobs pinned on top; then a page of finished reports (theirs
+ * and other people's public ones, narrowed by `filter`), or of their failed
+ * jobs under Failed; plus the counts for the header.
  */
 export async function loadReportsHub(
   userId: string,
@@ -264,8 +269,7 @@ export async function loadReportsHub(
     pageSize = REPORTS_HUB_PAGE_SIZE,
   }: { filter: ReportsHubFilter; page: number; pageSize?: number },
 ): Promise<ReportsHubData> {
-  const statuses = pinnedStatuses(filter);
-  const listWhere = finishedWhere(filter, userId);
+  const where = listWhere(filter, userId);
 
   const mineWhere = { generatedById: userId, deleted: false };
   const [mineTotal, othersPublic, reportCount, jobs] = await Promise.all([
@@ -283,7 +287,7 @@ export async function loadReportsHub(
         NOT: { generatedById: userId },
       },
     }),
-    listWhere ? prisma.report.count({ where: listWhere }) : 0,
+    prisma.report.count({ where }),
     loadReportJobsStatus(userId),
   ]);
 
@@ -298,26 +302,17 @@ export async function loadReportsHub(
       take,
     });
   // Pinned rows sit above the first page only. Running jobs come first.
-  const firstPage = page === 1;
+  const pin = pinsJobs(filter) && page === 1;
   const [runningRows, failedRows, listRows] = await Promise.all([
-    firstPage && statuses.includes(JobStatus.PROCESSING)
-      ? pinnedQuery(RUNNING, PINNED_LIMIT)
-      : [],
-    firstPage && statuses.includes(JobStatus.FAILED)
-      ? pinnedQuery(
-          [JobStatus.FAILED],
-          filter === "failed" ? PINNED_LIMIT : PINNED_FAILED_LIMIT,
-        )
-      : [],
-    listWhere
-      ? prisma.report.findMany({
-          where: listWhere,
-          include,
-          orderBy: { requestedAt: "desc" },
-          skip: (page - 1) * pageSize,
-          take: pageSize,
-        })
-      : [],
+    pin ? pinnedQuery(RUNNING, PINNED_LIMIT) : [],
+    pin ? pinnedQuery([JobStatus.FAILED], PINNED_FAILED_LIMIT) : [],
+    prisma.report.findMany({
+      where,
+      include,
+      orderBy: { requestedAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
   ]);
   const pinnedSorted = [...runningRows, ...failedRows];
 
