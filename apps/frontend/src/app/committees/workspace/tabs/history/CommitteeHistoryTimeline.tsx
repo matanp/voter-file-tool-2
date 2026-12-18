@@ -46,7 +46,9 @@ export function CommitteeHistoryTimeline({
                 className="border-l-2 border-slate-200 pl-3 text-sm dark:border-slate-700"
               >
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  <time dateTime={event.at}>{formatInstantDateForDisplay(event.at)}</time>
+                  <time dateTime={event.at}>
+                    {formatInstantDateForDisplay(event.at)}
+                  </time>
                   {" · "}
                   {describeActor(event.actor, showAdminDetail)}
                 </div>
