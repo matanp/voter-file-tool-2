@@ -109,16 +109,27 @@ fi
 print_success ".env file found"
 
 # Lets a bare `docker compose` from the repo root read the same variables
-if [[ ! -e "$WORKSPACE_ROOT/.env" ]]; then
-    ln -s apps/frontend/.env "$WORKSPACE_ROOT/.env"
+ROOT_ENV="$WORKSPACE_ROOT/.env"
+if [[ ! -e "$ROOT_ENV" && ! -L "$ROOT_ENV" ]]; then
+    ln -s apps/frontend/.env "$ROOT_ENV"
     print_info "Linked .env at the repo root to apps/frontend/.env, for docker compose"
+elif [[ "$(readlink "$ROOT_ENV")" != "apps/frontend/.env" ]]; then
+    print_warning "The repo root .env isn't a link to apps/frontend/.env, so a bare \`docker compose\` reads it instead"
 fi
 compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 
-# Load environment variables
-set -a
-source "$ENV_FILE"
-set +a
+# Read only the values this script needs. Never source the .env: it can hold
+# unkeyed lines (e.g. a pasted database URL) that the shell would print.
+env_value() {
+    local v
+    v=$(grep "^$1=" "$ENV_FILE" | tail -n 1 | cut -d= -f2-)
+    v=${v%\"}; v=${v#\"}; v=${v%\'}; v=${v#\'}
+    printf '%s' "$v"
+}
+POSTGRES_USER=$(env_value POSTGRES_USER)
+POSTGRES_PASSWORD=$(env_value POSTGRES_PASSWORD)
+POSTGRES_DB=$(env_value POSTGRES_DB)
+POSTGRES_PORT=$(env_value POSTGRES_PORT)
 
 # Validate required environment variables
 REQUIRED_VARS=("POSTGRES_USER" "POSTGRES_PASSWORD" "POSTGRES_DB" "POSTGRES_PORT")
