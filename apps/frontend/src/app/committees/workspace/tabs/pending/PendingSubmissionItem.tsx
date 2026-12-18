@@ -16,7 +16,7 @@ import type { SimpleApiResponse } from "@voter-file-tool/shared-validators";
 
 import { Button } from "~/components/ui/button";
 import { useApiMutation } from "~/hooks/useApiMutation";
-import { formatCalendarDateForDisplay } from "~/lib/dateUtils";
+import { formatInstantDateForDisplay } from "~/lib/dateUtils";
 import { getIneligibilityMessages } from "~/lib/eligibilityMessages";
 import type { PendingMembership } from "~/lib/validations/committee";
 import { MeetingPicker } from "../../meetings/MeetingPicker";
@@ -138,7 +138,7 @@ export function PendingSubmissionItem({
           </span>
         </p>
         <p className="text-slate-600">
-          Submitted {formatCalendarDateForDisplay(submission.submittedAt)}
+          Submitted {formatInstantDateForDisplay(submission.submittedAt)}
           {submittedByText(submission, canDecide)}
         </p>
         {submission.replacementFor && (

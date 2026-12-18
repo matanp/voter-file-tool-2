@@ -43,7 +43,7 @@ import { Label } from "~/components/ui/label";
 import { RadioGroup, RadioOption } from "~/components/ui/radio-group";
 import { Textarea } from "~/components/ui/textarea";
 import { committeeLabel } from "~/lib/committees/committeeRef";
-import { formatCalendarDateForDisplay } from "~/lib/dateUtils";
+import { formatInstantDateForDisplay } from "~/lib/dateUtils";
 import {
   memberContactErrors,
   type CommitteeDetailResponse,
@@ -316,7 +316,7 @@ export function AddMemberFlow({
             <AlertTitle>Already pending</AlertTitle>
             <AlertDescription>
               {candidateName} was submitted for this committee on{" "}
-              {formatCalendarDateForDisplay(pendingSince)}.{" "}
+              {formatInstantDateForDisplay(pendingSince)}.{" "}
               {isAdd
                 ? "Adding them here makes them a member and takes the submission off the Pending tab."
                 : "An Admin has not reviewed it yet, so it can't be submitted again."}
