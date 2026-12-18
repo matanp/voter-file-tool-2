@@ -1,3 +1,4 @@
+import type { QuickName } from "~/lib/quickNameSearch";
 import type { SearchMode } from "~/lib/useSearchModePreference";
 import React, { type ReactElement } from "react";
 import { render, type RenderOptions } from "@testing-library/react";
@@ -118,6 +119,7 @@ export const createMockVoterRecordSearchProps = (
     isAuthenticated?: boolean;
     mode?: SearchMode;
     onModeChange?: (mode: SearchMode) => void;
+    initialQuickName?: QuickName | null;
   } = {},
 ) => ({
   handleSubmit: jest.fn().mockResolvedValue(Promise.resolve()),
