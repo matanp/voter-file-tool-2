@@ -7,7 +7,7 @@
 import { PrivilegeLevel } from "@prisma/client";
 
 import { loadCommitteeDetail } from "~/app/api/lib/committeeDetail";
-import { loadCommitteeGrid } from "~/app/api/lib/committeeGrid";
+import { loadCommitteeGrid, type CommitteeGrid } from "~/app/api/lib/committeeGrid";
 import { loadWorkspaceSeed } from "~/app/committees/workspace/loadWorkspaceSeed";
 import { parseWorkspaceUrlState } from "~/app/committees/workspace/workspaceUrlState";
 import { hasPrivilegeFor } from "~/lib/utils";
@@ -43,6 +43,19 @@ const ROLLUPS = [
   rollup(2, "ROCHESTER", 28),
   rollup(3, "ROCHESTER", 29),
 ];
+const GRID: CommitteeGrid = {
+  where: {},
+  rollups: ROLLUPS,
+  summary: summarizeEdRollups(ROLLUPS),
+  filters: {
+    towns: ["GREECE", "ROCHESTER"],
+    legDistricts: ROLLUPS.map(({ cityTown, legDistrict }) => ({
+      cityTown,
+      legDistrict,
+    })),
+  },
+  maxSeatsPerLted: 4,
+};
 const ADMIN = { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin };
 
 const detailOf = (committeeListId: number) =>
@@ -66,19 +79,7 @@ beforeEach(() => {
     .mockImplementation(
       jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
     );
-  mockGrid.mockResolvedValue({
-    where: {},
-    rollups: ROLLUPS,
-    summary: summarizeEdRollups(ROLLUPS),
-    filters: {
-      towns: ["GREECE", "ROCHESTER"],
-      legDistricts: ROLLUPS.map(({ cityTown, legDistrict }) => ({
-        cityTown,
-        legDistrict,
-      })),
-    },
-    maxSeatsPerLted: 4,
-  });
+  mockGrid.mockResolvedValue(GRID);
   mockDetail.mockImplementation(async ({ committeeListId }) => ({
     status: "ok",
     detail: detailOf(committeeListId),
@@ -103,10 +104,9 @@ describe("loadWorkspaceSeed", () => {
 
   it("starts the URL committee's detail without waiting for the grid, and loads it once", async () => {
     let releaseGrid: () => void = () => undefined;
-    const loaded = await mockGrid({} as never);
     mockGrid.mockReturnValue(
       new Promise((resolve) => {
-        releaseGrid = () => resolve(loaded);
+        releaseGrid = () => resolve(GRID);
       }),
     );
     const pending = seedFor("committee=3");
