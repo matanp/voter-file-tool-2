@@ -1,9 +1,10 @@
 "use client";
 /**
  * The workspace grid. Starts from the grid sent with the page when there is
- * one, with no request; otherwise, and on every `reload`, it loads from `GET /api/committee/roster` (the grid read
- * model): the caller's whole scope, without seat rows, drained page by page via
- * the endpoint's cursor (one page for any county today).
+ * one, with no request. Otherwise, and on every `reload`, it loads from `GET
+ * /api/committee/roster` (the grid read model): the caller's whole scope,
+ * without seat rows, drained page by page via the endpoint's cursor (one page
+ * for any county today).
  *
  * Pagination decision (ticket 07): fetch the entire scope eagerly at the
  * endpoint's maximum page size and filter client-side. The first page renders
