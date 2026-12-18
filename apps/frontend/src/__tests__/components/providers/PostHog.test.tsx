@@ -12,8 +12,10 @@ jest.mock("posthog-js", () => {
   const client = {
     /** Configs passed to init (it runs at import, before test-scope consts exist). */
     initConfigs: [] as unknown[],
+    initKeys: [] as string[],
     // Like the real SDK, run the `loaded` callback during init.
-    init: (_key: string, config: { loaded?: (ph: unknown) => void }) => {
+    init: (key: string, config: { loaded?: (ph: unknown) => void }) => {
+      client.initKeys.push(key);
       client.initConfigs.push(config);
       config.loaded?.(client);
     },
@@ -52,6 +54,31 @@ function event(properties: Record<string, unknown> = {}): CaptureResult {
   return { uuid: "e1", event: "$pageview", properties } as CaptureResult;
 }
 
+interface MockClient {
+  initConfigs: Array<{
+    before_send?: (e: CaptureResult | null) => CaptureResult | null;
+  }>;
+  initKeys: string[];
+}
+const mockClient = () =>
+  jest.requireMock<{ default: MockClient }>("posthog-js").default;
+
+const ORIGINAL_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
+function setKey(key: string | undefined) {
+  if (key === undefined) delete process.env.NEXT_PUBLIC_POSTHOG_KEY;
+  else process.env.NEXT_PUBLIC_POSTHOG_KEY = key;
+}
+
+/** Re-evaluates the module, as a full page load does, and returns its init call count. */
+function loadModule(key: string | undefined): number {
+  setKey(key);
+  const before = mockClient().initKeys.length;
+  jest.isolateModules(() => {
+    jest.requireActual("~/components/providers/PostHog");
+  });
+  return mockClient().initKeys.length - before;
+}
+
 function authed(privilegeLevel = "Admin") {
   return {
     status: "authenticated",
@@ -64,10 +91,36 @@ function authed(privilegeLevel = "Admin") {
 
 describe("CSPostHogProvider", () => {
   beforeEach(() => {
+    setKey("phc_test");
     mockIdentify.mockClear();
+    mockRegister.mockClear();
     window.sessionStorage.clear();
     mockReset.mockClear();
     mockUserState = "anonymous";
+  });
+  afterAll(() => setKey(ORIGINAL_KEY));
+
+  it("initializes with the project key when one is set", () => {
+    expect(loadModule("phc_test")).toBe(1);
+    expect(mockClient().initKeys.at(-1)).toBe("phc_test");
+  });
+
+  it("does not initialize when the key is empty or unset", () => {
+    expect(loadModule("")).toBe(0);
+    expect(loadModule(undefined)).toBe(0);
+  });
+
+  it("does not identify, register or reset when the key is empty", () => {
+    setKey("");
+    mockUseSession.mockReturnValue(authed());
+    const { rerender } = render(<Provider>x</Provider>);
+    expect(mockIdentify).not.toHaveBeenCalled();
+    expect(mockRegister).not.toHaveBeenCalled();
+
+    mockUserState = "identified";
+    mockUseSession.mockReturnValue({ status: "unauthenticated", data: null });
+    rerender(<Provider>x</Provider>);
+    expect(mockReset).not.toHaveBeenCalled();
   });
 
   it("does not re-identify when a refetch returns an equal session", () => {
@@ -97,19 +150,10 @@ describe("CSPostHogProvider", () => {
   });
 
   it("builds the before_send hook from the page URL and the tab's storage", () => {
-    const { default: client } = jest.requireMock<{
-      default: {
-        initConfigs: Array<{
-          before_send?: (e: CaptureResult | null) => CaptureResult | null;
-        }>;
-      };
-    }>("posthog-js");
     const hookAfterLoadAt = (path: string) => {
       window.history.replaceState(null, "", path);
-      jest.isolateModules(() => {
-        jest.requireActual("~/components/providers/PostHog");
-      });
-      const hook = client.initConfigs.at(-1)?.before_send;
+      loadModule("phc_test");
+      const hook = mockClient().initConfigs.at(-1)?.before_send;
       if (!hook) throw new Error("no before_send hook");
       return hook;
     };
@@ -168,10 +212,8 @@ describe("CSPostHogProvider", () => {
   });
 
   it("masks all on-screen text in replays and autocapture", () => {
-    const { default: client } = jest.requireMock<{
-      default: { initConfigs: unknown[] };
-    }>("posthog-js");
-    expect(client.initConfigs[0]).toEqual(
+    loadModule("phc_test");
+    expect(mockClient().initConfigs.at(-1)).toEqual(
       expect.objectContaining({
         mask_all_text: true,
         mask_all_element_attributes: true,
@@ -179,9 +221,16 @@ describe("CSPostHogProvider", () => {
         session_recording: expect.objectContaining({
           maskAllInputs: true,
           maskTextSelector: "*",
-          maskAttributeFn: maskReadableAttribute,
+          // The reloaded module's own copy of maskReadableAttribute.
+          maskAttributeFn: expect.any(Function) as unknown,
         }) as unknown,
       }),
+    );
+    const config = mockClient().initConfigs.at(-1) as {
+      session_recording: { maskAttributeFn: typeof maskReadableAttribute };
+    };
+    expect(config.session_recording.maskAttributeFn("title", "Jane")).toBe(
+      "****",
     );
   });
 
