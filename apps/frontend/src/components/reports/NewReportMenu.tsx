@@ -54,7 +54,7 @@ export function NewReportMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="max-h-[min(32rem,var(--radix-dropdown-menu-content-available-height))] w-72 overflow-y-auto"
+        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 overflow-y-auto"
       >
         {quick.map((link) => (
           <ReportLinkItem key={link.href} link={link} />
