@@ -90,6 +90,8 @@ function renderWithActingPrivilege(actingPrivilege: PrivilegeLevel) {
         committeeLists={committeeLists}
         leaderAssignments={[{ cityTown: "ROCHESTER", legDistrict: 1 }]}
         userPrivilegeLevel={actingPrivilege}
+        onQueued={jest.fn()}
+        onCancel={jest.fn()}
       />
     </GlobalContext.Provider>,
   );

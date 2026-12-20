@@ -1,11 +1,8 @@
 import { PrivilegeLevel } from "@prisma/client";
-import { loadScopedReportPageData } from "~/lib/loadScopedReportPageData";
+import { loadScopedReportFormData } from "~/lib/loadScopedReportFormData";
 import { hasPrivilegeFor as realHasPrivilegeFor } from "~/lib/utils";
-import {
-  createMockSession,
-  DEFAULT_ACTIVE_TERM_ID,
-} from "../utils/testUtils";
-import { mockAuthSession, prismaMock } from "../utils/mocks";
+import { DEFAULT_ACTIVE_TERM_ID } from "../utils/testUtils";
+import { prismaMock } from "../utils/mocks";
 
 type UserJurisdictionMock = { findMany: jest.Mock };
 
@@ -14,63 +11,38 @@ function getUserJurisdictionMock(): UserJurisdictionMock {
     .userJurisdiction;
 }
 
-describe("loadScopedReportPageData", () => {
+describe("loadScopedReportFormData", () => {
   beforeEach(() => {
-    jest.mocked(realHasPrivilegeFor).mockImplementation(
-      jest.requireActual<{ hasPrivilegeFor: typeof realHasPrivilegeFor }>(
-        "~/lib/utils",
-      ).hasPrivilegeFor,
-    );
+    jest
+      .mocked(realHasPrivilegeFor)
+      .mockImplementation(
+        jest.requireActual<{ hasPrivilegeFor: typeof realHasPrivilegeFor }>(
+          "~/lib/utils",
+        ).hasPrivilegeFor,
+      );
   });
 
-  it("denies access below Leader", async () => {
-    mockAuthSession(
-      createMockSession({
-        user: { id: "user-1", privilegeLevel: PrivilegeLevel.ReadAccess },
-      }),
-    );
+  it("loads nothing below Leader", async () => {
+    const user = { id: "user-1", privilegeLevel: PrivilegeLevel.ReadAccess };
 
-    const result = await loadScopedReportPageData();
+    const result = await loadScopedReportFormData(user);
 
-    expect(result.canAccessPage).toBe(false);
     expect(result.committeeLists).toEqual([]);
     expect(prismaMock.committeeList.findMany).not.toHaveBeenCalled();
   });
 
   it("returns empty committees for Leader with no jurisdictions", async () => {
-    mockAuthSession(
-      createMockSession({
-        user: { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader },
-      }),
-    );
+    const user = { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader };
     getUserJurisdictionMock().findMany.mockResolvedValue([]);
 
-    const result = await loadScopedReportPageData();
-
-    expect(result.canAccessPage).toBe(true);
-    expect(result.committeeLists).toEqual([]);
-    expect(prismaMock.committeeList.findMany).not.toHaveBeenCalled();
-  });
-
-  it("returns empty committees for Leader with missing user id", async () => {
-    mockAuthSession(
-      createMockSession({
-        user: { id: undefined, privilegeLevel: PrivilegeLevel.Leader },
-      }),
-    );
-
-    const result = await loadScopedReportPageData();
+    const result = await loadScopedReportFormData(user);
 
     expect(result.committeeLists).toEqual([]);
     expect(prismaMock.committeeList.findMany).not.toHaveBeenCalled();
   });
 
   it("loads jurisdiction-filtered committees for Leader", async () => {
-    mockAuthSession(
-      createMockSession({
-        user: { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader },
-      }),
-    );
+    const user = { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader };
     getUserJurisdictionMock().findMany.mockResolvedValue([
       {
         id: "j1",
@@ -93,7 +65,7 @@ describe("loadScopedReportPageData", () => {
       },
     ]);
 
-    const result = await loadScopedReportPageData();
+    const result = await loadScopedReportFormData(user);
 
     expect(result.committeeLists).toHaveLength(1);
     expect(result.leaderAssignments).toEqual([
@@ -104,16 +76,13 @@ describe("loadScopedReportPageData", () => {
         where: expect.objectContaining({
           termId: DEFAULT_ACTIVE_TERM_ID,
         }),
+        distinct: ["cityTown", "legDistrict"],
       }),
     );
   });
 
   it("returns every Leader assignment for the active term, sorted, town-wide included", async () => {
-    mockAuthSession(
-      createMockSession({
-        user: { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader },
-      }),
-    );
+    const user = { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader };
     const assignment = (
       id: string,
       cityTown: string,
@@ -134,7 +103,7 @@ describe("loadScopedReportPageData", () => {
     ]);
     prismaMock.committeeList.findMany.mockResolvedValue([]);
 
-    const result = await loadScopedReportPageData();
+    const result = await loadScopedReportFormData(user);
 
     expect(getUserJurisdictionMock().findMany).toHaveBeenCalledWith({
       where: { userId: "leader-1", termId: DEFAULT_ACTIVE_TERM_ID },
@@ -147,14 +116,10 @@ describe("loadScopedReportPageData", () => {
   });
 
   it("returns no Leader assignments for a Leader with none", async () => {
-    mockAuthSession(
-      createMockSession({
-        user: { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader },
-      }),
-    );
+    const user = { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader };
     getUserJurisdictionMock().findMany.mockResolvedValue([]);
 
-    const result = await loadScopedReportPageData();
+    const result = await loadScopedReportFormData(user);
 
     expect(result.leaderAssignments).toEqual([]);
   });
@@ -164,12 +129,10 @@ describe("loadScopedReportPageData", () => {
       PrivilegeLevel.Admin,
       PrivilegeLevel.Developer,
     ]) {
-      mockAuthSession(
-        createMockSession({ user: { id: "u-1", privilegeLevel } }),
-      );
+      const user = { id: "u-1", privilegeLevel };
       prismaMock.committeeList.findMany.mockResolvedValue([]);
 
-      const result = await loadScopedReportPageData();
+      const result = await loadScopedReportFormData(user);
 
       expect(result.leaderAssignments).toEqual([]);
     }
@@ -177,11 +140,7 @@ describe("loadScopedReportPageData", () => {
   });
 
   it("loads all active-term committees for Admin", async () => {
-    mockAuthSession(
-      createMockSession({
-        user: { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin },
-      }),
-    );
+    const user = { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin };
     prismaMock.committeeList.findMany.mockResolvedValue([
       {
         id: 1,
@@ -201,44 +160,9 @@ describe("loadScopedReportPageData", () => {
       },
     ]);
 
-    const result = await loadScopedReportPageData();
+    const result = await loadScopedReportFormData(user);
 
     expect(result.committeeLists).toHaveLength(2);
     expect(getUserJurisdictionMock().findMany).not.toHaveBeenCalled();
-  });
-
-  describe("minPagePrivilege: Admin (e.g. Petition Outcomes)", () => {
-    it("denies a Leader without reading jurisdictions or committees", async () => {
-      mockAuthSession(
-        createMockSession({
-          user: { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader },
-        }),
-      );
-
-      const result = await loadScopedReportPageData({
-        minPagePrivilege: PrivilegeLevel.Admin,
-      });
-
-      expect(result.canAccessPage).toBe(false);
-      expect(result.committeeLists).toEqual([]);
-      expect(getUserJurisdictionMock().findMany).not.toHaveBeenCalled();
-      expect(prismaMock.committeeList.findMany).not.toHaveBeenCalled();
-    });
-
-    it("allows an Admin", async () => {
-      mockAuthSession(
-        createMockSession({
-          user: { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin },
-        }),
-      );
-      prismaMock.committeeList.findMany.mockResolvedValue([]);
-
-      const result = await loadScopedReportPageData({
-        minPagePrivilege: PrivilegeLevel.Admin,
-      });
-
-      expect(result.canAccessPage).toBe(true);
-      expect(prismaMock.committeeList.findMany).toHaveBeenCalled();
-    });
   });
 });

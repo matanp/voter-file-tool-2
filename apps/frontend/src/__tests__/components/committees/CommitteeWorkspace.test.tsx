@@ -735,13 +735,14 @@ describe("CommitteeWorkspace roles", () => {
       "href",
       "/committees/requests",
     );
-    expect(screen.getByRole("link", { name: "Generate report" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Generate report" }));
+    expect(screen.getAllByRole("menuitem")).toHaveLength(6);
     unmount();
 
     renderWorkspace({ role: PrivilegeLevel.Leader });
     await waitForGrid();
     expect(screen.queryByRole("link", { name: "Review pending" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Generate report" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Generate report" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Committees" })).toBeInTheDocument();
   });
 

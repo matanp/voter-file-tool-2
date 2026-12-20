@@ -43,6 +43,11 @@ export interface ActionDrawerProps {
    * override returning focus to the element that opened the sheet.
    */
   onCloseAutoFocus?: (event: Event) => void;
+  /**
+   * Radix's open hook: call `event.preventDefault()` and focus something to
+   * override focusing the first control.
+   */
+  onOpenAutoFocus?: (event: Event) => void;
   children?: React.ReactNode;
 }
 
@@ -52,6 +57,7 @@ export function ActionDrawer({
   title,
   description,
   onCloseAutoFocus,
+  onOpenAutoFocus,
   children,
 }: ActionDrawerProps) {
   return (
@@ -67,6 +73,7 @@ export function ActionDrawer({
         data-density="comfortable"
         className="flex w-full flex-col gap-0 p-0 sm:max-w-none md:w-[34rem] md:max-w-[34rem]"
         onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={onOpenAutoFocus}
       >
         {title !== undefined && title !== null && (
           <SheetHeader className="border-b px-4 py-3 pr-12 text-left">
