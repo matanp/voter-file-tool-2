@@ -16,7 +16,7 @@ Keep actual privilege and acting privilege separate.
 
 - Wrap protected API routes with `withPrivilege(requiredLevel, handler)`.
 - Use the actual session privilege for Server Component access decisions, database query scope, mutations, and audit records.
-- In Server Components and the helpers they call, read the session with `getServerSession()` (`~/lib/serverSession`), not `auth()`. The root layout already looks it up, and `getServerSession` shares that one lookup across the render. Route handlers and server actions keep `auth()`, through `withPrivilege`.
+- In Server Components and the helpers they call, read the session with `getServerSession()` (`~/lib/serverSession`), not `auth()`. The root layout already looks it up, and `getServerSession` shares that one lookup across the render. Route handlers keep calling `auth()` through `withPrivilege`.
 - Never accept, persist, or trust `actingPrivilege` in an API request. It is browser state and is not an authorization credential.
 - Use `hasPrivilegeFor(actual, required)` rather than ad hoc comparisons when the hierarchy is relevant.
 
