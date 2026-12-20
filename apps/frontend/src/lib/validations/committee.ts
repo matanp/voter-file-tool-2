@@ -911,7 +911,7 @@ export const rosterQuerySchema = z
 
 export type RosterQuery = z.infer<typeof rosterQuerySchema>;
 
-/** Present iff Admin (see the `includeContact` policy in the roster route). */
+/** Present iff Admin (the policy is `canSeeMemberContact` in `api/lib/committeeRead.ts`). */
 export const rosterContactSchema = z.object({
   email: z.string().nullable(),
   phone: z.string().nullable(),

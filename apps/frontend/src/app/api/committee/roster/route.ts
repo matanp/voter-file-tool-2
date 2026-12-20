@@ -22,7 +22,7 @@ import {
   getActiveTermId,
 } from "~/app/api/lib/committeeValidation";
 import { loadCommitteeGrid } from "~/app/api/lib/committeeGrid";
-import { canSeeCommitteePii } from "~/app/api/lib/committeeRead";
+import { canSeeMemberContact } from "~/app/api/lib/committeeRead";
 import { ROSTER_ORDER } from "~/app/api/lib/committeeRollups";
 import {
   buildSeatRosterRows,
@@ -81,7 +81,7 @@ async function getRoster(req: NextRequest, session: SessionWithUser) {
     const activeTermId = await getActiveTermId();
     const privilegeLevel =
       session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess;
-    const includeContact = canSeeCommitteePii(privilegeLevel);
+    const includeContact = canSeeMemberContact(privilegeLevel);
 
     const { where, rollups, maxSeatsPerLted, filters, summary } =
       await loadCommitteeGrid({

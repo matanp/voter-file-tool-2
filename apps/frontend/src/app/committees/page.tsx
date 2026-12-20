@@ -49,15 +49,10 @@ const SeededCommitteeWorkspace = async ({
       get: (name) => [params[name]].flat()[0] ?? null,
     }),
   });
-  // Leaders assigned a single city/LD scope start with it applied.
-  const initialScope =
-    session?.user?.privilegeLevel === PrivilegeLevel.Leader && seed
-      ? singleCommitteeScope(seed.grid.filters.legDistricts)
-      : null;
   return (
     <CommitteeWorkspace
       termLabel={activeTerm.label}
-      initialScope={initialScope}
+      applySingleScope={session?.user?.privilegeLevel === PrivilegeLevel.Leader}
       seed={seed}
     />
   );

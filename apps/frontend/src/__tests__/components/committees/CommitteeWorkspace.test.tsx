@@ -24,7 +24,6 @@ import type {
   RosterFilters,
   RosterResponse,
 } from "~/lib/validations/committee";
-import type { CommitteeScope } from "~/app/committees/committeeScope";
 import type { CommitteeWorkspaceSeed } from "~/app/committees/workspace/workspaceSeed";
 
 // --- next/navigation backed by an in-memory URL --------------------------------
@@ -253,12 +252,12 @@ function deferred<T>() {
 function renderWorkspace({
   query = "",
   role = PrivilegeLevel.Admin,
-  initialScope = null,
+  applySingleScope = false,
   seed = null,
 }: {
   query?: string;
   role?: PrivilegeLevel;
-  initialScope?: CommitteeScope | null;
+  applySingleScope?: boolean;
   seed?: CommitteeWorkspaceSeed | null;
 } = {}) {
   mockUrl.reset(query);
@@ -268,7 +267,7 @@ function renderWorkspace({
     >
       <CommitteeWorkspace
         termLabel="2024–2026"
-        initialScope={initialScope}
+        applySingleScope={applySingleScope}
         seed={seed}
       />
     </GlobalContext.Provider>,
@@ -684,10 +683,7 @@ describe("CommitteeWorkspace pagination", () => {
 describe("CommitteeWorkspace roles", () => {
   it("applies a Leader's single (town, LD) scope when the URL has no filters", async () => {
     serveRoster(pagesOf([ROCHESTER_28], 500));
-    renderWorkspace({
-      role: PrivilegeLevel.Leader,
-      initialScope: { cityTown: "ROCHESTER", legDistrict: 28 },
-    });
+    renderWorkspace({ role: PrivilegeLevel.Leader, applySingleScope: true });
     await waitForGrid();
 
     expect(mockReplace).toHaveBeenCalledTimes(1);
@@ -698,17 +694,17 @@ describe("CommitteeWorkspace roles", () => {
     expect(selectedRowIds()).toEqual([5]);
   });
 
-  it("does not override filters already in the URL with the Leader scope", async () => {
-    serveRoster(pagesOf([ROCHESTER_28, ROCHESTER_29], 500));
-    renderWorkspace({
-      query: "town=ROCHESTER&ld=29",
-      role: PrivilegeLevel.Leader,
-      initialScope: { cityTown: "ROCHESTER", legDistrict: 28 },
-    });
+  it.each([
+    ["the URL already has a filter", "town=ROCHESTER", [ROCHESTER_28], true],
+    ["the Leader has more than one LD", "", [ROCHESTER_28, ROCHESTER_29], true],
+    ["the caller isn't a Leader", "", [ROCHESTER_28], false],
+  ])("leaves the filters alone when %s", async (_case, query, rollups, applySingleScope) => {
+    serveRoster(pagesOf(rollups, 500));
+    renderWorkspace({ query, role: PrivilegeLevel.Leader, applySingleScope });
     await waitForGrid();
 
     expect(mockReplace).not.toHaveBeenCalled();
-    expect(queryRow(ROCHESTER_29)).toBeInTheDocument();
+    expect(queryRow(ROCHESTER_28)).toBeInTheDocument();
   });
 
   it("shows Admin shortcuts by acting privilege and hides them for a Leader", async () => {
@@ -917,12 +913,13 @@ describe("CommitteeWorkspace seeded first view", () => {
     response: Promise<CommitteeDetailResponse | null> = Promise.resolve(
       detailFor(selected),
     ),
+    rollups: EdRollup[] = ALL,
   ): CommitteeWorkspaceSeed {
     return {
       grid: {
-        rollups: ALL,
-        summary: summarizeEdRollups(ALL),
-        filters: filtersFor(ALL),
+        rollups,
+        summary: summarizeEdRollups(rollups),
+        filters: filtersFor(rollups),
       },
       detail: { committeeListId: selected.committeeListId, response },
     };
@@ -939,6 +936,21 @@ describe("CommitteeWorkspace seeded first view", () => {
     expect(await weightText(GREECE_1)).toBeInTheDocument();
     expect(selectedRowIds()).toEqual([1]);
     expect(queryRow(ROCHESTER_29)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("applies a Leader's single (town, LD) scope from the seed", async () => {
+    const fetchMock = serveRoster(pagesOf([ROCHESTER_28], 500));
+    await renderSeeded({
+      role: PrivilegeLevel.Leader,
+      applySingleScope: true,
+      seed: seedOf(ROCHESTER_28, undefined, [ROCHESTER_28]),
+    });
+
+    expect(await weightText(ROCHESTER_28)).toBeInTheDocument();
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(lastWrite(mockReplace)?.get("town")).toBe("ROCHESTER");
+    expect(lastWrite(mockReplace)?.get("ld")).toBe("28");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

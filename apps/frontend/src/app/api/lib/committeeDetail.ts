@@ -12,11 +12,12 @@
  *
  * PII: contact (email/phone, including `submissionMetadata` contact), free
  * text notes, eligibility warnings, submitter identity and audit actor names
- * are Admin-only. `privilegeLevel` must be the session's actual privilege,
- * never client state.
+ * are Admin-only. Contact follows `canSeeMemberContact`; the rest is a separate
+ * Admin check, so widening the contact policy exposes nothing else.
+ * `privilegeLevel` must be the session's actual privilege, never client state.
  */
 
-import type { PrivilegeLevel } from "@prisma/client";
+import { PrivilegeLevel } from "@prisma/client";
 import { findCommitteeAssemblyDistrict } from "@voter-file-tool/shared-prisma";
 import { z } from "zod";
 import prisma from "~/lib/prisma";
@@ -28,7 +29,7 @@ import {
   activeCommitteeInclude,
   buildDesignationWeightSummary,
   canAccessCommittee,
-  canSeeCommitteePii,
+  canSeeMemberContact,
 } from "~/app/api/lib/committeeRead";
 import { buildSeatRosterRows } from "~/app/api/committee/roster/buildSeatRosterRows";
 import {
@@ -46,6 +47,7 @@ import {
   loadMembershipHistory,
   type HistoryMembershipRow,
 } from "~/app/api/lib/membershipHistory";
+import { hasPrivilegeFor } from "~/lib/utils";
 import {
   COMMITTEE_DETAIL_HISTORY_LIMIT,
   type CommitteeDetailResponse,
@@ -84,7 +86,8 @@ export async function loadCommitteeDetail({
   /** The active term. */
   termId: string;
 }): Promise<CommitteeDetailResult> {
-  const isAdmin = canSeeCommitteePii(privilegeLevel);
+  const isAdmin = hasPrivilegeFor(privilegeLevel, PrivilegeLevel.Admin);
+  const includeContact = canSeeMemberContact(privilegeLevel);
 
   const committee = await prisma.committeeList.findUnique({
     where: { id: committeeListId },
@@ -208,7 +211,7 @@ export async function loadCommitteeDetail({
           pendingExitReports.filter((r) => !r.replacement).length,
       },
     ],
-    { ...rollupOptions, includeContact: isAdmin },
+    { ...rollupOptions, includeContact },
   );
   const rollup = edRollups[0];
   if (rollup === undefined) {
@@ -244,6 +247,10 @@ export async function loadCommitteeDetail({
               : undefined,
             requestNotes: meta.requestNotes,
             eligibilityWarnings: meta.eligibilityWarnings,
+          }
+        : {}),
+      ...(includeContact
+        ? {
             contact: {
               email: meta.email ?? m.voterRecord.email,
               phone: meta.phone ?? m.voterRecord.telephone,
