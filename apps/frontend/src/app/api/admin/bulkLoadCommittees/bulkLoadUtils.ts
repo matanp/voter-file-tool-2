@@ -891,6 +891,8 @@ async function activateMember(
     maxSeats,
     membershipType,
   };
+  // A pending replacement candidate activated by the file is an add: the
+  // outgoing member's report stays pending, unpaired (activateMembershipInSeat).
   let activation: MembershipActivation;
   try {
     activation = await activateMembershipInSeat(
