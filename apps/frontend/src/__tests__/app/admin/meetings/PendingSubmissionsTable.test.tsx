@@ -223,7 +223,7 @@ describe("PendingSubmissionsTable", () => {
       expect.objectContaining({
         title: "1 decision(s) processed, 1 failed",
         description:
-          "Jordan Sample (ROCHESTER ED 3, Leg 17): Committee is at capacity, so the request was rejected.",
+          "Jordan Sample (ROCHESTER · ED 3 · Leg 17): Committee is at capacity, so the request was rejected.",
       }),
     );
   });
@@ -252,7 +252,7 @@ describe("PendingSubmissionsTable", () => {
         expect.objectContaining({
           title: "1 decision(s) failed",
           description:
-            "Alex Sample (ROCHESTER ED 3, Leg 17): Committee is at capacity, so the request was rejected. Sam Seated's exit report is still pending.",
+            "Alex Sample (ROCHESTER · ED 3 · Leg 17): Committee is at capacity, so the request was rejected. Sam Seated's exit report is still pending.",
         }),
       ),
     );
@@ -280,13 +280,50 @@ describe("PendingSubmissionsTable", () => {
       expect(mockToast).toHaveBeenCalledWith(
         expect.objectContaining({
           description:
-            "Jordan Sample (ROCHESTER ED 3, Leg 17): Member is already in another committee.",
+            "Jordan Sample (ROCHESTER · ED 3 · Leg 17): Member is already in another committee.",
         }),
       ),
     );
     expect(
       screen.getByRole("row", { name: /Jordan Sample/ }),
     ).toBeInTheDocument();
+  });
+
+  it("lists at most five failures in the toast", async () => {
+    const rows = ["A", "B", "C", "D", "E", "F", "G"].map((n) =>
+      submission(`m-${n}`, `Pat${n}`),
+    );
+    serve([rows], () =>
+      fetchJsonResponse({
+        results: rows.map((r) => ({
+          membershipId: r.id,
+          decision: "confirm",
+          success: false,
+          error: "Member is already in another committee",
+        })),
+      }),
+    );
+    renderTable();
+
+    const { user, dialog } = await openDialog(
+      "Confirm",
+      rows.map((r) => `${r.voterRecord.firstName} Sample`),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(1));
+    const { title, description } = (
+      mockToast.mock.calls as unknown[][]
+    )[0]![0] as {
+      title: string;
+      description: string;
+    };
+    expect(title).toBe("7 decision(s) failed");
+    expect(description).toContain("PatE Sample");
+    expect(description).not.toContain("PatF Sample");
+    expect(description).toMatch(
+      /And 2 more; the list shows which requests are still pending\.$/,
+    );
   });
 
   it("tells apart two rows for the same voter", async () => {
@@ -299,12 +336,12 @@ describe("PendingSubmissionsTable", () => {
 
     expect(
       await screen.findByRole("checkbox", {
-        name: "Select Jordan Sample (ROCHESTER ED 3, Leg 17)",
+        name: "Select Jordan Sample (ROCHESTER · ED 3 · Leg 17)",
       }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("textbox", {
-        name: "Rejection note for Jordan Sample (ROCHESTER ED 8, Leg 17)",
+        name: "Rejection note for Jordan Sample (ROCHESTER · ED 8 · Leg 17)",
       }),
     ).toBeInTheDocument();
     expect(
@@ -332,6 +369,9 @@ describe("PendingSubmissionsTable", () => {
     expect(
       within(dialog).getByRole("button", { name: "Cancel" }),
     ).toBeDisabled();
+    expect(
+      within(dialog).queryByRole("button", { name: "Close" }),
+    ).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
