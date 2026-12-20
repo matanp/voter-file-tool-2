@@ -1141,7 +1141,20 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
     it("would expose only contact to a Leader if the contact policy were widened", async () => {
       leaderSession();
       leaderJurisdictions([{ cityTown: "Test City", legDistrict: 1 }]);
-      seedRichCommittee();
+      const { removed } = seedRichCommittee();
+      getAuditLogMock(prismaMock).findMany.mockResolvedValue([
+        mockAuditRow({
+          id: "a-1",
+          action: "MEMBER_REMOVED",
+          entityId: removed.id,
+          afterValue: {
+            status: "REMOVED",
+            removalReason: "MOVED_OUT_OF_DISTRICT",
+            removalNotes: "Moved to Florida",
+          },
+          metadata: { source: "manual" },
+        }),
+      ]);
       jest.mocked(canSeeMemberContact).mockReturnValueOnce(true);
 
       const body = await getDetail();
@@ -1155,6 +1168,10 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
       for (const key of ["reportedBy", "removalReason", "removalNotes"]) {
         expect(jsonKeys(body.pendingExitReports[0])).not.toContain(key);
       }
+      const [removedEvent] = eventsOfKind(body, "removed");
+      expect(removedEvent?.actor).toEqual({ role: PrivilegeLevel.Admin });
+      expect(jsonKeys(removedEvent)).not.toContain("reason");
+      expect(jsonKeys(removedEvent)).not.toContain("notes");
     });
 
     it("serializes no petition outcome, vote, or primary-date data for a Leader; a win shows as a plain activation", async () => {

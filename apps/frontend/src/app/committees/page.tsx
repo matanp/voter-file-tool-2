@@ -52,7 +52,6 @@ const SeededCommitteeWorkspace = async ({
   return (
     <CommitteeWorkspace
       termLabel={activeTerm.label}
-      applySingleScope={session?.user?.privilegeLevel === PrivilegeLevel.Leader}
       seed={seed}
     />
   );
