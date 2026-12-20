@@ -234,9 +234,9 @@ Selection behavior:
 
 - Restore an accessible committee from the URL.
 - If absent, select the first visible committee on desktop.
-- Preserve the current Leader shortcut: a Leader whose scope is a single
-  `(cityTown, legDistrict)` starts with that scope's filters applied (see
-  `singleCommitteeScope` in `committees/committeeScope.ts`).
+- Preserve the current Leader shortcut: a caller whose whole scope is a single
+  `(cityTown, legDistrict)`, as for most Leaders, starts with that scope's
+  filters applied (see `singleCommitteeScope` in `committees/committeeScope.ts`).
 - On mobile, begin with the committee list unless a valid committee ID is
   present.
 - Clear or replace invalid selections after filters change.

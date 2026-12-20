@@ -252,12 +252,10 @@ function deferred<T>() {
 function renderWorkspace({
   query = "",
   role = PrivilegeLevel.Admin,
-  applySingleScope = false,
   seed = null,
 }: {
   query?: string;
   role?: PrivilegeLevel;
-  applySingleScope?: boolean;
   seed?: CommitteeWorkspaceSeed | null;
 } = {}) {
   mockUrl.reset(query);
@@ -267,7 +265,6 @@ function renderWorkspace({
     >
       <CommitteeWorkspace
         termLabel="2024–2026"
-        applySingleScope={applySingleScope}
         seed={seed}
       />
     </GlobalContext.Provider>,
@@ -683,7 +680,7 @@ describe("CommitteeWorkspace pagination", () => {
 describe("CommitteeWorkspace roles", () => {
   it("applies a Leader's single (town, LD) scope when the URL has no filters", async () => {
     serveRoster(pagesOf([ROCHESTER_28], 500));
-    renderWorkspace({ role: PrivilegeLevel.Leader, applySingleScope: true });
+    renderWorkspace({ role: PrivilegeLevel.Leader });
     await waitForGrid();
 
     expect(mockReplace).toHaveBeenCalledTimes(1);
@@ -695,16 +692,36 @@ describe("CommitteeWorkspace roles", () => {
   });
 
   it.each([
-    ["the URL already has a filter", "town=ROCHESTER", [ROCHESTER_28], true],
-    ["the Leader has more than one LD", "", [ROCHESTER_28, ROCHESTER_29], true],
-    ["the caller isn't a Leader", "", [ROCHESTER_28], false],
-  ])("leaves the filters alone when %s", async (_case, query, rollups, applySingleScope) => {
+    ["the URL already has a filter", "town=ROCHESTER", [ROCHESTER_28]],
+    ["the scope has more than one LD", "", [ROCHESTER_28, ROCHESTER_29]],
+  ])("leaves the filters alone when %s", async (_case, query, rollups) => {
     serveRoster(pagesOf(rollups, 500));
-    renderWorkspace({ query, role: PrivilegeLevel.Leader, applySingleScope });
+    renderWorkspace({ query, role: PrivilegeLevel.Leader });
     await waitForGrid();
 
     expect(mockReplace).not.toHaveBeenCalled();
     expect(queryRow(ROCHESTER_28)).toBeInTheDocument();
+  });
+
+  it("applies the single scope only once, so the user can clear it", async () => {
+    serveRoster(pagesOf([ROCHESTER_28], 500));
+    renderWorkspace({ role: PrivilegeLevel.Leader });
+    await waitForGrid();
+    expect(screen.getByLabelText("Town")).toHaveValue("ROCHESTER");
+
+    await userEvent.selectOptions(screen.getByLabelText("Town"), "");
+
+    expect(screen.getByLabelText("Town")).toHaveValue("");
+    expect(lastWrite(mockReplace)?.has("town")).toBe(false);
+    expect(lastWrite(mockReplace)?.has("ld")).toBe(false);
+  });
+
+  it("keeps the single scope when an out-of-scope committee is cleared at the same time", async () => {
+    serveRoster(pagesOf([ROCHESTER_28], 500));
+    renderWorkspace({ query: "committee=99", role: PrivilegeLevel.Leader });
+    await waitForGrid();
+
+    expect(lastWrite(mockReplace)?.toString()).toBe("town=ROCHESTER&ld=28");
   });
 
   it("shows Admin shortcuts by acting privilege and hides them for a Leader", async () => {
@@ -943,7 +960,6 @@ describe("CommitteeWorkspace seeded first view", () => {
     const fetchMock = serveRoster(pagesOf([ROCHESTER_28], 500));
     await renderSeeded({
       role: PrivilegeLevel.Leader,
-      applySingleScope: true,
       seed: seedOf(ROCHESTER_28, undefined, [ROCHESTER_28]),
     });
 

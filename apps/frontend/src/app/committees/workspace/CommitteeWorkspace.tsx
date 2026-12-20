@@ -15,7 +15,8 @@
  *   the first visible row (without writing it to the URL) and mobile shows
  *   the list.
  * - a town/LD outside the caller's scope is cleared once scope is known.
- * - a Leader whose scope is a single (town, LD) starts with it applied.
+ * - when the caller's whole scope is one (town, LD), as for most Leaders, it
+ *   starts applied. It hides nothing, so this needs no role check.
  *
  * First view: the grid and the first committee's detail come with the page
  * (`seed`, built by `loadWorkspaceSeed`), so it makes no API call.
@@ -79,11 +80,6 @@ export type CommitteeWorkspaceProps = {
   /** Active term label for the header. */
   termLabel: string;
   /**
-   * Leader shortcut: when the caller's whole scope is one (town, LD), start
-   * with it as the filters if the URL carries neither. True for Leaders only.
-   */
-  applySingleScope?: boolean;
-  /**
    * The first view's data. Null when the server couldn't load it: the grid and
    * detail then load from the API. Later values are ignored.
    */
@@ -112,7 +108,6 @@ type LocalFilters = Pick<
 
 export function CommitteeWorkspace({
   termLabel,
-  applySingleScope = false,
   seed = null,
 }: CommitteeWorkspaceProps) {
   const pathname = usePathname() ?? "/committees";
@@ -161,17 +156,18 @@ export function CommitteeWorkspace({
   );
   const scope = grid.scopeFilters;
 
-  // Leader shortcut: once, on arrival without town/LD filters. Decided from the
-  // loaded scope, so it also works when the grid came from the API.
+  // Single-scope shortcut: once, on arrival without town/LD filters, so the user
+  // can still clear them. Decided from the loaded scope, so it also works when
+  // the grid came from the API.
   const singleScopeChecked = useRef(false);
   useEffect(() => {
-    if (!applySingleScope || !scope || singleScopeChecked.current) return;
+    if (!scope || singleScopeChecked.current) return;
     singleScopeChecked.current = true;
     const only = singleCommitteeScope(scope.legDistricts);
     if (only && url.town === null && url.ld === null) {
       writeUrl({ town: only.cityTown, ld: only.legDistrict }, "replace");
     }
-  }, [applySingleScope, scope, url.town, url.ld, writeUrl]);
+  }, [scope, url.town, url.ld, writeUrl]);
 
   // URL filters outside the caller's scope are ignored now and cleared below.
   const { town, ld } = scope

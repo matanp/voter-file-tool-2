@@ -61,11 +61,15 @@ export async function canAccessCommittee(params: {
 }
 
 /**
- * POLICY: members' contact info (email/phone) is Admin-only. Leaders get names
- * at jurisdiction scope (consistent with sign-in sheets) but not contact. Takes
- * the session's actual privilege. To expose contact to Leaders, change this one
- * predicate. It covers contact only: use an Admin check for anything else that
- * is Admin-only (petition outcomes, notes, actor names).
+ * POLICY: whether the roster and committee detail responses carry members'
+ * `contact` (email/phone, a submitter's entry over the voter file's). Admin
+ * only; Leaders get names at jurisdiction scope. Takes the session's actual
+ * privilege.
+ *
+ * Covers those two responses only. Record search, which the voter details view
+ * uses, returns the voter file's own email and phone to every signed-in role.
+ * For anything else that is Admin-only (petition outcomes, notes, actor names)
+ * use an Admin check.
  */
 export function canSeeMemberContact(privilegeLevel: PrivilegeLevel): boolean {
   return hasPrivilegeFor(privilegeLevel, PrivilegeLevel.Admin);
