@@ -309,6 +309,71 @@ describe("on /reports", () => {
     },
   );
 
+  it("still moves focus when an older empty answer lands just after queuing", async () => {
+    let releaseOld = () => undefined as void;
+    const oldHeld = new Promise<void>((resolve) => (releaseOld = resolve));
+    let releaseQueue = () => undefined as void;
+    const queueHeld = new Promise<void>((resolve) => (releaseQueue = resolve));
+    let releaseNew = () => undefined as void;
+    const newHeld = new Promise<void>((resolve) => (releaseNew = resolve));
+    let listCalls = 0;
+    installFetchMock(async (input) => {
+      const url = new URL(input as string, "http://localhost");
+      switch (url.pathname) {
+        case "/api/reports/formOptions":
+          return fetchJsonResponse(ADMIN_FORM);
+        case "/api/generateReport":
+          await queueHeld;
+          return fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 });
+        case "/api/reports/status":
+          return fetchJsonResponse({ signature: "other|0" });
+        case "/api/reports":
+          listCalls++;
+          if (listCalls === 1) {
+            await oldHeld;
+            return fetchJsonResponse(hubData({ jobsSignature: "other|0" }));
+          }
+          await newHeld;
+          return fetchJsonResponse(
+            hubData({
+              pinned: [NEW_JOB],
+              jobsSignature: "new-job|0",
+              counts: { total: 1, running: 1, failed: 0 },
+            }),
+          );
+        default:
+          return new Promise<FetchJsonResponse>(() => undefined);
+      }
+    });
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+    const dialog = await pick("New report", /^Committee Roster/);
+    // A background reload is on its way when the report is queued.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(listCalls).toBe(1));
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: "Generate Report" }),
+    );
+
+    // The old answer passes its check, then the queue lands, before React
+    // commits the old answer.
+    await act(async () => {
+      releaseOld();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      releaseQueue();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    });
+
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(listCalls).toBe(2));
+    // The old answer has committed; now the one with the job lands.
+    await act(async () => releaseNew());
+
+    await screen.findByRole("list", { name: "Reports" });
+    expect(menuButton("New report")).toHaveFocus();
+  });
+
   it("goes back to All from a filter that doesn't show running jobs", async () => {
     window.history.replaceState(null, "", "/reports?filter=public");
     const { listQueries } = serve();
