@@ -310,6 +310,26 @@ async function markSeatPetitioned(
   return count > 0;
 }
 
+/**
+ * Clears the petitioned mark an undone discrepancy accept set on its seat (the only
+ * place the mark is cleared). Leaves the seat alone once its petition outcome is
+ * recorded, since the recorder's mark stands on its own. Returns whether it cleared it.
+ */
+export async function clearSeatPetitionedByUndoneAccept(
+  tx: Prisma.TransactionClient,
+  seat: { committeeListId: number; termId: string; seatNumber: number },
+): Promise<boolean> {
+  const { count } = await tx.seat.updateMany({
+    where: {
+      ...seat,
+      isPetitioned: true,
+      petitionOutcomeRecordedAt: null,
+    },
+    data: { isPetitioned: false },
+  });
+  return count > 0;
+}
+
 /** Fields the activation sets itself: status, the seat, and how the member got it. */
 type ActivationOwnedFields =
   | "status"

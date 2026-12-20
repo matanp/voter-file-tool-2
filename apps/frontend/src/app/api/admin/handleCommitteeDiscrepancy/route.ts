@@ -239,6 +239,7 @@ async function handleCommitteeDiscrepancyHandler(
             resolutionMetadata.membershipId = updatedMembership.id;
             resolutionMetadata.membershipAfter =
               snapshotMembershipAfter(updatedMembership);
+            resolutionMetadata.seatPetitioned = activation.seatPetitioned;
 
             await logAuditEventOrThrow(
               actorUserId,
@@ -281,6 +282,7 @@ async function handleCommitteeDiscrepancyHandler(
             resolutionMetadata.membershipId = createdMembership.id;
             resolutionMetadata.membershipAfter =
               snapshotMembershipAfter(createdMembership);
+            resolutionMetadata.seatPetitioned = activation.seatPetitioned;
 
             await logAuditEventOrThrow(
               actorUserId,

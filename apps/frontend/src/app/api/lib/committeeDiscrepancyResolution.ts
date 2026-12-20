@@ -37,6 +37,13 @@ export type ResolutionMetadata = {
   membershipId?: string | null;
   membershipBefore?: MembershipBeforeSnapshot;
   membershipAfter?: MembershipSnapshot;
+  /**
+   * Whether this accept's activation marked its seat (`membershipAfter.seatNumber`)
+   * petitioned, so undo knows whether to clear the mark. Set by every accept that
+   * activates a membership. Accepts made before it existed record it only in their
+   * MEMBER_ACTIVATED audit metadata (acceptMarkedSeatPetitioned).
+   */
+  seatPetitioned?: boolean;
   addressBefore?: string | null;
   addressAfter?: string;
 };
@@ -51,9 +58,12 @@ export type DiscrepancyDecisionMetadata = {
   membershipId?: string | null;
   membershipBefore?: MembershipBeforeSnapshot;
   membershipAfter?: MembershipSnapshot;
+  seatPetitioned?: boolean;
   addressBefore?: string | null;
   addressAfter?: string;
   addressRestoreSkipped?: boolean;
+  /** On undo: whether it cleared the petitioned mark the accept had set. */
+  seatPetitionedCleared?: boolean;
 };
 
 /** Serializes a Date to ISO string for JSON metadata storage. */
@@ -134,6 +144,7 @@ export function buildDecisionMetadata(params: {
     membershipId: resolutionMetadata.membershipId ?? null,
     membershipBefore: resolutionMetadata.membershipBefore,
     membershipAfter: resolutionMetadata.membershipAfter,
+    seatPetitioned: resolutionMetadata.seatPetitioned,
     addressBefore: resolutionMetadata.addressBefore,
     addressAfter: resolutionMetadata.addressAfter,
   };
@@ -255,6 +266,45 @@ export function parseResolutionMetadata(
   }
 
   return value as ResolutionMetadata;
+}
+
+/**
+ * Whether the accept being undone marked its seat petitioned. Read from
+ * resolutionMetadata, or for an accept made before resolutionMetadata carried it,
+ * from that accept's MEMBER_ACTIVATED audit row: the latest discrepancy_accept
+ * activation of the membership, which the undo guard has shown is still this one.
+ */
+export async function acceptMarkedSeatPetitioned(
+  tx: Prisma.TransactionClient,
+  vrcnum: string,
+  resolutionMetadata: ResolutionMetadata,
+): Promise<boolean> {
+  if (resolutionMetadata.seatPetitioned !== undefined) {
+    return resolutionMetadata.seatPetitioned;
+  }
+  if (resolutionMetadata.membershipId == null) {
+    return false;
+  }
+  const activation = await tx.auditLog.findFirst({
+    where: {
+      action: "MEMBER_ACTIVATED",
+      entityType: "CommitteeMembership",
+      entityId: resolutionMetadata.membershipId,
+      AND: [
+        { metadata: { path: ["source"], equals: "discrepancy_accept" } },
+        { metadata: { path: ["discrepancyVrcnum"], equals: vrcnum } },
+      ],
+    },
+    orderBy: { timestamp: "desc" },
+    select: { metadata: true },
+  });
+  const metadata = activation?.metadata;
+  return (
+    metadata != null &&
+    typeof metadata === "object" &&
+    !Array.isArray(metadata) &&
+    metadata.seatPetitioned === true
+  );
 }
 
 /** Locks and re-reads a discrepancy row inside a transaction. */
