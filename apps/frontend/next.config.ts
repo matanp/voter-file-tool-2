@@ -14,16 +14,6 @@ const nextConfig: NextConfig = {
   // :OHNO: look into this
   output: "standalone" /* for docker hosting */,
   reactStrictMode: true,
-
-  /**
-   * If you are using `appDir` then you must comment the below `i18n` config out.
-   *
-   * @see https://github.com/vercel/next.js/issues/41980
-   */
-  i18n: {
-    locales: ["en"],
-    defaultLocale: "en",
-  },
   // posthog-js posts to trailing-slash paths (`/ingest/e/`). Without this,
   // Next 308-redirects them, and beacon / keepalive sends don't survive the
   // redirect, so batches sent late in a page's life were lost.
