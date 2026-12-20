@@ -29,7 +29,7 @@ import {
 } from "~/app/api/lib/committeeValidation";
 import type { Session } from "next-auth";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
-import { CLEARED_LETTER_FIELDS } from "~/lib/resignationLetter";
+import { CLEARED_CYCLE_FIELDS } from "~/app/api/lib/membershipExit";
 import { validateEligibility } from "~/lib/eligibility";
 import { formatInstantDateForDisplay } from "~/lib/dateUtils";
 import {
@@ -377,19 +377,9 @@ async function requestAddHandler(req: NextRequest, session: Session) {
             submittedById: userId,
             membershipType: null,
             seatNumber: null,
-            activatedAt: null,
-            confirmedAt: null,
-            resignedAt: null,
-            removedAt: null,
-            rejectedAt: null,
-            rejectionNote: null,
-            resignationDateReceived: null,
-            resignationMethod: null,
-            removalReason: null,
-            removalNotes: null,
-            petitionVoteCount: null,
-            petitionPrimaryDate: null,
-            ...CLEARED_LETTER_FIELDS,
+            // Includes the earlier cycle's meeting, which doesn't describe
+            // this Submission.
+            ...CLEARED_CYCLE_FIELDS,
             // Rebuild metadata from the current request intent.
             submissionMetadata: requestMetadata,
           },

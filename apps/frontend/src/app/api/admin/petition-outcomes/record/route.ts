@@ -15,12 +15,12 @@ import {
 } from "~/lib/validations/committee";
 import type { Session } from "next-auth";
 import {
+  CLEARED_CYCLE_FIELDS,
   supersededExitReportMetadata,
   writeMembershipLeavingActive,
   writeMembershipLeavingSubmitted,
 } from "~/app/api/lib/membershipExit";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
-import { CLEARED_LETTER_FIELDS } from "~/lib/resignationLetter";
 import {
   buildMembershipAuditSubject,
   mergeAuditMetadata,
@@ -160,6 +160,17 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
     const voterById = new Map(
       candidateVoters.map((voter) => [voter.VRCNUM, voter]),
     );
+    const unknownVoterIds = candidates
+      .map((c) => c.voterRecordId)
+      .filter((id) => !voterById.has(id));
+    if (unknownVoterIds.length > 0) {
+      return NextResponse.json(
+        {
+          error: `No voter record found for ${unknownVoterIds.join(", ")}`,
+        },
+        { status: 404 },
+      );
+    }
 
     const buildCandidateSubject = (
       voterRecordId: string,
@@ -268,11 +279,12 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
           } else if (existing.status !== ACTIVE_MEMBERSHIP_STATUS) {
             // A pending replacement candidate who wins, loses or ties is
             // unpaired: the outgoing member's report stays pending as an
-            // ordinary report (ticket 09).
+            // ordinary report (ticket 09). Any other non-ACTIVE row (resigned,
+            // removed, rejected, an earlier petition) starts a new cycle, so
+            // the earlier one's exit, confirmation, meeting and letter go.
             await writeMembershipLeavingSubmitted(tx, existing, {
+              ...(existing.status === "SUBMITTED" ? {} : CLEARED_CYCLE_FIELDS),
               ...baseData,
-              // Only a RESIGNED row (of the non-ACTIVE ones) can have a letter.
-              ...(existing.status === "RESIGNED" ? CLEARED_LETTER_FIELDS : {}),
             });
           } else {
             // A re-recorded winner stays ACTIVE.
