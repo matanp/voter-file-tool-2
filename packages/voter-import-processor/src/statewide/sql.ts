@@ -46,7 +46,8 @@ function columnExpression({ field, transform }: ColumnMapping): string {
   const trimmed = `NULLIF(btrim(${raw}), '')`;
   switch (transform) {
     case "required":
-      return `NULLIF(${raw}, '')`;
+      // Blank or whitespace-only becomes NULL so NOT NULL rejects it; anything else is kept raw.
+      return `CASE WHEN btrim(${raw}) = '' THEN NULL ELSE ${raw} END`;
     case "text":
       return trimmed;
     case "upper":
