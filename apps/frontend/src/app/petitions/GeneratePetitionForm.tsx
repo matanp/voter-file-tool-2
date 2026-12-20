@@ -199,7 +199,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
           {candidates.length > 0 && (
             <VoterRecordTable
               records={candidates}
-              paginated={false}
               fieldsList={["Address"]}
               fullWidth={true}
               compactView={smallScreen}
@@ -260,7 +259,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
               records={searchCandidates
                 .filter((sc) => !candidates.find((c) => c.VRCNUM === sc.VRCNUM))
                 .slice(0, 4)}
-              paginated={false}
               fieldsList={[]}
               extraContent={(record) => {
                 return (
@@ -293,7 +291,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
           {vacancyAppointments.length > 0 && (
             <VoterRecordTable
               records={vacancyAppointments}
-              paginated={false}
               compactView={smallScreen}
               fullWidth={true}
               fieldsList={["Address"]}
@@ -342,7 +339,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
                       ) && !candidates.find((c) => c.VRCNUM === sc.VRCNUM),
                   )
                   .slice(0, 4)}
-                paginated={false}
                 fieldsList={[]}
                 extraContent={(record) => {
                   return (

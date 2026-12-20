@@ -160,16 +160,21 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   );
 
   return (
-    <div className="flex justify-center px-4">
+    <div>
       <form
         onSubmit={handleFormSubmit}
-        className="flex w-full min-w-0 flex-col items-stretch gap-4 sm:w-max sm:max-w-full sm:items-center"
+        // Simple mode fits on one line from sm up, with the mode link at its end.
+        className={
+          isSimple
+            ? "flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end sm:gap-4"
+            : "flex w-full min-w-0 flex-col items-stretch gap-4 sm:w-max sm:max-w-full"
+        }
         role="search"
         aria-label={SEARCH_CONFIG.ariaLabels.searchForm}
       >
         {isSimple && (
           <div
-            className="grid w-full grid-cols-1 gap-3 bg-background p-4 shadow-md sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+            className="grid min-w-0 grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,14rem)_auto]"
             role="group"
             aria-label="Search by name"
           >
@@ -213,6 +218,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
             </div>
             <Button
               type="submit"
+              className="max-sm:col-span-2"
               disabled={!isAuthenticated}
               aria-label={
                 isAuthenticated
@@ -259,7 +265,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
             </fieldset>
 
             <div
-              className="flex flex-wrap items-center justify-center gap-4"
+              className="flex flex-wrap items-center gap-4"
               role="group"
               aria-label={SEARCH_CONFIG.ariaLabels.searchActions}
             >
@@ -294,8 +300,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
           </>
         )}
 
-        {/* Below the search and its buttons in both modes, on its own line. */}
-        <div className="flex justify-center pb-8">
+        <div className="flex items-center sm:min-h-9">
           <ModeToggle mode={mode} onModeChange={handleModeChange} />
         </div>
       </form>
@@ -320,7 +325,7 @@ const ModeToggle: React.FC<{
 }> = ({ mode, onModeChange }) => (
   <button
     type="button"
-    className="rounded-sm text-sm text-primary underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    className="rounded-sm text-sm text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
     // Keep focus in a builder input with typed text so the click can commit that chip
     // before the builder unmounts. Blurring here would clear the input first.
     onMouseDown={(event) => {

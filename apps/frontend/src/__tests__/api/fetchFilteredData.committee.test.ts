@@ -52,6 +52,7 @@ const responseSchema = z.object({
       .object({
         VRCNUM: z.string(),
         activeCommittee: committeeSchema.optional(),
+        homeCommittee: committeeSchema.optional(),
       })
       .passthrough(),
   ),
@@ -114,6 +115,17 @@ beforeEach(() => {
   prismaMock.voterRecord.count.mockResolvedValue(RECORDS.length);
   prismaMock.userJurisdiction.findMany.mockResolvedValue([]);
   serveMemberships([GREECE_1_5]);
+  prismaMock.committeeList.findMany.mockResolvedValue([]);
+});
+
+it("pages in an order that also separates voters with the same name", async () => {
+  signIn(PrivilegeLevel.ReadAccess);
+  await search();
+  expect(prismaMock.voterRecord.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      orderBy: [{ firstName: "asc" }, { lastName: "asc" }, { VRCNUM: "asc" }],
+    }),
+  );
 });
 
 describe("POST /api/fetchFilteredData activeCommittee", () => {
@@ -231,4 +243,135 @@ describe("POST /api/fetchFilteredData activeCommittee", () => {
     expect(body.data).toEqual([]);
     expect(prismaMock.committeeMembership.findMany).not.toHaveBeenCalled();
   });
+});
+
+describe("POST /api/fetchFilteredData homeCommittee", () => {
+  const ROCHESTER_17_6 = {
+    id: 42,
+    cityTown: "ROCHESTER",
+    legDistrict: 17,
+    electionDistrict: 6,
+  };
+  const HOME = {
+    committeeListId: 42,
+    cityTown: "ROCHESTER",
+    legDistrict: 17,
+    electionDistrict: 6,
+  };
+  /** Lives in ROCHESTER LD 17 ED 6; the county leg. district is a different number. */
+  const RESIDENT = createMockVoterRecord({
+    VRCNUM: "V1",
+    townCode: "080",
+    L_T: "17",
+    electionDistrict: 6,
+    countyLegDistrict: "22",
+    city: "PITTSFORD",
+  });
+
+  function serveRecords(records: ReturnType<typeof createMockVoterRecord>[]) {
+    prismaMock.voterRecord.findMany.mockResolvedValue(records);
+    prismaMock.voterRecord.count.mockResolvedValue(records.length);
+  }
+  function serveCommittees(rows: (typeof ROCHESTER_17_6)[]) {
+    prismaMock.committeeList.findMany.mockImplementation(() =>
+      resolvesTo<typeof rows>(rows),
+    );
+  }
+  const committeeQuery = () =>
+    firstCallArg<Prisma.CommitteeListFindManyArgs>(
+      prismaMock.committeeList.findMany,
+    );
+
+  beforeEach(() => {
+    serveMemberships([]);
+    serveRecords([RESIDENT]);
+    serveCommittees([ROCHESTER_17_6]);
+  });
+
+  it("Admin: a non-member gets their ED's committee, from town code, L_T and ED", async () => {
+    signIn(PrivilegeLevel.Admin);
+    const body = await search();
+
+    expect(body.data[0]?.homeCommittee).toEqual(HOME);
+    expect(body.data[0]).not.toHaveProperty("activeCommittee");
+    expect(committeeQuery().where).toEqual({
+      termId: DEFAULT_ACTIVE_TERM_ID,
+      AND: [
+        {},
+        {
+          OR: [
+            { cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 6 },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("asks once per ED and reads unpadded codes", async () => {
+    signIn(PrivilegeLevel.Admin);
+    serveRecords([
+      RESIDENT,
+      { ...RESIDENT, VRCNUM: "V2", townCode: "80", L_T: "017" },
+    ]);
+    const body = await search();
+
+    expect(body.data.map((r) => r.homeCommittee)).toEqual([HOME, HOME]);
+    expect(committeeQuery().where?.AND).toEqual([
+      {},
+      { OR: [{ cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 6 }] },
+    ]);
+  });
+
+  it("Leader: only looks inside their assignments", async () => {
+    signIn(PrivilegeLevel.Leader);
+    prismaMock.userJurisdiction.findMany.mockResolvedValue([
+      jurisdictionRow("ROCHESTER", 17),
+    ]);
+    const body = await search();
+
+    expect(body.data[0]?.homeCommittee).toEqual(HOME);
+    expect(committeeQuery().where?.AND).toEqual([
+      { OR: [{ cityTown: "ROCHESTER", legDistrict: 17 }] },
+      { OR: [{ cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 6 }] },
+    ]);
+  });
+
+  it("a member elsewhere keeps both committees", async () => {
+    signIn(PrivilegeLevel.Admin);
+    serveMemberships([GREECE_1_5]);
+    const body = await search();
+
+    expect(body.data[0]?.activeCommittee?.committeeListId).toBe(11);
+    expect(body.data[0]?.homeCommittee).toEqual(HOME);
+  });
+
+  it("leaves the key out when the ED has no committee", async () => {
+    signIn(PrivilegeLevel.Admin);
+    serveCommittees([]);
+    const body = await search();
+    expect(body.data[0]).not.toHaveProperty("homeCommittee");
+  });
+
+  it.each([
+    ["town code", { townCode: null }],
+    ["known town", { townCode: "999" }],
+    ["LD", { L_T: null }],
+    ["ED", { electionDistrict: null }],
+  ])("runs no committee lookup for a voter without a %s", async (_l, patch) => {
+    signIn(PrivilegeLevel.Admin);
+    serveRecords([{ ...RESIDENT, ...patch }]);
+    const body = await search();
+    expect(body.data[0]).not.toHaveProperty("homeCommittee");
+    expect(prismaMock.committeeList.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each([PrivilegeLevel.ReadAccess, PrivilegeLevel.RequestAccess])(
+    "%s: no committee and no lookup",
+    async (level) => {
+      signIn(level);
+      const body = await search();
+      expect(JSON.stringify(body)).not.toContain("homeCommittee");
+      expect(prismaMock.committeeList.findMany).not.toHaveBeenCalled();
+    },
+  );
 });

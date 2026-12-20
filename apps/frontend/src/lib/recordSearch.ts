@@ -9,6 +9,9 @@
  * Otherwise the key is absent, never null, so a ReadAccess response carries
  * no membership data at all.
  *
+ * `homeCommittee` is the committee for the ED the voter lives in, whether or not
+ * they serve on one, under the same rules. It can differ from `activeCommittee`.
+ *
  * Plain types: the client does not parse the response (see the note on
  * `RecordSearchResult`).
  */
@@ -27,6 +30,7 @@ export type RecordSearchCommittee = CommitteeRef;
  */
 export type RecordSearchResult = VoterRecord & {
   activeCommittee?: RecordSearchCommittee;
+  homeCommittee?: RecordSearchCommittee;
 };
 
 /**
