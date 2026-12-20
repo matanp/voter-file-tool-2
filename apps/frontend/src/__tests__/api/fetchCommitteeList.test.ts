@@ -18,7 +18,13 @@ import {
   type AuthTestConfig,
   type CommitteeListWithMembers,
 } from "../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege, prismaMock } from "../utils/mocks";
+import {
+  jurisdictionRow,
+  mockAuthSession,
+  mockHasPrivilege,
+  mockRealPrivilegeHierarchy,
+  prismaMock,
+} from "../utils/mocks";
 import { LEG_DISTRICT_SENTINEL } from "@voter-file-tool/shared-validators";
 
 // Global mocks are available from jest.setup.js
@@ -115,6 +121,70 @@ describe("/api/fetchCommitteeList", () => {
           legDistrict: 1,
           electionDistrict: 1,
         }),
+      );
+    });
+
+    describe("member fields by role", () => {
+      const membership = {
+        ...createMockMembership({
+          status: "ACTIVE",
+          membershipType: "APPOINTED",
+          seatNumber: 2,
+          submittedById: "submitter-1",
+          submissionMetadata: {
+            email: "submitted@example.com",
+            phone: "585-555-0101",
+            requestNotes: "Asked to join",
+          },
+          petitionVoteCount: 41,
+          exitReportedById: "reporter-1",
+        }),
+        voterRecord: createMockVoterRecord({
+          email: "file@example.com",
+          telephone: "585-555-0102",
+          DOB: new Date("1970-01-02"),
+        }),
+      };
+
+      async function getMembershipsAs(privilegeLevel: PrivilegeLevel) {
+        mockRealPrivilegeHierarchy();
+        mockAuthSession(createMockSession({ user: { privilegeLevel } }));
+        prismaMock.userJurisdiction.findMany.mockResolvedValue([
+          jurisdictionRow("Test City", 1),
+        ]);
+        prismaMock.committeeList.findUnique.mockResolvedValue(
+          createMockCommittee({ memberships: [membership] }),
+        );
+        const response = await GET(
+          new NextRequest(
+            "http://localhost:3000/api/fetchCommitteeList?electionDistrict=1&cityTown=Test%20City&legDistrict=1",
+          ),
+        );
+        expect(response.status).toBe(200);
+        const body = (await response.json()) as { memberships: unknown };
+        return body.memberships;
+      }
+
+      it("gives a Leader the seat and voter record, without contact, DOB or the rest of the membership", async () => {
+        expect(await getMembershipsAs(PrivilegeLevel.Leader)).toEqual([
+          {
+            voterRecord: {
+              ...membership.voterRecord,
+              email: null,
+              telephone: null,
+              DOB: null,
+            },
+            membershipType: "APPOINTED",
+            seatNumber: 2,
+          },
+        ]);
+      });
+
+      it.each([PrivilegeLevel.Admin, PrivilegeLevel.Developer])(
+        "gives a %s the whole membership",
+        async (privilegeLevel) => {
+          expect(await getMembershipsAs(privilegeLevel)).toEqual([membership]);
+        },
       );
     });
 
