@@ -1,18 +1,30 @@
 "use client";
 import * as React from "react";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, type LucideIcon } from "lucide-react";
 
 import { Button, type ButtonProps } from "~/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { cn } from "~/lib/utils";
 
 export type RowActionMenuItem = {
   key: string;
   label: string;
+  icon?: LucideIcon;
+  /** Red, and set apart from the items above it by a separator. */
+  destructive?: boolean;
+  /** Makes the item a link, e.g. to a file to download. */
+  href?: string;
+  /**
+   * `onSelect` puts focus somewhere itself, so the closing menu doesn't take
+   * it back to the trigger.
+   */
+  movesFocus?: boolean;
   /**
    * Gets the trigger, the place to return focus to: the menu item is gone by
    * the time a drawer or dialog it opens closes.
@@ -42,6 +54,7 @@ export function RowActionMenu({
   ...triggerProps
 }: RowActionMenuProps) {
   const trigger = React.useRef<HTMLButtonElement>(null);
+  const focusMoved = React.useRef(false);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -55,15 +68,53 @@ export function RowActionMenu({
           <MoreHorizontal className="h-4 w-4" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {items.map((item) => (
-          <DropdownMenuItem
-            key={item.key}
-            onSelect={() => item.onSelect(trigger.current)}
-          >
-            {item.label}
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(event) => {
+          if (focusMoved.current) event.preventDefault();
+          focusMoved.current = false;
+        }}
+      >
+        {items.map((item, index) => {
+          const Icon = item.icon;
+          const content = (
+            <>
+              {Icon && (
+                <Icon
+                  className={cn(
+                    "mr-2 h-4 w-4",
+                    !item.destructive && "text-muted-foreground",
+                  )}
+                  aria-hidden
+                />
+              )}
+              {item.label}
+            </>
+          );
+          return (
+            <React.Fragment key={item.key}>
+              {item.destructive && index > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuItem
+                asChild={item.href !== undefined}
+                // Hover moves focus in this menu, so `focus:` covers both.
+                className={cn(
+                  item.destructive &&
+                    "text-danger-fg focus:bg-danger-bg focus:text-danger-fg",
+                )}
+                onSelect={() => {
+                  focusMoved.current = item.movesFocus ?? false;
+                  item.onSelect(trigger.current);
+                }}
+              >
+                {item.href !== undefined ? (
+                  <a href={item.href}>{content}</a>
+                ) : (
+                  content
+                )}
+              </DropdownMenuItem>
+            </React.Fragment>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

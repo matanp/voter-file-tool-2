@@ -108,6 +108,8 @@ export function formatCalendarDateNumeric(date: Date | string): string {
 
 const INSTANT_STYLES = {
   date: { year: "numeric", month: "short", day: "numeric" },
+  monthDay: { month: "short", day: "numeric" },
+  time: { hour: "numeric", minute: "2-digit" },
   numericDate: { year: "numeric", month: "numeric", day: "numeric" },
   dateTime: {
     year: "numeric",
@@ -176,4 +178,38 @@ export function formatInstantDateTime(
   timeZone: string = APP_TIME_ZONE,
 ): string {
   return formatInstant(instant, "dateTime", timeZone);
+}
+
+/**
+ * When an Instant was, for a list of recent things: "Today 10:15 AM",
+ * "Yesterday 4:02 PM", "Nov 21, 4:02 PM", and "Nov 15, 2025" in another year.
+ * Days are the App Time Zone's. It depends on the clock, so render it after
+ * hydration (`useHasMounted`).
+ */
+export function formatRecentInstant(
+  instant: Date | string,
+  now: Date,
+  timeZone: string = APP_TIME_ZONE,
+): string {
+  /** The instant's calendar day as UTC midnight, so days subtract cleanly. */
+  const dayOf = (value: Date | string) => {
+    const [month = NaN, day = NaN, year = NaN] = formatInstant(
+      value,
+      "numericDate",
+      timeZone,
+    )
+      .split("/")
+      .map(Number);
+    return new Date(Date.UTC(year, month - 1, day));
+  };
+  const day = dayOf(instant);
+  const today = dayOf(now);
+  const time = formatInstant(instant, "time", timeZone);
+  const daysAgo = (today.getTime() - day.getTime()) / 86_400_000;
+  if (daysAgo === 0) return `Today ${time}`;
+  if (daysAgo === 1) return `Yesterday ${time}`;
+  if (day.getUTCFullYear() !== today.getUTCFullYear()) {
+    return formatInstant(instant, "date", timeZone);
+  }
+  return `${formatInstant(instant, "monthDay", timeZone)}, ${time}`;
 }
