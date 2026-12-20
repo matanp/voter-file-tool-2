@@ -68,6 +68,8 @@ export async function canAccessCommittee(params: {
  *
  * Covers those two responses only. Record search, which the voter details view
  * uses, returns the voter file's own email and phone to every signed-in role.
+ * Sign-in sheets and roster reports give Leaders members' contact, a
+ * submitter's entry first.
  * For anything else that is Admin-only (petition outcomes, notes, actor names)
  * use an Admin check.
  */

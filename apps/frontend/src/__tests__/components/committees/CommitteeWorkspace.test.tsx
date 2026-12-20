@@ -678,9 +678,12 @@ describe("CommitteeWorkspace pagination", () => {
 // --- Leader shortcut and role-gated header -----------------------------------
 
 describe("CommitteeWorkspace roles", () => {
-  it("applies a Leader's single (town, LD) scope when the URL has no filters", async () => {
+  it.each([
+    PrivilegeLevel.Leader,
+    PrivilegeLevel.Admin,
+  ])("applies a single (town, LD) scope for a %s when the URL has no filters", async (role) => {
     serveRoster(pagesOf([ROCHESTER_28], 500));
-    renderWorkspace({ role: PrivilegeLevel.Leader });
+    renderWorkspace({ role });
     await waitForGrid();
 
     expect(mockReplace).toHaveBeenCalledTimes(1);
