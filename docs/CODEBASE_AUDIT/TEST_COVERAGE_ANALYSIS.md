@@ -1,5 +1,8 @@
 # Test Coverage Analysis
 
+> **Dated snapshot (Feb 2025).** Some routes, components and test files listed here have since been deleted. Don't use it
+> as a current coverage map. `pnpm review:test-map` lists API routes and shared schemas without tests.
+
 ## Executive Summary
 
 Testing exists across the frontend app, report-server, shared packages, and voter-import-processor. Search system coverage is strong; API routes now include auth enforcement tests via `createAuthTestSuite()`. Admin routes, generateReport, reports, reportJobs, reportComplete, and handleRequest are all tested with 401/403 assertions. **API coverage expansion (Feb 2025):** reports now tests type filtering (public/my-reports/all), pagination, S3 error handling, and DB errors; reportJobs tests status filtering, 400 invalid status, and pagination; new tests for reports/[id] (PATCH/DELETE), committee/fetchLoaded, admin/electionDates, getVoterFileUploadUrl, getCsvUploadUrl; generateReport now tests WEBHOOK_SECRET missing and PDF API failure. Report-server has Jest config and `webhookUtils` HMAC tests. Shared-validators and voter-import-processor have dedicated Jest configs and tests. **Remaining gaps:** frontend pages, admin components, auth flow, xlsxGenerator (still has known typo bug), xlsx-tester package, admin/electionDates/[id], admin/officeNames, admin/invites, auth/invite/[token], generateRealtimeToken. **`useApiMutation` now tested** (Feb 2025) — success/error/timeout flows, callbacks, specialized hooks.

@@ -5,8 +5,8 @@
  * loading and failure, stale detail requests, empty scopes, the list collapse
  * toggle, mobile list ↔ detail navigation, and keyboard access.
  *
- * `next/navigation` is backed by a tiny in-memory URL store: router writes
- * update it and `useSearchParams` re-renders from it, like the real router.
+ * `next/navigation` is backed by a tiny in-memory URL store: `window.history`
+ * writes update it and `useSearchParams` re-renders from it, as Next does.
  */
 import React from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -24,7 +24,7 @@ import type {
   RosterFilters,
   RosterResponse,
 } from "~/lib/validations/committee";
-import type { CommitteeScope } from "~/app/committees/committeeScope";
+import type { CommitteeWorkspaceSeed } from "~/app/committees/workspace/workspaceSeed";
 
 // --- next/navigation backed by an in-memory URL --------------------------------
 
@@ -49,11 +49,18 @@ const mockUrl = (() => {
 
 const mockPush = jest.fn((href: string) => mockUrl.set(href));
 const mockReplace = jest.fn((href: string) => mockUrl.set(href));
+// Next syncs `useSearchParams` with these; the workspace never uses the router,
+// which would re-run the page on the server.
+jest
+  .spyOn(window.history, "pushState")
+  .mockImplementation((_state, _unused, href) => mockPush(String(href)));
+jest
+  .spyOn(window.history, "replaceState")
+  .mockImplementation((_state, _unused, href) => mockReplace(String(href)));
 
 jest.mock("next/navigation", () => {
   const { useSyncExternalStore } = jest.requireActual<typeof React>("react");
   return {
-    useRouter: () => ({ push: mockPush, replace: mockReplace }),
     usePathname: () => "/committees",
     useSearchParams: () =>
       useSyncExternalStore(mockUrl.subscribe, mockUrl.get, mockUrl.get),
@@ -245,18 +252,21 @@ function deferred<T>() {
 function renderWorkspace({
   query = "",
   role = PrivilegeLevel.Admin,
-  initialScope = null,
+  seed = null,
 }: {
   query?: string;
   role?: PrivilegeLevel;
-  initialScope?: CommitteeScope | null;
+  seed?: CommitteeWorkspaceSeed | null;
 } = {}) {
   mockUrl.reset(query);
   return render(
     <GlobalContext.Provider
       value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}
     >
-      <CommitteeWorkspace termLabel="2024–2026" initialScope={initialScope} />
+      <CommitteeWorkspace
+        termLabel="2024–2026"
+        seed={seed}
+      />
     </GlobalContext.Provider>,
   );
 }
@@ -668,12 +678,12 @@ describe("CommitteeWorkspace pagination", () => {
 // --- Leader shortcut and role-gated header -----------------------------------
 
 describe("CommitteeWorkspace roles", () => {
-  it("applies a Leader's single (town, LD) scope when the URL has no filters", async () => {
+  it.each([
+    PrivilegeLevel.Leader,
+    PrivilegeLevel.Admin,
+  ])("applies a single (town, LD) scope for a %s when the URL has no filters", async (role) => {
     serveRoster(pagesOf([ROCHESTER_28], 500));
-    renderWorkspace({
-      role: PrivilegeLevel.Leader,
-      initialScope: { cityTown: "ROCHESTER", legDistrict: 28 },
-    });
+    renderWorkspace({ role });
     await waitForGrid();
 
     expect(mockReplace).toHaveBeenCalledTimes(1);
@@ -684,17 +694,37 @@ describe("CommitteeWorkspace roles", () => {
     expect(selectedRowIds()).toEqual([5]);
   });
 
-  it("does not override filters already in the URL with the Leader scope", async () => {
-    serveRoster(pagesOf([ROCHESTER_28, ROCHESTER_29], 500));
-    renderWorkspace({
-      query: "town=ROCHESTER&ld=29",
-      role: PrivilegeLevel.Leader,
-      initialScope: { cityTown: "ROCHESTER", legDistrict: 28 },
-    });
+  it.each([
+    ["the URL already has a filter", "town=ROCHESTER", [ROCHESTER_28]],
+    ["the scope has more than one LD", "", [ROCHESTER_28, ROCHESTER_29]],
+  ])("leaves the filters alone when %s", async (_case, query, rollups) => {
+    serveRoster(pagesOf(rollups, 500));
+    renderWorkspace({ query, role: PrivilegeLevel.Leader });
     await waitForGrid();
 
     expect(mockReplace).not.toHaveBeenCalled();
-    expect(queryRow(ROCHESTER_29)).toBeInTheDocument();
+    expect(queryRow(ROCHESTER_28)).toBeInTheDocument();
+  });
+
+  it("applies the single scope only once, so the user can clear it", async () => {
+    serveRoster(pagesOf([ROCHESTER_28], 500));
+    renderWorkspace({ role: PrivilegeLevel.Leader });
+    await waitForGrid();
+    expect(screen.getByLabelText("Town")).toHaveValue("ROCHESTER");
+
+    await userEvent.selectOptions(screen.getByLabelText("Town"), "");
+
+    expect(screen.getByLabelText("Town")).toHaveValue("");
+    expect(lastWrite(mockReplace)?.has("town")).toBe(false);
+    expect(lastWrite(mockReplace)?.has("ld")).toBe(false);
+  });
+
+  it("keeps the single scope when an out-of-scope committee is cleared at the same time", async () => {
+    serveRoster(pagesOf([ROCHESTER_28], 500));
+    renderWorkspace({ query: "committee=99", role: PrivilegeLevel.Leader });
+    await waitForGrid();
+
+    expect(lastWrite(mockReplace)?.toString()).toBe("town=ROCHESTER&ld=28");
   });
 
   it("shows Admin shortcuts by acting privilege and hides them for a Leader", async () => {
@@ -892,6 +922,133 @@ describe("CommitteeWorkspace detail loading", () => {
       ).toBeInTheDocument();
       expect(panel).toHaveAttribute("aria-labelledby", screen.getByRole("tab", { name }).id);
     }
+  });
+});
+
+// --- First view sent with the page -----------------------------------------------
+
+describe("CommitteeWorkspace seeded first view", () => {
+  function seedOf(
+    selected: EdRollup,
+    response: Promise<CommitteeDetailResponse | null> = Promise.resolve(
+      detailFor(selected),
+    ),
+    rollups: EdRollup[] = ALL,
+  ): CommitteeWorkspaceSeed {
+    return {
+      grid: {
+        rollups,
+        summary: summarizeEdRollups(rollups),
+        filters: filtersFor(rollups),
+      },
+      detail: { committeeListId: selected.committeeListId, response },
+    };
+  }
+  const weightText = (r: EdRollup) =>
+    within(detailPane()).findByText(`LTED weight ${r.committeeListId}.5 per seat`);
+  const renderSeeded = (options: Parameters<typeof renderWorkspace>[0]) =>
+    act(async () => renderWorkspace(options));
+
+  it("shows the grid and the first committee's detail without an API call", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    await renderSeeded({ seed: seedOf(GREECE_1) });
+
+    expect(await weightText(GREECE_1)).toBeInTheDocument();
+    expect(selectedRowIds()).toEqual([1]);
+    expect(queryRow(ROCHESTER_29)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("applies a Leader's single (town, LD) scope from the seed", async () => {
+    const fetchMock = serveRoster(pagesOf([ROCHESTER_28], 500));
+    await renderSeeded({
+      role: PrivilegeLevel.Leader,
+      seed: seedOf(ROCHESTER_28, undefined, [ROCHESTER_28]),
+    });
+
+    expect(await weightText(ROCHESTER_28)).toBeInTheDocument();
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(lastWrite(mockReplace)?.get("town")).toBe("ROCHESTER");
+    expect(lastWrite(mockReplace)?.get("ld")).toBe("28");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the grid, and lets the user change tab, while the detail is still streaming", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    const detail = deferred<CommitteeDetailResponse | null>();
+    await renderSeeded({ seed: seedOf(GREECE_1, detail.promise) });
+
+    expect(queryRow(ROCHESTER_29)).toBeInTheDocument();
+    expect(screen.getByText("Loading committee details…")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Seats & Weight" }));
+    expect(lastWrite(mockReplace)?.get("tab")).toBe("seats");
+
+    await act(async () => detail.resolve(detailFor(GREECE_1)));
+    expect(await weightText(GREECE_1)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a later selection when the seeded detail arrives after it", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    const detail = deferred<CommitteeDetailResponse | null>();
+    await renderSeeded({ seed: seedOf(GREECE_1, detail.promise) });
+
+    await userEvent.click(rowFor(PENFIELD_1));
+    expect(await weightText(PENFIELD_1)).toBeInTheDocument();
+    await act(async () => detail.resolve(detailFor(GREECE_1)));
+
+    expect(await weightText(PENFIELD_1)).toBeInTheDocument();
+    expect(detailRequests(fetchMock).map(([id]) => id)).toEqual([3]);
+  });
+
+  it("fetches the seeded committee afresh when the user comes back to it", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    await renderSeeded({ seed: seedOf(GREECE_1) });
+
+    await userEvent.click(rowFor(PENFIELD_1));
+    await weightText(PENFIELD_1);
+    await userEvent.click(rowFor(GREECE_1));
+    await weightText(GREECE_1);
+
+    expect(detailRequests(fetchMock).map(([id]) => id)).toEqual([3, 1]);
+  });
+
+  it.each([
+    ["failed on the server", () => Promise.resolve(null)],
+    ["was cut off mid-stream", () => Promise.reject(new Error("Connection closed."))],
+  ])("asks the endpoint for a detail that %s", async (_case, response) => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    await renderSeeded({ seed: seedOf(GREECE_1, response()) });
+
+    expect(await weightText(GREECE_1)).toBeInTheDocument();
+    expect(detailRequests(fetchMock).map(([id]) => id)).toEqual([1]);
+  });
+
+  it("loads fresh data when remounted with a payload it already showed (browser Back)", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    const seed = seedOf(GREECE_1);
+    const { unmount } = await renderSeeded({ seed });
+    unmount();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await renderSeeded({ seed });
+    await waitForGrid();
+    await weightText(GREECE_1);
+
+    const paths = fetchMock.mock.calls.map(
+      ([u]) => new URL(String(u), "http://localhost").pathname,
+    );
+    expect(paths).toEqual(["/api/committee/roster", "/api/committee/1/detail"]);
+  });
+
+  it("on mobile shows only the list, with no API call", async () => {
+    setViewport(false);
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    await renderSeeded({ seed: seedOf(GREECE_1) });
+
+    expect(selectedRowIds()).toEqual([]);
+    expect(committeeList()).not.toHaveClass("hidden");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
