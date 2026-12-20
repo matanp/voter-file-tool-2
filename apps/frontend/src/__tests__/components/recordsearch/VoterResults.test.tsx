@@ -1,0 +1,362 @@
+/**
+ * Record search results (ui-makeover/09): the list's rows, the detail pane and
+ * sheet, the links into the committees workspace, and the form that folds away.
+ */
+import React from "react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import "@testing-library/jest-dom";
+import { PrivilegeLevel } from "@prisma/client";
+import { RecordsList } from "~/app/recordsearch/RecordsList";
+import { VoterDetail } from "~/app/recordsearch/VoterDetail";
+import { VoterRecordTable } from "~/app/recordsearch/VoterRecordTable";
+import { GlobalContext } from "~/components/providers/GlobalContext";
+import type { RecordSearchResult } from "~/lib/recordSearch";
+import { SEARCH_MODE_STORAGE_KEY } from "~/lib/useSearchModePreference";
+import {
+  createMockDropdownLists,
+  renderWithVoterSearchProvider,
+} from "../../utils/searchTestUtils";
+import { createMockVoterRecord } from "../../utils/testUtils";
+import {
+  fetchJsonResponse,
+  installFetchMock,
+  mockRealPrivilegeHierarchy,
+} from "../../utils/mocks";
+
+const mockPush = jest.fn();
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+jest.mock("next-auth/react", () => ({
+  useSession: () => ({
+    status: "authenticated",
+    data: { user: { privilegeLevel: "Admin" } },
+  }),
+}));
+let mockDesktop = true;
+jest.mock("~/hooks/useIsDesktop", () => ({
+  useIsDesktop: () => mockDesktop,
+}));
+
+const voter = (
+  n: number,
+  patch: Partial<RecordSearchResult> = {},
+): RecordSearchResult => ({
+  ...createMockVoterRecord({
+    VRCNUM: `TEST${n}`,
+    firstName: "ALEX",
+    middleInitial: null,
+    lastName: "SAMPLE",
+    suffixName: null,
+    houseNum: 100 + n,
+    street: "EXAMPLE ST",
+    apartment: null,
+    townCode: "080",
+    L_T: "17",
+    electionDistrict: n,
+    party: "DEM",
+  }),
+  ...patch,
+});
+const committee = (committeeListId: number, electionDistrict: number) => ({
+  committeeListId,
+  cityTown: "ROCHESTER",
+  legDistrict: 17,
+  electionDistrict,
+});
+
+function renderPage(actingPrivilege: PrivilegeLevel = PrivilegeLevel.Admin) {
+  renderWithVoterSearchProvider(
+    <GlobalContext.Provider
+      value={{ actingPrivilege, setActingPrivilege: jest.fn() }}
+    >
+      <RecordsList dropdownList={createMockDropdownLists()} />
+    </GlobalContext.Provider>,
+  );
+  return userEvent.setup();
+}
+
+async function search(
+  records: RecordSearchResult[],
+  {
+    total = records.length,
+    acting = PrivilegeLevel.Admin as PrivilegeLevel,
+  } = {},
+) {
+  const fetchMock = installFetchMock(async () =>
+    fetchJsonResponse({ data: records, totalRecords: total }),
+  );
+  const user = renderPage(acting);
+  await user.type(screen.getByLabelText("Last name"), "Sample");
+  await user.click(screen.getByRole("button", { name: "Search" }));
+  await screen.findByText(/^[\d,]+ voters?/);
+  return { user, fetchMock };
+}
+const rows = () =>
+  within(screen.getByRole("list", { name: "Voter records" })).getAllByRole(
+    "button",
+  );
+const form = () => document.getElementById("voter-search-form")!;
+
+beforeEach(() => {
+  mockDesktop = true;
+  mockPush.mockClear();
+  mockRealPrivilegeHierarchy();
+  window.localStorage.clear();
+});
+
+describe("results list", () => {
+  it("gives same-name voters rows with distinct names and no details button", async () => {
+    await search([voter(1), voter(2)]);
+    const names = rows().map((row) => row.textContent);
+    expect(names[0]).toContain("101 EXAMPLE ST · ROCHESTER · LD 17 · ED 1");
+    expect(names[1]).toContain("102 EXAMPLE ST · ROCHESTER · LD 17 · ED 2");
+    expect(
+      screen.queryByRole("button", { name: /details/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("puts the count and what was searched for at the top", async () => {
+    await search([voter(1), voter(2)], { total: 1234 });
+    expect(
+      screen.getByText("1,234 voters · showing 2", { normalizer: (t) => t }),
+    ).toHaveAttribute("aria-live", "polite");
+    expect(
+      within(screen.getByRole("list", { name: "Searched for" })).getByText(
+        "Last name: Sample",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("loads the next page and moves focus to its first row", async () => {
+    const { user, fetchMock } = await search([voter(1)], { total: 2 });
+    fetchMock.mockImplementation(async () =>
+      fetchJsonResponse({ data: [voter(2)], totalRecords: 2 }),
+    );
+    await user.click(screen.getByRole("button", { name: "Load 1 more" }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows()[1]).toHaveFocus();
+    expect(
+      screen.queryByRole("button", { name: /^Load/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("drops a page of the previous search that arrives after a new one", async () => {
+    const { user, fetchMock } = await search([voter(1)], { total: 2 });
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    fetchMock.mockImplementationOnce(async () => {
+      await held;
+      return fetchJsonResponse({ data: [voter(2)], totalRecords: 2 });
+    });
+    await user.click(screen.getByRole("button", { name: "Load 1 more" }));
+    fetchMock.mockImplementation(async () =>
+      fetchJsonResponse({ data: [voter(3)], totalRecords: 1 }),
+    );
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findByText("1 voter");
+    await act(async () => {
+      answer();
+      await held;
+    });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent("103 EXAMPLE ST");
+  });
+});
+
+describe("Export", () => {
+  it("goes to the voter list report", async () => {
+    const { user } = await search([voter(1)]);
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(mockPush).toHaveBeenCalledWith("/voter-list-reports");
+  });
+
+  it("is for Admins only", async () => {
+    await search([voter(1)], { acting: PrivilegeLevel.Leader });
+    expect(
+      screen.queryByRole("button", { name: "Export" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("is disabled with the reason shown when there are too many records", async () => {
+    await search([voter(1)], { total: 20001 });
+    const button = screen.getByRole("button", { name: "Export" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/larger than 20,000 records/);
+  });
+});
+
+describe("details", () => {
+  it("on desktop, shows the first voter and then the chosen one beside the list", async () => {
+    const { user } = await search([voter(1), voter(2)]);
+    const pane = screen.getByRole("region", { name: "Voter details" });
+    expect(within(pane).getByText("101 EXAMPLE ST")).toBeInTheDocument();
+    expect(rows()[0]).toHaveAttribute("aria-current", "true");
+
+    await user.click(rows()[1]!);
+    expect(within(pane).getByText("102 EXAMPLE ST")).toBeInTheDocument();
+    expect(rows()[1]).toHaveAttribute("aria-current", "true");
+    expect(rows()[0]).not.toHaveAttribute("aria-current");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("on a phone, opens a sheet that has the name once and returns focus to the row", async () => {
+    mockDesktop = false;
+    const { user } = await search([voter(1), voter(2)]);
+    await user.click(rows()[1]!);
+
+    const sheet = screen.getByRole("dialog", { name: "ALEX SAMPLE" });
+    expect(within(sheet).getAllByText(/ALEX SAMPLE/)).toHaveLength(1);
+    expect(within(sheet).getByText("102 EXAMPLE ST")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(rows()[1]).toHaveFocus();
+  });
+});
+
+describe("committee links", () => {
+  const hrefs = () =>
+    screen.queryAllByRole("link").map((a) => a.getAttribute("href"));
+
+  it("links a member's badge to their committee's roster, once when it is their own ED", () => {
+    render(
+      <VoterDetail
+        record={voter(6, {
+          telephone: null,
+          email: null,
+          activeCommittee: committee(42, 6),
+          homeCommittee: committee(42, 6),
+        })}
+        showCommittees
+      />,
+    );
+    expect(hrefs()).toEqual(["/committees?committee=42&tab=roster"]);
+  });
+
+  it("links a non-member to their ED's committee", () => {
+    render(
+      <VoterDetail
+        record={voter(6, {
+          telephone: null,
+          email: null,
+          homeCommittee: committee(42, 6),
+        })}
+        showCommittees
+      />,
+    );
+    expect(hrefs()).toEqual(["/committees?committee=42"]);
+    expect(screen.getByRole("link")).toHaveTextContent(
+      "Their ED's committee: ROCHESTER · LD 17 · ED 6",
+    );
+  });
+
+  it("links both when the voter serves outside their ED", () => {
+    render(
+      <VoterDetail
+        record={voter(6, {
+          telephone: null,
+          email: null,
+          activeCommittee: committee(43, 7),
+          homeCommittee: committee(42, 6),
+        })}
+        showCommittees
+      />,
+    );
+    expect(hrefs()).toEqual([
+      "/committees?committee=43&tab=roster",
+      "/committees?committee=42",
+    ]);
+  });
+
+  it("links nothing for acting roles below Leader", () => {
+    render(
+      <VoterDetail
+        record={voter(6, {
+          telephone: null,
+          email: null,
+          activeCommittee: committee(43, 7),
+          homeCommittee: committee(42, 6),
+        })}
+        showCommittees={false}
+      />,
+    );
+    expect(hrefs()).toEqual([]);
+  });
+});
+
+describe("search form", () => {
+  it("stays open on desktop in simple mode", async () => {
+    await search([voter(1)]);
+    expect(form()).not.toHaveClass("hidden");
+    expect(
+      screen.queryByRole("button", { name: "Edit search" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("folds on a phone once there are results; Edit reopens it with the typed name", async () => {
+    mockDesktop = false;
+    const { user } = await search([voter(1)]);
+    expect(form()).toHaveClass("hidden");
+
+    await user.click(screen.getByRole("button", { name: "Edit search" }));
+    expect(form()).not.toHaveClass("hidden");
+    expect(screen.getByLabelText("First name")).toHaveFocus();
+    expect(screen.getByLabelText("Last name")).toHaveValue("Sample");
+    expect(screen.getByRole("button", { name: "Hide search" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("moves focus to Edit when folding would hide the focused Search button", async () => {
+    mockDesktop = false;
+    await search([voter(1)]);
+    expect(screen.getByRole("button", { name: "Edit search" })).toHaveFocus();
+  });
+
+  it("stays open on a phone when nothing was found", async () => {
+    mockDesktop = false;
+    await search([]);
+    expect(screen.getByText("No voters found")).toBeInTheDocument();
+    expect(form()).not.toHaveClass("hidden");
+  });
+
+  it("switching to the builder with results showing keeps it open", async () => {
+    const { user } = await search([voter(1)]);
+    await user.click(screen.getByRole("button", { name: /Advanced search/ }));
+    expect(window.localStorage.getItem(SEARCH_MODE_STORAGE_KEY)).toBe(
+      "advanced",
+    );
+    expect(form()).not.toHaveClass("hidden");
+    expect(rows()).toHaveLength(1);
+  });
+});
+
+describe("VoterRecordTable details (the other callers)", () => {
+  it("names each details button and its popover after the voter, and returns focus on Escape", async () => {
+    const user = userEvent.setup();
+    render(
+      <VoterRecordTable
+        records={[
+          voter(1, { DOB: new Date("1950-03-05T00:00:00Z") }),
+          voter(2, { DOB: new Date("1961-01-02T00:00:00Z") }),
+        ]}
+        fieldsList={[]}
+      />,
+    );
+    const button = screen.getByRole("button", {
+      name: "See more details for ALEX SAMPLE, born 3/5/1950",
+    });
+    await user.click(button);
+    expect(
+      screen.getByRole("dialog", { name: "Details for ALEX SAMPLE" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+});
