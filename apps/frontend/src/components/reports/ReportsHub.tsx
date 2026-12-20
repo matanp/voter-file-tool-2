@@ -366,6 +366,16 @@ export function ReportsHub({
     counts.total === 0 &&
     counts.running === 0 &&
     counts.failed === 0;
+  // A drawer queued from FirstReport can hand focus to its New report just
+  // before the new job replaces it; move focus to the header's.
+  const hadNoReports = useRef(noReports);
+  useEffect(() => {
+    const was = hadNoReports.current;
+    hadNoReports.current = noReports;
+    if (!was || noReports) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) newReportRef.current?.focus();
+  }, [noReports]);
   // All and Mine pin only the newest failed jobs; point to the rest.
   const shownFailed = data.pinned.filter((r) => r.status === "FAILED").length;
   const hiddenFailed =
