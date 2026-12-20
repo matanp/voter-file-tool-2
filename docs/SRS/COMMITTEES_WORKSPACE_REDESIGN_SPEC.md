@@ -413,7 +413,7 @@ Final Leader PII policy must be confirmed by product/policy before rollout.
 
 ## 16. Open Decisions
 
-1. Leader PII visibility scope on roster detail. **Resolved (plan §3.10):** roster contact info (email/phone) stays Admin-only, matching the existing `includeContact` policy in `api/committee/roster/route.ts`.
+1. Leader PII visibility scope on roster detail. **Resolved (plan §3.10):** roster contact info (email/phone) stays Admin-only (`canSeeMemberContact` in `api/lib/committeeRead.ts`).
 2. Exact timeline for moving from one-off request review to meeting-primary review. *Open; out of scope for the UI migration (see §14 Phase E).*
 3. Whether term switching is user-controlled on `/committees` in v1 of redesign or fixed to active term. **Resolved (plan §3.10):** fixed to the active term in v1; no term switcher.
 4. Whether `RequestAccess` remains a submission role or is fully replaced by `Leader`. *Open; being decided on the committees-workspace map (`.scratch/committees-workspace/issues/03-requestaccess-submission-role.md`).*

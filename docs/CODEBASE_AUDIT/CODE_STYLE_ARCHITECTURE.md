@@ -11,7 +11,7 @@ This document captures the observed code style conventions and architecture patt
 | Element                   | Convention                      | Examples                                           |
 | ------------------------- | ------------------------------- | -------------------------------------------------- |
 | Files -- pages            | `page.tsx` (Next.js convention) | `app/recordsearch/page.tsx`                        |
-| Files -- components       | PascalCase                      | `CommitteeWorkspace.tsx`, `VoterRecordSearch.tsx`   |
+| Files -- components       | PascalCase                      | `CommitteeWorkspace.tsx`, `VoterRecordSearch.tsx`  |
 | Files -- hooks            | camelCase with `use` prefix     | `useApiMutation.ts`, `useSearchState.ts`           |
 | Files -- utilities        | camelCase                       | `searchFieldProcessor.ts`, `compoundFieldUtils.ts` |
 | Files -- config/constants | camelCase                       | `fieldsConfig.tsx`, `searchConfiguration.ts`       |

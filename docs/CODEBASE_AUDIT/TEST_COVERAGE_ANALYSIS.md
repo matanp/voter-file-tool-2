@@ -1,7 +1,7 @@
 # Test Coverage Analysis
 
 > **Dated snapshot (Feb 2025).** Some routes, components and test files listed here have since been deleted. Don't use it
-> as a current coverage map; `pnpm review:test-map` makes one.
+> as a current coverage map. `pnpm review:test-map` lists API routes and shared schemas without tests.
 
 ## Executive Summary
 
