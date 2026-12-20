@@ -1,6 +1,6 @@
 /**
  * Human-readable messages for IneligibilityReason (SRS §2.1).
- * Used by AddCommitteeForm and API responses.
+ * Used by the add-member drawer, the Pending tab and the eligibility panel.
  */
 
 import type { IneligibilityReason } from "@prisma/client";

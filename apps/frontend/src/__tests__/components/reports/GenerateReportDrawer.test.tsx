@@ -94,6 +94,11 @@ function hubData(overrides: Partial<ReportsHubData> = {}): ReportsHubData {
   };
 }
 
+/** The hub as the page renders it: `initial` is the view the URL asks for. */
+function Hub({ initial }: { initial: ReportsHubData }) {
+  return <ReportsHub initial={initial} requested={initial} />;
+}
+
 const NEW_JOB: HubReport = {
   id: "new-job",
   title: "Committee Roster - December 19, 2026",
@@ -171,7 +176,7 @@ beforeEach(() => {
 describe("on /reports", () => {
   it.each(SCOPE_REPORT_UI_ORDER)("opens the %s form", async (type) => {
     serve();
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const title = SCOPE_REPORT_UI[type].gridTitle;
     const dialog = await pick("New report", new RegExp(`^${title}`));
 
@@ -183,7 +188,7 @@ describe("on /reports", () => {
 
   it("on submit closes, toasts, and shows the job at the top of the list", async () => {
     const { sent } = serve();
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Committee Roster/);
     await userEvent.click(
       await within(dialog).findByRole("button", { name: "Generate Report" }),
@@ -206,7 +211,7 @@ describe("on /reports", () => {
     const { listQueries } = serve();
     renderAs(
       PrivilegeLevel.Admin,
-      <ReportsHub initial={hubData({ filter: "public" })} />,
+      <Hub initial={hubData({ filter: "public" })} />,
     );
     const dialog = await pick("New report", /^Committee Roster/);
     await userEvent.click(
@@ -220,7 +225,7 @@ describe("on /reports", () => {
 
   it("says when the report is ready, with a link to the file, and reloads the list", async () => {
     const { listQueries } = serve();
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Sign-In Sheet/);
     await userEvent.click(
       await within(dialog).findByRole("button", { name: "Generate PDF" }),
@@ -242,7 +247,7 @@ describe("on /reports", () => {
 
   it("says when the job fails, without the worker's raw error", async () => {
     serve();
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Sign-In Sheet/);
     await userEvent.click(
       await within(dialog).findByRole("button", { name: "Generate PDF" }),
@@ -265,7 +270,7 @@ describe("on /reports", () => {
           403,
         ),
     });
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Committee Roster/);
     const name = await within(dialog).findByLabelText("Report Name");
     await userEvent.clear(name);
@@ -288,7 +293,7 @@ describe("on /reports", () => {
       generate: () =>
         fetchJsonResponse({ error: "Internal Server Error" }, 500),
     });
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Committee Roster/);
     await userEvent.click(
       await within(dialog).findByRole("button", { name: "Generate Report" }),
@@ -304,7 +309,7 @@ describe("on /reports", () => {
     serve({
       generate: () => new Promise<FetchJsonResponse>((r) => (answer = r)),
     });
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Committee Roster/);
     await userEvent.click(
       await within(dialog).findByRole("button", { name: "Generate Report" }),
@@ -324,7 +329,7 @@ describe("on /reports", () => {
     serve({
       generate: () => new Promise<FetchJsonResponse>((r) => (answer = r)),
     });
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Committee Roster/);
     await userEvent.click(
       await within(dialog).findByRole("button", { name: "Generate Report" }),
@@ -343,7 +348,7 @@ describe("on /reports", () => {
     });
     const { unmount } = renderAs(
       PrivilegeLevel.Admin,
-      <ReportsHub initial={hubData({ filter: "public" })} />,
+      <Hub initial={hubData({ filter: "public" })} />,
     );
     const dialog = await pick("New report", /^Committee Roster/);
     await userEvent.click(
@@ -363,7 +368,7 @@ describe("on /reports", () => {
     serve({
       generate: () => new Promise<FetchJsonResponse>((r) => (answer = r)),
     });
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Vacancy Report/);
     const format = await within(dialog).findByLabelText("Format");
     await userEvent.selectOptions(format, "pdf");
@@ -384,7 +389,7 @@ describe("on /reports", () => {
 
   it("starts focus just above the form, so Tab reaches its first field", async () => {
     serve();
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     for (const _opening of ["first, loading", "second, loaded"]) {
       menuButton("New report").focus();
       await userEvent.keyboard("{Enter}");
@@ -403,7 +408,7 @@ describe("on /reports", () => {
 
   it("returns focus to the menu button on Cancel and on Escape", async () => {
     serve();
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Committee Roster/);
     await userEvent.click(
       await within(dialog).findByRole("button", { name: "Cancel" }),
@@ -423,7 +428,7 @@ describe("on /reports", () => {
           ? fetchJsonResponse({ error: "Internal Server Error" }, 500)
           : fetchJsonResponse(ADMIN_FORM),
     });
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Committee Roster/);
     await userEvent.click(
       await within(dialog).findByRole("button", { name: "Try again" }),
@@ -446,7 +451,7 @@ describe("?new= in the URL", () => {
     serve();
     renderAs(
       PrivilegeLevel.Admin,
-      <ReportsHub initial={hubData({ filter: "mine" })} />,
+      <Hub initial={hubData({ filter: "mine" })} />,
     );
 
     expect(
@@ -464,7 +469,7 @@ describe("?new= in the URL", () => {
   it("closes when Back drops the param, and opens again on Forward", async () => {
     window.history.replaceState(null, "", "/reports?new=vacancyReport");
     serve();
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     await screen.findByRole("dialog");
     const go = (url: string) =>
       act(() => {
@@ -483,7 +488,7 @@ describe("?new= in the URL", () => {
   it("ignores a type that doesn't exist", () => {
     window.history.replaceState(null, "", "/reports?new=nope");
     serve();
-    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -501,7 +506,7 @@ describe("?new= in the URL", () => {
   ])("refuses %s, by the server's answer", async (_case, type, form) => {
     window.history.replaceState(null, "", `/reports?new=${type}`);
     serve({ form: () => form });
-    renderAs(PrivilegeLevel.Leader, <ReportsHub initial={hubData()} />);
+    renderAs(PrivilegeLevel.Leader, <Hub initial={hubData()} />);
 
     const dialog = await screen.findByRole("dialog");
     expect(

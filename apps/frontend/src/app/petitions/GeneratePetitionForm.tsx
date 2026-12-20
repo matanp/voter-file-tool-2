@@ -251,7 +251,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
           {showCandidateSearch && (
             <RecordSearchForm
               handleResults={setSearchCandidates}
-              optionalExtraSearch="Show Eligible Candidates Only"
               submitButtonText="Find Candidates"
               useFormElement={false}
             />

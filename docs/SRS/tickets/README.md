@@ -111,9 +111,9 @@ July branch-review index: [fix-plans/2026-07-06-srs-branch-findings-confirmation
 
 | ID | Title | Status | Roadmap |
 | --- | --- | --- | --- |
-| [T2.1](T2.1-committee-selector-component-tests.md) | CommitteeSelector Component Tests | Open | Testing Tier 2 §T2.1 |
-| [T2.2](T2.2-add-committee-form-component-tests.md) | AddCommitteeForm Component Tests | Open | Testing Tier 2 §T2.2 |
-| [T2.3](T2.3-committee-request-components-tests.md) | CommitteeRequestForm and RequestCard Tests | Open | Testing Tier 2 §T2.3 |
+| [T2.1](T2.1-committee-selector-component-tests.md) | CommitteeSelector Component Tests | Obsolete (component deleted) | Testing Tier 2 §T2.1 |
+| [T2.2](T2.2-add-committee-form-component-tests.md) | AddCommitteeForm Component Tests | Obsolete (component deleted) | Testing Tier 2 §T2.2 |
+| [T2.3](T2.3-committee-request-components-tests.md) | CommitteeRequestForm and RequestCard Tests | Obsolete (components deleted) | Testing Tier 2 §T2.3 |
 | [T2.4](T2.4-report-generation-forms-tests.md) | Report Generation Forms Tests | Open | Testing Tier 2 §T2.4 |
 
 ### Tier 1 — Admin IA

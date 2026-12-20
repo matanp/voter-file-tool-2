@@ -257,7 +257,7 @@ const { data, loading, error, mutate } = useApiMutation('/api/endpoint');
 #### Inconsistencies
 
 - **File naming**: `VoterRecordSearch.tsx` vs `VoterRecordTable.tsx` (PascalCase)
-- **Component naming**: `CommitteeSelector` vs `CommitteeRequestForm` (PascalCase)
+- **Component naming**: `CommitteeWorkspace` vs `VoterRecordTable` (PascalCase)
 - **Hook naming**: `useWindowSize` vs `useFormValidation` (camelCase)
 
 #### Recommendation

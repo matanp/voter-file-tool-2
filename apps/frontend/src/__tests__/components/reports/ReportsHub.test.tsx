@@ -9,6 +9,7 @@ import { NewReportMenu } from "~/components/reports/NewReportMenu";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { hasPrivilegeFor } from "~/lib/utils";
 import type { HubReport, ReportsHubData } from "~/lib/reportsHub";
+import type { ReportsHubQuery } from "~/lib/validations/reports";
 
 // The real GlobalContext module pulls in next-auth's useSession, which is not
 // transformed under jest; mock it down to a bare context like other UI tests do.
@@ -19,10 +20,12 @@ jest.mock("~/components/providers/GlobalContext", () => ({
   }),
 }));
 
-// Next's hook updates on replaceState, links and Back; here, a render reads the URL.
+// Next's hook updates on replaceState, links and Back; here, a render reads the
+// URL, or `mockLaggingSearch` while a test holds the hook behind it.
+let mockLaggingSearch: string | null = null;
 jest.mock("next/navigation", () => ({
   useSearchParams: () => {
-    const { search } = window.location;
+    const search = mockLaggingSearch ?? window.location.search;
     return React.useMemo(() => new URLSearchParams(search), [search]);
   },
 }));
@@ -74,6 +77,17 @@ function hubData(overrides: Partial<ReportsHubData> = {}): ReportsHubData {
   };
 }
 
+/** The hub as the page renders it; by default `initial` is the page asked for. */
+function Hub({
+  initial,
+  requested = initial,
+}: {
+  initial: ReportsHubData;
+  requested?: ReportsHubQuery;
+}) {
+  return <ReportsHub initial={initial} requested={requested} />;
+}
+
 function withPrivilege(actingPrivilege: PrivilegeLevel, node: React.ReactNode) {
   return (
     <GlobalContext.Provider
@@ -87,6 +101,7 @@ function withPrivilege(actingPrivilege: PrivilegeLevel, node: React.ReactNode) {
 beforeEach(() => {
   // The hub writes its filter and page to the URL, and reads them on mount.
   window.history.replaceState(null, "", "/reports");
+  mockLaggingSearch = null;
   mockCapture.mockReset();
   jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
     const userIdx = PRIVILEGE_ORDER.indexOf(user);
@@ -142,7 +157,7 @@ describe("ReportsHub rows", () => {
   });
 
   it("shows the counts, the pinned jobs and the finished reports in one list", () => {
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Reports" }),
@@ -162,7 +177,7 @@ describe("ReportsHub rows", () => {
   });
 
   it("drops the date suffix and a type that repeats the title", () => {
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
     const row = screen
       .getByTitle("Vacancy Report - November 18, 2026")
@@ -176,7 +191,7 @@ describe("ReportsHub rows", () => {
     render(
       withPrivilege(
         PrivilegeLevel.Leader,
-        <ReportsHub
+        <Hub
           initial={hubData({
             reports: [
               report({ id: "untyped", fileType: null }),
@@ -194,7 +209,7 @@ describe("ReportsHub rows", () => {
 
   it("opens a PDF inline in a new tab through the file route", async () => {
     const open = jest.spyOn(window, "open").mockImplementation(() => null);
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
     await userEvent.click(
       screen.getByRole("button", {
@@ -217,7 +232,7 @@ describe("ReportsHub rows", () => {
   });
 
   it("offers Try again on a failed job, opening that report's form in the drawer", async () => {
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
     const tryAgain = screen.getByRole("button", { name: /Try again/ });
     await userEvent.click(tryAgain);
@@ -230,7 +245,7 @@ describe("ReportsHub rows", () => {
   });
 
   it("marks other people's public reports and gives them no rename or delete", async () => {
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
     const row = screen.getByText("Countywide roster").closest("li")!;
     expect(within(row).getByText("Public")).toBeInTheDocument();
@@ -242,7 +257,7 @@ describe("ReportsHub rows", () => {
   });
 
   it("downloads through the file route and records it with the report's type and format", async () => {
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
     const link = screen.getByRole("link", {
       name: "Download Countywide roster",
     });
@@ -267,6 +282,17 @@ describe("ReportsHub rows", () => {
     } as Response);
   }
 
+  /** A GET /api/reports answer with one report on the page. */
+  function listResponse(overrides: Partial<ReportsHubData>) {
+    return Promise.resolve({
+      ok: true,
+      json: () =>
+        Promise.resolve(
+          hubData({ reports: [report({ id: "loaded" })], ...overrides }),
+        ),
+    } as Response);
+  }
+
   // The interval and visibility rules are tested in hooks/useReportJobsPoll.test.ts.
   it("reloads the list when a running job finishes", async () => {
     jest.useFakeTimers();
@@ -277,7 +303,7 @@ describe("ReportsHub rows", () => {
           ? statusResponse("|1")
           : new Promise<Response>(() => undefined),
       );
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
     await act(async () => {
       jest.advanceTimersByTime(5000);
@@ -290,7 +316,7 @@ describe("ReportsHub rows", () => {
     render(
       withPrivilege(
         PrivilegeLevel.Leader,
-        <ReportsHub
+        <Hub
           initial={{ ...data, counts: { total: 9, running: 1, failed: 6 } }}
         />,
       ),
@@ -319,7 +345,7 @@ describe("ReportsHub rows", () => {
     const { rerender } = render(
       withPrivilege(
         PrivilegeLevel.Leader,
-        <ReportsHub initial={hubData({ ...page, filter: "failed" })} />,
+        <Hub initial={hubData({ ...page, filter: "failed" })} />,
       ),
     );
     expect(screen.getByText("1–1 of 60 failed")).toBeInTheDocument();
@@ -328,14 +354,14 @@ describe("ReportsHub rows", () => {
     rerender(
       withPrivilege(
         PrivilegeLevel.Leader,
-        <ReportsHub key="all" initial={hubData({ ...page, filter: "all" })} />,
+        <Hub key="all" initial={hubData({ ...page, filter: "all" })} />,
       ),
     );
     expect(screen.getByText("1–1 of 60 finished")).toBeInTheDocument();
   });
 
   it("asks the API for the chosen filter", async () => {
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
     await userEvent.click(screen.getByRole("button", { name: /Failed/ }));
 
@@ -357,7 +383,7 @@ describe("ReportsHub rows", () => {
         }),
     );
     const { rerender } = render(
-      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />),
+      withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />),
     );
     await userEvent.click(screen.getByRole("button", { name: "Mine" }));
     expect(screen.getByRole("button", { name: "Mine" })).toHaveAttribute(
@@ -370,7 +396,7 @@ describe("ReportsHub rows", () => {
     rerender(
       withPrivilege(
         PrivilegeLevel.Leader,
-        <ReportsHub
+        <Hub
           initial={hubData({
             reports: [report({ id: "fresh", title: "Fresh from the server" })],
           })}
@@ -408,7 +434,7 @@ describe("ReportsHub rows", () => {
 
   it("follows the URL when Back restores older data than it", () => {
     window.history.replaceState(null, "", "/reports?filter=mine&page=2");
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
     expect(screen.getByRole("button", { name: "Mine" })).toHaveAttribute(
       "aria-pressed",
@@ -420,17 +446,12 @@ describe("ReportsHub rows", () => {
   });
 
   it("follows the URL on Back between two views of the mounted page", () => {
-    const hub = withPrivilege(
-      PrivilegeLevel.Leader,
-      <ReportsHub initial={data} />,
-    );
+    const hub = withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />);
     const { rerender } = render(hub);
 
     // The router keeps the page, and the same `initial`; only the URL changes.
     window.history.replaceState(null, "", "/reports?filter=mine");
-    rerender(
-      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />),
-    );
+    rerender(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
     expect(screen.getByRole("button", { name: "Mine" })).toHaveAttribute(
       "aria-pressed",
@@ -442,28 +463,231 @@ describe("ReportsHub rows", () => {
     );
   });
 
+  it("loads the server's original view again when Back returns to it from another", async () => {
+    const hub = () =>
+      withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />);
+    const { rerender } = render(hub());
+    await userEvent.click(screen.getByRole("button", { name: "Mine" }));
+
+    window.history.replaceState(null, "", "/reports");
+    rerender(hub());
+
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      "/api/reports?filter=all&page=1",
+    );
+  });
+
   it("keeps the last page the server sent for a page past the end", () => {
     window.history.replaceState(null, "", "/reports?page=99");
     render(
       withPrivilege(
         PrivilegeLevel.Leader,
-        <ReportsHub initial={{ ...data, page: 3, totalPages: 3 }} />,
+        <Hub
+          initial={{ ...data, page: 3, totalPages: 3 }}
+          requested={{ filter: "all", page: 99 }}
+        />,
       ),
     );
 
+    expect(screen.getByRole("button", { name: "Older" })).toBeDisabled();
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it("loads the URL's page when Back restores data from before that page existed", async () => {
+    jest
+      .mocked(global.fetch)
+      .mockImplementation(() =>
+        listResponse({ page: 2, totalPages: 2, reportCount: 26 }),
+      );
+    window.history.replaceState(null, "", "/reports?page=2");
+    render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <Hub initial={{ ...data, page: 1, totalPages: 1 }} />,
+      ),
+    );
+
+    expect(await screen.findByText("26–26 of 26 finished")).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledWith("/api/reports?filter=all&page=2");
+  });
+
+  describe("when the list shrank below the page asked for", () => {
+    /** On page 2 of 3, click Older; returns a way to answer with page 2 of 2. */
+    async function clickOlder() {
+      let answer: (response: Promise<Response>) => void = () => undefined;
+      jest.mocked(global.fetch).mockImplementation(
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      window.history.replaceState(null, "", "/reports?page=2");
+      render(
+        withPrivilege(
+          PrivilegeLevel.Leader,
+          <Hub
+            initial={{ ...data, page: 2, totalPages: 3, reportCount: 51 }}
+          />,
+        ),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Older" }));
+      expect(window.location.search).toBe("?page=3");
+      return () =>
+        act(async () => {
+          answer(listResponse({ page: 2, totalPages: 2, reportCount: 26 }));
+        });
+    }
+
+    it("puts the page shown in the URL", async () => {
+      const answerWithLastPage = await clickOlder();
+      await answerWithLastPage();
+
+      expect(screen.getByText("26–26 of 26 finished")).toBeInTheDocument();
+      expect(window.location.search).toBe("?page=2");
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps Next's history state, so a link click still loading isn't cancelled", async () => {
+      const answerWithLastPage = await clickOlder();
+      // Next marks its own entries with __NA, and ignores a replaceState that has it.
+      window.history.replaceState({ __NA: true }, "");
+      await answerWithLastPage();
+
+      expect(window.location.search).toBe("?page=2");
+      expect(window.history.state).toEqual({ __NA: true });
+    });
+
+    it("leaves the URL alone if Back changed it meanwhile", async () => {
+      const answerWithLastPage = await clickOlder();
+      window.history.replaceState(null, "", "/committees");
+      await answerWithLastPage();
+
+      expect(window.location.pathname + window.location.search).toBe(
+        "/committees",
+      );
+    });
+  });
+
+  it("ignores search params that lag behind quick chip clicks", async () => {
+    mockLaggingSearch = "";
+    const hub = () =>
+      withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />);
+    const { rerender } = render(hub());
+    await userEvent.click(screen.getByRole("button", { name: "Mine" }));
+    await userEvent.click(screen.getByRole("button", { name: "Public" }));
+
+    // The hook catches up with the first click only.
+    mockLaggingSearch = "?filter=mine";
+    rerender(hub());
+
+    expect(screen.getByRole("button", { name: "Public" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      "/api/reports?filter=public&page=1",
+    );
+  });
+
+  describe("when a background reload fails", () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+    });
+
+    const poll = () =>
+      act(async () => {
+        jest.advanceTimersByTime(5000);
+      });
+
+    it("shows the error if the reload replaced the user's filter change", async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const lists = [
+        new Promise<Response>(() => undefined), // the chip's, still in flight
+        Promise.resolve({ ok: false, status: 500 } as Response),
+      ];
+      jest
+        .mocked(global.fetch)
+        .mockImplementation((url) =>
+          url === "/api/reports/status" ? statusResponse("|1") : lists.shift()!,
+        );
+      render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
+      await user.click(screen.getByRole("button", { name: "Mine" }));
+      await poll();
+
+      expect(lists).toHaveLength(0);
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Couldn't load reports",
+      );
+      expect(
+        screen.queryByRole("list", { name: "Reports" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("keeps the list if a navigation dropped the user's request", async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const lists = [
+        new Promise<Response>(() => undefined), // the chip's, never answered
+        Promise.resolve({ ok: false, status: 500 } as Response),
+      ];
+      jest
+        .mocked(global.fetch)
+        .mockImplementation((url) =>
+          url === "/api/reports/status" ? statusResponse("|1") : lists.shift()!,
+        );
+      const { rerender } = render(
+        withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />),
+      );
+      await user.click(screen.getByRole("button", { name: "Mine" }));
+      window.history.replaceState(null, "", "/reports");
+      rerender(
+        withPrivilege(PrivilegeLevel.Leader, <Hub initial={{ ...data }} />),
+      );
+      await poll();
+
+      expect(lists).toHaveLength(0);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByRole("list", { name: "Reports" })).toBeInTheDocument();
+    });
+
+    it("keeps the list if the user's last request was already answered", async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const lists = [
+        listResponse({
+          filter: "mine",
+          counts: { total: 1, running: 1, failed: 0 },
+        }),
+        Promise.resolve({ ok: false, status: 500 } as Response),
+      ];
+      jest
+        .mocked(global.fetch)
+        .mockImplementation((url) =>
+          url === "/api/reports/status" ? statusResponse("|1") : lists.shift()!,
+        );
+      render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
+      await user.click(screen.getByRole("button", { name: "Mine" }));
+      await poll();
+
+      expect(lists).toHaveLength(0);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByRole("list", { name: "Reports" })).toBeInTheDocument();
+    });
+  });
+
   it("doesn't load again when the URL matches the server's data", () => {
-    render(withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={data} />));
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("says when there are no reports yet", () => {
-    render(
-      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={hubData()} />),
-    );
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={hubData()} />));
 
     expect(screen.getByText("No reports yet")).toBeInTheDocument();
   });
@@ -509,9 +733,7 @@ describe("ReportsHub row actions", () => {
 
   it("renames a report and closes the dialog", async () => {
     okFetch();
-    render(
-      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
-    );
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={initial} />));
     await openMenu();
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     const input = screen.getByLabelText("Name");
@@ -533,9 +755,7 @@ describe("ReportsHub row actions", () => {
   });
 
   it("returns focus to the row's menu button when the rename is cancelled", async () => {
-    render(
-      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
-    );
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={initial} />));
     await openMenu();
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -551,9 +771,7 @@ describe("ReportsHub row actions", () => {
   it("asks before deleting, and keeps the dialog open if the delete fails", async () => {
     jest.mocked(global.fetch).mockImplementation(() => jsonResponse(false));
     jest.spyOn(console, "error").mockImplementation(() => undefined);
-    render(
-      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
-    );
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={initial} />));
     await openMenu();
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     // Several rows can read "Vacancy Report": the format and date say which.
@@ -575,7 +793,7 @@ describe("ReportsHub row actions", () => {
   it("offers Make public only when acting as an Admin", async () => {
     okFetch();
     const { unmount } = render(
-      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
+      withPrivilege(PrivilegeLevel.Leader, <Hub initial={initial} />),
     );
     await openMenu();
     expect(
@@ -583,9 +801,7 @@ describe("ReportsHub row actions", () => {
     ).not.toBeInTheDocument();
     unmount();
 
-    render(
-      withPrivilege(PrivilegeLevel.Admin, <ReportsHub initial={initial} />),
-    );
+    render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={initial} />));
     await openMenu();
     await userEvent.click(
       screen.getByRole("menuitem", { name: "Make public" }),
@@ -635,7 +851,7 @@ describe("ReportsHub hydration", () => {
     useDefaultTimeZone("UTC");
     const container = document.createElement("div");
     container.innerHTML = renderToString(
-      withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
+      withPrivilege(PrivilegeLevel.Leader, <Hub initial={initial} />),
     );
     document.body.appendChild(container);
 
@@ -646,7 +862,7 @@ describe("ReportsHub hydration", () => {
     await act(async () => {
       hydrateRoot(
         container,
-        withPrivilege(PrivilegeLevel.Leader, <ReportsHub initial={initial} />),
+        withPrivilege(PrivilegeLevel.Leader, <Hub initial={initial} />),
         { onRecoverableError: (error) => recoverableErrors.push(error) },
       );
     });

@@ -1,7 +1,6 @@
 #!/bin/bash
 # Start the frontend (`next dev`) against the LOCAL Docker Postgres, never a remote one.
-# Usage: serve.sh [--workspace] [--port N] [--db NAME] [--host HOST] [--with-report-server [--report-port M]]
-#   --workspace           set COMMITTEES_WORKSPACE=1 (default here is off, legacy /committees)
+# Usage: serve.sh [--port N] [--db NAME] [--host HOST] [--with-report-server [--report-port M]]
 #   --port N              frontend port (default 3000)
 #   --db NAME             database in vft-postgres-1 (default: the container's POSTGRES_DB)
 #   --host HOST           serve on http://HOST:PORT: sets NEXTAUTH_URL and AUTH_URL to it and binds
@@ -23,16 +22,14 @@ cd "$(dirname "$SELF")/../../.."   # apps/frontend
 
 die() { echo "serve.sh: $*" >&2; exit 1; }
 PORT=3000
-WORKSPACE=
 DB=
 HOST=
 REPORT=
 REPORT_PORT=8081
 while [[ $# -gt 0 ]]; do
   case $1 in
-    --workspace) WORKSPACE=1; shift ;;
     --with-report-server) REPORT=1; shift ;;
-    -h|--help) sed -n '2,19p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --port|--db|--host|--report-port)
       [[ $# -ge 2 ]] || die "$1 needs a value"
       case $1 in
@@ -79,14 +76,14 @@ LOG=${LOG:-${TMPDIR:-/tmp}/run-frontend-$PORT.log}
 REPORT_LOG=${REPORT_LOG:-${TMPDIR:-/tmp}/run-frontend-report-$REPORT_PORT.log}
 REPORT_URL=
 [[ -z $REPORT ]] || REPORT_URL="http://localhost:$REPORT_PORT"
-line="serve.sh: $ORIGIN  db=$D  workspace=${WORKSPACE:-off}  report-server=${REPORT_URL:-off}  log=$LOG"
+line="serve.sh: $ORIGIN  db=$D  report-server=${REPORT_URL:-off}  log=$LOG"
 echo "$line"
 echo "$line" >"$LOG"
 
 # The process env wins over apps/frontend/.env, which has had remote (Neon) DB URLs in it, and a
 # NEXTAUTH_URL there would send auth redirects and invite links to another server.
 export POSTGRES_PRISMA_URL="postgresql://$(enc "$U"):$(enc "$P")@localhost:$DB_PORT/$D"
-export NEXTAUTH_URL="$ORIGIN" AUTH_URL="$ORIGIN" COMMITTEES_WORKSPACE="$WORKSPACE" PORT="$PORT"
+export NEXTAUTH_URL="$ORIGIN" AUTH_URL="$ORIGIN" PORT="$PORT"
 
 if [[ -z $REPORT ]]; then
   exec npx next dev ${NEXT_ARGS[@]+"${NEXT_ARGS[@]}"} >>"$LOG" 2>&1
