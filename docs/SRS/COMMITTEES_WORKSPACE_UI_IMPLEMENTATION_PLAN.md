@@ -1,6 +1,7 @@
 # Committee Operations Workspace UI Implementation Plan
 
-**Status:** Proposed  
+**Status:** Implemented, cutover included (§11): `/committees` is always the workspace. Sections below describe the
+migration as planned, so they name the flag, components and routes that the cutover deleted.  
 **Related specification:** [COMMITTEES_WORKSPACE_REDESIGN_SPEC.md](./COMMITTEES_WORKSPACE_REDESIGN_SPEC.md)  
 **Primary route:** `/committees`
 
