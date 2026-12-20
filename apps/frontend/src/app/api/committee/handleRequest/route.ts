@@ -2,7 +2,7 @@ import prisma from "~/lib/prisma";
 import { type NextRequest, NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import { meetingRecordExists } from "~/app/api/lib/meetingRecords";
 import { getGovernanceConfig } from "~/app/api/lib/committeeValidation";
 import {
@@ -23,21 +23,13 @@ function decisionFailureResponse(failure: MembershipDecisionFailure) {
 }
 
 async function handleRequestHandler(req: NextRequest, session: Session) {
-  const body = (await req.json()) as unknown;
-  const validation = validateRequest(body, handleCommitteeRequestDataSchema);
-
-  if (!validation.success) {
-    return validation.response;
-  }
-
   const {
     membershipId,
     acceptOrReject,
     meetingRecordId,
     forceAdd,
     overrideReason,
-  } =
-    validation.data;
+  } = await readJson(req, handleCommitteeRequestDataSchema);
 
   if (!session.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -71,14 +63,14 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
     if (acceptOrReject === "accept") {
       if (!meetingRecordId) {
         return NextResponse.json(
-          { error: "meetingRecordId is required when accepting a request" },
+          { error: "Choose the meeting where the request was accepted." },
           { status: 422 },
         );
       }
 
       if (!(await meetingRecordExists(meetingRecordId))) {
         return NextResponse.json(
-          { error: "Invalid meetingRecordId" },
+          { error: "This meeting record no longer exists." },
           { status: 422 },
         );
       }
@@ -167,11 +159,7 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
   } catch (error) {
     const failure = membershipDecisionFailureFromError(error);
     if (failure) return decisionFailureResponse(failure);
-    console.error(error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+    throw error;
   }
 }
 

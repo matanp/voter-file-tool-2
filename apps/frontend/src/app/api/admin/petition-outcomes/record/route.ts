@@ -7,7 +7,7 @@ import prisma from "~/lib/prisma";
 import { type NextRequest, NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { HttpError, readJson } from "~/app/api/lib/routeErrors";
 import { ACTIVE_MEMBERSHIP_STATUS, getActiveTermId, isActiveMembershipPerTermConflict } from "~/app/api/lib/committeeValidation";
 import {
   recordPetitionOutcomeSchema,
@@ -33,13 +33,6 @@ type AuditOutcome = "WON" | "UNOPPOSED" | "LOST" | "TIE";
 const OUTCOME_ALREADY_RECORDED_ERROR =
   "Outcome already recorded for this seat; it cannot be resubmitted";
 
-class OutcomeAlreadyRecordedError extends Error {
-  constructor() {
-    super(OUTCOME_ALREADY_RECORDED_ERROR);
-    this.name = "OutcomeAlreadyRecordedError";
-  }
-}
-
 function statusForOutcome(outcome: Outcome): CanonicalPetitionStatus {
   if (outcome === "WON_PRIMARY" || outcome === "UNOPPOSED") return "ACTIVE";
   if (outcome === "LOST_PRIMARY") return "PETITIONED_LOST";
@@ -54,15 +47,8 @@ function auditOutcomeFor(outcome: Outcome): AuditOutcome {
 }
 
 async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) {
-  const body = (await req.json()) as unknown;
-  const validation = validateRequest(body, recordPetitionOutcomeSchema);
-
-  if (!validation.success) {
-    return validation.response;
-  }
-
   const { committeeListId, termId: bodyTermId, seatNumber, primaryDate, candidates } =
-    validation.data;
+    await readJson(req, recordPetitionOutcomeSchema);
 
   if (!session.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -193,7 +179,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
         },
       });
       if (claimedSeat.count !== 1) {
-        throw new OutcomeAlreadyRecordedError();
+        throw new HttpError(409, OUTCOME_ALREADY_RECORDED_ERROR);
       }
 
       const candidateOutcomeAuditRows: Array<{
@@ -445,26 +431,13 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
       { status: 200 },
     );
   } catch (error) {
-    if (error instanceof OutcomeAlreadyRecordedError) {
-      return NextResponse.json(
-        { error: OUTCOME_ALREADY_RECORDED_ERROR },
-        { status: 409 },
-      );
-    }
     if (isActiveMembershipPerTermConflict(error)) {
-      return NextResponse.json(
-        {
-          error:
-            "Candidate is already active in another committee for this term",
-        },
-        { status: 409 },
+      throw new HttpError(
+        409,
+        "Candidate is already active in another committee for this term",
       );
     }
-    console.error("Record petition outcome error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+    throw error;
   }
 }
 

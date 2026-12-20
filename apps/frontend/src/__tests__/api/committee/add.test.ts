@@ -781,8 +781,7 @@ describe("/api/committee/add", () => {
 
         expect(response.status).toBe(422);
         await expect(response.json()).resolves.toMatchObject({
-          success: false,
-          error: "Invalid meetingRecordId",
+          error: "This meeting record no longer exists.",
           fieldErrors: { meetingRecordId: [expect.any(String)] },
         });
         expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
@@ -809,8 +808,7 @@ describe("/api/committee/add", () => {
 
         expect(response.status).toBe(422);
         await expect(response.json()).resolves.toMatchObject({
-          success: false,
-          error: "meetingRecordId is only allowed for APPOINTED members",
+          error: "Petitioned members aren't seated at a meeting.",
           fieldErrors: { meetingRecordId: [expect.any(String)] },
         });
         expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
@@ -914,7 +912,6 @@ describe("/api/committee/add", () => {
         expect(
           validationErrorResponseSchema.parse(await parseJsonResponse(response)),
         ).toEqual({
-          success: false,
           error: "Invalid request data",
           fieldErrors: { [field]: [message] },
         });

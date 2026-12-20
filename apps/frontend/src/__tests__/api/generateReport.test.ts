@@ -473,7 +473,7 @@ describe("/api/generateReport", () => {
       expect(prismaMock.report.create).not.toHaveBeenCalled();
     });
 
-    it("should return 400 when jurisdiction scope is missing cityTown", async () => {
+    it("should return 422 when jurisdiction scope is missing cityTown", async () => {
       mockAuthSession(
         createMockSession({
           user: { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin },
@@ -490,14 +490,14 @@ describe("/api/generateReport", () => {
 
       const response = await POST(request);
 
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(422);
       const json = await parseJsonResponse<ErrorResponse>(response);
-      expect(JSON.stringify(json.issues ?? json)).toContain("cityTown");
+      expect(JSON.stringify(json)).toContain("cityTown");
       expect(prismaMock.report.create).not.toHaveBeenCalled();
     });
 
     it.each([["DOB"], ["VRCNUM"], ["party"]])(
-      "should return 400 when committeeRoster includeFields contains %s",
+      "should return 422 when committeeRoster includeFields contains %s",
       async (field) => {
         mockAuthSession(
           createMockSession({
@@ -516,9 +516,9 @@ describe("/api/generateReport", () => {
 
         const response = await POST(request);
 
-        expect(response.status).toBe(400);
+        expect(response.status).toBe(422);
         const json = await parseJsonResponse<ErrorResponseBody>(response);
-        expect(json.error).toBe("Validation failed");
+        expect(json.error).toBe("Invalid request data");
         expect(prismaMock.report.create).not.toHaveBeenCalled();
       },
     );
@@ -706,7 +706,7 @@ describe("/api/generateReport", () => {
       );
     });
 
-    it("should return 400 for invalid request body", async () => {
+    it("should return 422 for invalid request body", async () => {
       mockAuthSession(
         createMockSession({
           user: { id: "1", privilegeLevel: PrivilegeLevel.RequestAccess },
@@ -721,9 +721,9 @@ describe("/api/generateReport", () => {
 
       const response = await POST(request);
 
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(422);
       const json = await parseJsonResponse<ErrorResponseBody>(response);
-      expect(json.error).toBe("Validation failed");
+      expect(json.error).toBe("Invalid request data");
     });
 
     it("should return 401 when session.user.id is falsy, create no report, and not call PDF API", async () => {
@@ -773,7 +773,7 @@ describe("/api/generateReport", () => {
 
         expect(response.status).toBe(500);
         const json = await parseJsonResponse<ErrorResponseBody>(response);
-        expect(json.error).toBe("Internal Server Error");
+        expect(json.error).toBe("Internal server error");
       } finally {
         process.env.WEBHOOK_SECRET = savedSecret;
       }
