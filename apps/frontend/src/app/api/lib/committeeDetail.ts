@@ -55,7 +55,6 @@ import {
 /** The parts of `submissionMetadata` the pending list reads. */
 const pendingSubmissionMetadataSchema = z
   .object({
-    removeMemberId: z.string().optional().catch(undefined),
     requestNotes: z.string().optional().catch(undefined),
     email: z.string().optional().catch(undefined),
     phone: z.string().optional().catch(undefined),
@@ -188,6 +187,12 @@ export async function loadCommitteeDetail({
     });
     return report ? [report] : [];
   });
+  // A replacement's outgoing half, by candidate (ticket 09).
+  const exitReportByCandidateId = new Map(
+    pendingExitReports.flatMap((r) =>
+      r.replacement ? [[r.replacement.membershipId, r] as const] : [],
+    ),
+  );
 
   const rollupOptions = {
     termId,
@@ -197,30 +202,26 @@ export async function loadCommitteeDetail({
     [
       {
         ...committee,
-        pendingCount: pendingMemberships.length + pendingExitReports.length,
+        // A replacement counts once, by its candidate (`pendingItemsWhere`).
+        pendingCount:
+          pendingMemberships.length +
+          pendingExitReports.filter((r) => !r.replacement).length,
       },
     ],
     { ...rollupOptions, includeContact: isAdmin },
   );
   const rollup = edRollups[0];
   if (rollup === undefined) {
-    throw new Error(
-      "buildSeatRosterRows returned no rollup for the committee",
-    );
+    throw new Error("buildSeatRosterRows returned no rollup for the committee");
   }
 
   const memberships: HistoryMembershipRow[] = allMemberships;
-  const membershipsByVoterRecordId = new Map(
-    memberships.map((m) => [m.voterRecordId, m]),
-  );
 
   const pending: PendingMembership[] = pendingMemberships.map((m) => {
     const meta = pendingSubmissionMetadataSchema.parse(
       m.submissionMetadata ?? {},
     );
-    const target = meta.removeMemberId
-      ? membershipsByVoterRecordId.get(meta.removeMemberId)
-      : undefined;
+    const outgoing = exitReportByCandidateId.get(m.id) ?? null;
     return {
       membershipId: m.id,
       voterRecordId: m.voterRecord.VRCNUM,
@@ -228,13 +229,14 @@ export async function loadCommitteeDetail({
       lastName: m.voterRecord.lastName ?? "",
       submittedAt: m.submittedAt.toISOString(),
       isOwnSubmission: m.submittedById === userId,
-      replacementFor: target
+      replacementFor: outgoing
         ? {
-            voterRecordId: target.voterRecordId,
-            firstName: target.voterRecord.firstName ?? "",
-            lastName: target.voterRecord.lastName ?? "",
+            voterRecordId: outgoing.voterRecordId,
+            firstName: outgoing.firstName,
+            lastName: outgoing.lastName,
           }
         : null,
+      replacementExitReport: outgoing,
       ...(isAdmin
         ? {
             submittedBy: m.submittedBy
@@ -277,10 +279,7 @@ export async function loadCommitteeDetail({
     requireAssemblyDistrictMatch: config.requireAssemblyDistrictMatch,
     rollup,
     rows,
-    designationWeightSummary: buildDesignationWeightSummary(
-      committee,
-      termId,
-    ),
+    designationWeightSummary: buildDesignationWeightSummary(committee, termId),
     pending,
     pendingExitReports,
     ...(petitionRows !== undefined

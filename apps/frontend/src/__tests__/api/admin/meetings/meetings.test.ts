@@ -8,7 +8,8 @@ import {
 } from "~/app/api/admin/meetings/route";
 import { GET as getSubmissions } from "~/app/api/admin/meetings/[meetingId]/submissions/route";
 import { POST as bulkDecisions } from "~/app/api/admin/meetings/[meetingId]/decisions/route";
-import { PrivilegeLevel } from "@prisma/client";
+import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
+import { PrivilegeLevel, type Prisma } from "@prisma/client";
 import {
   createMockSession,
   createMockRequest,
@@ -17,16 +18,19 @@ import {
   expectErrorResponse,
   expectAuditLogCreate,
   expectAnyDate,
-  expectMembershipUpdateMany,
+  expectMembershipUpdate,
   getMembershipMock,
   getAuditLogMock,
   getMeetingRecordMock,
+  resolvesTo,
   setupEligibilityPass,
+  stubMembershipRows,
 } from "../../../utils/testUtils";
 import {
   mockAuthSession,
   mockHasPrivilege,
   prismaMock,
+  rawQueryMock,
 } from "../../../utils/mocks";
 
 // ---------------------------------------------------------------------------
@@ -247,9 +251,9 @@ describe("POST /api/admin/meetings/[meetingId]/decisions", () => {
     prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
       createMockGovernanceConfig({ maxSeatsPerLted: 4 }),
     );
-    getMembershipMock(prismaMock).findUnique.mockResolvedValue(
+    stubMembershipRows(prismaMock, [
       createMockMembership({ id: MEMBERSHIP_ID, status: "SUBMITTED" }),
-    );
+    ]);
     getMembershipMock(prismaMock).update.mockResolvedValue({});
     getMembershipMock(prismaMock).updateMany.mockResolvedValue({ count: 1 });
     getMembershipMock(prismaMock).findMany.mockResolvedValue([]);
@@ -339,8 +343,8 @@ describe("POST /api/admin/meetings/[meetingId]/decisions", () => {
     expect(json.results[0]!.success).toBe(true);
     expect(json.results[0]!.decision).toBe("reject");
 
-    expect(getMembershipMock(prismaMock).updateMany).toHaveBeenCalledWith(
-      expectMembershipUpdateMany(
+    expect(prismaMock.committeeMembership.update).toHaveBeenCalledWith(
+      expectMembershipUpdate(
         {
           status: "REJECTED",
           rejectionNote: "Not eligible",
@@ -410,28 +414,21 @@ describe("POST /api/admin/meetings/[meetingId]/decisions", () => {
   });
 
   it("confirms replacement request when committee is at capacity", async () => {
+    // The outgoing half: an Exit Report paired with the candidate (ticket 09).
     const replacementTarget = createMockMembership({
       id: "membership-target-id-002",
       voterRecordId: "OLD_MEMBER_ID",
       status: "ACTIVE",
       seatNumber: 2,
+      exitReportedAt: new Date("2026-10-30T15:04:05.678Z"),
+      exitReportedKind: "REMOVAL",
+      removalReason: "OTHER",
+      replacementMembershipId: MEMBERSHIP_ID,
     });
-    getMembershipMock(prismaMock).findUnique
-      .mockResolvedValueOnce(
-        createMockMembership({
-          id: MEMBERSHIP_ID,
-          status: "SUBMITTED",
-          submissionMetadata: { removeMemberId: "OLD_MEMBER_ID" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        createMockMembership({
-          id: MEMBERSHIP_ID,
-          status: "SUBMITTED",
-          submissionMetadata: { removeMemberId: "OLD_MEMBER_ID" },
-        }),
-      )
-      .mockResolvedValueOnce(replacementTarget);
+    stubMembershipRows(prismaMock, [
+      createMockMembership({ id: MEMBERSHIP_ID, status: "SUBMITTED" }),
+      replacementTarget,
+    ]);
     getMembershipMock(prismaMock).count.mockImplementation(async () => {
       const callCount = getMembershipMock(prismaMock).count.mock.calls.length;
       return callCount <= 1 ? 2 : 4;
@@ -452,11 +449,78 @@ describe("POST /api/admin/meetings/[meetingId]/decisions", () => {
     expect(json.results[0]!.success).toBe(true);
   });
 
+  it("fails only the item whose paired report changed, rolling back just its writes", async () => {
+    const outgoingId = "membership-target-id-002";
+    const plainId = "membership-plain-003";
+    stubMembershipRows(prismaMock, [
+      createMockMembership({ id: MEMBERSHIP_ID, status: "SUBMITTED" }),
+      createMockMembership({ id: plainId, voterRecordId: "PLAIN", status: "SUBMITTED" }),
+      createMockMembership({
+        id: outgoingId,
+        voterRecordId: "OLD_MEMBER_ID",
+        status: "ACTIVE",
+        exitReportedAt: new Date("2026-10-30T15:04:05.678Z"),
+        exitReportedById: "leader-1",
+        exitReportedKind: "REMOVAL",
+        removalReason: "OTHER",
+        replacementMembershipId: MEMBERSHIP_ID,
+      }),
+    ]);
+    prismaMock.committeeMembership.updateMany.mockImplementation((args) =>
+      resolvesTo<Prisma.BatchPayload>({
+        count: args.where?.id === outgoingId ? 0 : 1,
+      }),
+    );
+    const executeRaw = rawQueryMock("$executeRaw").mockResolvedValue(0);
+
+    const body = {
+      decisions: [
+        { membershipId: MEMBERSHIP_ID, decision: "reject" },
+        { membershipId: plainId, decision: "reject" },
+      ],
+    };
+    const response = await bulkDecisions(
+      createMockRequest(body),
+      routeContext(MEETING_ID),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      results: [
+        {
+          membershipId: MEMBERSHIP_ID,
+          decision: "reject",
+          success: false,
+          error: MEMBER_CHANGED_MESSAGE,
+        },
+        { membershipId: plainId, decision: "reject", success: true },
+      ],
+    });
+    // The first item's candidate rejection is undone by its savepoint; the
+    // second item's is released and kept.
+    const statements = executeRaw.mock.calls.map((call: unknown[]) =>
+      (call[0] as TemplateStringsArray).join("?"),
+    );
+    expect(statements).toEqual([
+      "SAVEPOINT item_savepoint",
+      "ROLLBACK TO SAVEPOINT item_savepoint",
+      "RELEASE SAVEPOINT item_savepoint",
+      "SAVEPOINT item_savepoint",
+      "RELEASE SAVEPOINT item_savepoint",
+    ]);
+    expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledTimes(1);
+    expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledWith(
+      expectAuditLogCreate({ action: "MEMBER_REJECTED", entityId: plainId }),
+    );
+  });
+
   it("returns notSubmitted error on reject when membership already transitioned", async () => {
     getMembershipMock(prismaMock).findUnique.mockResolvedValue(
       createMockMembership({ id: MEMBERSHIP_ID, status: "SUBMITTED" }),
     );
-    getMembershipMock(prismaMock).updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.committeeMembership.update.mockRejectedValueOnce(
+      Object.assign(new Error("Record to update not found."), { code: "P2025" }),
+    );
 
     const body = {
       decisions: [{ membershipId: MEMBERSHIP_ID, decision: "reject" }],
@@ -534,13 +598,10 @@ describe("POST /api/admin/meetings/[meetingId]/decisions", () => {
 
   it("handles mixed confirm and reject in single batch", async () => {
     const MEMBERSHIP_ID_2 = "membership-test-id-002";
-    getMembershipMock(prismaMock)
-      .findUnique.mockResolvedValueOnce(
-        createMockMembership({ id: MEMBERSHIP_ID, status: "SUBMITTED" }),
-      )
-      .mockResolvedValueOnce(
-        createMockMembership({ id: MEMBERSHIP_ID_2, status: "SUBMITTED" }),
-      );
+    stubMembershipRows(prismaMock, [
+      createMockMembership({ id: MEMBERSHIP_ID, status: "SUBMITTED" }),
+      createMockMembership({ id: MEMBERSHIP_ID_2, status: "SUBMITTED" }),
+    ]);
 
     const body = {
       decisions: [
