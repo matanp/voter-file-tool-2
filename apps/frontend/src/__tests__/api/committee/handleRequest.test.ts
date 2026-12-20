@@ -410,6 +410,37 @@ describe("/api/committee/handleRequest", () => {
       );
     });
 
+    it("returns 409 and leaves the candidate pending when the pairing is gone once the locks are held", async () => {
+      const submitted = createMockMembership({
+        id: "membership-test-id-001",
+        status: "SUBMITTED",
+      });
+      mockAuthSession(
+        createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
+      );
+      mockHasPrivilege(true);
+      setupEligibilityPass(prismaMock);
+      stubActiveMemberCount(prismaMock, 4, "membership-target-id-002");
+      const queryRaw = rawQueryMock("$queryRaw").mockResolvedValue([]);
+      prismaMock.committeeMembership.findUnique.mockImplementation((args) =>
+        resolvesTo<CommitteeMembership | null>(
+          args.where.id === submitted.id
+            ? submitted
+            : queryRaw.mock.calls.length === 0
+              ? createMockMembership({ id: "membership-target-id-002", status: "ACTIVE" })
+              : null,
+        ),
+      );
+
+      const response = await POST(
+        createMockRequest(createMockHandleRequestData({ acceptOrReject: "accept" })),
+      );
+
+      await expectErrorResponse(response, 409, MEMBER_CHANGED_MESSAGE);
+      expect(getMembershipMock(prismaMock).update).not.toHaveBeenCalled();
+      expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalled();
+    });
+
     it("should return 404 when membership is not found", async () => {
       const mockRequestData = createMockHandleRequestData();
       mockAuthSession(
