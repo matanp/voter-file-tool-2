@@ -3,7 +3,7 @@
  * values) and `voter_details_opened` for PostHog.
  */
 import React from "react";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { PrivilegeLevel } from "@prisma/client";
@@ -179,10 +179,12 @@ describe("RecordsList analytics", () => {
         totalRecords: 1,
       }),
     );
-    const [details] = await screen.findAllByRole("button", {
-      name: /See more details/,
-    });
-    await userEvent.setup().click(details!);
+    const row = await within(
+      await screen.findByRole("list", { name: "Voter records" }),
+    ).findByRole("button");
+    // The first voter's details show by default; only choosing a row counts.
+    expect(captured("voter_details_opened")).toEqual([]);
+    await userEvent.setup().click(row);
 
     expect(captured("voter_details_opened")).toEqual([{ from: "" }]);
   });

@@ -64,6 +64,12 @@ const MEMBER: RecordSearchResult = {
     legDistrict: 1,
     electionDistrict: 5,
   },
+  homeCommittee: {
+    committeeListId: 9,
+    cityTown: "GREECE",
+    legDistrict: 1,
+    electionDistrict: 8,
+  },
 };
 const SPOKEN =
   "Committee member: GREECE, Legislative District 1, Election District 5";
@@ -80,8 +86,8 @@ async function searchActingAs(actingPrivilege: PrivilegeLevel) {
     </GlobalContext.Provider>,
   );
   await userEvent.setup().click(screen.getByRole("button", { name: "Search" }));
-  // Phone cards and the table both render in jsdom (CSS breakpoints don't apply).
-  expect((await screen.findAllByText("ALEX SAMPLE")).length).toBeGreaterThan(0);
+  // jsdom counts as desktop, so the row and the first voter's details both show.
+  expect((await screen.findAllByText(/^ALEX .*SAMPLE/)).length).toBe(2);
   return fetchMock;
 }
 
@@ -95,7 +101,8 @@ describe("RecordsList committee badge", () => {
   it("hides the badge when acting as ReadAccess, even though the API sent it", async () => {
     await searchActingAs(PrivilegeLevel.ReadAccess);
     expect(screen.queryByText(SPOKEN)).not.toBeInTheDocument();
-    expect(screen.queryByText("Committee:")).not.toBeInTheDocument();
+    expect(screen.queryByText("Member")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("asks the route for committee membership whatever the acting role", async () => {
@@ -121,6 +128,12 @@ describe("RecordsList committee badge", () => {
 
   it("shows the badge when acting as Leader", async () => {
     await searchActingAs(PrivilegeLevel.Leader);
-    expect(screen.getAllByText(SPOKEN)).toHaveLength(2);
+    expect(
+      screen.getByRole("button", { name: /ALEX.*, committee Member/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: SPOKEN })).toHaveAttribute(
+      "href",
+      "/committees?committee=7&tab=roster",
+    );
   });
 });

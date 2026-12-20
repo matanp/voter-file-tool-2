@@ -121,8 +121,8 @@ export const fetchFilteredDataSchema = z.object({
   pageSize: z.number().int().min(1).max(100),
   page: z.number().int().min(1),
   /**
-   * Add each voter's `activeCommittee` (ticket 08), still gated by the real
-   * role. Only the record search page asks; other callers skip the lookup.
+   * Add each voter's `activeCommittee` and `homeCommittee`, still gated by the
+   * real role. Only the record search page asks; other callers skip the lookup.
    */
   includeCommittee: z.boolean().optional(),
 });
