@@ -134,7 +134,7 @@ export function ReportsHub({
   const sectionRef = useRef<HTMLElement>(null);
   // The latest request wins, so a slow poll can't overwrite a newer filter.
   const requestSeq = useRef(0);
-  const edits = useReportEdits(() => requestSeq.current);
+  const edits = useReportEdits(() => void reload());
   const { listArrived } = edits;
   // The user's own request (not a background reload) hasn't been answered yet.
   const userWaiting = useRef(false);
@@ -176,7 +176,7 @@ export function ReportsHub({
         const body = (await response.json()) as ReportsHubData;
         if (seq !== requestSeq.current) return;
         setData(body);
-        listArrived(seq);
+        listArrived();
         setPage(body.page);
         setError(false);
         // The list shrank, so the server sent its last page instead. Leave the
@@ -260,18 +260,14 @@ export function ReportsHub({
         variant: "destructive",
       });
     }
-    void reload();
   };
 
   const rows = [...data.pinned, ...data.reports];
-  // The row being renamed, if the list shows it: a reload or another filter
-  // can leave it out.
-  const renamingRow = useRef<string | null>(null);
-  const shownRows = useRef<readonly HubReport[]>(rows);
-  shownRows.current = error ? [] : rows;
-  const isShown = (id: string) => shownRows.current.some((r) => r.id === id);
-  renamingRow.current =
-    renaming && isShown(renaming.reportId) ? renaming.reportId : null;
+  // For a save that fails later, after other renders.
+  const latest = useRef({ rows, renaming });
+  latest.current = { rows: error ? [] : rows, renaming };
+  /** The newest name saved for each report, by report id. */
+  const newestRename = useRef(new Map<string, symbol>());
 
   const startRename = (report: HubReport, value: string) => {
     focusRename.current = true;
@@ -284,6 +280,8 @@ export function ReportsHub({
     return take;
   };
   const rename = async (report: HubReport, title: string) => {
+    const thisRename = Symbol(title);
+    newestRename.current.set(report.id, thisRename);
     setRenaming(null);
     try {
       await edits.save(report.id, { title });
@@ -294,13 +292,19 @@ export function ReportsHub({
         description: `"${title}" wasn't saved.`,
         variant: "destructive",
       });
-      // Bring the text back, unless that takes the cursor from another rename.
-      if (renamingRow.current === null && isShown(report.id)) {
-        startRename(report, title);
+      // Bring the text back, unless that replaces another draft or a newer
+      // name for this report. If the list doesn't show the row now, the text
+      // waits there, and doesn't take focus when the row returns.
+      if (
+        latest.current.renaming === null &&
+        newestRename.current.get(report.id) === thisRename
+      ) {
+        focusRename.current = latest.current.rows.some(
+          (r) => r.id === report.id,
+        );
+        setRenaming({ reportId: report.id, value: title });
       }
     }
-    // Also after a failure: a save that timed out may have landed.
-    void reload();
   };
 
   const handlers: RowHandlers = {
@@ -424,8 +428,17 @@ export function ReportsHub({
             headingLevel="h2"
             title={empty.title}
             action={
-              filter !== "all" && (
-                <Button variant="outline" onClick={() => navigate("all", 1)}>
+              data.filter !== "all" && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    navigate("all", 1);
+                    // This button goes away; "All" is the first chip.
+                    sectionRef.current
+                      ?.querySelector<HTMLElement>("[aria-pressed]")
+                      ?.focus();
+                  }}
+                >
                   Show all reports
                 </Button>
               )

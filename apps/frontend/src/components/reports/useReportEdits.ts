@@ -11,19 +11,21 @@ type Edit = {
   key: number;
   reportId: string;
   change: ReportChange;
-  /** The newest list request when the save landed; null until then. */
-  savedDuring: number | null;
+  saved: boolean;
 };
 
 /**
  * Changes to reports that show at once, as a layer over the server's list.
- * An edit stays in the layer until a list asked for after its save arrives,
- * so a reload that started earlier can't flash the old value; a failed save
- * takes its edit out, which brings the old value back.
+ * A saved edit stays in the layer until the next list arrives; a failed one
+ * comes out, which brings the old value back.
  */
 export function useReportEdits(
-  /** The number of the newest list request. */
-  latestRequest: () => number,
+  /**
+   * Must ask for the list again, dropping any older request, so the next list
+   * to arrive has the saved change. Also runs after a failure: a save that
+   * timed out may have landed.
+   */
+  reload: () => void,
 ) {
   const [edits, setEdits] = useState<readonly Edit[]>([]);
   const nextKey = useRef(0);
@@ -34,7 +36,7 @@ export function useReportEdits(
   /** Shows `change` and saves it. Rejects if the save fails. */
   const save = async (reportId: string, change: ReportChange) => {
     const key = nextKey.current++;
-    setEdits((all) => [...all, { key, reportId, change, savedDuring: null }]);
+    setEdits((all) => [...all, { key, reportId, change, saved: false }]);
     const request = (queues.current.get(reportId) ?? Promise.resolve()).then(
       () => mutate(change, `/api/reports/${reportId}`),
     );
@@ -44,23 +46,20 @@ export function useReportEdits(
     );
     try {
       await request;
-      const savedDuring = latestRequest();
       setEdits((all) =>
-        all.map((edit) => (edit.key === key ? { ...edit, savedDuring } : edit)),
+        all.map((edit) => (edit.key === key ? { ...edit, saved: true } : edit)),
       );
     } catch (err) {
       setEdits((all) => all.filter((edit) => edit.key !== key));
       throw err;
+    } finally {
+      reload();
     }
   };
 
-  /** Drops the edits that the list from request number `request` includes. */
-  const listArrived = useCallback((request: number) => {
-    setEdits((all) =>
-      all.filter(
-        (edit) => edit.savedDuring === null || edit.savedDuring >= request,
-      ),
-    );
+  /** Drops the saved edits: the list that just arrived includes them. */
+  const listArrived = useCallback(() => {
+    setEdits((all) => all.filter((edit) => !edit.saved));
   }, []);
 
   const apply = (report: HubReport): HubReport =>
