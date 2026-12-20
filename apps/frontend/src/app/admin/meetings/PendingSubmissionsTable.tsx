@@ -21,6 +21,7 @@ import {
 } from "~/components/ui/dialog";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
+import { formatInstantDateNumeric } from "~/lib/dateUtils";
 
 type Submission = {
   id: string;
@@ -278,7 +279,7 @@ export function PendingSubmissionsTable({
                   {s.committeeList.legDistrict}
                 </TableCell>
                 <TableCell>
-                  {new Date(s.submittedAt).toLocaleDateString()}
+                  {formatInstantDateNumeric(s.submittedAt)}
                 </TableCell>
                 <TableCell>
                   <Input

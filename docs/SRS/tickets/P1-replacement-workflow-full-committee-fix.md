@@ -1,6 +1,6 @@
 # P1 — Replacement Workflow Blocked on Full Committees
 
-**Status:** Open  
+**Status:** Superseded by leader-feedback-2026-12-07/01 in the issue tracker, which fixes preflight, submit and accept with one capacity rule. Kept for history; the sections below describe the code before that fix.  
 **Priority:** P1 — High  
 **Effort:** 1 day  
 **Source:** [FRONTEND_UI_REVIEW_FEAT_SRS_IMPLEMENTATION.md](../../FRONTEND_UI_REVIEW_FEAT_SRS_IMPLEMENTATION.md) (finding lines 25–31)  

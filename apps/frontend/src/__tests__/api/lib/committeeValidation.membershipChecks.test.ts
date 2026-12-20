@@ -72,6 +72,7 @@ describe("committeeValidation — membership checks", () => {
         1,
         DEFAULT_ACTIVE_TERM_ID,
         4,
+        null,
       );
 
       expect(result).toBe(true);
@@ -84,9 +85,31 @@ describe("committeeValidation — membership checks", () => {
         1,
         DEFAULT_ACTIVE_TERM_ID,
         4,
+        null,
       );
 
       expect(result).toBe(false);
+    });
+
+    it("leaves the membership being replaced out of the count", async () => {
+      getMembershipMock().count.mockResolvedValue(3);
+
+      const result = await isCommitteeAtCapacity(
+        1,
+        DEFAULT_ACTIVE_TERM_ID,
+        4,
+        "membership-outgoing",
+      );
+
+      expect(result).toBe(false);
+      expect(getMembershipMock().count).toHaveBeenCalledWith({
+        where: {
+          committeeListId: 1,
+          termId: DEFAULT_ACTIVE_TERM_ID,
+          status: "ACTIVE",
+          id: { not: "membership-outgoing" },
+        },
+      });
     });
   });
 
