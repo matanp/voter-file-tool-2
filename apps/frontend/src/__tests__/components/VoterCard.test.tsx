@@ -1,9 +1,4 @@
-/**
- * VoterCard: one voter's details in sections, empty fields left out. The
- * membership type badge shows whenever a committee member's type is passed;
- * callers decide whether to pass it (the legacy CommitteeSelector withholds it
- * while SHOW_MEMBERSHIP_TYPE is off).
- */
+/** VoterCard: one voter's details in sections, empty fields left out. */
 import React from "react";
 import { render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
@@ -18,30 +13,6 @@ function field(label: string): string | null {
 }
 
 describe("VoterCard", () => {
-  it("shows the membership type badge for a committee member", () => {
-    render(
-      <VoterCard
-        record={createMockVoterRecord()}
-        committee
-        membershipType="APPOINTED"
-      />,
-    );
-    expect(screen.getByText("Appointed")).toBeInTheDocument();
-    expect(screen.queryByText("Petitioned")).not.toBeInTheDocument();
-  });
-
-  it("hides the membership type badge when none is passed", () => {
-    render(
-      <VoterCard
-        record={createMockVoterRecord()}
-        committee
-        membershipType={null}
-      />,
-    );
-    expect(screen.queryByText("Appointed")).not.toBeInTheDocument();
-    expect(screen.queryByText("Petitioned")).not.toBeInTheDocument();
-  });
-
   it("shows every district on the record, with the committee LD apart from the county leg. district", () => {
     render(
       <VoterCard

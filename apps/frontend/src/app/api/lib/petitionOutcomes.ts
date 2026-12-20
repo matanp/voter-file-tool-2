@@ -1,12 +1,10 @@
 /**
- * SRS 2.6 — Petition-outcome read model shared by the Admin-only
- * `GET /api/admin/petition-outcomes` list and the Admin-only `petitionContext`
- * of `GET /api/committee/[committeeListId]/detail`.
+ * SRS 2.6 — Petition-outcome read model for the Admin-only `petitionContext` of
+ * `GET /api/committee/[committeeListId]/detail`.
  *
  * A petition outcome is a CommitteeMembership with `membershipType =
  * PETITIONED` and a `petitionSeatNumber`; its `status` is the outcome
- * (ACTIVE won, PETITIONED_LOST, PETITIONED_TIE). Both routes query with
- * `petitionOutcomeWhere` and project with `toPetitionOutcomeContext`.
+ * (ACTIVE won, PETITIONED_LOST, PETITIONED_TIE).
  */
 
 import type { MembershipStatus, Prisma } from "@prisma/client";
@@ -14,21 +12,18 @@ import type { PetitionOutcomeContext } from "~/lib/validations/committee";
 import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 export function petitionOutcomeWhere(filters: {
-  termId?: string;
-  committeeListId?: number;
-  status?: MembershipStatus;
+  termId: string;
+  committeeListId: number;
 }): Prisma.CommitteeMembershipWhereInput {
-  const { termId, committeeListId, status } = filters;
   return {
     membershipType: "PETITIONED",
     petitionSeatNumber: { not: null },
-    ...(termId ? { termId } : {}),
-    ...(committeeListId ? { committeeListId } : {}),
-    ...(status ? { status } : {}),
+    termId: filters.termId,
+    committeeListId: filters.committeeListId,
   };
 }
 
-/** Candidate name projection; both routes include it. */
+/** Candidate name projection. */
 export const PETITION_OUTCOME_VOTER_SELECT = {
   select: VOTER_NAME_SELECT,
 } satisfies Prisma.VoterRecordDefaultArgs;
@@ -59,7 +54,7 @@ export type PetitionOutcomeRow = {
 /**
  * One candidate's outcome. `status` is the outcome at recording time (ACTIVE,
  * PETITIONED_LOST, PETITIONED_TIE) unless the member has since left, in which
- * case it is the current status (e.g. RESIGNED) — same as the admin list.
+ * case it is the current status (e.g. RESIGNED).
  */
 export function toPetitionOutcomeContext(
   m: PetitionOutcomeRow,

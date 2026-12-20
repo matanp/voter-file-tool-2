@@ -1,7 +1,7 @@
 "use client";
 /**
- * Voter details (`view-voter-details`): the member's voter record as the
- * legacy `/committees` cards showed it, in the drawer. Read-only.
+ * Voter details (`view-voter-details`): the member's voter record, in the
+ * drawer. Read-only.
  */
 import React, { useEffect, useState } from "react";
 import type { VoterRecord } from "@prisma/client";

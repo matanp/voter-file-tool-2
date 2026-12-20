@@ -68,7 +68,9 @@ export function VoterResultList({
 
   return (
     <>
-      <ul aria-label="Voter records">
+      {/* `relative` keeps the rows' sr-only text (absolutely positioned) inside the
+          caller's scroll area; otherwise it makes the whole page scroll. */}
+      <ul aria-label="Voter records" className="relative">
         {records.map((record) => {
           const age = ageOn(record.DOB);
           const party = presentText(record.party);
