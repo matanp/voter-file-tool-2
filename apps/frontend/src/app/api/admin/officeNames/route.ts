@@ -6,7 +6,7 @@ import { Prisma, PrivilegeLevel } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { logAuditEvent } from "~/lib/auditLog";
 
@@ -34,7 +34,7 @@ const createOfficeSchema = z.object({
 
 async function createOfficeHandler(
   request: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   try {
     const body = (await request.json()) as unknown;
@@ -57,15 +57,13 @@ async function createOfficeHandler(
 
     // Fail-open, matching the bulk route: election-config edits are reference/config
     // telemetry, not membership state, so a failed audit write must not fail the add.
-    await logAuditEvent(
-      session.user.id,
-      session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-      "OFFICE_NAME_CREATED",
-      "OfficeName",
-      String(newOffice.id),
-      null,
-      { id: newOffice.id, officeName: newOffice.officeName },
-    );
+    await logAuditEvent(prisma, {
+      actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+      action: "OFFICE_NAME_CREATED",
+      entity: { type: "OfficeName", id: String(newOffice.id) },
+      before: null,
+      after: { id: newOffice.id, officeName: newOffice.officeName },
+    });
 
     revalidatePath("/petitions");
     return NextResponse.json(newOffice, { status: 201 });

@@ -4,14 +4,14 @@ import { AuditAction, Prisma, PrivilegeLevel } from "@prisma/client";
 import { createTermSchema } from "@voter-file-tool/shared-validators";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import { parseTermDateRange } from "~/lib/dateUtils";
 
 /** List all committee terms ordered by start date descending. */
-async function getTermsHandler(_req: NextRequest, _session: SessionWithUser) {
+async function getTermsHandler(_req: NextRequest, _session: PrivilegedSession) {
   try {
     const terms = await prisma.committeeTerm.findMany({
       orderBy: { startDate: "desc" },
@@ -27,7 +27,7 @@ async function getTermsHandler(_req: NextRequest, _session: SessionWithUser) {
 }
 
 /** Handles POST /terms: validates body and creates a new CommitteeTerm. */
-async function postTermHandler(req: NextRequest, session: SessionWithUser) {
+async function postTermHandler(req: NextRequest, session: PrivilegedSession) {
   let body: unknown;
   try {
     body = await req.json();
@@ -49,7 +49,7 @@ async function postTermHandler(req: NextRequest, session: SessionWithUser) {
     return NextResponse.json({ error: dates.error }, { status: 400 });
   }
 
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
 
   try {
     const existing = await prisma.committeeTerm.findUnique({
@@ -74,22 +74,18 @@ async function postTermHandler(req: NextRequest, session: SessionWithUser) {
       });
 
       // Fail closed: roll the create back if the audit row cannot be written.
-      await logAuditEventOrThrow(
-        session.user.id,
-        userRole,
-        AuditAction.TERM_CREATED,
-        "CommitteeTerm",
-        created.id,
-        null,
-        {
+      await logAuditEventOrThrow(tx, {
+        actor: { userId: session.user.id, userRole: userRole },
+        action: AuditAction.TERM_CREATED,
+        entity: { type: "CommitteeTerm", id: created.id },
+        before: null,
+        after: {
           label: created.label,
           startDate: created.startDate.toISOString(),
           endDate: created.endDate.toISOString(),
           isActive: created.isActive,
         },
-        undefined,
-        tx,
-      );
+      });
 
       return created;
     });

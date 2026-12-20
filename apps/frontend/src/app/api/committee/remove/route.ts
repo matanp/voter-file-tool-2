@@ -200,25 +200,22 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
       const result = await writeMembershipExit(tx, membership, exit);
       if (result.kind !== "written") return result.kind;
 
-      await logAuditEventOrThrow(
-        userId,
-        userRole,
-        action,
-        "CommitteeMembership",
-        membership.id,
-        {
+      await logAuditEventOrThrow(tx, {
+        actor: { userId, userRole },
+        action: action,
+        entity: { type: "CommitteeMembership", id: membership.id },
+        before: {
           status: ACTIVE_MEMBERSHIP_STATUS,
           ...(membership.seatNumber != null
             ? { seatNumber: membership.seatNumber }
             : {}),
         },
-        afterValue,
-        mergeAuditMetadata(
+        after: afterValue,
+        metadata: mergeAuditMetadata(
           { ...baseMetadata, ...supersededExitReportMetadata(result) },
           membershipSubject,
         ),
-        tx,
-      );
+      });
       return "written" as const;
     });
 

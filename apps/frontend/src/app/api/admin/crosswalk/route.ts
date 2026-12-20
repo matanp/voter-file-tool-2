@@ -8,13 +8,16 @@ import { PrivilegeLevel } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "~/lib/prisma";
 import { validateRequest } from "~/app/api/lib/validateRequest";
-import { withPrivilege, type SessionWithUser } from "~/app/api/lib/withPrivilege";
+import {
+  withPrivilege,
+  type PrivilegedSession,
+} from "~/app/api/lib/withPrivilege";
 import {
   crosswalkUpsertSchema,
   crosswalkListQuerySchema,
 } from "~/lib/validations/crosswalk";
 
-async function postHandler(req: NextRequest, _session: SessionWithUser) {
+async function postHandler(req: NextRequest, _session: PrivilegedSession) {
   let body: unknown;
   try {
     body = await req.json();
@@ -56,7 +59,7 @@ async function postHandler(req: NextRequest, _session: SessionWithUser) {
   return NextResponse.json(record, { status: 200 });
 }
 
-async function getHandler(_req: NextRequest, _session: SessionWithUser) {
+async function getHandler(_req: NextRequest, _session: PrivilegedSession) {
   const { searchParams } = new URL(_req.url);
   const raw = Object.fromEntries(searchParams.entries());
   const parsed = crosswalkListQuerySchema.safeParse(raw);

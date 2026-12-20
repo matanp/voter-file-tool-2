@@ -8,7 +8,7 @@ import {
   normalizeSearchQuery,
 } from "@voter-file-tool/shared-validators";
 import type { Prisma } from "@prisma/client";
-import { withPrivilege, type SessionWithUser } from "../lib/withPrivilege";
+import { withPrivilege, type PrivilegedSession } from "../lib/withPrivilege";
 import { PrivilegeLevel } from "@prisma/client";
 import {
   committeesForRecords,
@@ -24,7 +24,7 @@ import {
  */
 async function fetchFilteredDataHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   // A malformed or truncated body (e.g. a request the client aborted) is the
   // caller's error, not a server failure.

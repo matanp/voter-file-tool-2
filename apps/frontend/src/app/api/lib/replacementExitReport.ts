@@ -175,17 +175,16 @@ export async function fileOutgoingExit(
   if (!at) throw new OutgoingMemberChanged();
   if (!reported) return; // paired as reported; nothing new to audit
 
-  await logAuditEventOrThrow(
-    actor.userId,
-    actor.privilegeLevel,
-    "MEMBER_EXIT_REPORTED",
-    "CommitteeMembership",
-    outgoing.id,
-    before === null
-      ? { status: ACTIVE_MEMBERSHIP_STATUS }
-      : pendingExitReportAuditValue({ ...outgoing, exitReportedAt: before }),
-    exitReportedAuditValue(at, reported),
-    mergeAuditMetadata(
+  await logAuditEventOrThrow(tx, {
+    actor: { userId: actor.userId, userRole: actor.privilegeLevel },
+    action: "MEMBER_EXIT_REPORTED",
+    entity: { type: "CommitteeMembership", id: outgoing.id },
+    before:
+      before === null
+        ? { status: ACTIVE_MEMBERSHIP_STATUS }
+        : pendingExitReportAuditValue({ ...outgoing, exitReportedAt: before }),
+    after: exitReportedAuditValue(at, reported),
+    metadata: mergeAuditMetadata(
       {
         reason: "replacement",
         replacementMembershipId: candidateId,
@@ -198,6 +197,5 @@ export async function fileOutgoingExit(
         seatNumber: outgoing.seatNumber,
       }),
     ),
-    tx,
-  );
+  });
 }

@@ -20,7 +20,7 @@ import {
 } from "~/lib/lted/xlsxUpload";
 import type { XlsxRow } from "~/lib/lted/xlsxUpload";
 import type { NextRequest } from "next/server";
-import type { SessionWithUser } from "~/app/api/lib/withPrivilege";
+import type { PrivilegedSession } from "~/app/api/lib/withPrivilege";
 
 const MAX_ERROR_REPORT = 50;
 
@@ -110,7 +110,7 @@ function hasDistrictChanges(existing: ParsedRow, incoming: ParsedRow): boolean {
   );
 }
 
-async function importHandler(req: NextRequest, session: SessionWithUser) {
+async function importHandler(req: NextRequest, session: PrivilegedSession) {
   try {
     const formData = await req.formData();
     const file = formData.get("file");
@@ -214,16 +214,14 @@ async function importHandler(req: NextRequest, session: SessionWithUser) {
     };
 
     // Fail-open: crosswalk import summary is reference/config telemetry, not membership state.
-    await logAuditEvent(
-      session.user.id,
-      session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-      "CROSSWALK_IMPORTED",
-      "LtedDistrictCrosswalk",
-      `import-${Date.now()}`,
-      null,
-      summary,
-      { importType: "crosswalk" },
-    );
+    await logAuditEvent(prisma, {
+      actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+      action: "CROSSWALK_IMPORTED",
+      entity: { type: "LtedDistrictCrosswalk", id: `import-${Date.now()}` },
+      before: null,
+      after: summary,
+      metadata: { importType: "crosswalk" },
+    });
 
     return NextResponse.json(
       { success: true, summary },

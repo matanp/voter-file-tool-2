@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { PrivilegeLevel } from "@prisma/client";
 import { logAuditEvent } from "~/lib/auditLog";
@@ -11,7 +11,7 @@ type RouteContext = { params?: Promise<{ id: string }> };
 
 async function deleteElectionDateHandler(
   _req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const context = contextArgs[0] as RouteContext | undefined;
@@ -32,15 +32,13 @@ async function deleteElectionDateHandler(
     // Fail-open, matching the create and bulk routes: election-config edits are
     // reference/config telemetry, not membership state, so a failed audit write must
     // not turn a successful delete into a 500.
-    await logAuditEvent(
-      session.user.id,
-      session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-      "ELECTION_DATE_DELETED",
-      "ElectionDate",
-      String(deleted.id),
-      { id: deleted.id, date: deleted.date },
-      null,
-    );
+    await logAuditEvent(prisma, {
+      actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+      action: "ELECTION_DATE_DELETED",
+      entity: { type: "ElectionDate", id: String(deleted.id) },
+      before: { id: deleted.id, date: deleted.date },
+      after: null,
+    });
     return NextResponse.json({ id, message: "Election date deleted" });
   } catch (error) {
     console.error("Error deleting election date:", error);

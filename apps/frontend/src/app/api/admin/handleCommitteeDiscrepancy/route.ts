@@ -8,7 +8,7 @@ import { handleCommitteeDiscrepancySchema } from "@voter-file-tool/shared-valida
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import {
@@ -58,7 +58,7 @@ type ResolveTxResult =
 
 async function handleCommitteeDiscrepancyHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   try {
     const body = (await req.json()) as unknown;
@@ -104,7 +104,7 @@ async function handleCommitteeDiscrepancyHandler(
     }
 
     const actorUserId = session.user.id;
-    const actorRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+    const actorRole = session.user.privilegeLevel;
     const config = accept ? await getGovernanceConfig() : null;
 
     const result: ResolveTxResult = await prisma.$transaction(async (tx) => {
@@ -240,15 +240,17 @@ async function handleCommitteeDiscrepancyHandler(
             resolutionMetadata.membershipAfter =
               snapshotMembershipAfter(updatedMembership);
 
-            await logAuditEventOrThrow(
-              actorUserId,
-              actorRole,
-              "MEMBER_ACTIVATED",
-              "CommitteeMembership",
-              updatedMembership.id,
-              { status: existingMembership.status },
-              { status: ACTIVE_MEMBERSHIP_STATUS, membershipType, seatNumber },
-              mergeAuditMetadata(
+            await logAuditEventOrThrow(tx, {
+              actor: { userId: actorUserId, userRole: actorRole },
+              action: "MEMBER_ACTIVATED",
+              entity: { type: "CommitteeMembership", id: updatedMembership.id },
+              before: { status: existingMembership.status },
+              after: {
+                status: ACTIVE_MEMBERSHIP_STATUS,
+                membershipType,
+                seatNumber,
+              },
+              metadata: mergeAuditMetadata(
                 {
                   source: "discrepancy_accept",
                   discrepancyVrcnum: VRCNUM,
@@ -262,8 +264,7 @@ async function handleCommitteeDiscrepancyHandler(
                   membershipType,
                 }),
               ),
-              tx,
-            );
+            });
           } else {
             resolutionMetadata.membershipOutcome = "created";
 
@@ -282,19 +283,17 @@ async function handleCommitteeDiscrepancyHandler(
             resolutionMetadata.membershipAfter =
               snapshotMembershipAfter(createdMembership);
 
-            await logAuditEventOrThrow(
-              actorUserId,
-              actorRole,
-              "MEMBER_ACTIVATED",
-              "CommitteeMembership",
-              createdMembership.id,
-              null,
-              {
+            await logAuditEventOrThrow(tx, {
+              actor: { userId: actorUserId, userRole: actorRole },
+              action: "MEMBER_ACTIVATED",
+              entity: { type: "CommitteeMembership", id: createdMembership.id },
+              before: null,
+              after: {
                 status: ACTIVE_MEMBERSHIP_STATUS,
                 membershipType: incomingMembershipType,
                 seatNumber,
               },
-              mergeAuditMetadata(
+              metadata: mergeAuditMetadata(
                 {
                   source: "discrepancy_accept",
                   discrepancyVrcnum: VRCNUM,
@@ -308,8 +307,7 @@ async function handleCommitteeDiscrepancyHandler(
                   membershipType: incomingMembershipType,
                 }),
               ),
-              tx,
-            );
+            });
           }
         }
 
@@ -361,17 +359,14 @@ async function handleCommitteeDiscrepancyHandler(
         resolutionMetadata,
       };
 
-      await logAuditEventOrThrow(
-        actorUserId,
-        actorRole,
-        accept ? "DISCREPANCY_ACCEPTED" : "DISCREPANCY_REJECTED",
-        "CommitteeUploadDiscrepancy",
-        discrepancy.id,
-        null,
-        resolvedSnapshot,
-        decisionMetadata,
-        tx,
-      );
+      await logAuditEventOrThrow(tx, {
+        actor: { userId: actorUserId, userRole: actorRole },
+        action: accept ? "DISCREPANCY_ACCEPTED" : "DISCREPANCY_REJECTED",
+        entity: { type: "CommitteeUploadDiscrepancy", id: discrepancy.id },
+        before: null,
+        after: resolvedSnapshot,
+        metadata: decisionMetadata,
+      });
 
       await tx.committeeUploadDiscrepancy.update({
         where: { id: discrepancy.id },

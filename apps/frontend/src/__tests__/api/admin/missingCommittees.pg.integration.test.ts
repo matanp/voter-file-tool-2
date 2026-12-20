@@ -13,6 +13,7 @@ import type {
   GET as MissingGet,
   POST as MissingPost,
 } from "~/app/api/admin/committees/missing/route";
+import { expectRollsBackWhenAuditFails } from "../../utils/auditRollback";
 
 jest.mock("~/auth", () => ({
   auth: jest.fn().mockResolvedValue({
@@ -257,6 +258,16 @@ describePg("Create missing committees (PostgreSQL)", () => {
     ).toBe(1);
     const preview = (await (await get(request)).json()) as PreviewBody;
     expect(preview.missing).toEqual([]);
+  });
+
+  it("creates nothing when the audit row cannot be written", async () => {
+    await expectRollsBackWhenAuditFails(prisma, {
+      run: () => post(postRequest()),
+      snapshot: async () => ({
+        committees: await prisma.committeeList.count(),
+        seats: await prisma.seat.count(),
+      }),
+    });
   });
 
   it("gives seats it creates the committee's LTED weight (the per-seat weight)", async () => {

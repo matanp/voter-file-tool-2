@@ -16,7 +16,7 @@ import {
 } from "./rosterFormats";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   PrivilegeLevel,
@@ -224,7 +224,7 @@ async function persistDiscrepancies(
 
 async function bulkLoadCommitteesHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   try {
     if (process.env.VERCEL) {
@@ -280,7 +280,7 @@ async function bulkLoadCommitteesHandler(
 
     const actor = {
       userId: session.user.id,
-      userRole: session.user.privilegeLevel ?? PrivilegeLevel.Admin,
+      userRole: session.user.privilegeLevel,
       activeTermId,
     };
 

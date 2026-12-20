@@ -6,7 +6,7 @@ import prisma from "~/lib/prisma";
 import { logAuditEvent } from "~/lib/auditLog";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   MAX_BULK_ROWS,
@@ -33,7 +33,7 @@ const bulkOfficeNamesSchema = z.object({
  */
 async function bulkCreateOfficeNamesHandler(
   request: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   try {
     const body = (await request.json()) as unknown;
@@ -103,16 +103,20 @@ async function bulkCreateOfficeNamesHandler(
       // Fail-open: election-config bulk adds are reference/config telemetry, not
       // membership state. A failed audit write must not stop an admin loading their
       // office list.
-      await logAuditEvent(
-        session.user.id,
-        session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-        "OFFICE_NAMES_BULK_CREATED",
-        "OfficeName",
-        `bulk-${Date.now()}`,
-        null,
-        { created },
-        { createdCount: created.length, skippedCount: skipped.length },
-      );
+      await logAuditEvent(prisma, {
+        actor: {
+          userId: session.user.id,
+          userRole: session.user.privilegeLevel,
+        },
+        action: "OFFICE_NAMES_BULK_CREATED",
+        entity: { type: "OfficeName", id: `bulk-${Date.now()}` },
+        before: null,
+        after: { created },
+        metadata: {
+          createdCount: created.length,
+          skippedCount: skipped.length,
+        },
+      });
     }
 
     revalidatePath("/petitions");

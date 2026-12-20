@@ -2,7 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { PrivilegeLevel, Prisma } from "@prisma/client";
 import { undoCommitteeDiscrepancySchema } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
-import { withPrivilege, type SessionWithUser } from "~/app/api/lib/withPrivilege";
+import {
+  withPrivilege,
+  type PrivilegedSession,
+} from "~/app/api/lib/withPrivilege";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import {
@@ -33,7 +36,7 @@ type UndoTxResult =
 
 async function undoCommitteeDiscrepancyHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   try {
     const body = (await req.json()) as unknown;
@@ -44,7 +47,7 @@ async function undoCommitteeDiscrepancyHandler(
 
     const { VRCNUM } = validation.data;
     const actorUserId = session.user.id;
-    const actorRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+    const actorRole = session.user.privilegeLevel;
 
     const result: UndoTxResult = await prisma.$transaction(async (tx) => {
       const initialDiscrepancy = await tx.committeeUploadDiscrepancy.findUnique({
@@ -136,15 +139,13 @@ async function undoCommitteeDiscrepancyHandler(
           const updatedMembership = exitResult.membership;
 
           if (voterRecord) {
-            await logAuditEventOrThrow(
-              actorUserId,
-              actorRole,
-              "MEMBER_REMOVED",
-              "CommitteeMembership",
-              updatedMembership.id,
-              beforeSnapshot,
-              snapshotMembershipAfter(updatedMembership),
-              mergeAuditMetadata(
+            await logAuditEventOrThrow(tx, {
+              actor: { userId: actorUserId, userRole: actorRole },
+              action: "MEMBER_REMOVED",
+              entity: { type: "CommitteeMembership", id: updatedMembership.id },
+              before: beforeSnapshot,
+              after: snapshotMembershipAfter(updatedMembership),
+              metadata: mergeAuditMetadata(
                 {
                   source: "discrepancy_undo",
                   ...supersededExitReportMetadata(exitResult),
@@ -156,8 +157,7 @@ async function undoCommitteeDiscrepancyHandler(
                   seatNumber: null,
                 }),
               ),
-              tx,
-            );
+            });
           }
         } else if (
           resolutionMetadata.membershipOutcome === "reactivated" &&
@@ -185,15 +185,13 @@ async function undoCommitteeDiscrepancyHandler(
           const updatedMembership = restoreResult.membership;
 
           if (voterRecord && compensatingAction != null) {
-            await logAuditEventOrThrow(
-              actorUserId,
-              actorRole,
-              compensatingAction,
-              "CommitteeMembership",
-              updatedMembership.id,
-              beforeSnapshot,
-              snapshotMembershipAfter(updatedMembership),
-              mergeAuditMetadata(
+            await logAuditEventOrThrow(tx, {
+              actor: { userId: actorUserId, userRole: actorRole },
+              action: compensatingAction,
+              entity: { type: "CommitteeMembership", id: updatedMembership.id },
+              before: beforeSnapshot,
+              after: snapshotMembershipAfter(updatedMembership),
+              metadata: mergeAuditMetadata(
                 {
                   source: "discrepancy_undo",
                   ...supersededExitReportMetadata(restoreResult),
@@ -205,8 +203,7 @@ async function undoCommitteeDiscrepancyHandler(
                   seatNumber: updatedMembership.seatNumber,
                 }),
               ),
-              tx,
-            );
+            });
           }
         }
       }
@@ -258,21 +255,18 @@ async function undoCommitteeDiscrepancyHandler(
         resolutionMetadata,
       };
 
-      await logAuditEventOrThrow(
-        actorUserId,
-        actorRole,
-        "DISCREPANCY_UNDONE",
-        "CommitteeUploadDiscrepancy",
-        discrepancy.id,
-        resolvedSnapshot,
-        null,
-        {
+      await logAuditEventOrThrow(tx, {
+        actor: { userId: actorUserId, userRole: actorRole },
+        action: "DISCREPANCY_UNDONE",
+        entity: { type: "CommitteeUploadDiscrepancy", id: discrepancy.id },
+        before: resolvedSnapshot,
+        after: null,
+        metadata: {
           ...undoMetadata,
           undoneAt: new Date().toISOString(),
           undoneBy: actorUserId,
         },
-        tx,
-      );
+      });
 
       await tx.committeeUploadDiscrepancy.update({
         where: { id: discrepancy.id },

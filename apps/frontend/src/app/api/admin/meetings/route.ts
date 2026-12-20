@@ -12,14 +12,14 @@ import { createMeetingSchema } from "~/lib/validations/committee";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 
 // ── POST /api/admin/meetings ────────────────────────────────────────────────
 
 async function createMeetingHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   const body = (await req.json()) as unknown;
   const validation = validateRequest(body, createMeetingSchema);
@@ -27,7 +27,7 @@ async function createMeetingHandler(
 
   const { meetingDate, meetingType, notes } = validation.data;
   const userId = session.user.id;
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
 
   try {
     const meeting = await prisma.meetingRecord.create({
@@ -40,19 +40,17 @@ async function createMeetingHandler(
     });
 
     // Fail-open: meeting records are operational logs, not membership compliance state.
-    await logAuditEvent(
-      userId,
-      userRole,
-      "MEETING_CREATED",
-      "MeetingRecord",
-      meeting.id,
-      null,
-      {
+    await logAuditEvent(prisma, {
+      actor: { userId, userRole },
+      action: "MEETING_CREATED",
+      entity: { type: "MeetingRecord", id: meeting.id },
+      before: null,
+      after: {
         meetingDate: meeting.meetingDate.toISOString(),
         meetingType: meeting.meetingType,
         notes: meeting.notes,
       },
-    );
+    });
 
     return NextResponse.json(
       {
@@ -83,7 +81,7 @@ export const POST = withPrivilege(
 
 async function listMeetingsHandler(
   req: NextRequest,
-  _session: SessionWithUser,
+  _session: PrivilegedSession,
 ) {
   try {
     const { searchParams } = new URL(req.url);

@@ -15,14 +15,14 @@ import {
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   formatJurisdictionNotFoundMessage,
   jurisdictionExistsInCommitteeList,
 } from "~/app/api/lib/committeeValidation";
 
-async function postHandler(req: NextRequest, session: SessionWithUser) {
+async function postHandler(req: NextRequest, session: PrivilegedSession) {
   let body: unknown;
   try {
     body = await req.json();
@@ -121,22 +121,20 @@ async function postHandler(req: NextRequest, session: SessionWithUser) {
       },
     });
 
-    const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+    const userRole = session.user.privilegeLevel;
     // Fail-open: jurisdiction assignment is reference/config data, not membership compliance state.
-    await logAuditEvent(
-      session.user.id,
-      userRole,
-      AuditAction.JURISDICTION_ASSIGNED,
-      "UserJurisdiction",
-      jurisdiction.id,
-      null,
-      {
+    await logAuditEvent(prisma, {
+      actor: { userId: session.user.id, userRole: userRole },
+      action: AuditAction.JURISDICTION_ASSIGNED,
+      entity: { type: "UserJurisdiction", id: jurisdiction.id },
+      before: null,
+      after: {
         userId,
         cityTown,
         legDistrict: legDistrictForDb,
         termId,
       },
-    );
+    });
 
     return NextResponse.json(
       { success: true, jurisdiction },
