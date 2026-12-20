@@ -5,7 +5,8 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Listr } from "listr2";
@@ -14,12 +15,30 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const WORKSPACE_ROOT = join(__dirname, "..");
 const RESULTS_DIR = join(WORKSPACE_ROOT, ".test-results");
 
-const PACKAGES = [
-  { dir: "packages/shared-validators", label: "shared-validators" },
-  { dir: "packages/voter-import-processor", label: "voter-import-processor" },
-  { dir: "apps/frontend", label: "frontend" },
-  { dir: "apps/report-server", label: "report-server" },
-] as const;
+/** The workspace globs in pnpm-workspace.yaml. */
+const WORKSPACE_DIRS = ["packages", "apps"];
+
+interface TestPackage {
+  dir: string;
+  label: string;
+}
+
+/** Every workspace package with a `test` script, so a new package can't be left out. */
+async function findTestPackages(): Promise<TestPackage[]> {
+  const packages: TestPackage[] = [];
+  for (const parent of WORKSPACE_DIRS) {
+    for (const label of (await readdir(join(WORKSPACE_ROOT, parent))).sort()) {
+      const dir = join(parent, label);
+      const manifestPath = join(WORKSPACE_ROOT, dir, "package.json");
+      if (!existsSync(manifestPath)) continue;
+      const manifest = JSON.parse(await readFile(manifestPath, "utf-8")) as {
+        scripts?: Record<string, string>;
+      };
+      if (manifest.scripts?.test) packages.push({ dir, label });
+    }
+  }
+  return packages;
+}
 
 const GREEN = "\x1b[32m";
 const RED = "\x1b[31m";
@@ -53,9 +72,7 @@ interface PackageResult {
 }
 
 /** Run tests for one package with Jest JSON output. */
-async function runPackageTests(
-  pkg: (typeof PACKAGES)[number]
-): Promise<PackageResult> {
+async function runPackageTests(pkg: TestPackage): Promise<PackageResult> {
   const outputPath = join(RESULTS_DIR, `${pkg.label}.json`);
   const packageCwd = join(WORKSPACE_ROOT, pkg.dir);
   return new Promise((resolve) => {
@@ -159,11 +176,12 @@ function printSummary(results: PackageResult[], totalDurationMs: number): void {
 async function main(): Promise<void> {
   await mkdir(RESULTS_DIR, { recursive: true });
 
+  const packages = await findTestPackages();
   const results: PackageResult[] = [];
   const startTime = Date.now();
 
   const tasks = new Listr(
-    PACKAGES.map((pkg) => ({
+    packages.map((pkg) => ({
       title: pkg.label,
       task: async () => {
         const result = await runPackageTests(pkg);
@@ -184,7 +202,7 @@ async function main(): Promise<void> {
   }
 
   const totalDurationMs = Date.now() - startTime;
-  const ordered = PACKAGES.map(
+  const ordered = packages.map(
     (p) => results.find((r) => r.label === p.label)!
   ).filter(Boolean);
   printSummary(ordered, totalDurationMs);

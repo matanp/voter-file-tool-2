@@ -54,6 +54,8 @@ pnpm dev                         # Postgres + report-server + frontend (scripts/
 pnpm db:setup                    # Docker DB setup (or ./scripts/setup-dev-db.sh)
 pnpm db:setup -- --fresh         # Same, with --fresh flag
 pnpm sync-prisma                 # Sync Prisma models to shared-prisma
+pnpm check:test-types            # Typecheck every package that has tests, tests included (runs in CI)
+pnpm check:api-routes            # Every API method uses exactly one auth wrapper (runs in CI)
 pnpm db:seed-lted-crosswalk      # LTED crosswalk seed (optional path as arg)
 pnpm db:seed-lted-crosswalk -- path/to/2024\ LTED\ Matrix.xlsx
 ```
