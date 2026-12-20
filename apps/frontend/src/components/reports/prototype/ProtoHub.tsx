@@ -261,9 +261,10 @@ function Row({ report: r, compact, selected, editing, onEdit, onReopen, onOpen, 
   const done = () => { onEdit(false); requestAnimationFrame(() => menu.current?.focus()); };
 
   return (
-    <li className={cn("group flex min-h-[3.0625rem] items-center md:min-h-[2.5625rem] gap-3 border-b border-slate-100 px-4 py-1.5 last:border-b-0 hover:bg-slate-50 has-[[data-menu][data-state=open]]:bg-slate-100", selected && "bg-info-bg hover:bg-info-bg")}>
+    <li className={cn("group flex min-h-[3.0625rem] items-center md:min-h-[2.5625rem] gap-3 border-b border-slate-100 px-4 py-1.5 last:border-b-0 hover:bg-slate-50 has-[[data-menu][data-state=open]]:bg-slate-100", selected && "bg-info-bg hover:bg-info-bg", editing && "bg-slate-100 hover:bg-slate-100")}>
       <span className="grid w-4 shrink-0 place-items-center">
-        {r.status === "FAILED" ? <XCircle className="h-4 w-4 text-danger-solid" aria-hidden />
+        {editing ? <Pencil className="h-4 w-4 text-foreground" aria-hidden />
+          : r.status === "FAILED" ? <XCircle className="h-4 w-4 text-danger-solid" aria-hidden />
           : r.status === "PROCESSING" ? <Loader2 className="h-4 w-4 animate-spin text-info-solid" aria-hidden />
           : <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />}
       </span>
@@ -349,7 +350,7 @@ function RenameField({ report, draft, onSave, onCancel }: { report: HubReport; d
     <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={(e) => { e.preventDefault(); const t = value.trim(); if (t) onSave(t); }}>
       <input ref={input} value={value} maxLength={200} onChange={(e) => setValue(e.target.value)} placeholder={fullTitle(report)}
         onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Escape") onCancel(); }}
-        aria-label={`New name for ${fullTitle(report)}`} className="-ml-[9px] h-7 min-w-0 flex-1 rounded border px-2 text-base font-medium outline-none focus:ring-2 focus:ring-ring md:text-sm" />
+        aria-label={`New name for ${fullTitle(report)}`} className="-ml-[9px] h-7 min-w-0 flex-1 rounded border border-slate-400 bg-white px-2 text-base font-medium outline-none focus:ring-2 focus:ring-ring md:text-sm" />
       <Button type="submit" size="sm" className="h-8 w-9 px-2 text-xs md:h-7 md:w-auto" disabled={!value.trim()}><Check className="h-3.5 w-3.5 shrink-0 md:mr-1" /><span className="max-md:sr-only">Save</span></Button>
       <Button type="button" variant="ghost" size="sm" className="h-8 w-9 px-2 text-xs md:h-7 md:w-auto" onClick={onCancel}><X className="h-3.5 w-3.5 shrink-0 md:hidden" /><span className="max-md:sr-only">Cancel</span></Button>
     </form>
