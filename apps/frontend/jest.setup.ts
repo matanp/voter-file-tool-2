@@ -160,6 +160,7 @@ jest.mock("@sentry/nextjs", () => ({
 // also throws at import without R2 credentials). Tests that care set results
 // with `jest.mocked(...)`, or mock the module themselves.
 jest.mock("~/lib/s3Utils", () => ({
+  ON_DEMAND_READ_URL_TTL_SECONDS: 300,
   getPresignedReadUrl: jest.fn(async () => "https://r2.test/read"),
   getPresignedUploadUrl: jest.fn(async () => "https://r2.test/upload"),
   getPresignedSizedUploadUrl: jest.fn(async () => "https://r2.test/upload"),

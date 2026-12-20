@@ -60,7 +60,7 @@ Use this rubric for any failed checklist item.
 
 ## Audit Targets
 
-- [ ] CommitteeSelector (`/committees`)
+- [ ] Committees workspace (`/committees`)
 - [ ] Admin Users / Jurisdiction Assignment (`/admin/users`)
 - [ ] Audit Trail (`/admin/audit`)
 - [ ] Report Forms (3.2, 3.3, 3.4 scope)
@@ -79,7 +79,7 @@ Use this rubric for any failed checklist item.
 
 | Page / Workflow | Keyboard | ARIA/Semantics | Status/Announcement | Touch/Responsive | Contrast | Overall | Notes | Follow-up Ticket |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| CommitteeSelector (`/committees`) | Not Started | Not Started | Not Started | Not Started | Not Started | Not Started |  |  |
+| Committees workspace (`/committees`) | Not Started | Not Started | Not Started | Not Started | Not Started | Not Started |  |  |
 | Admin Users (`/admin/users`) | Not Started | Not Started | Not Started | Not Started | Not Started | Not Started |  |  |
 | Audit Trail (`/admin/audit`) | Not Started | Not Started | Not Started | Not Started | Not Started | Not Started |  |  |
 | Report Forms (3.2, 3.3, 3.4) | Blocked | Blocked | Blocked | Blocked | Blocked | Blocked | 3.2 Sign-In Sheet and 3.3 Designation Weight Summary implemented; 3.4 pending. Defer full audit until all report forms exist. |  |
