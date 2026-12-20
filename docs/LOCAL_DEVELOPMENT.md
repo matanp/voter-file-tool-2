@@ -42,6 +42,24 @@ docker exec -i vft-postgres-1 sh -c 'psql -q -U "$POSTGRES_USER" -d postgres' < 
 - **`docker rm -v frontend-postgres-1` deletes the old data for good.** Run it only after checking the new database, or if you don't need the old data.
 - A branch older than the root `compose.yaml` recreates the old container when you run `pnpm dev` there. Merge `main` into that branch.
 
+### Synthetic data
+
+`pnpm db:synthetic` builds `vft_synthetic` in the same local Postgres: about 4,000 invented voters in four Monroe towns (ROCHESTER LD 17 and 25, PENFIELD, GREECE, PERINTON), two committee terms, committees with full, partial and empty rosters, users for every role, two invites and the eligibility flags a BOE re-scan raises. Use it for screenshots, QA and anything that leaves your machine. Nobody in it is real.
+
+```sh
+pnpm db:synthetic                       # vft_synthetic, seed 1, ~25 s
+pnpm db:synthetic --seed 7 --db mine_synthetic
+apps/frontend/.claude/skills/run-frontend/serve.sh --db vft_synthetic
+apps/frontend/.claude/skills/run-frontend/session.sh --db vft_synthetic --user syn-leader-rochester-17 Leader
+```
+
+- It drops and recreates the database every run. It only runs against localhost, and only on a database whose name ends `_synthetic`.
+- It takes the server from `--url`, else `POSTGRES_PRISMA_URL` in the process env, else the `vft-postgres-1` container. It never reads `apps/frontend/.env`.
+- The same seed and code give the same data. Invite expiry and import dates are relative to the build time; terms are fixed (`2024-2026` past, `2026-2028` active).
+- Personas (IDs, emails, jurisdictions in each term) are listed in `apps/frontend/scripts/synthetic/personas.json`; refer to them by key or ID. The town and district layout, with the scenario each ED carries, is in `scripts/synthetic/geography.ts`.
+- When the build finishes it writes a JSON marker as the database comment (`select shobj_description(oid, 'pg_database') from pg_database where datname = current_database()`). A database with no marker is a half-finished build.
+- Voters go through the real import (`parseVoterFileFromPath`, twice, so the archive has two versions) and flags through `runBoeEligibilityFlagging`. Committee members are seeded as imported rows with no history.
+
 ### Option B – Connect to production (or remote) database
 
 - Set `POSTGRES_PRISMA_URL` in both `apps/frontend/.env` and `apps/report-server/.env` to your prod or remote DB connection string.
