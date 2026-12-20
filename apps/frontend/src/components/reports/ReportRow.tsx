@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ReportType } from "@prisma/client";
+import type { ScopeReportType } from "@voter-file-tool/shared-validators";
 import { Download, Loader2, RotateCw, XCircle } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { StatusBadge } from "~/components/ui/status-badge";
@@ -14,7 +15,7 @@ import { track } from "~/lib/analytics";
 import { cn } from "~/lib/utils";
 import type { HubReport } from "~/lib/reportsHub";
 import { formatReportType } from "./reportUtils";
-import { reportFormHref } from "./reportTypeLinks";
+import { reportForm } from "./reportTypeLinks";
 
 export function formatFileSize(bytes: number | null): string | null {
   if (!bytes) return null;
@@ -77,6 +78,8 @@ export type RowHandlers = {
   onRename: (report: HubReport, trigger: HTMLButtonElement | null) => void;
   onDelete: (report: HubReport, trigger: HTMLButtonElement | null) => void;
   onTogglePublic: (report: HubReport) => void;
+  /** Opens the drawer on a failed report's form. */
+  onTryAgain: (type: ScopeReportType, trigger: HTMLButtonElement) => void;
 };
 
 function trackOpened(report: HubReport, via: "download" | "view") {
@@ -156,8 +159,15 @@ export function ReportRow({
   const isImport = report.reportType === ReportType.VoterImport;
   // The same rule as the file route's: a stored file, and not an import.
   const canOpenFile = report.hasFile && !isImport && report.fileType !== null;
-  const retryHref =
-    report.status === "FAILED" ? reportFormHref(report.reportType) : null;
+  const retryForm =
+    report.status === "FAILED" ? reportForm(report.reportType) : null;
+  const retryLabel = `Try again: open the ${typeLabel} form`;
+  const retryContent = (
+    <>
+      <RotateCw className="h-3.5 w-3.5 md:mr-1.5" aria-hidden />
+      <span className="max-md:hidden">Try again</span>
+    </>
+  );
 
   const items = rowMenuItems(report, {
     canOpenFile,
@@ -251,19 +261,27 @@ export function ReportRow({
               <span className="max-md:hidden">Download</span>
             </a>
           </Button>
-        ) : retryHref ? (
+        ) : retryForm?.kind === "drawer" ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 w-7 p-0 text-xs md:w-28 md:px-3"
+            aria-label={retryLabel}
+            onClick={(event) =>
+              handlers.onTryAgain(retryForm.type, event.currentTarget)
+            }
+          >
+            {retryContent}
+          </Button>
+        ) : retryForm ? (
           <Button
             asChild
             variant="outline"
             size="sm"
             className="h-7 w-7 p-0 text-xs md:w-28 md:px-3"
           >
-            <Link
-              href={retryHref}
-              aria-label={`Try again: open the ${typeLabel} form`}
-            >
-              <RotateCw className="h-3.5 w-3.5 md:mr-1.5" aria-hidden />
-              <span className="max-md:hidden">Try again</span>
+            <Link href={retryForm.href} aria-label={retryLabel}>
+              {retryContent}
             </Link>
           </Button>
         ) : (
