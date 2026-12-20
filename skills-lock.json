@@ -127,6 +127,7 @@
       "sourceType": "github"
     },
     "resolving-merge-conflicts": {
+      "commit": "153fc1b93de6584562765cdce299324e1ff9e661",
       "computedHash": "d92926f681907a75982f280875dfd1f06610a39680a00f361ae08a88bf2233cc",
       "skillPath": "skills/engineering/resolving-merge-conflicts/SKILL.md",
       "source": "mattpocock/skills",
@@ -154,6 +155,7 @@
       "sourceType": "github"
     },
     "setup-pre-commit": {
+      "commit": "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf",
       "computedHash": "98523a8db5977c41a095834df8697123bb845ff6ddbb9500733b161f11441a37",
       "skillPath": "skills/misc/setup-pre-commit/SKILL.md",
       "source": "mattpocock/skills",
