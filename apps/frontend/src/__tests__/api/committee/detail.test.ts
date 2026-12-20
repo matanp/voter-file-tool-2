@@ -7,6 +7,8 @@
 import { PrivilegeLevel, Prisma } from "@prisma/client";
 import type { NextRequest } from "next/server";
 import { GET } from "~/app/api/committee/[committeeListId]/detail/route";
+import { canSeeMemberContact } from "~/app/api/lib/committeeRead";
+import type * as CommitteeReadModule from "~/app/api/lib/committeeRead";
 import {
   committeeDetailResponseSchema,
   COMMITTEE_DETAIL_HISTORY_LIMIT,
@@ -31,9 +33,20 @@ import {
 import {
   mockAuthSession,
   mockHasPrivilege,
+  mockRealPrivilegeHierarchy,
   prismaMock,
 } from "../../utils/mocks";
 
+// The real policy, wrapped so one test can widen it.
+jest.mock("~/app/api/lib/committeeRead", () => {
+  const actual = jest.requireActual<typeof CommitteeReadModule>(
+    "~/app/api/lib/committeeRead",
+  );
+  return {
+    ...actual,
+    canSeeMemberContact: jest.fn(actual.canSeeMemberContact),
+  };
+});
 
 type CommitteeListMock = { findUnique: jest.Mock };
 type UserJurisdictionMock = { findMany: jest.Mock };
@@ -336,7 +349,7 @@ function adminSession() {
       user: { id: ADMIN_USER_ID, privilegeLevel: PrivilegeLevel.Admin },
     }),
   );
-  mockHasPrivilege(true);
+  mockRealPrivilegeHierarchy();
 }
 
 function leaderSession() {
@@ -345,7 +358,7 @@ function leaderSession() {
       user: { id: LEADER_USER_ID, privilegeLevel: PrivilegeLevel.Leader },
     }),
   );
-  mockHasPrivilege(true);
+  mockRealPrivilegeHierarchy();
 }
 
 function leaderJurisdictions(
@@ -1123,6 +1136,42 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
           (c) => c.where?.membershipType === "PETITIONED",
         ),
       ).toBe(false);
+    });
+
+    it("would expose only contact to a Leader if the contact policy were widened", async () => {
+      leaderSession();
+      leaderJurisdictions([{ cityTown: "Test City", legDistrict: 1 }]);
+      const { removed } = seedRichCommittee();
+      getAuditLogMock(prismaMock).findMany.mockResolvedValue([
+        mockAuditRow({
+          id: "a-1",
+          action: "MEMBER_REMOVED",
+          entityId: removed.id,
+          afterValue: {
+            status: "REMOVED",
+            removalReason: "MOVED_OUT_OF_DISTRICT",
+            removalNotes: "Moved to Florida",
+          },
+          metadata: { source: "manual" },
+        }),
+      ]);
+      jest.mocked(canSeeMemberContact).mockReturnValueOnce(true);
+
+      const body = await getDetail();
+
+      expect(body.rows[0]?.contact?.phone).toBe("585-555-0100");
+      expect(body.pending[0]?.contact?.phone).toBe("585-555-0199");
+      expect(jsonKeys(body)).not.toContain("petitionContext");
+      for (const key of ["submittedBy", "requestNotes", "eligibilityWarnings"]) {
+        expect(jsonKeys(body.pending[0])).not.toContain(key);
+      }
+      for (const key of ["reportedBy", "removalReason", "removalNotes"]) {
+        expect(jsonKeys(body.pendingExitReports[0])).not.toContain(key);
+      }
+      const [removedEvent] = eventsOfKind(body, "removed");
+      expect(removedEvent?.actor).toEqual({ role: PrivilegeLevel.Admin });
+      expect(jsonKeys(removedEvent)).not.toContain("reason");
+      expect(jsonKeys(removedEvent)).not.toContain("notes");
     });
 
     it("serializes no petition outcome, vote, or primary-date data for a Leader; a win shows as a plain activation", async () => {

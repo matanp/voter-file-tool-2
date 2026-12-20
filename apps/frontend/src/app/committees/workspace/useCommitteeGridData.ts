@@ -1,8 +1,10 @@
 "use client";
 /**
- * Loads the workspace grid from `GET /api/committee/roster` (the grid read
- * model): the caller's whole scope, without seat rows, drained page by page via
- * the endpoint's cursor.
+ * The workspace grid. Starts from the grid sent with the page when there is
+ * one, with no request. Otherwise, and on every `reload`, it loads from `GET
+ * /api/committee/roster` (the grid read model): the caller's whole scope,
+ * without seat rows, drained page by page via the endpoint's cursor (one page
+ * for any county today).
  *
  * Pagination decision (ticket 07): fetch the entire scope eagerly at the
  * endpoint's maximum page size and filter client-side. The first page renders
@@ -19,8 +21,9 @@ import {
   type RosterFilters,
   type RosterSummary,
 } from "~/lib/validations/committee";
+import type { SeededGrid } from "./workspaceSeed";
 
-/** Page size for the grid: the endpoint's ceiling, so Admin scope is a few pages. */
+/** Page size for the grid: the endpoint's ceiling, so a whole county is one page. */
 export const GRID_PAGE_SIZE = ROSTER_MAX_LIMIT;
 
 export type CommitteeGridStatus =
@@ -73,15 +76,26 @@ async function fetchGridPage(cursor: number | null, signal: AbortSignal) {
   return rosterResponseSchema.parse(await response.json());
 }
 
-export function useCommitteeGridData(): CommitteeGridData {
-  const [rollups, setRollups] = useState<EdRollup[]>([]);
-  const [summary, setSummary] = useState<RosterSummary | null>(null);
-  const [scopeFilters, setScopeFilters] = useState<RosterFilters | null>(null);
-  const [status, setStatus] = useState<CommitteeGridStatus>("loading");
+/** @param seed the grid sent with the page; only its first value is used. */
+export function useCommitteeGridData(
+  seed: SeededGrid | null = null,
+): CommitteeGridData {
+  const [seeded] = useState(seed !== null);
+  const [rollups, setRollups] = useState<EdRollup[]>(seed?.rollups ?? []);
+  const [summary, setSummary] = useState<RosterSummary | null>(
+    seed?.summary ?? null,
+  );
+  const [scopeFilters, setScopeFilters] = useState<RosterFilters | null>(
+    seed?.filters ?? null,
+  );
+  const [status, setStatus] = useState<CommitteeGridStatus>(
+    seed ? "ready" : "loading",
+  );
   const [error, setError] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
+    if (seeded && generation === 0) return;
     const controller = new AbortController();
     const { signal } = controller;
 
@@ -115,7 +129,7 @@ export function useCommitteeGridData(): CommitteeGridData {
 
     void drain();
     return () => controller.abort();
-  }, [generation]);
+  }, [seeded, generation]);
 
   const reload = useCallback(() => setGeneration((g) => g + 1), []);
 
