@@ -12,7 +12,7 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   `git -C .scratch add <your files> && git -C .scratch commit -m "<effort> NN: <summary>"` (for a spec, map or new
   effort with no ticket number, use `<effort>: <summary>`). Add your own files by
   path, never `-A`: other sessions may have edits in progress. Don't push: the `pre-push` hook pushes the tracker
-  whenever the user pushes this repo to `origin`. If `.git/hooks/pre-push` is missing in the main checkout, tell the
+  whenever this repo is pushed to `origin`, by the user or by an agent opening a PR. If `.git/hooks/pre-push` is missing in the main checkout, tell the
   user to install it (see setup below).
 - **Never discard tracker files you didn't write.** No `checkout`, `restore`, `stash`, `reset` or `clean` on another
   session's changes. Leave them for that session, or for wrap-up to report.
