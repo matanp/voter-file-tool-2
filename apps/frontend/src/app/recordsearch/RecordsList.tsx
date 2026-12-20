@@ -218,6 +218,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       if (focusFormOnOpen.current) form?.querySelector("input")?.focus();
       else if (
         foldMovedFocus.current &&
+        !hasResults &&
         document.activeElement === document.body
       ) {
         // The search found nothing, so "Edit search" went away with its focus.
@@ -230,7 +231,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       editButtonRef.current?.focus();
       foldMovedFocus.current = true;
     }
-  }, [formVisible]);
+  }, [formVisible, hasResults]);
 
   // Widening past the phone layout closes the sheet for good.
   React.useEffect(() => {
@@ -245,7 +246,8 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       setSheetOpen(!isDesktop);
     });
     // Otherwise the details are a Tab through every remaining row away.
-    detailRef.current?.focus();
+    // Scrolling the pane into view would move the clicked row.
+    detailRef.current?.focus({ preventScroll: true });
     detailRef.current?.scrollTo?.(0, 0);
   };
 

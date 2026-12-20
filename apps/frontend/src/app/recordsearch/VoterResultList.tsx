@@ -52,13 +52,16 @@ export function VoterResultList({
   paging,
 }: VoterResultListProps) {
   // The last page removes the "Load more" button under the user's focus, so each
-  // page moves focus to its first new row.
+  // page moves focus to its first new row, unless the user has since gone elsewhere.
   const focusFrom = React.useRef<number | null>(null);
+  const loadMoreRef = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => {
     const index = focusFrom.current;
     const first = index === null ? undefined : records[index];
     if (!first) return;
     focusFrom.current = null;
+    const active = document.activeElement;
+    if (active !== document.body && active !== loadMoreRef.current) return;
     document
       .getElementById(rowId(first.VRCNUM))
       ?.focus({ preventScroll: true });
@@ -134,6 +137,7 @@ export function VoterResultList({
       {paging && remaining > 0 && (
         <div className="p-2 text-center">
           <Button
+            ref={loadMoreRef}
             variant="ghost"
             size="sm"
             // Not `disabled`, which would drop focus while the page loads.
