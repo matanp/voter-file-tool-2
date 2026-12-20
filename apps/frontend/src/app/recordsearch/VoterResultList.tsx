@@ -109,7 +109,19 @@ export function VoterResultList({
                   </span>
                   <span className="block break-words text-xs text-slate-500">
                     <span className="sr-only">, </span>
-                    {voterRowLine(record, searchedFields).join(" · ")}
+                    {voterRowLine(record, searchedFields).map((part, i) => (
+                      <React.Fragment key={i}>
+                        {i > 0 && " · "}
+                        {/* Keep "ED 6" whole; long parts (addresses, emails) may wrap. */}
+                        <span
+                          className={
+                            part.length <= 16 ? "whitespace-nowrap" : undefined
+                          }
+                        >
+                          {part}
+                        </span>
+                      </React.Fragment>
+                    ))}
                   </span>
                 </span>
               </ListRow>

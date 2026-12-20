@@ -122,7 +122,7 @@ export const VoterCard = ({
   const heading = showName && headingLevel === "h3" ? "h4" : "h3";
 
   return (
-    <div className="max-w-xl bg-white text-sm">
+    <div className="bg-white text-sm">
       <div className="space-y-2 px-4 py-3">
         <div>
           {showName && (
@@ -173,8 +173,8 @@ export const VoterCard = ({
         title="Districts"
         heading={heading}
         fields={[
-          { label: "Legislative", value: voterLegDistrict(record) },
-          { label: "Election", value: record.electionDistrict },
+          { label: "LD", value: voterLegDistrict(record) },
+          { label: "ED", value: record.electionDistrict },
           {
             label: "County leg.",
             value: presentText(record.countyLegDistrict),
