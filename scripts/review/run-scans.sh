@@ -69,10 +69,10 @@ scan_def() {
     accessibility)      printf '%s\t%s' 'aria-[a-z]+=|role=|DialogDescription|DialogTitle|VisuallyHidden|htmlFor=|alt=|flex-wrap|w-max|overflow-x-auto' '' ;;
     dev-experience)     printf '%s\t%s' 'DATABASE_URL|\.env\.(local|example)|docker[- ]compose|compose\.yaml|setup-dev-db|db:seed|seed-lted-crosswalk|testcontainers|TEST_DATABASE_URL|beforeAll\(|afterAll\(|process\.env\.[A-Z_]+ \?\?|require.*localhost' '' ;;
     query-shape)        printf '%s\t%s' '\.(findMany|count|groupBy|aggregate)\(|\$(queryRaw|executeRaw)|\b(include|skip|take):' '' ;;
-    loop-io)            printf '%s\t%s' 'Promise\.all|for await|for \((const|let) |\.(map|forEach|reduce)\(async' '' ;;
-    client-data)        printf '%s\t%s' 'useApiQuery|useApiMutation|\bfetch\(|refetch|useEffect\(|router\.(refresh|push|replace)\(|useSearchParams\(|createContext|useContext\(' 'apps/frontend/src' ;;
-    client-render)      printf '%s\t%s' '^.use client.|dynamic\(|force-dynamic|revalidate|unstable_cache|\bcache\(|<Suspense|\bmemo\(|useMemo\(|useDeferredValue|[vV]irtualiz' '' ;;
-    heavy-work)         printf '%s\t%s' 'puppeteer|newPage|setContent|waitUntil|XLSX\.(read|write|utils\.[a-z]+_to_)|createReadStream|readFile|arrayBuffer\(|Buffer\.(from|concat)|BATCH|batchSize|[cC]hunk|maxDuration|[cC]oncurren|[sS]emaphore|[qQ]ueue' '' ;;
+    loop-io)            printf '%s\t%s' 'Promise\.all|for await|\.(map|forEach|reduce)\(async|(for|while) \([^\n]*\{\n([^\n]*\n){0,10}?[^\n]*\bawait\b' '' ;;
+    client-data)        printf '%s\t%s' 'useApi(Query|Mutation|Post|Patch|Put|Delete)\b|\bfetch\(|refetch|setInterval|useDebounce|useEffect\(|router\.(refresh|push|replace)\(|useSearchParams\(|createContext|useContext\(' 'apps/frontend/src' ;;
+    client-render)      printf '%s\t%s' 'dynamic\(|force-dynamic|revalidate|unstable_cache|\bcache\(|<Suspense|\bmemo\(|useMemo\(|useCallback\(|useDeferredValue|useTransition|[vV]irtualiz|\.map\(\([^)]*\) => \($' '' ;;
+    heavy-work)         printf '%s\t%s' 'puppeteer|newPage|setContent|waitUntil|XLSX\.(read|write|utils\.[a-z]+_to_)|createReadStream|readFile|arrayBuffer\(|Buffer\.(from|concat)|BATCH|batchSize|chunkSize|CHUNK|maxDuration|[cC]oncurren|[sS]emaphore|[a-z]Queue\b' '' ;;
     *) return 1 ;;
   esac
 }
@@ -127,6 +127,9 @@ run_scan() {
   fi
   pattern="${def%%$'\t'*}"
   sub="${def#*$'\t'}"
+  # loop-io spans lines: a loop counts only if it awaits within its first ~10 lines.
+  local SCAN_RG_FLAGS=""
+  [[ "$name" == "loop-io" ]] && SCAN_RG_FLAGS="-U"
   scan_manifest "$pattern" "$sub" "$REVIEW_DIR/scan-$name.txt"
 }
 

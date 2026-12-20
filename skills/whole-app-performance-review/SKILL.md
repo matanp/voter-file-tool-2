@@ -1,6 +1,6 @@
 ---
 name: whole-app-performance-review
-description: Run a findings-only whole-app performance and scale review in voter-file-tool (frontend first: slow page loads, laggy interactions, request waterfalls, render cost; then the API and database work behind them, report memory, import batching). Use when asked for a performance review or audit of the app, what is slow or won't scale, or a WHOLE_APP_PERFORMANCE_REVIEW deliverable. For one known slowdown, use diagnosing-bugs instead.
+description: Run a findings-only whole-app performance and scale review in voter-file-tool (frontend first, covering slow page loads, laggy interactions, request waterfalls, render cost; then the API and database work behind them, report memory, import batching). Use when asked for a performance review or audit of the app, what is slow or won't scale, or a WHOLE_APP_PERFORMANCE_REVIEW deliverable. For one known slowdown, use diagnosing-bugs instead.
 ---
 
 # Whole-App Performance & Scale Review
@@ -23,11 +23,11 @@ Prefix, axis, scan profile, and methodology doc resolve from `scripts/review/vec
 to the database, and find which layer holds the wait. Rank a slow query by the UI wait it causes.
 
 **Measure.** Code reading finds candidates; measurements decide what matters. After the lane deep-dives, measure the
-top candidates, then label every finding **measured** or **inferred**. An inferred finding is Medium at
-most.
+top candidates, then label every finding **measured (field)**, **measured (lab)**, or **inferred**. An
+inferred finding is Medium at most.
 
-Read the methodology's *Measurement safety* section before running any query: `EXPLAIN ANALYZE` executes
-the statement, and local env files contain production database URLs.
+Read the methodology's *Measurement safety* section before starting the app or running any
+query: `EXPLAIN ANALYZE` executes the statement, and Next loads env files that can name production.
 
 ## Measurement sources
 
@@ -36,8 +36,11 @@ the statement, and local env files contain production database URLs.
 - **Existing numbers:** `.scratch/page-performance/` has web-vitals and trace baselines for
   `/committees`, with measuring scripts. Read it after the lane deep-dives, so it doesn't steer them, and
   check each number's date against later changes.
-- **Local app:** the `run-frontend` skill in `apps/frontend/.claude/skills/` describes the local
-  databases. It serves `next dev`, so don't use it for page timings.
+- **Local app:** `scripts/review/perf-app.sh` builds and serves a production build on a throwaway database
+  (`vft_perf`). Sign in by setting the `authjs.session-token` cookie on `localhost` to the token from
+  `apps/frontend/.claude/skills/run-frontend/session.sh --db vft_perf --user ust-admin Admin`, or
+  `--jurisdiction "ROCHESTER 17" Leader` for a Leader. Don't time pages on that skill's `serve.sh`, which
+  runs `next dev`.
 
 ## Sub-skill routing
 
