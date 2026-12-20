@@ -20,6 +20,7 @@ import {
 } from "~/components/ui/table";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
+import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import {
   EligibilityFlagReviewDialog,
   type EligibilityFlagListItem,
@@ -272,7 +273,7 @@ export function EligibilityFlagsTable({
                   </div>
                 </TableCell>
                 <TableCell>
-                  {new Date(flag.createdAt).toLocaleDateString()}
+                  {formatInstantDateNumeric(flag.createdAt)}
                 </TableCell>
                 <TableCell>
                   <StatusBadge tone={STATUS_BADGE[flag.status].tone}>

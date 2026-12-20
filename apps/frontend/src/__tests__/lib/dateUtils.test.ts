@@ -1,4 +1,7 @@
 import {
+  formatInstantDateForDisplay,
+  formatInstantDateNumeric,
+  formatInstantDateTime,
   formatCalendarDateForDisplay,
   formatCalendarDateForForm,
   parseCalendarDate,
@@ -119,5 +122,108 @@ describe("formatCalendarDateForForm and display", () => {
     expect(
       formatCalendarDateForDisplay(new Date("2026-01-01T12:00:00.000Z")),
     ).toBe("Jan 1, 2026");
+  });
+});
+
+describe("formatInstantDateForDisplay", () => {
+  // 9pm Eastern on Nov 17, 02:00 UTC on Nov 18.
+  const EVENING_EASTERN = "2026-11-18T02:00:00.000Z";
+  const RealDateTimeFormat = Intl.DateTimeFormat;
+  const realToLocaleDateString = Date.prototype.toLocaleDateString;
+
+  /**
+   * Makes `Intl.DateTimeFormat` and `Date#toLocaleDateString` default to
+   * `timeZone`, standing in for the runtime's zone (Jest runs in Eastern).
+   */
+  function useDefaultTimeZone(timeZone: string) {
+    jest
+      .spyOn(Intl, "DateTimeFormat")
+      .mockImplementation(
+        (
+          locales?: Intl.LocalesArgument,
+          options?: Intl.DateTimeFormatOptions,
+        ) => new RealDateTimeFormat(locales, { timeZone, ...options }),
+      );
+    jest
+      .spyOn(Date.prototype, "toLocaleDateString")
+      .mockImplementation(function (
+        this: Date,
+        locales?: Intl.LocalesArgument,
+        options?: Intl.DateTimeFormatOptions,
+      ) {
+        return realToLocaleDateString.call(this, locales, {
+          timeZone,
+          ...options,
+        });
+      });
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("shows an evening submission on its App Time Zone day", () => {
+    expect(formatInstantDateForDisplay(EVENING_EASTERN)).toBe("Nov 17, 2026");
+    expect(formatInstantDateForDisplay(new Date(EVENING_EASTERN))).toBe(
+      "Nov 17, 2026",
+    );
+  });
+
+  it.each(["UTC", "America/Los_Angeles"])(
+    "prints the App Time Zone day when the runtime is in %s",
+    async (zone) => {
+      useDefaultTimeZone(zone);
+      // A fresh module: formatters cached by earlier tests would skip the spy.
+      jest.resetModules();
+      const fresh = await import("~/lib/dateUtils");
+
+      expect(fresh.formatInstantDateForDisplay(EVENING_EASTERN)).toBe(
+        "Nov 17, 2026",
+      );
+      // 11pm Pacific on Nov 17 is already Nov 18 in the East.
+      expect(fresh.formatInstantDateForDisplay("2026-11-18T07:00:00.000Z")).toBe(
+        "Nov 18, 2026",
+      );
+      expect(fresh.formatInstantDateNumeric(EVENING_EASTERN)).toBe("11/17/2026");
+      expect(fresh.formatInstantDateTime(EVENING_EASTERN)).toBe(
+        "Nov 17, 2026, 9:00 PM EST",
+      );
+    },
+  );
+
+  it("returns an empty string for an invalid instant", () => {
+    expect(formatInstantDateForDisplay("not a date")).toBe("");
+  });
+});
+
+describe("instant formatters in another zone", () => {
+  // 9pm Eastern on Nov 17, 02:00 UTC on Nov 18.
+  const EVENING_EASTERN = "2026-11-18T02:00:00.000Z";
+
+  it("print the App Time Zone day and time by default", () => {
+    expect(formatInstantDateNumeric(EVENING_EASTERN)).toBe("11/17/2026");
+    expect(formatInstantDateTime(EVENING_EASTERN)).toBe(
+      "Nov 17, 2026, 9:00 PM EST",
+    );
+  });
+
+  it("print the day and time in the zone they're given", () => {
+    expect(formatInstantDateForDisplay(EVENING_EASTERN, "UTC")).toBe(
+      "Nov 18, 2026",
+    );
+    expect(
+      formatInstantDateForDisplay(EVENING_EASTERN, "America/Los_Angeles"),
+    ).toBe("Nov 17, 2026");
+    expect(formatInstantDateNumeric(EVENING_EASTERN, "UTC")).toBe(
+      "11/18/2026",
+    );
+    expect(formatInstantDateTime(EVENING_EASTERN, "America/Chicago")).toBe(
+      "Nov 17, 2026, 8:00 PM CST",
+    );
+  });
+
+  it("return an empty string for an invalid instant", () => {
+    expect(formatInstantDateNumeric("not a date")).toBe("");
+    expect(formatInstantDateTime("not a date")).toBe("");
   });
 });
