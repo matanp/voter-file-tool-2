@@ -1,0 +1,54 @@
+import { createWriteStream, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { finished } from "node:stream/promises";
+import yazl from "yazl";
+import { snapshotFromFileName } from "../cli";
+import { openZipTextEntry } from "../zipEntry";
+
+describe("openZipTextEntry", () => {
+  let dir: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "statewide-zip-"));
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const writeZip = async (name: string, entries: Record<string, Buffer>) => {
+    const zip = new yazl.ZipFile();
+    for (const [entryName, data] of Object.entries(entries)) zip.addBuffer(data, entryName);
+    zip.end();
+    const path = join(dir, name);
+    await finished(zip.outputStream.pipe(createWriteStream(path)));
+    return path;
+  };
+
+  it("streams the one .txt entry and skips the layout PDF", async () => {
+    // Synthetic bytes, including a Latin-1 byte that isn't valid UTF-8.
+    const bytes = Buffer.from('"\u00c9TUDE","PAT"\r\n"SAMPLE","LEE"\r\n', "latin1");
+    const path = await writeZip("AllNYSVoters_20250630.zip", {
+      "FOIL_VOTER_LIST_LAYOUT.pdf": Buffer.from("%PDF-synthetic"),
+      "AllNYSVoters_20250630.txt": bytes,
+    });
+    const entry = await openZipTextEntry(path);
+    const chunks: Buffer[] = [];
+    for await (const chunk of entry.stream) chunks.push(chunk as Buffer);
+    entry.close();
+    expect(entry.name).toBe("AllNYSVoters_20250630.txt");
+    expect(entry.size).toBe(bytes.length);
+    expect(Buffer.concat(chunks).equals(bytes)).toBe(true);
+  });
+
+  it("refuses a zip without exactly one .txt entry", async () => {
+    const two = await writeZip("two.zip", { "a.txt": Buffer.from("x"), "b.txt": Buffer.from("y") });
+    await expect(openZipTextEntry(two)).rejects.toThrow(/found 2/);
+    const none = await writeZip("none.zip", { "a.pdf": Buffer.from("x") });
+    await expect(openZipTextEntry(none)).rejects.toThrow(/found 0/);
+  });
+});
+
+describe("snapshotFromFileName", () => {
+  it("reads the date from an AllNYSVoters_YYYYMMDD name", () => {
+    expect(snapshotFromFileName("AllNYSVoters_20250630.zip")).toBe("2025-06-30");
+    expect(snapshotFromFileName("voters.zip")).toBeUndefined();
+  });
+});

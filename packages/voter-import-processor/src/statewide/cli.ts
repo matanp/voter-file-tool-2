@@ -1,0 +1,97 @@
+/**
+ * Loads the NYS statewide voter file into StatewideVoter.
+ *
+ *   STATEWIDE_DATABASE_URL=postgresql://user:pass@localhost:5432/db \
+ *     pnpm --filter @voter-file-tool/voter-import-processor load:statewide \
+ *     --zip /path/to/AllNYSVoters_20250630.zip
+ *
+ * Options:
+ *   --zip <path>          The FOIL zip. Streamed; never extracted.
+ *   --snapshot <date>     YYYY-MM-DD. Defaults to the date in an AllNYSVoters_YYYYMMDD name.
+ *   --allow-remote        Required for any host but localhost (a Neon branch, say).
+ *   --maintenance-work-mem <size>   For the index builds. Default 1GB.
+ *
+ * The database URL is read only from STATEWIDE_DATABASE_URL, never from a .env file, so the
+ * target is always the one named on the command line. The migration that creates the table
+ * must already be applied. Output is step timings and counts only.
+ *
+ * Size, for the 2025-06-30 file (13.3M rows): about 4 min on a local Postgres 17, ending at
+ * 2.5 GB of table and 1.4 GB of indexes. The staging table (about 5 GB) lives until the load
+ * commits, so the first load peaks near 10 GB. A re-run also keeps the old rows until it
+ * commits, so allow about 14 GB free.
+ */
+import { basename } from "node:path";
+import { parseArgs } from "node:util";
+import { Client } from "pg";
+import { loadStatewideVoters } from "./loadStatewideVoters";
+import { openZipTextEntry } from "./zipEntry";
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+export function snapshotFromFileName(fileName: string): string | undefined {
+  const match = /AllNYSVoters_(\d{4})(\d{2})(\d{2})/i.exec(fileName);
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : undefined;
+}
+
+async function main(): Promise<void> {
+  const { values } = parseArgs({
+    options: {
+      zip: { type: "string" },
+      snapshot: { type: "string" },
+      "allow-remote": { type: "boolean", default: false },
+      "maintenance-work-mem": { type: "string" },
+    },
+  });
+  if (!values.zip) throw new Error("--zip is required");
+  const databaseUrl = process.env.STATEWIDE_DATABASE_URL;
+  if (!databaseUrl) throw new Error("Set STATEWIDE_DATABASE_URL");
+
+  const host = new URL(databaseUrl).hostname;
+  if (!LOCAL_HOSTS.has(host) && !values["allow-remote"]) {
+    throw new Error(`Refusing non-local host ${host} without --allow-remote`);
+  }
+  const sourceFile = basename(values.zip);
+  const snapshotDate = values.snapshot ?? snapshotFromFileName(sourceFile);
+  if (!snapshotDate) throw new Error("Pass --snapshot YYYY-MM-DD; the file name has no date");
+
+  const log = (message: string) => console.log(`[statewide] ${message}`);
+  log(`target host ${host}, database ${new URL(databaseUrl).pathname.slice(1)}`);
+  log(`snapshot ${snapshotDate}`);
+
+  const entry = await openZipTextEntry(values.zip);
+  log(`streaming ${entry.name} (${(entry.size / 1e9).toFixed(2)} GB uncompressed)`);
+  const client = new Client({ connectionString: databaseUrl });
+  await client.connect();
+  const started = Date.now();
+  try {
+    const result = await loadStatewideVoters(client, {
+      source: entry.stream,
+      snapshotDate,
+      sourceFile,
+      maintenanceWorkMem: values["maintenance-work-mem"],
+      log,
+    });
+    const { rows } = await client.query<{ counties: string; table: string; indexes: string }>(
+      `SELECT count(DISTINCT "countyCode") AS counties,
+              pg_size_pretty(pg_table_size('"StatewideVoter"')) AS table,
+              pg_size_pretty(pg_indexes_size('"StatewideVoter"')) AS indexes
+         FROM "StatewideVoter"`,
+    );
+    log(`import id ${result.importId}, ${result.rowsLoaded} rows, ${rows[0].counties} counties`);
+    log(`table ${rows[0].table}, indexes ${rows[0].indexes}`);
+    log(`total ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  } finally {
+    entry.close();
+    await client.end();
+  }
+}
+
+if (require.main === module) {
+  main().catch((error: unknown) => {
+    // Postgres errors can quote a row's values (a bad date, say); print only the message
+    // and code, not the error's detail or where fields.
+    const err = error as { message?: string; code?: string };
+    console.error(`[statewide] failed: ${err.code ? `${err.code} ` : ""}${err.message ?? error}`);
+    process.exit(1);
+  });
+}
