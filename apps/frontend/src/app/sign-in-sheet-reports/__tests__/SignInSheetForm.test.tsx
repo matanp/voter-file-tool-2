@@ -30,22 +30,7 @@ jest.mock("~/components/providers/GlobalContext", () => {
   };
 });
 
-// Mock ReportStatusTracker (depends on Ably)
-jest.mock("~/app/components/ReportStatusTracker", () => ({
-  ReportStatusTracker: ({
-    reportId,
-  }: {
-    reportId: string;
-    onComplete?: (url: string) => void;
-    onError?: (error: string) => void;
-  }) => <div data-testid="report-status-tracker">{reportId}</div>,
-}));
-
-// Mock toast
-const mockToast = jest.fn();
-jest.mock("~/components/ui/use-toast", () => ({
-  useToast: () => ({ toast: mockToast }),
-}));
+const mockOnQueued = jest.fn();
 
 // Import after mocks are set up
 import { ScopedReportForm } from "~/components/reports/ScopedReportForm";
@@ -108,6 +93,8 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[]}
         userPrivilegeLevel={PrivilegeLevel.Admin}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 
@@ -123,6 +110,8 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[]}
         userPrivilegeLevel={PrivilegeLevel.Admin}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 
@@ -138,6 +127,8 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[]}
         userPrivilegeLevel={PrivilegeLevel.Leader}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 
@@ -154,6 +145,8 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[]}
         userPrivilegeLevel={PrivilegeLevel.Admin}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 
@@ -178,6 +171,8 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[]}
         userPrivilegeLevel={PrivilegeLevel.Admin}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 
@@ -199,6 +194,8 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[]}
         userPrivilegeLevel={PrivilegeLevel.Admin}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 
@@ -241,6 +238,8 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[]}
         userPrivilegeLevel={PrivilegeLevel.Admin}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 
@@ -261,6 +260,8 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[]}
         userPrivilegeLevel={PrivilegeLevel.Admin}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 
@@ -270,7 +271,7 @@ describe("ScopedReportForm (signInSheet)", () => {
     expect(body).not.toHaveProperty("meetingName");
   });
 
-  it("shows ReportStatusTracker after successful submission", async () => {
+  it("hands the started job to the drawer", async () => {
     const user = userEvent.setup();
 
     render(
@@ -279,15 +280,17 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[]}
         userPrivilegeLevel={PrivilegeLevel.Admin}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 
     await user.click(screen.getByRole("button", { name: "Generate PDF" }));
 
     await waitFor(() => {
-      expect(
-        screen.getByTestId("report-status-tracker"),
-      ).toBeInTheDocument();
+      expect(mockOnQueued).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "signInSheet", format: "pdf" }),
+      );
     });
   });
 
@@ -299,6 +302,8 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[{ cityTown: "ROCHESTER", legDistrict: 22 }]}
         userPrivilegeLevel={PrivilegeLevel.Leader}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 
@@ -314,6 +319,8 @@ describe("ScopedReportForm (signInSheet)", () => {
         committeeLists={MOCK_COMMITTEE_LISTS}
         leaderAssignments={[]}
         userPrivilegeLevel={PrivilegeLevel.Admin}
+        onQueued={mockOnQueued}
+        onCancel={jest.fn()}
       />,
     );
 

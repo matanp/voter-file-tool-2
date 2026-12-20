@@ -15,6 +15,8 @@ export interface ComboboxDropdownProps {
   ariaLabel?: string;
   ariaDescribedBy?: string;
   id?: string;
+  /** Set inside a dialog or drawer; see `BaseCombobox`. */
+  modal?: boolean;
 }
 
 /**
@@ -29,6 +31,7 @@ export function ComboboxDropdown({
   ariaLabel,
   ariaDescribedBy,
   id,
+  modal,
 }: ComboboxDropdownProps) {
   const { values, setValues } = useComboboxInitialValues(
     initialValue ?? "",
@@ -60,6 +63,7 @@ export function ComboboxDropdown({
       ariaLabel={ariaLabel}
       ariaDescribedBy={ariaDescribedBy}
       id={id}
+      modal={modal}
     >
       {valueDisplayText}
     </BaseCombobox>
