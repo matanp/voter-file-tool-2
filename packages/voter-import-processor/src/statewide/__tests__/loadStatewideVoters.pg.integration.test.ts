@@ -12,6 +12,7 @@ import { Client } from "pg";
 import { STATEWIDE_FIELDS, type StatewideField } from "../layout";
 import {
   BadDateValuesError,
+  LoadAlreadyRunningError,
   OtherSnapshotLoadedError,
   loadStatewideVoters,
 } from "../loadStatewideVoters";
@@ -281,5 +282,49 @@ describePg("loadStatewideVoters", () => {
     const short = Buffer.from('"ONLY","THREE","FIELDS"\r\n', "latin1");
     await expect(load(short)).rejects.toThrow(/missing data/);
     expect(await stagingExists()).toBe(false);
+  });
+
+  it("trims padding and stores whitespace-only fields as NULL, keys untouched", async () => {
+    await load([
+      voter({
+        countyvrnumber: " PAD1",
+        prevcounty: " ",
+        rstreetname: "  MAIN ST ",
+        gender: " ",
+        otherparty: " wor ",
+        lastvoterdate: " ",
+        dob: " 19800101 ",
+      }),
+    ]);
+    const row = await voterRow("28", " PAD1");
+    expect(row).toMatchObject({
+      prevCounty: null,
+      streetName: "MAIN ST",
+      gender: null,
+      otherParty: "WOR",
+      lastVoterDate: null,
+      dob_text: "1980-01-01",
+    });
+  });
+
+  it("rejects an 8-digit date that isn't on the calendar, with counts only", async () => {
+    const error = await load([voter({ dob: "20250231" }), voter({ inact_date: "00000000" })]).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(BadDateValuesError);
+    expect((error as BadDateValuesError).counts).toMatchObject({ dob: 1, inact_date: 1 });
+    expect((error as Error).message).not.toMatch(/20250231|00000000/);
+  });
+
+  it("refuses to start while another load holds the lock", async () => {
+    const other = new Client({ connectionString: TEST_URL });
+    await other.connect();
+    try {
+      await other.query(`SELECT pg_advisory_lock(820250630)`);
+      await expect(load([voter()])).rejects.toBeInstanceOf(LoadAlreadyRunningError);
+    } finally {
+      await other.end();
+    }
+    await expect(load([voter()])).resolves.toMatchObject({ rowsLoaded: 1 });
   });
 });

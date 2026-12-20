@@ -9,7 +9,7 @@
  *   --zip <path>          The FOIL zip. Streamed; never extracted.
  *   --snapshot <date>     YYYY-MM-DD. Defaults to the date in an AllNYSVoters_YYYYMMDD name.
  *   --allow-remote        Required for any host but localhost (a Neon branch, say).
- *   --maintenance-work-mem <size>   For the index builds. Default 1GB.
+ *   --maintenance-work-mem <size>   For the index builds, e.g. 256MB. Default: the server's.
  *
  * The database URL is read only from STATEWIDE_DATABASE_URL, never from a .env file, so the
  * target is always the one named on the command line. The migration that creates the table
@@ -23,10 +23,28 @@
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
 import { Client } from "pg";
+import { parse as parseConnectionString } from "pg-connection-string";
 import { loadStatewideVoters } from "./loadStatewideVoters";
 import { openZipTextEntry } from "./zipEntry";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+/**
+ * The host pg will actually connect to. Parsed with pg's own parser, since a `?host=` query
+ * parameter overrides the URL's host part. A Unix socket path counts as local.
+ */
+export function connectionTarget(databaseUrl: string): { host: string; local: boolean } {
+  const { host, hostaddr, database } = parseConnectionString(databaseUrl) as {
+    host?: string | null;
+    hostaddr?: string;
+    database?: string | null;
+  };
+  const isLocal = (h: string) => h.startsWith("/") || LOCAL_HOSTS.has(h);
+  const target = host ?? "localhost";
+  // Local only if every address pg might use is local.
+  const local = isLocal(target) && (hostaddr === undefined || isLocal(hostaddr));
+  return { host: `${hostaddr ?? target}/${database ?? ""}`, local };
+}
 
 export function snapshotFromFileName(fileName: string): string | undefined {
   const match = /AllNYSVoters_(\d{4})(\d{2})(\d{2})/i.exec(fileName);
@@ -46,24 +64,24 @@ async function main(): Promise<void> {
   const databaseUrl = process.env.STATEWIDE_DATABASE_URL;
   if (!databaseUrl) throw new Error("Set STATEWIDE_DATABASE_URL");
 
-  const host = new URL(databaseUrl).hostname;
-  if (!LOCAL_HOSTS.has(host) && !values["allow-remote"]) {
-    throw new Error(`Refusing non-local host ${host} without --allow-remote`);
+  const target = connectionTarget(databaseUrl);
+  if (!target.local && !values["allow-remote"]) {
+    throw new Error(`Refusing non-local target ${target.host} without --allow-remote`);
   }
   const sourceFile = basename(values.zip);
   const snapshotDate = values.snapshot ?? snapshotFromFileName(sourceFile);
   if (!snapshotDate) throw new Error("Pass --snapshot YYYY-MM-DD; the file name has no date");
 
   const log = (message: string) => console.log(`[statewide] ${message}`);
-  log(`target host ${host}, database ${new URL(databaseUrl).pathname.slice(1)}`);
+  log(`target ${target.host}`);
   log(`snapshot ${snapshotDate}`);
 
   const entry = await openZipTextEntry(values.zip);
   log(`streaming ${entry.name} (${(entry.size / 1e9).toFixed(2)} GB uncompressed)`);
   const client = new Client({ connectionString: databaseUrl });
-  await client.connect();
   const started = Date.now();
   try {
+    await client.connect();
     const result = await loadStatewideVoters(client, {
       source: entry.stream,
       snapshotDate,
@@ -82,7 +100,7 @@ async function main(): Promise<void> {
     log(`total ${((Date.now() - started) / 1000).toFixed(1)} s`);
   } finally {
     entry.close();
-    await client.end();
+    await client.end().catch(() => {});
   }
 }
 

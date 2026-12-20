@@ -736,8 +736,9 @@ model LtedDistrictCrosswalk {
 // the script in packages/voter-import-processor (src/statewide) with raw SQL. The app never
 // writes it, and no UI or API reads it yet.
 //
-// One row per voter, keyed by (countyCode, VRCNUM) per ADR 0003. Values are stored as the file
-// gives them: VRCNUM is never zero-stripped and district codes stay text. Blank fields are NULL.
+// One row per voter, keyed by (countyCode, VRCNUM) per ADR 0003. Keys are stored exactly as the
+// file gives them (VRCNUM is never zero-stripped). Other fields are trimmed, with blank or
+// whitespace-only stored as NULL; district codes stay text.
 // Vote history is left out until its shape is decided. Mailing address, VRSOURCE, IDREQUIRED,
 // IDMET, PREVYEARVOTED and PURGE_DATE are also left out; adding any of them is a column here,
 // one more line in the loader's transform, and a re-run.
