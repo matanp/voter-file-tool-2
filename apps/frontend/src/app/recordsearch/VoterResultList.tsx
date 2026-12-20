@@ -107,7 +107,7 @@ export function VoterResultList({
                       </StatusBadge>
                     )}
                   </span>
-                  <span className="block break-words text-xs text-slate-500">
+                  <span className="block break-words text-xs text-slate-600">
                     <span className="sr-only">, </span>
                     {voterRowLine(record, searchedFields).map((part, i) => (
                       <React.Fragment key={i}>

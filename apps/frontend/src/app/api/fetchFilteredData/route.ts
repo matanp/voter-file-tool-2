@@ -50,7 +50,8 @@ async function fetchFilteredDataHandler(
     // use cursor based pagination if performance becomes a problem
     const records = await prisma.voterRecord.findMany({
       where: query,
-      orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+      // VRCNUM keeps same-name voters in one order, so pages don't repeat or skip any.
+      orderBy: [{ firstName: "asc" }, { lastName: "asc" }, { VRCNUM: "asc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
     });
