@@ -143,6 +143,8 @@ export function ReportsHub({
   const sectionRef = useRef<HTMLElement>(null);
   // The latest request wins, so a slow poll can't overwrite a newer filter.
   const requestSeq = useRef(0);
+  // Set when a job is queued here; the next list answer, or failure, uses it up.
+  const jobJustQueued = useRef(false);
   const edits = useReportEdits(() => void reload());
   const { listArrived } = edits;
   // The user's own request (not a background reload) hasn't been answered yet.
@@ -195,6 +197,7 @@ export function ReportsHub({
         }
       } catch (err) {
         if (seq !== requestSeq.current) return;
+        jobJustQueued.current = false;
         console.error("Error loading reports:", err);
         // A failed background poll keeps the list it has.
         if (!silent) setError(true);
@@ -256,8 +259,6 @@ export function ReportsHub({
   const drawer = useReportDrawerWithUrl();
   // The header's New report, or FirstReport's while the list is empty.
   const newReportRef = useRef<HTMLButtonElement>(null);
-  // Set when a job is queued; read once the list next changes from empty.
-  const jobJustQueued = useRef(false);
   const showNewJob = (drawerWasOpen: boolean) => {
     jobJustQueued.current = true;
     const shown = current.current;
@@ -383,6 +384,11 @@ export function ReportsHub({
     const active = document.activeElement;
     if (!active || active === document.body) newReportRef.current?.focus();
   }, [noReports]);
+  // After the effect above has read it: a list that came back still empty,
+  // or not empty before, doesn't leave it set for a later poll.
+  useLayoutEffect(() => {
+    jobJustQueued.current = false;
+  }, [data]);
   // All and Mine pin only the newest failed jobs; point to the rest.
   const shownFailed = data.pinned.filter((r) => r.status === "FAILED").length;
   const hiddenFailed =
