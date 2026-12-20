@@ -6,7 +6,8 @@
  * scroll position, tab-local state) carries over between committees.
  *
  * The header shows as soon as either the grid row or the detail is available;
- * the summary and tab contents wait for the detail.
+ * the summary and tab contents wait for the detail (on the first view, through
+ * `StreamedDetail`).
  */
 import React, { useCallback, useRef } from "react";
 
@@ -18,6 +19,7 @@ import {
 } from "./CommitteeContextHeader";
 import { CommitteeSummary } from "./CommitteeSummary";
 import { CommitteeTabs } from "./CommitteeTabs";
+import { StreamedDetail } from "./StreamedDetail";
 import type { CommitteeDetailData } from "./useCommitteeDetail";
 import type { WorkspaceTab } from "./workspaceUrlState";
 
@@ -84,6 +86,7 @@ export function CommitteeDetailPane({
     <CommitteeTabs
       committeeId={committeeId}
       detail={detail}
+      pendingSeed={detail.pendingSeed}
       tab={tab}
       onTabChange={onTabChange}
       onRetry={detail.reload}
@@ -96,14 +99,18 @@ export function CommitteeDetailPane({
             onBack={onBack}
             headingRef={headingRef}
           />
-          {detail.status === "ready" ? (
-            <CommitteeSummary
-              rollup={detail.detail.rollup}
-              ltedWeight={detail.detail.committee.ltedWeight}
-            />
-          ) : (
-            <div className="h-2" aria-hidden />
-          )}
+          <StreamedDetail detail={detail} pendingSeed={detail.pendingSeed}>
+            {(loaded) =>
+              loaded.status === "ready" ? (
+                <CommitteeSummary
+                  rollup={loaded.detail.rollup}
+                  ltedWeight={loaded.detail.committee.ltedWeight}
+                />
+              ) : (
+                <div className="h-2" aria-hidden />
+              )
+            }
+          </StreamedDetail>
         </>
       }
     />

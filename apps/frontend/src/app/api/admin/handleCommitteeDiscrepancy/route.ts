@@ -179,6 +179,7 @@ async function handleCommitteeDiscrepancyHandler(
               discrepancy.committee.id,
               discrepancy.committee.termId,
               config!.maxSeatsPerLted,
+              null,
               tx,
             )
           ) {
@@ -208,6 +209,8 @@ async function handleCommitteeDiscrepancyHandler(
             const membershipType: MembershipType =
               existingMembership.membershipType ?? incomingMembershipType;
 
+            // A pending replacement candidate activated here is an add: the
+            // outgoing member's report stays pending, unpaired.
             const activation = await activateMembershipInSeat(tx, {
               committeeListId: discrepancy.committee.id,
               termId: discrepancy.committee.termId,

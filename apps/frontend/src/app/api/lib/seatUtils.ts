@@ -10,6 +10,7 @@ import {
 } from "@prisma/client";
 import prisma from "~/lib/prisma";
 import { getGovernanceConfig, ACTIVE_MEMBERSHIP_STATUS } from "./committeeValidation";
+import { writeMembershipLeavingSubmitted } from "./membershipExit";
 type SeatUtilsClient = Pick<
   typeof prisma,
   "seat" | "committeeMembership" | "committeeGovernanceConfig" | "committeeList"
@@ -347,12 +348,18 @@ export type MembershipActivation = {
   seatPetitioned: boolean;
   /** True when a returning PETITIONED member was put back in their previous seat. */
   reusedPreviousSeat: boolean;
+  /**
+   * The outgoing member whose pending Exit Report was paired with `existing` as a
+   * replacement candidate, now unpaired (writeMembershipLeavingSubmitted). Null otherwise.
+   */
+  unpairedReport: CommitteeMembership | null;
 };
 
 /**
  * The one write that makes a membership ACTIVE in a seat. It chooses the seat
  * (chooseActivationSeat), writes the row ACTIVE with that seat and type (updating
- * `existing`, or creating a row), then flags the seat petitioned when the rule allows.
+ * `existing` through writeMembershipLeavingSubmitted, which unpairs a replacement
+ * candidate, or creating a row), then flags the seat petitioned when the rule allows.
  * Callers record the outcome in their MEMBER_ACTIVATED audit row via
  * seatActivationAuditMetadata. The caller checks capacity first; this throws when full.
  */
@@ -366,20 +373,23 @@ export async function activateMembershipInSeat(
     seatNumber: choice.seatNumber,
     membershipType: input.membershipType,
   };
-  const membership =
+  const { membership, unpairedReport } =
     input.existing !== null
-      ? await tx.committeeMembership.update({
-          where: { id: input.existing.id },
-          data: { ...input.data, ...owned },
+      ? await writeMembershipLeavingSubmitted(tx, input.existing, {
+          ...input.data,
+          ...owned,
         })
-      : await tx.committeeMembership.create({
-          data: {
-            ...input.data,
-            committeeListId: input.committeeListId,
-            termId: input.termId,
-            ...owned,
-          },
-        });
+      : {
+          membership: await tx.committeeMembership.create({
+            data: {
+              ...input.data,
+              committeeListId: input.committeeListId,
+              termId: input.termId,
+              ...owned,
+            },
+          }),
+          unpairedReport: null,
+        };
   const seatPetitioned = choice.mayFlag
     ? await markSeatPetitioned(tx, membership)
     : false;
@@ -388,6 +398,7 @@ export async function activateMembershipInSeat(
     seatNumber: choice.seatNumber,
     seatPetitioned,
     reusedPreviousSeat: choice.reusedPreviousSeat,
+    unpairedReport,
   };
 }
 

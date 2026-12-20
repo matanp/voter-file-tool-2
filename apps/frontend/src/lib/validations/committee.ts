@@ -1,9 +1,6 @@
 import { z } from "zod";
 // TS types below resolve after running `prisma migrate dev` or `prisma generate`.
 import {
-  type CommitteeList,
-  type IneligibilityReason,
-  type VoterRecord,
   MeetingType,
   MembershipStatus,
   ExitReportKind,
@@ -25,49 +22,12 @@ import {
 
 /** Typed shape of CommitteeMembership.submissionMetadata (leader request context). */
 export type CommitteeMembershipSubmissionMetadata = {
-  removeMemberId?: string;
   requestNotes?: string;
   /** SRS 2.1a — optional contact at time of submission; never written to VoterRecord. */
   email?: string;
   phone?: string;
   /** SRS §2.2 — Snapshot of eligibility warnings at add/request/accept time. */
   eligibilityWarnings?: EligibilityWarning[];
-};
-
-/** Response shape from /api/fetchCommitteeList with memberships + voterRecord + seats + maxSeatsPerLted. */
-export type FetchCommitteeListResponse = CommitteeList & {
-  ltedWeight?: number | string | null;
-  /** The committee's AD from LtedDistrictCrosswalk (trimmed), or null when its LTED has none. */
-  assemblyDistrict: string | null;
-  requireAssemblyDistrictMatch: boolean;
-  memberships: Array<{
-    voterRecord: VoterRecord;
-    membershipType: MembershipType | null;
-    seatNumber?: number | null;
-    /** SRS 2.1a — submission contact overrides for display (email/phone). */
-    submissionMetadata?: CommitteeMembershipSubmissionMetadata | null;
-  }>;
-  seats?: Array<{
-    id: string;
-    seatNumber: number;
-    isPetitioned: boolean;
-    weight: number | string | null;
-  }>;
-  designationWeightSummary?: {
-    totalWeight: number;
-    totalContributingSeats: number;
-    seats: Array<{
-      seatNumber: number;
-      isPetitioned: boolean;
-      isOccupied: boolean;
-      occupantMembershipType: "PETITIONED" | "APPOINTED" | null;
-      seatWeight: number | null;
-      contributes: boolean;
-      contributionWeight: number;
-    }>;
-    missingWeightSeatNumbers: number[];
-  };
-  maxSeatsPerLted?: number;
 };
 
 // SRS 2.1a — the optional member contact on add and requestAdd. The drawer
@@ -170,72 +130,6 @@ export const committeeDataSchema = z
     email: data.email === "" ? undefined : data.email,
     phone: data.phone === "" ? undefined : data.phone,
   }));
-
-// Committee request data validation schema
-export const committeeRequestDataSchema = z
-  .object({
-    cityTown: z.string().trim().min(1, "City/Town is required"),
-    legDistrict: z.coerce
-      .number()
-      .int()
-      .optional()
-      .refine((val) => val === undefined || val > 0, {
-        message:
-          "Legislative District must be a positive integer when provided",
-      }),
-    electionDistrict: z.coerce
-      .number()
-      .int()
-      .positive("Election District must be a positive integer"),
-    addMemberId: z
-      .string()
-      .trim()
-      .nullable()
-      .optional()
-      .transform((v) => (v == null || v === "" ? undefined : v)),
-    removeMemberId: z
-      .string()
-      .trim()
-      .nullable()
-      .optional()
-      .transform((v) => (v == null || v === "" ? undefined : v)),
-    requestNotes: z
-      .string()
-      .trim()
-      .max(1000, "Notes must be 1000 characters or fewer")
-      .optional(),
-    // SRS §2.1 — Admin override (honored only when user is Admin)
-    forceAdd: z.boolean().optional(),
-    overrideReason: z.string().trim().max(500).optional(),
-    // SRS 2.1a — optional contact for this submission; stored in submissionMetadata only
-    email: memberContactEmailSchema,
-    phone: memberContactPhoneSchema,
-  })
-  .strict()
-  .transform((data) => ({
-    ...data,
-    email: data.email === "" ? undefined : data.email,
-    phone: data.phone === "" ? undefined : data.phone,
-  }))
-  .refine(
-    (data) => {
-      const hasAddMember = data.addMemberId && data.addMemberId.trim() !== "";
-      const hasRemoveMember =
-        data.removeMemberId && data.removeMemberId.trim() !== "";
-      return Boolean(hasAddMember) || Boolean(hasRemoveMember);
-    },
-    {
-      message:
-        "At least one action is required: either addMemberId or removeMemberId must be provided",
-    },
-  )
-  .refine(
-    (data) => Boolean(data.addMemberId?.trim()),
-    {
-      message:
-        "addMemberId is required; remove-only requests should contact an administrator",
-    },
-  );
 
 /**
  * An Exit Report's `exitReportedAt`, echoed back by the Admin's confirm or
@@ -442,84 +336,6 @@ export type RecordPetitionOutcomeData = z.infer<
   typeof recordPetitionOutcomeSchema
 >;
 
-// SRS 2.6 — List petition outcomes query (filter by petition outcome statuses)
-export const getPetitionOutcomesQuerySchema = z
-  .object({
-    termId: z.string().trim().min(1).optional(),
-    committeeListId: z.coerce.number().int().positive().optional(),
-    status: z
-      .enum(["ACTIVE", "PETITIONED_LOST", "PETITIONED_TIE"])
-      .optional(),
-  })
-  .strict();
-
-export type GetPetitionOutcomesQuery = z.infer<
-  typeof getPetitionOutcomesQuerySchema
->;
-
-// Fetch committee list query parameters validation schema
-export const fetchCommitteeListQuerySchema = z
-  .object({
-    cityTown: z.string().trim().min(1, "City/Town is required"),
-    legDistrict: z
-      .string()
-      .trim()
-      .transform((v) => (v === "" ? undefined : v))
-      .optional()
-      .refine(
-        (val) => {
-          if (val === undefined) return true;
-          const parsed = Number(val);
-          return Number.isInteger(parsed) && parsed > 0;
-        },
-        {
-          message:
-            "Legislative District must be a positive integer when provided",
-        },
-      ),
-    electionDistrict: z
-      .string()
-      .trim()
-      .regex(/^\d+$/, "Election District must contain only digits"),
-    // SRS 2.7 — include designation-weight summary payload when needed.
-    includeDesignationWeightSummary: z
-      .string()
-      .trim()
-      .optional()
-      .transform((v) => (v == null ? undefined : v.toLowerCase()))
-      .refine((v) => v == null || v === "true" || v === "false", {
-        message:
-          "includeDesignationWeightSummary must be 'true' or 'false' when provided",
-      })
-      .transform((v) => (v == null ? undefined : v === "true")),
-  })
-  .strict();
-
-// API Response types for committee operations (SRS §2.1 + §2.2)
-export type AddCommitteeResponse =
-  | {
-      success: true;
-      message: string;
-      idempotent?: true;
-      /** SRS §2.2 — Non-blocking warnings; frontend renders only server-returned warnings. */
-      warnings?: EligibilityWarning[];
-    }
-  | { success: false; error: string }
-  | {
-      success: false;
-      error: "INELIGIBLE";
-      reasons: IneligibilityReason[];
-    };
-
-export type CommitteeRequestResponse =
-  | {
-      success: true;
-      message: string;
-      /** SRS §2.2 — Non-blocking warnings. */
-      warnings?: EligibilityWarning[];
-    }
-  | { success: false; error: string };
-
 // --- Exit Reports (leader-feedback-2026-11 ticket 01) ---------------------------
 
 /**
@@ -531,15 +347,73 @@ export type CommitteeRequestResponse =
  * - a resignation: the date received and the method (SRS §6.5), and no reason;
  * - a removal: a reason, notes for Other, and no resignation details.
  */
+const exitReportFieldsShape = {
+  kind: z.nativeEnum(ExitReportKind, {
+    errorMap: () => ({ message: "Choose resignation or removal" }),
+  }),
+  removalReason: z.nativeEnum(RemovalReason).optional(),
+  removalNotes: z.string().trim().max(1000).optional(),
+  resignationDateReceived: isoDateString.optional(),
+  resignationMethod: z.nativeEnum(ResignationMethod).optional(),
+};
+
+/** The exit fields `reportExitDataSchema` / `replacementExitReportSchema` accept. */
+export type ExitReportFields = z.infer<z.ZodObject<typeof exitReportFieldsShape>>;
+
+/** Requires the chosen kind's details and rejects the other kind's fields. */
+function refineExitReportFields(data: ExitReportFields, ctx: z.RefinementCtx) {
+  if (data.kind === "RESIGNATION") {
+    if (data.resignationDateReceived === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Resignation date received is required",
+        path: ["resignationDateReceived"],
+      });
+    }
+    if (data.resignationMethod === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "How the resignation was received is required",
+        path: ["resignationMethod"],
+      });
+    }
+    if (data.removalReason !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "A resignation has no reason; use notes instead",
+        path: ["removalReason"],
+      });
+    }
+    return;
+  }
+  if (data.removalReason === undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Reason is required",
+      path: ["removalReason"],
+    });
+  } else if (data.removalReason === "OTHER" && (data.removalNotes ?? "") === "") {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Notes are required when reason is Other",
+      path: ["removalNotes"],
+    });
+  }
+  if (
+    data.resignationDateReceived !== undefined ||
+    data.resignationMethod !== undefined
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Date received and method apply only to a resignation",
+      path: ["kind"],
+    });
+  }
+}
+
 export const reportExitDataSchema = committeeMemberTargetSchema
   .extend({
-    kind: z.nativeEnum(ExitReportKind, {
-      errorMap: () => ({ message: "Choose resignation or removal" }),
-    }),
-    removalReason: z.nativeEnum(RemovalReason).optional(),
-    removalNotes: z.string().trim().max(1000).optional(),
-    resignationDateReceived: isoDateString.optional(),
-    resignationMethod: z.nativeEnum(ResignationMethod).optional(),
+    ...exitReportFieldsShape,
     /** Optional, resignations only (ticket 08): a letter PUT to staging. */
     letter: stagedLetterSchema.optional(),
   })
@@ -552,56 +426,133 @@ export const reportExitDataSchema = committeeMemberTargetSchema
         path: ["letter"],
       });
     }
-    if (data.kind === "RESIGNATION") {
-      if (data.resignationDateReceived === undefined) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Resignation date received is required",
-          path: ["resignationDateReceived"],
-        });
-      }
-      if (data.resignationMethod === undefined) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "How the resignation was received is required",
-          path: ["resignationMethod"],
-        });
-      }
-      if (data.removalReason !== undefined) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "A resignation has no reason; use notes instead",
-          path: ["removalReason"],
-        });
-      }
-      return;
-    }
-    if (data.removalReason === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Reason is required",
-        path: ["removalReason"],
-      });
-    } else if (data.removalReason === "OTHER" && (data.removalNotes ?? "") === "") {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Notes are required when reason is Other",
-        path: ["removalNotes"],
-      });
-    }
-    if (
-      data.resignationDateReceived !== undefined ||
-      data.resignationMethod !== undefined
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Date received and method apply only to a resignation",
-        path: ["kind"],
-      });
-    }
+    refineExitReportFields(data, ctx);
   });
 
+/**
+ * The outgoing member's exit on a replacement request (ticket 09): the same
+ * fields and rules as a standalone report, without the target (the request's
+ * `removeMemberId` names the member).
+ */
+export const replacementExitReportSchema = z
+  .object(exitReportFieldsShape)
+  .strict()
+  .superRefine(refineExitReportFields);
+
 export type ReportExitData = z.infer<typeof reportExitDataSchema>;
+
+export const REPLACEMENT_NEEDS_OUTGOING_EXIT_MESSAGE =
+  "A replacement needs the outgoing member's exit: whether they resigned or should be removed";
+
+/**
+ * A replacement must say how the outgoing member leaves: a new exit, or the
+ * pending report the requester saw. The request schema's refine and the
+ * route's runtime check both use this.
+ */
+export function replacementCarriesOutgoingExit(data: {
+  exitReport?: unknown;
+  existingExitReportedAt?: unknown;
+}): boolean {
+  return (
+    data.exitReport !== undefined || data.existingExitReportedAt !== undefined
+  );
+}
+
+// Leader request (SRS 1.2 — a Submission; with removeMemberId, a replacement).
+export const committeeRequestDataSchema = z
+  .object({
+    cityTown: z.string().trim().min(1, "City/Town is required"),
+    legDistrict: z.coerce
+      .number()
+      .int()
+      .optional()
+      .refine((val) => val === undefined || val > 0, {
+        message:
+          "Legislative District must be a positive integer when provided",
+      }),
+    electionDistrict: z.coerce
+      .number()
+      .int()
+      .positive("Election District must be a positive integer"),
+    addMemberId: z
+      .string()
+      .trim()
+      .nullable()
+      .optional()
+      .transform((v) => (v == null || v === "" ? undefined : v)),
+    removeMemberId: z
+      .string()
+      .trim()
+      .nullable()
+      .optional()
+      .transform((v) => (v == null || v === "" ? undefined : v)),
+    requestNotes: z
+      .string()
+      .trim()
+      .max(1000, "Notes must be 1000 characters or fewer")
+      .optional(),
+    // SRS §2.1 — Admin override (honored only when user is Admin)
+    forceAdd: z.boolean().optional(),
+    overrideReason: z.string().trim().max(500).optional(),
+    // SRS 2.1a — optional contact for this submission; stored in submissionMetadata only
+    email: memberContactEmailSchema,
+    phone: memberContactPhoneSchema,
+    /**
+     * Replacement only (ticket 09): the outgoing member's exit, filed as an
+     * Exit Report paired with this Submission.
+     */
+    exitReport: replacementExitReportSchema.optional(),
+    /**
+     * Replacement only: the outgoing member's pending report the requester
+     * saw. The replacement pairs with it instead of filing a second one; with
+     * `exitReport`, it also rewrites that report's fields.
+     */
+    existingExitReportedAt: exitReportedAtToken.optional(),
+  })
+  .strict()
+  .transform((data) => ({
+    ...data,
+    email: data.email === "" ? undefined : data.email,
+    phone: data.phone === "" ? undefined : data.phone,
+  }))
+  .refine(
+    (data) => {
+      const hasAddMember = data.addMemberId && data.addMemberId.trim() !== "";
+      const hasRemoveMember =
+        data.removeMemberId && data.removeMemberId.trim() !== "";
+      return Boolean(hasAddMember) || Boolean(hasRemoveMember);
+    },
+    {
+      message:
+        "At least one action is required: either addMemberId or removeMemberId must be provided",
+    },
+  )
+  .refine(
+    (data) => Boolean(data.addMemberId?.trim()),
+    {
+      message:
+        "addMemberId is required; remove-only requests should contact an administrator",
+    },
+  )
+  .refine(
+    (data) =>
+      data.removeMemberId !== undefined ||
+      (data.exitReport === undefined &&
+        data.existingExitReportedAt === undefined),
+    {
+      message: "An exit report is only for a replacement",
+      path: ["exitReport"],
+    },
+  )
+  .refine(
+    (data) =>
+      data.removeMemberId === undefined || replacementCarriesOutgoingExit(data),
+    {
+      message: REPLACEMENT_NEEDS_OUTGOING_EXIT_MESSAGE,
+      path: ["exitReport"],
+    },
+  );
+
 
 /** Admin rejects the pending Exit Report they saw; the note is optional. */
 export const rejectExitReportSchema = z
@@ -638,12 +589,8 @@ export type ExitInstructionsResponse = z.infer<
 export type CommitteeData = z.infer<typeof committeeDataSchema>;
 export type RemoveCommitteeData = z.infer<typeof removeCommitteeDataSchema>;
 export type ResignCommitteeData = z.infer<typeof resignCommitteeDataSchema>;
-export type CommitteeRequestData = z.infer<typeof committeeRequestDataSchema>;
 export type HandleCommitteeRequestData = z.infer<
   typeof handleCommitteeRequestDataSchema
->;
-export type FetchCommitteeListQuery = z.infer<
-  typeof fetchCommitteeListQuerySchema
 >;
 
 // ---------------------------------------------------------------------------
@@ -765,8 +712,11 @@ export const ROCHESTER_CITY = "ROCHESTER";
 
 /** Page size when `limit` is omitted. Sized so a single town fits in one page. */
 export const ROSTER_DEFAULT_LIMIT = 200;
-/** Hard ceiling on `limit`; larger values are rejected with 400. */
-export const ROSTER_MAX_LIMIT = 500;
+/**
+ * Hard ceiling on `limit`; larger values are rejected with 400. Above a whole
+ * county's committees (659 in 2026), so the workspace grid loads in one request.
+ */
+export const ROSTER_MAX_LIMIT = 1000;
 
 /** Empty string → undefined so `?legDistrict=` behaves like an omitted param. */
 const emptyToUndefined = (v: string) => (v === "" ? undefined : v);
@@ -840,7 +790,7 @@ export const rosterQuerySchema = z
 
 export type RosterQuery = z.infer<typeof rosterQuerySchema>;
 
-/** Present iff Admin (see the `includeContact` policy in the roster route). */
+/** Present iff Admin (the policy is `canSeeMemberContact` in `api/lib/committeeRead.ts`). */
 export const rosterContactSchema = z.object({
   email: z.string().nullable(),
   phone: z.string().nullable(),
@@ -1014,30 +964,6 @@ const detailVoterSchema = z.object({
 });
 
 /**
- * A SUBMITTED membership awaiting review. Leaders in jurisdiction see who was
- * submitted, when, and whom they would replace; the submitter's identity,
- * request notes, eligibility warnings and contact are Admin-only.
- */
-export const pendingMembershipSchema = detailVoterSchema.extend({
-  membershipId: z.string(),
-  submittedAt: z.string(),
-  /** true when the caller is the submitter (Leaders can recognise their own requests). */
-  isOwnSubmission: z.boolean(),
-  /** From `submissionMetadata.removeMemberId`; null when the request is a plain add. */
-  replacementFor: detailVoterSchema.nullable(),
-  /** Admin only. */
-  submittedBy: z.object({ id: z.string(), name: z.string().nullable() }).optional(),
-  /** Admin only — free text entered by the requester. */
-  requestNotes: z.string().optional(),
-  /** Admin only — SRS §2.2 warning snapshot at submission time. */
-  eligibilityWarnings: z.array(z.unknown()).optional(),
-  /** Admin only — `submissionMetadata` contact, falling back to the voter record. */
-  contact: rosterContactSchema.optional(),
-});
-
-export type PendingMembership = z.infer<typeof pendingMembershipSchema>;
-
-/**
  * A Leader's pending Exit Report on an ACTIVE member. Leaders in jurisdiction
  * see whom it is about, the kind, and when; the reporter's identity, the
  * reason, notes, and resignation details are Admin-only (like a Submission's
@@ -1054,6 +980,20 @@ export const pendingExitReportSchema = detailVoterSchema.extend({
   reportedAt: z.string(),
   /** true when the caller filed it. */
   isOwnReport: z.boolean(),
+  /**
+   * false for a report filed before its kind's details were required
+   * (SRS §6.5): it can't be confirmed, or accepted with a replacement, as it
+   * stands. A replacement must rewrite it instead of pairing with it as is.
+   */
+  complete: z.boolean(),
+  /**
+   * The pending candidate this report is the outgoing half of (a
+   * replacement), or null for a standalone report. Leader-visible, like a
+   * Submission's `replacementFor`.
+   */
+  replacement: detailVoterSchema
+    .extend({ membershipId: z.string() })
+    .nullable(),
   /** Admin only. */
   reportedBy: z.object({ id: z.string(), name: z.string().nullable() }).optional(),
   /** Admin only. */
@@ -1106,7 +1046,40 @@ export const letterViewQuerySchema = z
   })
   .strict();
 
-/** SRS 2.6 — one petition candidate as `/api/admin/petition-outcomes` lists it (Admin-only). */
+/**
+ * A SUBMITTED membership awaiting review. Leaders in jurisdiction see who was
+ * submitted, when, and whom they would replace; the submitter's identity,
+ * request notes, eligibility warnings and contact are Admin-only.
+ */
+export const pendingMembershipSchema = detailVoterSchema.extend({
+  membershipId: z.string(),
+  submittedAt: z.string(),
+  /** true when the caller is the submitter (Leaders can recognise their own requests). */
+  isOwnSubmission: z.boolean(),
+  /**
+   * The member a replacement takes the place of: the ACTIVE row whose Exit
+   * Report is paired with this Submission. Null for a plain add.
+   */
+  replacementFor: detailVoterSchema.nullable(),
+  /**
+   * The paired Exit Report on `replacementFor` (ticket 09), so the Pending tab
+   * shows a replacement as one item. The report also appears in
+   * `pendingExitReports`, with `replacement` naming this Submission.
+   */
+  replacementExitReport: pendingExitReportSchema.nullable(),
+  /** Admin only. */
+  submittedBy: z.object({ id: z.string(), name: z.string().nullable() }).optional(),
+  /** Admin only — free text entered by the requester. */
+  requestNotes: z.string().optional(),
+  /** Admin only — SRS §2.2 warning snapshot at submission time. */
+  eligibilityWarnings: z.array(z.unknown()).optional(),
+  /** Admin only — `submissionMetadata` contact, falling back to the voter record. */
+  contact: rosterContactSchema.optional(),
+});
+
+export type PendingMembership = z.infer<typeof pendingMembershipSchema>;
+
+/** SRS 2.6 — one petition candidate in the committee detail's `petitionContext` (Admin-only). */
 export const petitionOutcomeContextSchema = z.object({
   id: z.string(),
   voterRecordId: z.string(),
@@ -1239,6 +1212,8 @@ export const historyEventSchema = z.discriminatedUnion("kind", [
     reason: z.nativeEnum(RemovalReason).optional(),
     /** Admin only. */
     notes: z.string().optional(),
+    /** Admin only — the candidate accepted in their place (a replacement). */
+    replacedBy: historyMemberSchema.optional(),
   }),
   z.object({
     ...historyEventBase,

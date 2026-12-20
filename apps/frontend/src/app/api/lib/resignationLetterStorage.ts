@@ -29,6 +29,7 @@ import {
   getPresignedReadUrl,
   getPresignedSizedUploadUrl,
   headObject,
+  ON_DEMAND_READ_URL_TTL_SECONDS,
   readObjectPrefix,
 } from "~/lib/s3Utils";
 import {
@@ -48,7 +49,6 @@ import {
 } from "~/lib/resignationLetter";
 
 const UPLOAD_URL_TTL_SECONDS = 5 * 60;
-const READ_URL_TTL_SECONDS = 5 * 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A presigned PUT into the membership's staging prefix for one file. */
@@ -170,7 +170,7 @@ export async function discardPromotedLetter(
 export async function letterReadUrl(letter: ResignationLetter): Promise<string> {
   const disposition = letterDisposition(letter.contentType);
   const name = letter.fileName.replace(/["\\\r\n]/g, "");
-  return getPresignedReadUrl(letter.key, READ_URL_TTL_SECONDS, {
+  return getPresignedReadUrl(letter.key, ON_DEMAND_READ_URL_TTL_SECONDS, {
     contentType: letter.contentType,
     contentDisposition: `${disposition}; filename="${name}"`,
   });

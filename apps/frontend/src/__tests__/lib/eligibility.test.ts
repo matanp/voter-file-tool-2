@@ -11,6 +11,7 @@ import {
   createMockCommittee,
   DEFAULT_ACTIVE_TERM_ID,
   getMembershipMock,
+  stubActiveMemberCount,
 } from "../utils/testUtils";
 
 function setupGovernanceConfig(overrides: {
@@ -73,7 +74,7 @@ describe("validateEligibility", () => {
     it("returns NOT_REGISTERED when voter record does not exist", async () => {
       setupNoVoter();
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(false);
       expect(result.hardStops).toEqual(["NOT_REGISTERED"]);
@@ -88,7 +89,7 @@ describe("validateEligibility", () => {
       getMembershipMock(prismaMock).count.mockResolvedValue(0);
       getMembershipMock(prismaMock).findFirst.mockResolvedValue(null);
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(false);
       expect(result.hardStops).toContain("PARTY_MISMATCH");
@@ -105,7 +106,7 @@ describe("validateEligibility", () => {
         latestRecordEntryNumber: 1,
       });
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(true);
       expect(result.hardStops).not.toContain("PARTY_MISMATCH");
@@ -120,7 +121,7 @@ describe("validateEligibility", () => {
       getMembershipMock(prismaMock).count.mockResolvedValue(0);
       getMembershipMock(prismaMock).findFirst.mockResolvedValue(null);
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(false);
       expect(result.hardStops).toContain("ASSEMBLY_DISTRICT_MISMATCH");
@@ -133,7 +134,7 @@ describe("validateEligibility", () => {
       getMembershipMock(prismaMock).count.mockResolvedValue(0);
       getMembershipMock(prismaMock).findFirst.mockResolvedValue(null);
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(false);
       expect(result.hardStops).toContain("ASSEMBLY_DISTRICT_MISMATCH");
@@ -145,7 +146,7 @@ describe("validateEligibility", () => {
       getMembershipMock(prismaMock).count.mockResolvedValue(0);
       getMembershipMock(prismaMock).findFirst.mockResolvedValue(null);
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(true);
       expect(result.hardStops).not.toContain("ASSEMBLY_DISTRICT_MISMATCH");
@@ -164,7 +165,7 @@ describe("validateEligibility", () => {
         latestRecordEntryNumber: 1,
       });
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(true);
       expect(result.hardStops).not.toContain("ASSEMBLY_DISTRICT_MISMATCH");
@@ -192,7 +193,7 @@ describe("validateEligibility", () => {
         }),
       );
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(true);
       expect(result.hardStops).toEqual([]);
@@ -207,10 +208,88 @@ describe("validateEligibility", () => {
       getMembershipMock(prismaMock).count.mockResolvedValue(4);
       getMembershipMock(prismaMock).findFirst.mockResolvedValue(null);
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(false);
       expect(result.hardStops).toContain("CAPACITY");
+    });
+
+    describe("replacements", () => {
+      const OUTGOING_ID = "membership-outgoing-1";
+
+      beforeEach(() => {
+        setupVoter({ party: "DEM", stateAssmblyDistrict: "1" });
+        setupCommitteeList();
+        setupCrosswalk("1");
+        getMembershipMock(prismaMock).findFirst.mockResolvedValue(null);
+      });
+
+      it("doesn't stop a replacement on a full committee (4/4)", async () => {
+        stubActiveMemberCount(prismaMock, 4, OUTGOING_ID);
+
+        const result = await validateEligibility(
+          voterId,
+          committeeListId,
+          termId,
+          OUTGOING_ID,
+        );
+
+        expect(result.eligible).toBe(true);
+        expect(result.hardStops).toEqual([]);
+      });
+
+      it("doesn't raise CAPACITY for a replacement when it is non-overridable", async () => {
+        setupGovernanceConfig({ nonOverridableIneligibilityReasons: ["CAPACITY"] });
+        stubActiveMemberCount(prismaMock, 4, OUTGOING_ID);
+
+        const result = await validateEligibility(
+          voterId,
+          committeeListId,
+          termId,
+          OUTGOING_ID,
+        );
+
+        expect(result.hardStops).toEqual([]);
+      });
+
+      it("stops a replacement on an over-full committee (5/4)", async () => {
+        stubActiveMemberCount(prismaMock, 5, OUTGOING_ID);
+
+        const result = await validateEligibility(
+          voterId,
+          committeeListId,
+          termId,
+          OUTGOING_ID,
+        );
+
+        expect(result.hardStops).toEqual(["CAPACITY"]);
+      });
+
+      it("stops a replacement of someone who isn't an active member here (4/4)", async () => {
+        stubActiveMemberCount(prismaMock, 4, OUTGOING_ID);
+
+        const result = await validateEligibility(
+          voterId,
+          committeeListId,
+          termId,
+          "membership-elsewhere",
+        );
+
+        expect(result.hardStops).toEqual(["CAPACITY"]);
+      });
+
+      it("stops a plain add on the same full committee (4/4)", async () => {
+        stubActiveMemberCount(prismaMock, 4, OUTGOING_ID);
+
+        const result = await validateEligibility(
+          voterId,
+          committeeListId,
+          termId,
+          null,
+        );
+
+        expect(result.hardStops).toEqual(["CAPACITY"]);
+      });
     });
   });
 
@@ -224,7 +303,7 @@ describe("validateEligibility", () => {
         id: "other-membership-id",
       } as never);
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(false);
       expect(result.hardStops).toContain("ALREADY_IN_ANOTHER_COMMITTEE");
@@ -243,7 +322,7 @@ describe("validateEligibility", () => {
         latestRecordEntryNumber: 1,
       });
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(true);
       expect(result.hardStops).toEqual([]);
@@ -268,7 +347,7 @@ describe("validateEligibility", () => {
         latestRecordEntryNumber: 2,
       });
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(true);
       expect(
@@ -291,7 +370,7 @@ describe("validateEligibility", () => {
         latestRecordEntryNumber: 1,
       });
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(true);
       expect(result.warnings.filter((w) => w.code === "POSSIBLY_INACTIVE")).toHaveLength(0);
@@ -312,7 +391,7 @@ describe("validateEligibility", () => {
         latestRecordEntryNumber: 1,
       });
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(true);
       expect(
@@ -338,7 +417,7 @@ describe("validateEligibility", () => {
         latestRecordEntryNumber: 1,
       });
 
-      const result = await validateEligibility(voterId, committeeListId, termId);
+      const result = await validateEligibility(voterId, committeeListId, termId, null);
 
       expect(result.eligible).toBe(true);
       expect(
@@ -360,7 +439,7 @@ describe("validateEligibility", () => {
       getMembershipMock(prismaMock).findFirst.mockResolvedValue(null);
       setupGovernanceConfig({ nonOverridableIneligibilityReasons: [] }); // PARTY is overridable
 
-      const result = await validateEligibility(voterId, committeeListId, termId, {
+      const result = await validateEligibility(voterId, committeeListId, termId, null, {
         forceAdd: true,
         overrideReason: "Executive Committee approved",
       });
@@ -380,7 +459,7 @@ describe("validateEligibility", () => {
         nonOverridableIneligibilityReasons: ["PARTY_MISMATCH" as IneligibilityReason],
       });
 
-      const result = await validateEligibility(voterId, committeeListId, termId, {
+      const result = await validateEligibility(voterId, committeeListId, termId, null, {
         forceAdd: true,
         overrideReason: "Reason",
       });
@@ -398,7 +477,7 @@ describe("validateEligibility", () => {
       getMembershipMock(prismaMock).findFirst.mockResolvedValue(null);
       setupGovernanceConfig({ nonOverridableIneligibilityReasons: [] });
 
-      const result = await validateEligibility(voterId, committeeListId, termId, {
+      const result = await validateEligibility(voterId, committeeListId, termId, null, {
         forceAdd: true,
         overrideReason: "",
       });

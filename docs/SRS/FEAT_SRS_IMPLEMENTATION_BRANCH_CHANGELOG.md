@@ -137,7 +137,7 @@ Fix each item **or** document signed product acceptance that the current behavio
 | --- | --- | --- | --- |
 | **P1-requestAdd-scope** | `requestAdd` Leader + jurisdiction scope | Open | [`fix-plans/01-requestadd-leader-jurisdiction-scope.md`](fix-plans/01-requestadd-leader-jurisdiction-scope.md) |
 | **P1-admin-direct-add** | Admin direct activation vs exec confirmation | Open | [`fix-plans/02-admin-direct-add-exec-confirmation.md`](fix-plans/02-admin-direct-add-exec-confirmation.md) |
-| **P1-replacement-full** | Replacement CAPACITY on full committees | Open (UI partial in `384226e`) | [`tickets/P1-replacement-workflow-full-committee-fix.md`](tickets/P1-replacement-workflow-full-committee-fix.md) |
+| **P1-replacement-full** | Replacement CAPACITY on full committees | Superseded by leader-feedback-2026-12-07/01 | [`tickets/P1-replacement-workflow-full-committee-fix.md`](tickets/P1-replacement-workflow-full-committee-fix.md) |
 
 ### P2 follow-ups
 
