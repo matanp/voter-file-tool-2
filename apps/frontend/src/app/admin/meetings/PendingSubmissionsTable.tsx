@@ -55,7 +55,7 @@ function candidateName({ voterRecord: v }: MeetingSubmission): string {
 }
 
 function committeeLabel({ committeeList: c }: MeetingSubmission): string {
-  return `${c.cityTown} ED ${String(c.electionDistrict)}, Leg ${String(c.legDistrict)}`;
+  return `${c.cityTown} · ED ${String(c.electionDistrict)} · Leg ${String(c.legDistrict)}`;
 }
 
 /**
@@ -85,6 +85,25 @@ function failureLine(
   return s?.replaces
     ? `${who}: ${why}, so the request was rejected. ${s.replaces.name}'s exit report is still pending.`
     : `${who}: ${why}, so the request was rejected.`;
+}
+
+/** Failures shown in the toast before "and N more", so it fits on screen. */
+const SHOWN_FAILURES = 5;
+
+function failureSummary(
+  failures: DecisionResult[],
+  all: MeetingSubmission[],
+): string {
+  const lines = failures
+    .slice(0, SHOWN_FAILURES)
+    .map((f) => failureLine(f, all));
+  const more = failures.length - SHOWN_FAILURES;
+  if (more > 0) {
+    lines.push(
+      `And ${String(more)} more; the list shows which requests are still pending.`,
+    );
+  }
+  return lines.join(" ");
 }
 
 interface PendingSubmissionsTableProps {
@@ -164,9 +183,7 @@ export function PendingSubmissionsTable({
             succeeded > 0
               ? `${String(succeeded)} decision(s) processed, ${String(failures.length)} failed`
               : `${String(failures.length)} decision(s) failed`,
-          description: failures
-            .map((f) => failureLine(f, submissions ?? []))
-            .join(" "),
+          description: failureSummary(failures, submissions ?? []),
           variant: "destructive",
         });
       }
@@ -377,11 +394,7 @@ export function PendingSubmissionsTable({
                 <TableCell className="font-mono text-xs">
                   {s.voterRecord.VRCNUM}
                 </TableCell>
-                <TableCell>
-                  {s.committeeList.cityTown} · ED{" "}
-                  {s.committeeList.electionDistrict} · Leg{" "}
-                  {s.committeeList.legDistrict}
-                </TableCell>
+                <TableCell>{committeeLabel(s)}</TableCell>
                 <TableCell>{formatInstantDateNumeric(s.submittedAt)}</TableCell>
                 <TableCell>
                   <Input
@@ -412,6 +425,7 @@ export function PendingSubmissionsTable({
         }}
       >
         <DialogContent
+          hideClose={decisionMutation.loading}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             focusAfterDialog.current?.focus();
