@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
 // Self-hosted Inter (offline-friendly; replaces next/font/google network fetch).
@@ -48,7 +48,15 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
                   <Header dbBadge={<DbConnectionBadge />} />
                 </header>
                 <main className="min-h-screen bg-background max-sm:pb-[var(--toast-inset,0px)] font-sans antialiased">
-                  {children}
+                  {/* Works around a React bug. `children` isn't ready until
+                      the script for app/error.tsx loads. React then retries the
+                      element around it, and a retried <main> loses its place
+                      (error #418). A Fragment retries safely, but needs a key:
+                      the server drops Fragments without one. Any layout with an
+                      error.tsx beside it needs this if {children} is inside an
+                      element. Remove on Next 16.2+, which has the fix
+                      (facebook/react#35494). */}
+                  <Fragment key="page">{children}</Fragment>
                   <SpeedInsights />
                 </main>
                 <Toaster />
