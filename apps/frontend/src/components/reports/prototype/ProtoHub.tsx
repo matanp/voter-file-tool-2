@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check, ChevronLeft, ChevronRight, Download, ExternalLink, Eye, FileSpreadsheet,
   FileText, Globe, Loader2, Lock, MoreHorizontal, Pencil, RotateCw, Trash2, X, XCircle,
+  ClipboardPen, History, Scale, UserRoundX, Users,
 } from "lucide-react";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Button } from "~/components/ui/button";
@@ -266,7 +267,7 @@ function Row({ report: r, compact, selected, editing, onEdit, onReopen, onOpen, 
         {editing ? <Pencil className="h-4 w-4 text-foreground" aria-hidden />
           : r.status === "FAILED" ? <XCircle className="h-4 w-4 text-danger-solid" aria-hidden />
           : r.status === "PROCESSING" ? <Loader2 className="h-4 w-4 animate-spin text-info-solid" aria-hidden />
-          : <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />}
+          : <RowIcon report={r} icon={Icon} />}
       </span>
       {editing ? (
         <RenameField report={r} draft={draft} onCancel={() => { setDraft(null); done(); }}
@@ -338,6 +339,22 @@ function Row({ report: r, compact, selected, editing, onEdit, onReopen, onOpen, 
   );
 }
 
+/** icons=gray | format (PDF / spreadsheet) | type (one icon and tint per report type) */
+const TYPE_LOOK: Partial<Record<HubReport["reportType"], [typeof Globe, string]>> = {
+  CommitteeReport: [Users, "bg-blue-50 text-blue-700"],
+  SignInSheet: [ClipboardPen, "bg-violet-50 text-violet-700"],
+  DesignationWeightSummary: [Scale, "bg-amber-50 text-amber-700"],
+  VacancyReport: [UserRoundX, "bg-teal-50 text-teal-700"],
+  ChangesReport: [History, "bg-pink-50 text-pink-700"],
+};
+function RowIcon({ report, icon: I }: { report: HubReport; icon: typeof Globe }) {
+  const look = useSearchParams().get("icons") ?? "type";
+  if (look === "format") return <I className={cn("h-4 w-4", report.fileType === "XLSX" ? "text-emerald-600" : "text-blue-600")} aria-hidden />;
+  const [T, tint] = TYPE_LOOK[report.reportType] ?? [I, "bg-slate-100 text-slate-600"];
+  if (look === "type") return <span className={cn("grid h-6 w-6 place-items-center rounded", tint)}><T className="h-3.5 w-3.5" aria-hidden /></span>;
+  return <I className="h-4 w-4 text-muted-foreground" aria-hidden />;
+}
+
 function MenuIcon({ icon: I }: { icon: typeof Globe }) {
   return <I className="mr-2 h-4 w-4 text-muted-foreground" aria-hidden />;
 }
@@ -403,8 +420,9 @@ function FirstReport() {
 
 function Switcher({ mode, scenario, undo, fail }: { mode: Mode; scenario: Scenario; undo: string; fail: boolean }) {
   const router = useRouter();
+  const useIcons = useSearchParams().get("icons") ?? "type";
   const go = (c: Record<string, string>) =>
-    router.replace(`/reports?${new URLSearchParams({ proto: mode, data: scenario, undo, fail: fail ? "1" : "0", ...c }).toString()}`);
+    router.replace(`/reports?${new URLSearchParams({ icons: useIcons, proto: mode, data: scenario, undo, fail: fail ? "1" : "0", ...c }).toString()}`);
   const group = (key: string, values: readonly string[], current: string) => (
     <span className="flex items-center gap-1"><b className="font-normal opacity-60">{key}</b>
       {values.map((v) => <button key={v} type="button" onClick={() => go({ [key]: v })} className={cn("rounded-full px-2 py-0.5", v === current ? "bg-white text-black" : "hover:bg-white/20")}>{v}</button>)}
@@ -412,7 +430,7 @@ function Switcher({ mode, scenario, undo, fail }: { mode: Mode; scenario: Scenar
   );
   return (
     <div className="fixed bottom-3 left-1/2 z-[60] flex w-max max-w-[95vw] -translate-x-1/2 flex-wrap justify-center gap-x-4 gap-y-1 rounded-2xl bg-purple-900 px-4 py-2 text-xs text-white shadow-lg">
-      {group("proto", MODES, mode)}{group("data", SCENARIOS, scenario)}{group("undo", ["row", "toast"], undo)}{group("fail", ["0", "1"], fail ? "1" : "0")}
+      {group("proto", MODES, mode)}{group("data", SCENARIOS, scenario)}{group("undo", ["row", "toast"], undo)}{group("fail", ["0", "1"], fail ? "1" : "0")}{group("icons", ["gray", "format", "type"], useIcons)}
     </div>
   );
 }
