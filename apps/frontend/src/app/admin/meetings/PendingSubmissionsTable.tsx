@@ -22,6 +22,7 @@ import {
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
+import { parseApiResponse, readableErrorMessage } from "~/lib/apiError";
 
 type Submission = {
   id: string;
@@ -88,8 +89,9 @@ export function PendingSubmissionsTable({
         const res = await fetch(
           `/api/admin/meetings/${meetingId}/submissions`,
         );
-        if (!res.ok) throw new Error("Failed to fetch submissions");
-        const data = (await res.json()) as { submissions: Submission[] };
+        const data = (await parseApiResponse(res)) as {
+          submissions: Submission[];
+        };
         if (!cancelled) {
           setSubmissions(data.submissions);
         }
@@ -97,8 +99,7 @@ export function PendingSubmissionsTable({
         if (!cancelled) {
           toast({
             title: "Couldn't load submissions",
-            description:
-              err instanceof Error ? err.message : "Failed to load submissions",
+            description: readableErrorMessage(err),
             variant: "destructive",
           });
         }
@@ -148,7 +149,7 @@ export function PendingSubmissionsTable({
     onError: (err: Error) => {
       toast({
         title: "Couldn't process the decisions",
-        description: err.message,
+        description: readableErrorMessage(err),
         variant: "destructive",
       });
     },

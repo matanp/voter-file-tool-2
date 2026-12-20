@@ -26,6 +26,7 @@ import {
   DialogFooter,
 } from "~/components/ui/dialog";
 import { track } from "~/lib/analytics";
+import { readableErrorMessage } from "~/lib/apiError";
 
 type CommitteeListWithSeats = {
   id: number;
@@ -97,7 +98,7 @@ export function PetitionOutcomesClient({
     onError: (err: Error) => {
       toast({
         title: "Couldn't record the outcome",
-        description: err.message,
+        description: readableErrorMessage(err),
         variant: "destructive",
       });
     },

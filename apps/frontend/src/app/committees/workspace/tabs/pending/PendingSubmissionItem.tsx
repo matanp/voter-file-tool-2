@@ -31,6 +31,7 @@ import type {
 import { MeetingPicker } from "../../meetings/MeetingPicker";
 import type { MeetingOptions } from "../../meetings/useMeetingOptions";
 import { PendingExitReportItem } from "./PendingExitReportItem";
+import { ApiError, readableErrorMessage } from "~/lib/apiError";
 
 export type PendingDecision = "accept" | "reject";
 
@@ -38,10 +39,6 @@ type HandleRequestPayload = {
   membershipId: string;
   acceptOrReject: PendingDecision;
   meetingRecordId?: string;
-};
-
-type ApiError = Error & {
-  apiErrorBody?: { error?: string; reasons?: string[] };
 };
 
 export type PendingSubmissionItemProps = {
@@ -76,12 +73,11 @@ export function warningText(warning: unknown): string {
   return typeof warning === "string" ? warning : "Unrecognized warning";
 }
 
-function decisionError(err: ApiError, decision: PendingDecision): string {
-  const body = err.apiErrorBody;
-  if (body?.error === "INELIGIBLE") {
-    return `Cannot accept: ${getIneligibilityMessages(body.reasons).join(" ")}`;
+function decisionError(err: unknown, decision: PendingDecision): string {
+  if (err instanceof ApiError && err.body?.error === "INELIGIBLE") {
+    return `Cannot accept: ${getIneligibilityMessages(err.body.reasons).join(" ")}`;
   }
-  return `Could not ${decision}: ${err.message || "Something went wrong."}`;
+  return `Could not ${decision}: ${readableErrorMessage(err, "Something went wrong.")}`;
 }
 
 function submittedByText(s: PendingMembership, canDecide: boolean): string {
@@ -127,7 +123,7 @@ export function PendingSubmissionItem({
       setDecided(decision);
       onDecided(submission, decision);
     } catch (err) {
-      setError(decisionError(err as ApiError, decision));
+      setError(decisionError(err, decision));
     } finally {
       setInFlight(null);
     }

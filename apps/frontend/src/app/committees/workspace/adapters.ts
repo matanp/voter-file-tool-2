@@ -748,7 +748,7 @@ async function postJson(
       error_code: errorCode(failure?.error, response.status),
       http_status: response.status,
     });
-    // A validation 422 (`validateRequest`) names its fields; keep the first message of each.
+    // A validation 422 (`readJson`) names its fields; keep the first message of each.
     const fieldErrors = firstFieldErrors(json);
     return {
       ok: false,

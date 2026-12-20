@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { parseApiResponse, readableErrorMessage } from "~/lib/apiError";
 
 interface UseFileUploadConfig {
   endpoint: string;
@@ -61,12 +62,7 @@ export function useFileUpload({
         }),
       });
 
-      if (!response.ok) {
-        const errorData = (await response.json()) as { error?: string };
-        throw new Error(errorData.error ?? "Failed to get upload URL");
-      }
-
-      const { uploadUrl, fileKey: key } = (await response.json()) as {
+      const { uploadUrl, fileKey: key } = (await parseApiResponse(response)) as {
         uploadUrl: string;
         fileKey: string;
       };
@@ -84,9 +80,7 @@ export function useFileUpload({
       setFileKey(key);
       return key;
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "An unexpected error occurred";
-      setError(message);
+      setError(readableErrorMessage(err, "Couldn't upload the file. Please try again."));
       throw err;
     } finally {
       setIsUploading(false);
