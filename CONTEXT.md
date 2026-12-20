@@ -82,6 +82,10 @@ _Avoid_: date (unqualified), day, timestamp
 A specific moment, the same moment everywhere. When a record was created, when an audit entry was written, when a submission arrived. Distinct from a Calendar Date: an Instant answers "when did this happen", a Calendar Date answers "which day is this".
 _Avoid_: timestamp, datetime, date (unqualified)
 
+**App Time Zone**:
+The zone an Instant's day and time are shown in: the county party's, not the viewer's. Everyone sees a submission on the same day wherever they are, and the server prints the same day the browser does.
+_Avoid_: local time, user time zone, server time
+
 **Election Date**:
 The Calendar Date an election is held on. Held as a Reference List, chosen when generating a
 petition, and printed onto the petition itself.
