@@ -18,7 +18,7 @@
       "Bash(git branch --delete *)",
       "Bash(git worktree remove .claude/worktrees/*)",
       "Bash(git worktree remove ../voter-file-tool-*)",
-      "Bash(docker exec vft-postgres-1 sh -c 'dropdb -U \"$POSTGRES_USER\" \"$1\"' _ *)",
+      "Bash(docker exec vft-postgres-1 sh -c 'dropdb -U \"$POSTGRES_USER\" \"$1\"' _ *_test)",
 
       "WebSearch"
     ],
@@ -30,7 +30,6 @@
       "Bash(git push * -f *)",
       "Bash(git push -f *)",
       "Bash(git push * +*)",
-      "Bash(git push * :*)",
       "Bash(git push *--delete*)",
       "Bash(git push * -d *)",
       "Bash(git push *--no-verify*)",
@@ -74,8 +73,6 @@
       "Bash(git push *+main *)",
       "Bash(git push *refs/heads/main)",
       "Bash(git push *refs/heads/main *)",
-      "Bash(git push * HEAD)",
-      "Bash(git push * HEAD *)",
       "Bash(git push *--all*)",
       "Bash(git push *--mirror*)",
 
