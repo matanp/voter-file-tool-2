@@ -22,6 +22,7 @@ import {
   getMeetingRecordMock,
   setupEligibilityPass,
   setupMembershipAuditSubjectMocks,
+  stubActiveMemberCount,
   stubMembershipRows,
   resolvesTo,
   createAuthTestSuite,
@@ -369,9 +370,7 @@ describe("/api/committee/handleRequest", () => {
       );
       mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
-      getMembershipMock(prismaMock).count
-        .mockResolvedValueOnce(3) // validateEligibility: under capacity
-        .mockResolvedValue(4); // tx: at capacity (replacement frees one)
+      stubActiveMemberCount(prismaMock, 4, "membership-target-id-002");
       stubMembershipRows(prismaMock, [
         submittedMembership,
         replacementTargetMembership,

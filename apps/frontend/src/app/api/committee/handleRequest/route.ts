@@ -7,6 +7,7 @@ import { meetingRecordExists } from "~/app/api/lib/meetingRecords";
 import { getGovernanceConfig } from "~/app/api/lib/committeeValidation";
 import {
   confirmSubmittedMembership,
+  findReplacedMembershipId,
   membershipDecisionError,
   membershipDecisionFailureFromError,
   rejectSubmittedMembership,
@@ -86,6 +87,7 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
         membership.voterRecordId,
         membership.committeeListId,
         membership.termId,
+        await findReplacedMembershipId(membershipId),
         eligibilityOptions,
       );
 

@@ -179,6 +179,7 @@ async function handleCommitteeDiscrepancyHandler(
               discrepancy.committee.id,
               discrepancy.committee.termId,
               config!.maxSeatsPerLted,
+              null,
               tx,
             )
           ) {

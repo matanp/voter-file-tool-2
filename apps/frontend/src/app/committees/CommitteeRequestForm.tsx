@@ -212,6 +212,9 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
     const params = new URLSearchParams({
       voterRecordId: requestAddMember.VRCNUM,
       committeeListId: String(committeeListId),
+      ...(requestRemoveMember
+        ? { removeMemberId: requestRemoveMember.VRCNUM }
+        : {}),
     });
 
     void fetch(`/api/committee/eligibility?${params.toString()}`, {
@@ -251,6 +254,7 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
   }, [
     requestAddMember,
     requestAddMember?.VRCNUM,
+    requestRemoveMember,
     committeeListId,
     city,
     legDistrict,
@@ -477,6 +481,7 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
                 preflight={preflight}
                 loading={preflightLoading}
                 error={preflightError}
+                isReplacement={isReplacementRequest}
               />
             )}
             {submissionFailureMessages != null && (

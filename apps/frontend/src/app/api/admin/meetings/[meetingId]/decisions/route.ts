@@ -18,6 +18,7 @@ import { validateRequest } from "~/app/api/lib/validateRequest";
 import { getGovernanceConfig } from "~/app/api/lib/committeeValidation";
 import {
   confirmSubmittedMembership,
+  findReplacedMembershipId,
   membershipDecisionError,
   membershipDecisionFailureFromError,
   rejectSubmittedMembership,
@@ -137,6 +138,7 @@ async function bulkDecisionsHandler(
             membership.voterRecordId,
             membership.committeeListId,
             membership.termId,
+            await findReplacedMembershipId(membershipId, tx),
           );
           if (eligibility.validationError) {
             decisionResults.push({

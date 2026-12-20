@@ -29,6 +29,7 @@ import {
   jsonLacking,
   resolvesTo,
   setupMembershipAuditSubjectMocks,
+  stubActiveMemberCount,
   stubMembershipRows,
 } from "../../utils/testUtils";
 import { CLEARED_LETTER_FIELDS } from "~/lib/resignationLetter";
@@ -248,6 +249,45 @@ describe("membershipConfirmation", () => {
       expect(result).toEqual({ kind: "notSubmitted" });
     });
 
+    it.each([
+      ["accepted", "ACTIVE"],
+      ["rejected", "REJECTED"],
+    ] as const)(
+      "returns notSubmitted and writes nothing when the candidate was %s while this waited for the lock",
+      async (_case, status) => {
+        // A full committee and no pairing left: what a second accept sees once
+        // the first has seated the candidate.
+        stubActiveMemberCount(prismaMock, 4);
+        prismaMock.committeeMembership.findUnique.mockImplementation((args) =>
+          resolvesTo<CommitteeMembership | null>(
+            args.where.id !== MEMBERSHIP_ID
+              ? null
+              : rawQueryMock("$queryRaw").mock.calls.length === 0
+                ? candidate()
+                : candidate({ status }),
+          ),
+        );
+
+        expect(await confirm()).toEqual({ kind: "notSubmitted" });
+        expect(prismaMock.committeeMembership.update).not.toHaveBeenCalled();
+        expect(prismaMock.committeeMembership.updateMany).not.toHaveBeenCalled();
+        expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalled();
+      },
+    );
+
+    it("locks the candidate's row after the committee's, before re-reading it", async () => {
+      stubMemberships([candidate()]);
+      stubActiveMemberCount(prismaMock, 2);
+
+      await confirm();
+
+      const locks = rawQueryMock("$queryRaw")
+        .mock.calls.map((call: unknown[]) => (call[0] as TemplateStringsArray).join("?"))
+        .filter((sql) => sql.includes("FOR UPDATE"));
+      expect(locks[0]).toContain('"CommitteeList"');
+      expect(locks[1]).toContain('"CommitteeMembership"');
+    });
+
     it("returns anotherCommittee when voter is ACTIVE elsewhere", async () => {
       stubMemberships([candidate()]);
       prismaMock.committeeMembership.findFirst.mockResolvedValue(
@@ -311,7 +351,7 @@ describe("membershipConfirmation", () => {
 
     it("accepts replacement at capacity when replacement frees a seat (1.R.14)", async () => {
       stubMemberships([candidate(), pairedOutgoing()]);
-      prismaMock.committeeMembership.count.mockResolvedValue(4);
+      stubActiveMemberCount(prismaMock, 4, OUTGOING_ID);
 
       expect(await confirm()).toEqual({ kind: "accepted" });
       expect(prismaMock.committeeMembership.update).toHaveBeenCalledWith(
@@ -435,8 +475,8 @@ describe("membershipConfirmation", () => {
 
     it("keeps the paired report pending, unpaired, when capacity auto-rejects the candidate", async () => {
       stubMemberships([candidate(), pairedOutgoing()]);
-      // Overfull: even with the outgoing seat counted free, no room.
-      prismaMock.committeeMembership.count.mockResolvedValue(6);
+      // Over-full (5/4): even without the outgoing member, no room.
+      stubActiveMemberCount(prismaMock, 5, OUTGOING_ID);
 
       expect(await confirm()).toEqual({ kind: "atCapacity" });
       expect(prismaMock.committeeMembership.updateMany).toHaveBeenCalledTimes(1);
