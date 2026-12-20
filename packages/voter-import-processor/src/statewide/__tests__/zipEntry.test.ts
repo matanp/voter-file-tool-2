@@ -66,6 +66,11 @@ describe("connectionTarget", () => {
     expect(connectionTarget("postgresql://u:p@localhost/db?hostaddr=10.1.2.3").local).toBe(false);
   });
 
+  it("flags a pooled Neon host", () => {
+    expect(connectionTarget("postgresql://u:p@ep-x-123-pooler.us-east-2.aws.neon.tech/db").pooled).toBe(true);
+    expect(connectionTarget("postgresql://u:p@ep-x-123.us-east-2.aws.neon.tech/db").pooled).toBe(false);
+  });
+
   it("names the target without the credentials", () => {
     expect(connectionTarget("postgresql://u:secret@localhost/db").host).toBe("localhost/db");
   });

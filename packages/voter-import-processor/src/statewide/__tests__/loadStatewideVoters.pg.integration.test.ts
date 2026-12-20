@@ -273,6 +273,7 @@ describePg("loadStatewideVoters", () => {
     await load([voter({ countyvrnumber: "KEEP" })]);
     // A blank VRCNUM violates NOT NULL partway through the transaction.
     await expect(load([voter(), voter({ countyvrnumber: "" })])).rejects.toThrow(/not-null/);
+    await expect(load([voter(), voter({ sboeid: "  " })])).rejects.toThrow(/not-null/);
     const { rows } = await client.query(`SELECT "VRCNUM" FROM "StatewideVoter"`);
     expect(rows).toEqual([{ VRCNUM: "KEEP" }]);
     expect(await structure()).toEqual(before);

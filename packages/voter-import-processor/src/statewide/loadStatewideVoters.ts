@@ -130,7 +130,8 @@ async function loadUnderLock(
         await pipeline(source, copy);
         return copy.rowCount;
       } finally {
-        await client.query("SET client_encoding = 'UTF8'");
+        // Swallowed so a broken connection reports the COPY's own error, not this one.
+        await client.query("SET client_encoding = 'UTF8'").catch(() => {});
       }
     });
     log(`rows staged: ${rowsStaged}`);
@@ -153,7 +154,11 @@ async function loadUnderLock(
     log(`rows loaded: ${rowsLoaded}`);
 
     await client.query(`DROP TABLE ${STAGING_TABLE}`);
-    await timed("analyze", () => client.query(`ANALYZE "StatewideVoter"`));
+    // The rows are committed by now; a failed ANALYZE only leaves planner stats stale.
+    await timed("analyze", () => client.query(`ANALYZE "StatewideVoter"`)).catch(
+      (error: { message?: string }) =>
+        log(`warning: ANALYZE failed (${error.message}); the load is committed, run ANALYZE "StatewideVoter" by hand`),
+    );
     return { importId, rowsStaged, rowsLoaded, seconds };
   } finally {
     await client.query(`DROP TABLE IF EXISTS ${STAGING_TABLE}`).catch(() => {});

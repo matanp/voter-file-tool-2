@@ -11,6 +11,9 @@
  *   --allow-remote        Required for any host but localhost (a Neon branch, say).
  *   --maintenance-work-mem <size>   For the index builds, e.g. 256MB. Default: the server's.
  *
+ * Use a direct connection, never a pooler (Neon's `-pooler` host): the load needs one session
+ * throughout, for the advisory lock, the LATIN1 client encoding and the staging table.
+ *
  * The database URL is read only from STATEWIDE_DATABASE_URL, never from a .env file, so the
  * target is always the one named on the command line. The migration that creates the table
  * must already be applied. Output is step timings and counts only.
@@ -33,7 +36,11 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
  * The host pg will actually connect to. Parsed with pg's own parser, since a `?host=` query
  * parameter overrides the URL's host part. A Unix socket path counts as local.
  */
-export function connectionTarget(databaseUrl: string): { host: string; local: boolean } {
+export function connectionTarget(databaseUrl: string): {
+  host: string;
+  local: boolean;
+  pooled: boolean;
+} {
   const { host, hostaddr, database } = parseConnectionString(databaseUrl) as {
     host?: string | null;
     hostaddr?: string;
@@ -43,7 +50,8 @@ export function connectionTarget(databaseUrl: string): { host: string; local: bo
   const target = host ?? "localhost";
   // Local only if every address pg might use is local.
   const local = isLocal(target) && (hostaddr === undefined || isLocal(hostaddr));
-  return { host: `${hostaddr ?? target}/${database ?? ""}`, local };
+  const pooled = /-pooler\./i.test(target) || /\bpgbouncer=true\b/i.test(databaseUrl);
+  return { host: `${hostaddr ?? target}/${database ?? ""}`, local, pooled };
 }
 
 export function snapshotFromFileName(fileName: string): string | undefined {
@@ -65,6 +73,9 @@ async function main(): Promise<void> {
   if (!databaseUrl) throw new Error("Set STATEWIDE_DATABASE_URL");
 
   const target = connectionTarget(databaseUrl);
+  if (target.pooled) {
+    throw new Error(`Refusing pooled target ${target.host}: use the direct (non -pooler) host`);
+  }
   if (!target.local && !values["allow-remote"]) {
     throw new Error(`Refusing non-local target ${target.host} without --allow-remote`);
   }
