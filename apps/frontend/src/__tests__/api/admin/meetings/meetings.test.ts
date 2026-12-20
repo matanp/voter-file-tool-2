@@ -9,6 +9,7 @@ import {
 import { GET as getSubmissions } from "~/app/api/admin/meetings/[meetingId]/submissions/route";
 import { POST as bulkDecisions } from "~/app/api/admin/meetings/[meetingId]/decisions/route";
 import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
+import type { MeetingSubmission } from "~/lib/validations/committee";
 import { PrivilegeLevel, type Prisma } from "@prisma/client";
 import {
   createMockSession,
@@ -221,6 +222,82 @@ describe("GET /api/admin/meetings/[meetingId]/submissions", () => {
     };
     expect(json.submissions).toHaveLength(1);
     expect(json.submissions[0]!.voterRecordId).toBe("TEST123456");
+  });
+
+  it("returns who each candidate replaces, the notes and the warnings, without contact details", async () => {
+    const voterRecord = {
+      VRCNUM: "TEST123456",
+      firstName: "John",
+      lastName: "Doe",
+      middleInitial: null,
+      suffixName: null,
+    };
+    const committeeList = {
+      id: 1,
+      cityTown: "Test City",
+      legDistrict: 1,
+      electionDistrict: 1,
+    };
+    const warning = { code: "RECENT_RESIGNATION", message: "Resigned recently" };
+    const replacement = {
+      ...createMockMembership({
+        id: "m-replacement",
+        status: "SUBMITTED",
+        submissionMetadata: {
+          requestNotes: "Agreed at the LD meeting",
+          eligibilityWarnings: [warning],
+          email: "private@example.com",
+          phone: "585-555-0123",
+        },
+      }),
+      voterRecord,
+      committeeList,
+      replacedMember: {
+        voterRecord: {
+          VRCNUM: "TEST000003",
+          firstName: "Sam",
+          lastName: "Seated",
+        },
+      },
+    };
+    const plainAdd = {
+      ...createMockMembership({
+        id: "m-add",
+        status: "SUBMITTED",
+        submissionMetadata: null,
+      }),
+      voterRecord,
+      committeeList,
+      replacedMember: null,
+    };
+    getMembershipMock(prismaMock).findMany.mockResolvedValue([
+      replacement,
+      plainAdd,
+    ]);
+
+    const response = await getSubmissions(
+      createMockRequest({}, {}, { method: "GET" }),
+      routeContext(MEETING_ID),
+    );
+    const body = await response.text();
+    const json = JSON.parse(body) as { submissions: MeetingSubmission[] };
+
+    expect(json.submissions).toMatchObject([
+      {
+        id: "m-replacement",
+        replaces: { voterRecordId: "TEST000003", name: "Sam Seated" },
+        requestNotes: "Agreed at the LD meeting",
+        eligibilityWarnings: [warning],
+      },
+      {
+        id: "m-add",
+        replaces: null,
+        requestNotes: null,
+        eligibilityWarnings: [],
+      },
+    ]);
+    expect(body).not.toContain("private@example.com");
+    expect(body).not.toContain("585-555-0123");
   });
 
   it("returns 404 for non-existent meeting", async () => {
