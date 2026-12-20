@@ -25,28 +25,34 @@ const DATE_FIELDS = STATEWIDE_VOTER_COLUMNS.filter((c) => c.transform === "date"
 );
 
 /**
- * Counts, per date field, the values that are neither blank nor 8 digits. The transform casts
- * `YYYYMMDD` with `::date`, which would also accept other shapes (`250630` reads as
- * 2025-06-30), so anything else stops the load here instead.
+ * Counts, per date field, the values that are neither blank nor a real `YYYYMMDD` date. The
+ * transform's `::date` cast would accept other shapes (`250630` reads as 2025-06-30), and on an
+ * impossible date (`20250231`) it fails with the value in the error message, which would print
+ * a voter's data. Checking first stops the load with counts only. `pg_input_is_valid` needs
+ * Postgres 16 or later.
  */
 export function badDateCountsSql(): string {
-  const counts = DATE_FIELDS.map(
-    (f) =>
-      `count(*) FILTER (WHERE ${quoteIdent(f)} <> '' AND ${quoteIdent(f)} !~ '^[0-9]{8}$') AS ${quoteIdent(f)}`,
-  ).join(",\n  ");
+  const counts = DATE_FIELDS.map((f) => {
+    const v = `btrim(${quoteIdent(f)})`;
+    return `count(*) FILTER (WHERE ${v} <> '' AND (${v} !~ '^[0-9]{8}$' OR NOT pg_input_is_valid(${v}, 'date'))) AS ${quoteIdent(f)}`;
+  }).join(",\n  ");
   return `SELECT\n  ${counts}\nFROM ${STAGING_TABLE}`;
 }
 
 function columnExpression({ field, transform }: ColumnMapping): string {
-  const value = `NULLIF(s.${quoteIdent(field)}, '')`;
+  const raw = `s.${quoteIdent(field)}`;
+  // Non-key fields are trimmed: the file pads some (PREVCOUNTY is often a lone space, and
+  // RSTREETNAME is often padded), and whitespace-only means blank. Keys stay exactly as given.
+  const trimmed = `NULLIF(btrim(${raw}), '')`;
   switch (transform) {
     case "required":
+      return `NULLIF(${raw}, '')`;
     case "text":
-      return value;
+      return trimmed;
     case "upper":
-      return `upper(${value})`;
+      return `upper(${trimmed})`;
     case "date":
-      return `${value}::date`;
+      return `${trimmed}::date`;
   }
 }
 

@@ -59,10 +59,10 @@ export type StatewideField = (typeof STATEWIDE_FIELDS)[number];
 
 /**
  * How a `StatewideVoter` column is filled from a file field.
- * - `required`: copied as is; a blank value fails the load (the column is NOT NULL).
- * - `text`: copied as is; blank becomes NULL.
- * - `upper`: upper-cased; blank becomes NULL.
- * - `date`: `YYYYMMDD` to a date; blank becomes NULL.
+ * - `required`: a key, copied exactly as given; a blank value fails the load (NOT NULL).
+ * - `text`: trimmed; blank or whitespace-only becomes NULL.
+ * - `upper`: trimmed and upper-cased; blank becomes NULL.
+ * - `date`: trimmed `YYYYMMDD` to a date; blank becomes NULL.
  */
 export type ColumnTransform = "required" | "text" | "upper" | "date";
 

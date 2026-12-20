@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { finished } from "node:stream/promises";
 import yazl from "yazl";
-import { snapshotFromFileName } from "../cli";
+import { connectionTarget, snapshotFromFileName } from "../cli";
 import { openZipTextEntry } from "../zipEntry";
 
 describe("openZipTextEntry", () => {
@@ -50,5 +50,23 @@ describe("snapshotFromFileName", () => {
   it("reads the date from an AllNYSVoters_YYYYMMDD name", () => {
     expect(snapshotFromFileName("AllNYSVoters_20250630.zip")).toBe("2025-06-30");
     expect(snapshotFromFileName("voters.zip")).toBeUndefined();
+  });
+});
+
+describe("connectionTarget", () => {
+  it("treats localhost and sockets as local", () => {
+    expect(connectionTarget("postgresql://u:p@localhost:5432/db").local).toBe(true);
+    expect(connectionTarget("postgresql://u:p@127.0.0.1/db").local).toBe(true);
+    expect(connectionTarget("postgresql:///db?host=/var/run/postgresql").local).toBe(true);
+  });
+
+  it("sees a remote host even when a query parameter supplies it", () => {
+    expect(connectionTarget("postgresql://u:p@db.example.com/db").local).toBe(false);
+    expect(connectionTarget("postgresql://u:p@localhost/db?host=db.example.com").local).toBe(false);
+    expect(connectionTarget("postgresql://u:p@localhost/db?hostaddr=10.1.2.3").local).toBe(false);
+  });
+
+  it("names the target without the credentials", () => {
+    expect(connectionTarget("postgresql://u:secret@localhost/db").host).toBe("localhost/db");
   });
 });

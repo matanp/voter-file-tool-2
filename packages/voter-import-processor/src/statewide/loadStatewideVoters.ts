@@ -18,7 +18,11 @@ export interface LoadStatewideVotersOptions {
   snapshotDate: string;
   /** File name for the import record. A name only, not a path. */
   sourceFile: string;
-  /** Session `maintenance_work_mem` for the index builds. Default `1GB`. */
+  /**
+   * `maintenance_work_mem` for the index builds, for this load's transaction only. Unset keeps
+   * the server's setting. Size it to the machine: the builds can use several times this, and
+   * 1GB got the server OOM-killed in an 8 GB Docker VM.
+   */
   maintenanceWorkMem?: string;
   /** Progress lines. Only step names, counts and timings go here, never row data. */
   log?: (message: string) => void;
@@ -30,6 +34,12 @@ export interface LoadStatewideVotersResult {
   rowsLoaded: number;
   seconds: Record<string, number>;
 }
+
+/** Another load holds the lock on this database. */
+export class LoadAlreadyRunningError extends Error {}
+
+/** Arbitrary constant: the advisory lock key for statewide loads. */
+const LOAD_LOCK_KEY = 820250630;
 
 /** Another snapshot is already loaded; replacing it needs the re-import merge, not built yet. */
 export class OtherSnapshotLoadedError extends Error {}
@@ -57,6 +67,10 @@ const SNAPSHOT_DATE = /^\d{4}-\d{2}-\d{2}$/;
  *    back to the previous contents, indexes included.
  * 3. Drop the staging table, and `ANALYZE`.
  *
+ * Only one load runs at a time per database (a session advisory lock). The staging table holds
+ * the whole file, PII included, until the load ends; if the process is killed it stays behind
+ * until the next run drops it, or `DROP TABLE statewide_voter_staging`.
+ *
  * Idempotent for one snapshot: a re-run replaces the rows and keeps the import id. A different
  * snapshot is refused while one is loaded, since refreshing means merging on
  * (countyCode, VRCNUM) and flagging voters the new file lacks, which isn't built.
@@ -67,9 +81,8 @@ export async function loadStatewideVoters(
   client: Client,
   options: LoadStatewideVotersOptions,
 ): Promise<LoadStatewideVotersResult> {
-  const { source, snapshotDate, sourceFile } = options;
+  const { snapshotDate } = options;
   const log = options.log ?? (() => {});
-  const maintenanceWorkMem = options.maintenanceWorkMem ?? "1GB";
   if (!SNAPSHOT_DATE.test(snapshotDate)) {
     throw new Error(`snapshotDate must be YYYY-MM-DD, got ${JSON.stringify(snapshotDate)}`);
   }
@@ -83,6 +96,28 @@ export async function loadStatewideVoters(
     return result;
   };
 
+  const { rows: lockRows } = await client.query<{ locked: boolean }>(
+    `SELECT pg_try_advisory_lock($1) AS locked`,
+    [LOAD_LOCK_KEY],
+  );
+  if (!lockRows[0].locked) {
+    throw new LoadAlreadyRunningError("Another statewide load is running on this database");
+  }
+  try {
+    return await loadUnderLock(client, options, log, timed, seconds);
+  } finally {
+    await client.query(`SELECT pg_advisory_unlock($1)`, [LOAD_LOCK_KEY]).catch(() => {});
+  }
+}
+
+async function loadUnderLock(
+  client: Client,
+  options: LoadStatewideVotersOptions,
+  log: (message: string) => void,
+  timed: <T>(step: string, run: () => Promise<T>) => Promise<T>,
+  seconds: Record<string, number>,
+): Promise<LoadStatewideVotersResult> {
+  const { source, snapshotDate, sourceFile, maintenanceWorkMem } = options;
   await assertNoOtherSnapshot(client, snapshotDate);
 
   await client.query(`DROP TABLE IF EXISTS ${STAGING_TABLE}`);
@@ -112,15 +147,10 @@ export async function loadStatewideVoters(
       snapshotDate,
       sourceFile,
       maintenanceWorkMem,
+      rowsStaged,
       timed,
     });
     log(`rows loaded: ${rowsLoaded}`);
-
-    if (rowsLoaded !== rowsStaged) {
-      // Can't happen with INSERT … SELECT and no filter; checked so a future filter can't
-      // silently drop voters.
-      throw new Error(`Loaded ${rowsLoaded} rows but staged ${rowsStaged}`);
-    }
 
     await client.query(`DROP TABLE ${STAGING_TABLE}`);
     await timed("analyze", () => client.query(`ANALYZE "StatewideVoter"`));
@@ -150,16 +180,19 @@ async function replaceRows(
   args: {
     snapshotDate: string;
     sourceFile: string;
-    maintenanceWorkMem: string;
+    maintenanceWorkMem: string | undefined;
+    rowsStaged: number;
     timed: <T>(step: string, run: () => Promise<T>) => Promise<T>;
   },
 ): Promise<{ importId: number; rowsLoaded: number }> {
-  const { snapshotDate, sourceFile, maintenanceWorkMem, timed } = args;
+  const { snapshotDate, sourceFile, maintenanceWorkMem, rowsStaged, timed } = args;
   await client.query("BEGIN");
   try {
-    await client.query(`SELECT set_config('maintenance_work_mem', $1, true)`, [
-      maintenanceWorkMem,
-    ]);
+    if (maintenanceWorkMem) {
+      await client.query(`SELECT set_config('maintenance_work_mem', $1, true)`, [
+        maintenanceWorkMem,
+      ]);
+    }
     await client.query(`LOCK TABLE "StatewideVoterImport", "StatewideVoter" IN ACCESS EXCLUSIVE MODE`);
     // Checked again under the lock, in case another load committed since the first check.
     await assertNoOtherSnapshot(client, snapshotDate);
@@ -186,6 +219,11 @@ async function replaceRows(
       client.query(transformSql(), [snapshotDate, importId]),
     );
     const rowsLoaded = inserted.rowCount ?? 0;
+    if (rowsLoaded !== rowsStaged) {
+      // Can't happen with INSERT … SELECT and no filter; checked before COMMIT so a future
+      // filter can't silently drop voters.
+      throw new Error(`Loaded ${rowsLoaded} rows but staged ${rowsStaged}`);
+    }
 
     await timed("constraints and indexes", async () => {
       for (const { create_sql } of structure) await client.query(create_sql);
