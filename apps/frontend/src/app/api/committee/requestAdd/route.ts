@@ -31,7 +31,7 @@ import type { Session } from "next-auth";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import { CLEARED_LETTER_FIELDS } from "~/lib/resignationLetter";
 import { validateEligibility } from "~/lib/eligibility";
-import { formatCalendarDateForDisplay } from "~/lib/dateUtils";
+import { formatInstantDateForDisplay } from "~/lib/dateUtils";
 import {
   buildMembershipAuditSubject,
   mergeAuditMetadata,
@@ -211,7 +211,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     // before eligibility so the caller hears about the existing request.
     if (existing?.status === "SUBMITTED") {
       // Same date the Pending tab shows for this submission.
-      const submitted = formatCalendarDateForDisplay(existing.submittedAt);
+      const submitted = formatInstantDateForDisplay(existing.submittedAt);
       return NextResponse.json(
         {
           success: false,
@@ -221,10 +221,34 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       );
     }
 
+    // A replacement's outgoing member, ACTIVE here. Checked before eligibility,
+    // whose capacity rule leaves them out.
+    const outgoing = outgoingVoterId
+      ? await findOutgoingMember(
+          outgoingVoterId,
+          committeeRequested.id,
+          activeTermId,
+        )
+      : null;
+
+    if (outgoingVoterId) {
+      const problem = outgoingMemberProblem(outgoing, {
+        exitReport,
+        existingExitReportedAt,
+      });
+      if (problem) {
+        return NextResponse.json(
+          { success: false, error: problem.error },
+          { status: problem.status },
+        );
+      }
+    }
+
     const eligibility = await validateEligibility(
       sanitizedAddMemberId,
       committeeRequested.id,
       activeTermId,
+      outgoing?.id ?? null,
       eligibilityOptions,
     );
 
@@ -247,28 +271,6 @@ async function requestAddHandler(req: NextRequest, session: Session) {
         },
         { status: 422 },
       );
-    }
-
-    // A replacement's outgoing member, ACTIVE here.
-    const outgoing = outgoingVoterId
-      ? await findOutgoingMember(
-          outgoingVoterId,
-          committeeRequested.id,
-          activeTermId,
-        )
-      : null;
-
-    if (outgoingVoterId) {
-      const problem = outgoingMemberProblem(outgoing, {
-        exitReport,
-        existingExitReportedAt,
-      });
-      if (problem) {
-        return NextResponse.json(
-          { success: false, error: problem.error },
-          { status: problem.status },
-        );
-      }
     }
 
     // SRS §2.2 — Persist warning snapshot and include in audit

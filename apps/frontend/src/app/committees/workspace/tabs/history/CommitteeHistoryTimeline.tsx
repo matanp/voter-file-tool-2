@@ -2,6 +2,7 @@
 import React from "react";
 
 import type { HistoryEvent } from "~/lib/validations/committee";
+import { formatInstantDateForDisplay } from "~/lib/dateUtils";
 import { ViewLetterLink } from "../../drawer/ResignationLetterField";
 import {
   describeActor,
@@ -16,16 +17,6 @@ export type CommitteeHistoryTimelineProps = {
   /** Acting Admin or above: show staff names, notes and reasons the server sent. */
   showAdminDetail: boolean;
 };
-
-function formatInstant(iso: string): string {
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 /**
  * **Committee history**: one newest-first timeline of the membership events
@@ -55,7 +46,9 @@ export function CommitteeHistoryTimeline({
                 className="border-l-2 border-slate-200 pl-3 text-sm dark:border-slate-700"
               >
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  <time dateTime={event.at}>{formatInstant(event.at)}</time>
+                  <time dateTime={event.at}>
+                    {formatInstantDateForDisplay(event.at)}
+                  </time>
                   {" · "}
                   {describeActor(event.actor, showAdminDetail)}
                 </div>

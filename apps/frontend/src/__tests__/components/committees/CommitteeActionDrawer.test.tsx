@@ -214,6 +214,11 @@ const callsTo = (fetchMock: FetchMock, pathname: string) =>
     ([input]) =>
       new URL(String(input), "http://localhost").pathname === pathname,
   );
+/** The query of each eligibility preflight sent. */
+const preflightParams = (fetchMock: FetchMock) =>
+  callsTo(fetchMock, "/api/committee/eligibility").map(([input]) =>
+    Object.fromEntries(new URL(String(input), "http://localhost").searchParams),
+  );
 const bodyOf = (call: Parameters<FetchMockImpl> | undefined) =>
   JSON.parse(String(call?.[1]?.body)) as Record<string, unknown>;
 
@@ -1207,6 +1212,8 @@ describe("CommitteeActionDrawer: submission roles", () => {
 
     await searchAndSelect();
     await within(drawer()).findByText("Eligibility Snapshot");
+    expect(preflightParams(fetchMock)[0]).not.toHaveProperty("removeMemberId");
+    expect(drawer()).not.toHaveTextContent("A replacement doesn't change this count");
     await userEvent.click(continueButton());
     expect(
       within(drawer()).queryByRole("radio", { name: "Appointed" }),
@@ -1278,6 +1285,11 @@ describe("CommitteeActionDrawer: submission roles", () => {
 
     await searchAndSelect();
     await within(drawer()).findByText("Eligibility Snapshot");
+    // The preflight is told who is leaving, so a full committee passes.
+    expect(preflightParams(fetchMock)).toEqual([
+      { voterRecordId: "V-JANE", committeeListId: "7", removeMemberId: "V-SEATED" },
+    ]);
+    expect(drawer()).toHaveTextContent("A replacement doesn't change this count");
     await userEvent.click(continueButton());
     await userEvent.click(continueButton());
 
