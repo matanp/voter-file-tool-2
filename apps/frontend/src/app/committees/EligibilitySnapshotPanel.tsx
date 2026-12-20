@@ -9,6 +9,8 @@ type EligibilitySnapshotPanelProps = {
   preflight: EligibilityPreflightResponse | null;
   loading: boolean;
   error: string | null;
+  /** The candidate would replace a current member, so the seat count stays the same. */
+  isReplacement?: boolean;
 };
 
 function renderValue(
@@ -24,6 +26,7 @@ export default function EligibilitySnapshotPanel({
   preflight,
   loading,
   error,
+  isReplacement = false,
 }: EligibilitySnapshotPanelProps) {
   if (loading) {
     return (
@@ -110,6 +113,12 @@ export default function EligibilitySnapshotPanel({
           <span className="font-medium">Committee seats:</span>{" "}
           {snapshot.committee.activeMemberCount}/
           {snapshot.committee.maxSeatsPerLted}
+          {isReplacement && (
+            <span className="text-xs text-muted-foreground">
+              {" "}
+              (A replacement doesn&apos;t change this count.)
+            </span>
+          )}
         </p>
       </div>
 

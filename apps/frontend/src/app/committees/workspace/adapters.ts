@@ -235,15 +235,20 @@ export async function fetchVoterRecord(
 
 // --- Eligibility preflight -------------------------------------------------------
 
-/** Read-only preflight; the mutation endpoints stay authoritative. */
+/**
+ * Read-only preflight; the mutation endpoints stay authoritative.
+ * `removeMemberId` is the voter the candidate would replace, or null.
+ */
 export async function fetchCandidateEligibility(
   committee: CommitteeRef,
   voterRecordId: string,
+  removeMemberId: string | null,
   signal?: AbortSignal,
 ): Promise<EligibilityPreflightResponse> {
   const params = new URLSearchParams({
     voterRecordId,
     committeeListId: String(committee.committeeListId),
+    ...(removeMemberId !== null ? { removeMemberId } : {}),
   });
   const response = await fetch(`/api/committee/eligibility?${params.toString()}`, {
     method: "GET",
