@@ -189,9 +189,9 @@ export async function confirmSubmittedMembership(
   `;
 
   // Another decision may have landed while this waited. Without the re-read, a
-  // second accept of a replacement finds no pairing and a full committee, and
-  // the capacity reject below overwrites the member the first one seated. The
-  // row lock keeps a reject, which doesn't take the committee lock, out too.
+  // second accept of a candidate who took the last seat finds a full committee,
+  // and the capacity reject below overwrites the member the first one seated.
+  // The row lock keeps a reject, which doesn't take the committee lock, out too.
   await tx.$queryRaw`
     SELECT "id"
     FROM "CommitteeMembership"

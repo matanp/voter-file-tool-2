@@ -447,6 +447,40 @@ describe("POST /api/admin/meetings/[meetingId]/decisions", () => {
     expect(json.results[0]!.success).toBe(true);
   });
 
+  it("fails a confirm whose pairing is gone once the locks are held, leaving the candidate pending", async () => {
+    stubActiveMemberCount(prismaMock, 4, "membership-target-id-002");
+    const queryRaw = rawQueryMock("$queryRaw").mockResolvedValue([]);
+    const locksBefore = queryRaw.mock.calls.length;
+    prismaMock.committeeMembership.findUnique.mockImplementation((args) =>
+      resolvesTo(
+        args.where.id === MEMBERSHIP_ID
+          ? createMockMembership({ id: MEMBERSHIP_ID, status: "SUBMITTED" })
+          : queryRaw.mock.calls.length === locksBefore
+            ? createMockMembership({ id: "membership-target-id-002", status: "ACTIVE" })
+            : null,
+      ),
+    );
+
+    const response = await bulkDecisions(
+      createMockRequest({
+        decisions: [{ membershipId: MEMBERSHIP_ID, decision: "confirm" }],
+      }),
+      routeContext(MEETING_ID),
+    );
+
+    expect(await response.json()).toEqual({
+      results: [
+        {
+          membershipId: MEMBERSHIP_ID,
+          decision: "confirm",
+          success: false,
+          error: MEMBER_CHANGED_MESSAGE,
+        },
+      ],
+    });
+    expect(getMembershipMock(prismaMock).update).not.toHaveBeenCalled();
+  });
+
   it("fails only the item whose paired report changed, rolling back just its writes", async () => {
     const outgoingId = "membership-target-id-002";
     const plainId = "membership-plain-003";

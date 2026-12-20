@@ -105,7 +105,7 @@ export function buildEligibilitySnapshot(
 /**
  * Runs eligibility validation once and returns the preflight payload with snapshot.
  *
- * `removeMemberId` is the voter the candidate would replace, if any. One who has no membership
+ * `removeMemberId` is the voter the candidate would replace, if any. One who isn't an active member
  * here, or who is the candidate, makes this a plain add; the response doesn't say so. The
  * snapshot's `activeMemberCount` always includes them: they stay seated until an Admin accepts.
  */
