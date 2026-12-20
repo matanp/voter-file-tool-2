@@ -712,8 +712,11 @@ export const ROCHESTER_CITY = "ROCHESTER";
 
 /** Page size when `limit` is omitted. Sized so a single town fits in one page. */
 export const ROSTER_DEFAULT_LIMIT = 200;
-/** Hard ceiling on `limit`; larger values are rejected with 400. */
-export const ROSTER_MAX_LIMIT = 500;
+/**
+ * Hard ceiling on `limit`; larger values are rejected with 400. Above a whole
+ * county's committees (659 in 2026), so the workspace grid loads in one request.
+ */
+export const ROSTER_MAX_LIMIT = 1000;
 
 /** Empty string → undefined so `?legDistrict=` behaves like an omitted param. */
 const emptyToUndefined = (v: string) => (v === "" ? undefined : v);
@@ -787,7 +790,7 @@ export const rosterQuerySchema = z
 
 export type RosterQuery = z.infer<typeof rosterQuerySchema>;
 
-/** Present iff Admin (see the `includeContact` policy in the roster route). */
+/** Present iff Admin (the policy is `canSeeMemberContact` in `api/lib/committeeRead.ts`). */
 export const rosterContactSchema = z.object({
   email: z.string().nullable(),
   phone: z.string().nullable(),
