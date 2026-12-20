@@ -61,7 +61,10 @@ export function VoterDetailsView({
 
   return (
     <>
-      <ActionDrawerBody>
+      {/* VoterCard has its own padding, so its section lines run edge to edge. */}
+      <ActionDrawerBody
+        className={loaded.status === "ready" ? "p-0" : undefined}
+      >
         {loaded.status === "loading" && (
           <p className="text-sm text-muted-foreground" role="status">
             Loading voter record…
