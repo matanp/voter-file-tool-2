@@ -16,6 +16,7 @@ import {
   parseJsonResponse,
   setupEligibilityPass,
   setupMembershipAuditSubjectMocks,
+  stubActiveMemberCount,
   stubMembershipRows,
   resolvesTo,
   firstCallArg,
@@ -884,6 +885,47 @@ describe("/api/committee/requestAdd", () => {
             replacementMembershipId: CANDIDATE_ID,
           }),
         }),
+      );
+    });
+
+    it("accepts a replacement on a full committee (4/4)", async () => {
+      setup([outgoingRow()]);
+      stubActiveMemberCount(prismaMock, 4, OUTGOING_ID);
+
+      const response = await POST(createMockRequest(replacementBody()));
+
+      expect(response.status).toBe(201);
+      expect(outgoingUpdateMany()).toHaveLength(1);
+    });
+
+    it("refuses a plain add on the same full committee (4/4)", async () => {
+      setup([outgoingRow()]);
+      stubActiveMemberCount(prismaMock, 4, OUTGOING_ID);
+
+      const response = await POST(
+        createMockRequest(
+          replacementBody({ removeMemberId: null, exitReport: undefined }),
+        ),
+      );
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        error: "INELIGIBLE",
+        reasons: ["CAPACITY"],
+      });
+      expect(prismaMock.committeeMembership.create).not.toHaveBeenCalled();
+    });
+
+    it("names the outgoing member's problem before eligibility on a full committee", async () => {
+      setup([outgoingRow({ status: "REMOVED" })]);
+      stubActiveMemberCount(prismaMock, 4);
+
+      const response = await POST(createMockRequest(replacementBody()));
+
+      await expectErrorResponse(
+        response,
+        422,
+        "The member being replaced is not an active member of this committee",
       );
     });
 
