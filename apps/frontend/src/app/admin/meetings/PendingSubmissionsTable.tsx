@@ -35,6 +35,8 @@ type DecisionResult = {
   decision: "confirm" | "reject";
   success: boolean;
   error?: string;
+  /** The confirm failed and rejected the candidate (committee full). */
+  autoRejected?: true;
 };
 
 type DecisionPayload = {
@@ -50,6 +52,39 @@ function candidateName({ voterRecord: v }: MeetingSubmission): string {
   return (
     [personName(v), v.suffixName?.trim()].filter(Boolean).join(" ") || v.VRCNUM
   );
+}
+
+function committeeLabel({ committeeList: c }: MeetingSubmission): string {
+  return `${c.cityTown} ED ${String(c.electionDistrict)}, Leg ${String(c.legDistrict)}`;
+}
+
+/**
+ * The candidate's name, plus the committee when the same voter has another
+ * pending row, so labels and messages say which row they mean.
+ */
+function rowName(s: MeetingSubmission, all: MeetingSubmission[]): string {
+  const repeated = all.some(
+    (other) => other.id !== s.id && other.voterRecordId === s.voterRecordId,
+  );
+  return repeated
+    ? `${candidateName(s)} (${committeeLabel(s)})`
+    : candidateName(s);
+}
+
+/** One line per failed decision, saying what happened to the request. */
+function failureLine(
+  failure: DecisionResult,
+  all: MeetingSubmission[],
+): string {
+  const s = all.find((x) => x.id === failure.membershipId);
+  const who = s
+    ? `${candidateName(s)} (${committeeLabel(s)})`
+    : "Unknown candidate";
+  const why = (failure.error ?? "Unknown error").replace(/\.$/, "");
+  if (!failure.autoRejected) return `${who}: ${why}.`;
+  return s?.replaces
+    ? `${who}: ${why}, so the request was rejected. ${s.replaces.name}'s exit report is still pending.`
+    : `${who}: ${why}, so the request was rejected.`;
 }
 
 interface PendingSubmissionsTableProps {
@@ -114,29 +149,24 @@ export function PendingSubmissionsTable({
     DecisionPayload
   >(`/api/admin/meetings/${meetingId}/decisions`, "POST", {
     onSuccess: (data) => {
-      const successes = data.results.filter((r) => r.success);
+      const succeeded = data.results.filter((r) => r.success).length;
       const failures = data.results.filter((r) => !r.success);
 
-      if (successes.length > 0) {
+      // One toast: only one shows at a time, so a second would hide the first.
+      if (failures.length === 0) {
         toast({
-          title: `${String(successes.length)} decision(s) processed`,
+          title: `${String(succeeded)} decision(s) processed`,
           variant: "success",
         });
-      }
-      if (failures.length > 0) {
+      } else {
         toast({
-          title: "Some decisions failed",
+          title:
+            succeeded > 0
+              ? `${String(succeeded)} decision(s) processed, ${String(failures.length)} failed`
+              : `${String(failures.length)} decision(s) failed`,
           description: failures
-            .map((f) => {
-              const submission = submissions?.find(
-                (s) => s.id === f.membershipId,
-              );
-              const name = submission
-                ? candidateName(submission)
-                : "Unknown candidate";
-              return `${name}: ${f.error ?? "Unknown error"}`;
-            })
-            .join("; "),
+            .map((f) => failureLine(f, submissions ?? []))
+            .join(" "),
           variant: "destructive",
         });
       }
@@ -326,10 +356,10 @@ export function PendingSubmissionsTable({
                   <Checkbox
                     checked={selected.has(s.id)}
                     onCheckedChange={() => toggleSelect(s.id)}
-                    aria-label={`Select ${candidateName(s)}`}
+                    aria-label={`Select ${rowName(s, submissions)}`}
                   />
                 </TableCell>
-                <TableCell className="min-w-64 space-y-1">
+                <TableCell className="min-w-48 space-y-1">
                   <p>{candidateName(s)}</p>
                   {s.replaces && (
                     <p className="font-medium">
@@ -356,7 +386,7 @@ export function PendingSubmissionsTable({
                 <TableCell>
                   <Input
                     placeholder="Rejection note (optional)"
-                    aria-label={`Rejection note for ${candidateName(s)}`}
+                    aria-label={`Rejection note for ${rowName(s, submissions)}`}
                     value={rejectionNotes[s.id] ?? ""}
                     onChange={(e) =>
                       setRejectionNotes((prev) => ({
@@ -364,7 +394,7 @@ export function PendingSubmissionsTable({
                         [s.id]: e.target.value,
                       }))
                     }
-                    className="h-8 text-xs"
+                    className="h-8 min-w-40 text-xs"
                   />
                 </TableCell>
               </TableRow>
@@ -373,7 +403,14 @@ export function PendingSubmissionsTable({
         </Table>
       </div>
 
-      <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
+      <Dialog
+        open={showConfirm}
+        onOpenChange={(open) => {
+          // Stay open while the batch is sending; it closes when it settles.
+          if (!open && decisionMutation.loading) return;
+          setShowConfirm(open);
+        }}
+      >
         <DialogContent
           onCloseAutoFocus={(e) => {
             e.preventDefault();
@@ -419,7 +456,11 @@ export function PendingSubmissionsTable({
             </div>
           </DialogDescription>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowConfirm(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setShowConfirm(false)}
+              disabled={decisionMutation.loading}
+            >
               Cancel
             </Button>
             <Button
