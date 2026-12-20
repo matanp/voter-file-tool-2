@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { RequestTimeoutError } from "~/lib/requestTimeoutError";
+
 export interface ApiQueryOptions<TData = unknown> {
   enabled?: boolean;
   timeout?: number;
@@ -122,8 +124,8 @@ export const useApiQuery = <TData = unknown>(
         let errorToThrow: Error;
 
         if (err instanceof Error && err.name === "AbortError") {
-          errorMessage = "Request timed out";
-          errorToThrow = new Error(errorMessage);
+          errorToThrow = new RequestTimeoutError();
+          errorMessage = errorToThrow.message;
         } else {
           errorMessage =
             err instanceof Error ? err.message : "Unknown error occurred";

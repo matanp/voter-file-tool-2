@@ -30,6 +30,36 @@ export type CommitteeMembershipSubmissionMetadata = {
   eligibilityWarnings?: EligibilityWarning[];
 };
 
+/** One pending Submission as the Meetings bulk screen lists it (Admin only). */
+export type MeetingSubmission = {
+  id: string;
+  voterRecordId: string;
+  voterRecord: {
+    VRCNUM: string;
+    firstName: string | null;
+    lastName: string | null;
+    middleInitial: string | null;
+    suffixName: string | null;
+  };
+  committeeListId: number;
+  committeeList: {
+    id: number;
+    cityTown: string;
+    legDistrict: number;
+    electionDistrict: number;
+  };
+  membershipType: string | null;
+  submittedAt: string;
+  requestNotes: string | null;
+  /** Untyped snapshots taken at submission. */
+  eligibilityWarnings: unknown[];
+  /**
+   * The member this candidate replaces: the ACTIVE row whose Exit Report is
+   * paired with the Submission. Null for a plain add.
+   */
+  replaces: { voterRecordId: string; name: string } | null;
+};
+
 // SRS 2.1a — the optional member contact on add and requestAdd. The drawer
 // checks the same rules before it lets the user continue (`memberContactErrors`).
 

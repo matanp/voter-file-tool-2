@@ -11,6 +11,7 @@ import {
   useApiPut,
 } from "~/hooks/useApiMutation";
 import { mockJsonResponse, mock204Response } from "../utils/testUtils";
+import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 
 describe("useApiMutation", () => {
   const originalFetch = globalThis.fetch;
@@ -283,6 +284,7 @@ describe("useApiMutation", () => {
       await mutatePromise;
 
       expect(result.current.error).toBe("Request timed out");
+      expect(thrown).toBeInstanceOf(RequestTimeoutError);
       expect(thrown?.message).toBe("Request timed out");
       jest.useRealTimers();
     });
