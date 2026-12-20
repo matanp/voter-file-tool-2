@@ -83,11 +83,12 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
         );
       }
 
+      const replacing = await findReplacedMembershipId(membershipId);
       const eligibility = await validateEligibility(
         membership.voterRecordId,
         membership.committeeListId,
         membership.termId,
-        await findReplacedMembershipId(membershipId),
+        replacing,
         eligibilityOptions,
       );
 
@@ -127,6 +128,7 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
       const outcome = await prisma.$transaction(async (tx) =>
         confirmSubmittedMembership(tx, {
           membershipId,
+          replacing,
           meetingRecordId,
           actor,
           maxSeats: config.maxSeatsPerLted,
