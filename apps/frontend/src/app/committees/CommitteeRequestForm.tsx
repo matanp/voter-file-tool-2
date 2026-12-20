@@ -17,9 +17,12 @@ import { toast } from "~/components/ui/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { VoterRecordTable } from "../recordsearch/VoterRecordTable";
 import { useApiMutation } from "~/hooks/useApiMutation";
-import type {
-  CommitteeRequestData,
-  CommitteeRequestResponse,
+import { useApiQuery } from "~/hooks/useApiQuery";
+import {
+  type CommitteeRequestData,
+  type CommitteeRequestResponse,
+  type PendingExitReport,
+  committeeDetailResponseSchema,
 } from "~/lib/validations/committee";
 import type { EligibilityPreflightResponse } from "~/lib/eligibilityPreflight";
 import {
@@ -45,6 +48,57 @@ type CommitteeRequestFormProps = {
 type ApiEligibilityError = Error & {
   apiErrorBody?: { error?: string; reasons?: string[] };
 };
+
+const pendingExitReportsResponseSchema = committeeDetailResponseSchema.pick({
+  pendingExitReports: true,
+});
+
+type PendingExitReportsResponse = {
+  pendingExitReports: Pick<
+    PendingExitReport,
+    "voterRecordId" | "reportedAt" | "complete"
+  >[];
+};
+
+/**
+ * The outgoing member's pending Exit Report from a committee detail payload,
+ * or null when that member has none.
+ */
+function pendingExitReportOf(
+  detail: PendingExitReportsResponse | null,
+  voterRecordId: string,
+): { reportedAt: string; complete: boolean } | null {
+  return (
+    detail?.pendingExitReports.find(
+      (report) => report.voterRecordId === voterRecordId,
+    ) ?? null
+  );
+}
+
+/** What accepting a replacement always recorded before ticket 09. */
+const LEGACY_REPLACEMENT_EXIT = {
+  kind: "REMOVAL",
+  removalReason: "OTHER",
+  removalNotes: "Replacement request",
+} as const;
+
+/**
+ * A replacement's outgoing half (ticket 09). With a pending report on the
+ * outgoing member, the replacement pairs with it as reported. Otherwise it
+ * files one: this legacy form doesn't ask why they're leaving, so it reports
+ * what accepting a replacement always recorded before, removal, Other. A
+ * pending report missing its details can't be accepted as it stands, so it is
+ * rewritten to that too. The workspace's Replace member asks.
+ */
+function replacementExitBody(
+  existing: { reportedAt: string; complete: boolean } | null,
+): Pick<CommitteeRequestData, "exitReport" | "existingExitReportedAt"> {
+  if (!existing) return { exitReport: LEGACY_REPLACEMENT_EXIT };
+  return {
+    existingExitReportedAt: existing.reportedAt,
+    ...(existing.complete ? {} : { exitReport: LEGACY_REPLACEMENT_EXIT }),
+  };
+}
 
 export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
   city,
@@ -128,6 +182,17 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
         description: error.message || "Something went wrong with your request",
         variant: "destructive",
       });
+    },
+  });
+
+  // Read at submit time. A failed read files a new report; the server answers
+  // 409 when one is already pending.
+  const pendingExitReports = useApiQuery<PendingExitReportsResponse>("", {
+    enabled: false,
+    parseResponse: (raw) => {
+      const parsed = pendingExitReportsResponseSchema.safeParse(raw);
+      if (!parsed.success) return { pendingExitReports: [] };
+      return parsed.data;
     },
   });
 
@@ -236,12 +301,30 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
     }
 
     try {
+      let existingReport: { reportedAt: string; complete: boolean } | null = null;
+      if (requestRemoveMember && committeeListId != null) {
+        try {
+          const detail = await pendingExitReports.refetch(
+            `/api/committee/${committeeListId}/detail`,
+          );
+          existingReport = pendingExitReportOf(
+            detail,
+            requestRemoveMember.VRCNUM,
+          );
+        } catch {
+          existingReport = null;
+        }
+      }
+      const outgoingExit = requestRemoveMember
+        ? replacementExitBody(existingReport)
+        : {};
       await requestMutation.mutate({
         cityTown: city,
         legDistrict: legDistrict === "" ? undefined : Number(legDistrict),
         electionDistrict: electionDistrict,
         addMemberId: requestAddMember?.VRCNUM,
         removeMemberId: requestRemoveMember?.VRCNUM,
+        ...outgoingExit,
         requestNotes: requestNotes,
         email: contactEmail.trim() || undefined,
         phone: contactPhone.trim() || undefined,

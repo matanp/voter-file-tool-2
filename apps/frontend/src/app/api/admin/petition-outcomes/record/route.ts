@@ -17,6 +17,7 @@ import type { Session } from "next-auth";
 import {
   supersededExitReportMetadata,
   writeMembershipLeavingActive,
+  writeMembershipLeavingSubmitted,
 } from "~/app/api/lib/membershipExit";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import { CLEARED_LETTER_FIELDS } from "~/lib/resignationLetter";
@@ -264,14 +265,20 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
               );
             }
             supersededExitReport = supersededExitReportMetadata(result);
+          } else if (existing.status !== ACTIVE_MEMBERSHIP_STATUS) {
+            // A pending replacement candidate who wins, loses or ties is
+            // unpaired: the outgoing member's report stays pending as an
+            // ordinary report (ticket 09).
+            await writeMembershipLeavingSubmitted(tx, existing, {
+              ...baseData,
+              // Only a RESIGNED row (of the non-ACTIVE ones) can have a letter.
+              ...(existing.status === "RESIGNED" ? CLEARED_LETTER_FIELDS : {}),
+            });
           } else {
+            // A re-recorded winner stays ACTIVE.
             await tx.committeeMembership.update({
               where: { id: existing.id },
-              data: {
-                ...baseData,
-                // Only a RESIGNED row (of the non-ACTIVE ones) can have a letter.
-                ...(existing.status === "RESIGNED" ? CLEARED_LETTER_FIELDS : {}),
-              },
+              data: baseData,
             });
           }
           await logAuditEventOrThrow(
