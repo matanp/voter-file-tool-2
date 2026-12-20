@@ -1,5 +1,6 @@
 "use client";
 import React, { useContext } from "react";
+import { flushSync } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { PrivilegeLevel, type DropdownLists } from "@prisma/client";
@@ -27,10 +28,11 @@ import { searchCriteria } from "~/lib/searchCriteria";
 import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 import { useSearchModePreference } from "~/lib/useSearchModePreference";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
+import { fullName } from "~/lib/voterSummary";
 import type { SearchField } from "~/types/searchFields";
 import { VoterDetail, VoterDetailSheet } from "./VoterDetail";
 import VoterRecordSearch from "./VoterRecordSearch";
-import { VoterResultList } from "./VoterResultList";
+import { focusVoterRow, VoterResultList } from "./VoterResultList";
 
 const PAGE_SIZE = 100;
 const SEARCH_FORM_ID = "voter-search-form";
@@ -82,72 +84,13 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
     ready: searchModeReady,
   } = useSearchModePreference(urlQuickName ? "simple" : undefined);
 
-  // API mutation hooks
-  const searchMutation = useApiMutation<SearchResponse, SearchRequest>(
+  // Searches can overlap, and each mutation has one `loading` flag for all its
+  // requests, so what is in flight for the latest search is tracked here.
+  const [searching, setSearching] = React.useState(false);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const { mutate: fetchVoters } = useApiMutation<SearchResponse, SearchRequest>(
     "/api/fetchFilteredData",
     "POST",
-    {
-      onSuccess: (data, request) => {
-        if (request?.searchQuery !== latestQuery.current) return;
-        setRecords(data.data);
-        setTotalRecords(data.totalRecords);
-        setHasSearched(true);
-        setSearchFailed(false);
-        trackSearch("success", data.totalRecords);
-      },
-      onError: (error) => {
-        console.error("Search failed:", error);
-        setRecords([]);
-        setTotalRecords(0);
-        // Shown in place of the results (not as a toast) so it can't be missed or
-        // replaced, and so it's never mistaken for "No voters found".
-        setSearchFailed(true);
-        trackSearch("error", null);
-      },
-    },
-  );
-
-  // The search in flight, for record_search_performed. Field names only.
-  const pendingSearch = React.useRef<{
-    mode: typeof searchMode;
-    fields: string[];
-    startedAt: number;
-  } | null>(null);
-  const trackSearch = (
-    outcome: "success" | "error",
-    resultCount: number | null,
-  ) => {
-    const pending = pendingSearch.current;
-    if (!pending) return;
-    pendingSearch.current = null;
-    track("record_search_performed", {
-      // The mode the search was sent in, even if the user switched since.
-      mode: pending.mode,
-      criteria_fields: pending.fields,
-      result_count: resultCount,
-      duration_ms: Date.now() - pending.startedAt,
-      outcome,
-    });
-  };
-
-  const loadMoreMutation = useApiMutation<SearchResponse, SearchRequest>(
-    "/api/fetchFilteredData",
-    "POST",
-    {
-      onSuccess: (data, request) => {
-        if (request?.searchQuery !== latestQuery.current) return;
-        setRecords((prev) => [...prev, ...data.data]);
-        setPage((prev) => prev + 1);
-      },
-      onError: (error) => {
-        console.error("Load more failed:", error);
-        toast({
-          title: "Couldn't load more results",
-          description: "Try again.",
-          variant: "destructive",
-        });
-      },
-    },
   );
 
   const canExport = hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin);
@@ -178,34 +121,85 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       setSelectedId(null);
       setSheetOpen(false);
 
-      pendingSearch.current = {
-        mode: searchMode,
-        fields: [...new Set(searchQuery.map((q) => q.field))].sort(),
-        startedAt: Date.now(),
-      };
-      // onError shows the "Search failed" panel; mutate rethrows, so swallow it here.
-      searchMutation
-        .mutate({ searchQuery, pageSize: PAGE_SIZE, page: 1, includeCommittee })
-        .catch(() => undefined);
+      setSearching(true);
+      setLoadingMore(false);
+
+      const startedAt = Date.now();
+      const trackSearch = (
+        outcome: "success" | "error",
+        resultCount: number | null,
+      ) =>
+        track("record_search_performed", {
+          // The mode the search was sent in, even if the user switched since.
+          mode: searchMode,
+          // Field names only.
+          criteria_fields: [...new Set(searchQuery.map((q) => q.field))].sort(),
+          result_count: resultCount,
+          duration_ms: Date.now() - startedAt,
+          outcome,
+        });
+
+      void fetchVoters({
+        searchQuery,
+        pageSize: PAGE_SIZE,
+        page: 1,
+        includeCommittee,
+      }).then(
+        (data) => {
+          if (latestQuery.current !== searchQuery) return;
+          setSearching(false);
+          setRecords(data.data);
+          setTotalRecords(data.totalRecords);
+          setHasSearched(true);
+          setSearchFailed(false);
+          trackSearch("success", data.totalRecords);
+        },
+        (error) => {
+          if (latestQuery.current !== searchQuery) return;
+          console.error("Search failed:", error);
+          setSearching(false);
+          setRecords([]);
+          setTotalRecords(0);
+          // Shown in place of the results (not as a toast) so it can't be missed or
+          // replaced, and so it's never mistaken for "No voters found".
+          setSearchFailed(true);
+          trackSearch("error", null);
+        },
+      );
 
       setContextSearchQuery(searchQueryParam, searchQuery);
     },
-    [searchMutation, setContextSearchQuery, includeCommittee, searchMode],
+    [fetchVoters, setContextSearchQuery, includeCommittee, searchMode],
   );
 
   const handleLoadMore = () => {
-    // onError shows the toast; mutate rethrows, so swallow it here.
-    loadMoreMutation
-      .mutate({
-        searchQuery: latestQuery.current,
-        pageSize: PAGE_SIZE,
-        page: page + 1,
-        includeCommittee,
-      })
-      .catch(() => undefined);
+    const searchQuery = latestQuery.current;
+    setLoadingMore(true);
+    void fetchVoters({
+      searchQuery,
+      pageSize: PAGE_SIZE,
+      page: page + 1,
+      includeCommittee,
+    }).then(
+      (data) => {
+        if (latestQuery.current !== searchQuery) return;
+        setLoadingMore(false);
+        setRecords((prev) => [...prev, ...data.data]);
+        setPage((prev) => prev + 1);
+      },
+      (error) => {
+        if (latestQuery.current !== searchQuery) return;
+        console.error("Load more failed:", error);
+        setLoadingMore(false);
+        toast({
+          title: "Couldn't load more results",
+          description: "Try again.",
+          variant: "destructive",
+        });
+      },
+    );
   };
 
-  const searching = searchMutation.loading;
   const hasResults = records.length > 0;
   const isBuilder = searchMode === "advanced";
   const canFoldForm = hasResults && (!isDesktop || isBuilder);
@@ -217,16 +211,43 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   const formRef = React.useRef<HTMLDivElement>(null);
   const editButtonRef = React.useRef<HTMLButtonElement>(null);
   const focusFormOnOpen = React.useRef(false);
+  const foldMovedFocus = React.useRef(false);
   React.useLayoutEffect(() => {
     const form = formRef.current;
     if (formVisible) {
       if (focusFormOnOpen.current) form?.querySelector("input")?.focus();
+      else if (
+        foldMovedFocus.current &&
+        document.activeElement === document.body
+      ) {
+        // The search found nothing, so "Edit search" went away with its focus.
+        form?.querySelector<HTMLElement>('button[type="submit"]')?.focus();
+      }
       focusFormOnOpen.current = false;
+      foldMovedFocus.current = false;
     } else if (form?.contains(document.activeElement)) {
       // Folding the form would drop its focus to <body>.
       editButtonRef.current?.focus();
+      foldMovedFocus.current = true;
     }
   }, [formVisible]);
+
+  // Widening past the phone layout closes the sheet for good.
+  React.useEffect(() => {
+    if (isDesktop) setSheetOpen(false);
+  }, [isDesktop]);
+
+  const detailRef = React.useRef<HTMLDivElement>(null);
+  const handleSelect = (record: RecordSearchResult) => {
+    // Rendered before the focus moves, so the pane is announced with this voter's name.
+    flushSync(() => {
+      setSelectedId(record.VRCNUM);
+      setSheetOpen(!isDesktop);
+    });
+    // Otherwise the details are a Tab through every remaining row away.
+    detailRef.current?.focus();
+    detailRef.current?.scrollTo?.(0, 0);
+  };
 
   const selected =
     records.find((record) => record.VRCNUM === selectedId) ?? records[0];
@@ -364,14 +385,11 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
                   searchedFields={searchedFields}
                   showCommitteeMembership={showCommitteeMembership}
                   selectedId={isDesktop ? selected?.VRCNUM : null}
-                  onSelect={(record) => {
-                    setSelectedId(record.VRCNUM);
-                    setSheetOpen(!isDesktop);
-                  }}
+                  onSelect={handleSelect}
                   paging={{
                     total: totalRecords,
                     loadMore: handleLoadMore,
-                    loading: loadMoreMutation.loading,
+                    loading: loadingMore,
                   }}
                 />
               </div>
@@ -380,10 +398,17 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
               isDesktop &&
               selected && (
                 <div
-                  key={selected.VRCNUM}
-                  className="min-h-0 flex-1 overflow-y-auto"
+                  ref={detailRef}
+                  role="group"
+                  aria-label={`Details for ${fullName(selected)}`}
+                  tabIndex={-1}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") focusVoterRow(selected.VRCNUM);
+                  }}
+                  className="min-h-0 flex-1 overflow-y-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
                 >
                   <VoterDetail
+                    key={selected.VRCNUM}
                     record={selected}
                     showCommittees={showCommitteeMembership}
                   />

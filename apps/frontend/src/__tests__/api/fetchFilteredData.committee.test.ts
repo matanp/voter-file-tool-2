@@ -118,6 +118,16 @@ beforeEach(() => {
   prismaMock.committeeList.findMany.mockResolvedValue([]);
 });
 
+it("pages in an order that also separates voters with the same name", async () => {
+  signIn(PrivilegeLevel.ReadAccess);
+  await search();
+  expect(prismaMock.voterRecord.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      orderBy: [{ firstName: "asc" }, { lastName: "asc" }, { VRCNUM: "asc" }],
+    }),
+  );
+});
+
 describe("POST /api/fetchFilteredData activeCommittee", () => {
   it.each([PrivilegeLevel.Admin, PrivilegeLevel.Developer])(
     "%s: looks up ACTIVE memberships in the active term for the page, with no jurisdiction filter",

@@ -49,7 +49,8 @@ the production architecture.
 - `null value in column "updatedAt" of relation "Session"`: set `"updatedAt"` on insert (`session.sh`
   does).
 - `locator.click: Timeout` on a committee row: see the row-text gotcha above.
-- A result screenshot shows grey bars: you caught the loading skeleton. Wait for `See more details`.
+- A result screenshot shows grey bars: you caught the loading skeleton. Wait for
+  the real rows (on record search, the `Voter records` list).
 - `playwright-core not found`: run the install line from SKILL.md's Prerequisites. `PW_DIR` must match.
 - `serve.sh: port 3000 is in use`: often another worktree's `next dev`. Use `serve.sh --port 3100` and
   pass `--base http://localhost:3100` to the driver.

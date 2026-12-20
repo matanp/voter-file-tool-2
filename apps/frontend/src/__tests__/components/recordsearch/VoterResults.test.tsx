@@ -166,6 +166,69 @@ describe("results list", () => {
   });
 });
 
+describe("overlapping searches", () => {
+  type Answer = ReturnType<typeof fetchJsonResponse> | Error;
+
+  /** Answers each request by hand, in any order. */
+  function holdRequests(fetchMock: ReturnType<typeof installFetchMock>) {
+    const answers: ((res: Answer) => void)[] = [];
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Exclude<Answer, Error>>((resolve, reject) =>
+          answers.push((res) =>
+            res instanceof Error ? reject(res) : resolve(res),
+          ),
+        ),
+    );
+    return async (i: number, res: Answer) => {
+      await act(async () => {
+        answers[i]!(res);
+        await Promise.resolve();
+      });
+    };
+  }
+  const found = (n: number, total = 1) =>
+    fetchJsonResponse({ data: [voter(n)], totalRecords: total });
+  const submit = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("button", { name: "Search" }));
+
+  it("keeps the newer search's results when the older one fails late", async () => {
+    const { user, fetchMock } = await search([voter(1)]);
+    const answer = holdRequests(fetchMock);
+    await submit(user);
+    await submit(user);
+    await answer(1, found(3));
+    await answer(0, new Error("timed out"));
+    expect(rows()[0]).toHaveTextContent("103 EXAMPLE ST");
+    expect(screen.queryByText("Search failed")).not.toBeInTheDocument();
+  });
+
+  it("keeps searching until the newest search answers", async () => {
+    const { user, fetchMock } = await search([voter(1)]);
+    const answer = holdRequests(fetchMock);
+    await submit(user);
+    await submit(user);
+    await answer(0, found(2));
+    expect(screen.getByText("Searching…")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Voter records" }),
+    ).not.toBeInTheDocument();
+    await answer(1, found(3));
+    expect(rows()[0]).toHaveTextContent("103 EXAMPLE ST");
+  });
+
+  it("doesn't hold up the new list's Load more on the old list's page", async () => {
+    const { user, fetchMock } = await search([voter(1)], { total: 2 });
+    const answer = holdRequests(fetchMock);
+    await user.click(screen.getByRole("button", { name: "Load 1 more" }));
+    await submit(user);
+    await answer(1, found(3, 2));
+    expect(
+      screen.getByRole("button", { name: "Load 1 more" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("Export", () => {
   it("goes to the voter list report", async () => {
     const { user } = await search([voter(1)]);
@@ -200,6 +263,19 @@ describe("details", () => {
     expect(rows()[1]).toHaveAttribute("aria-current", "true");
     expect(rows()[0]).not.toHaveAttribute("aria-current");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("on desktop, choosing a row by keyboard moves into the details and Escape returns", async () => {
+    const { user } = await search([voter(1), voter(2)]);
+    act(() => rows()[1]!.focus());
+    await user.keyboard("{Enter}");
+    const details = screen.getByRole("group", {
+      name: "Details for ALEX SAMPLE",
+    });
+    expect(details).toHaveFocus();
+    expect(within(details).getByText("102 EXAMPLE ST")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(rows()[1]).toHaveFocus();
   });
 
   it("on a phone, opens a sheet that has the name once and returns focus to the row", async () => {
@@ -317,6 +393,18 @@ describe("search form", () => {
     mockDesktop = false;
     await search([voter(1)]);
     expect(screen.getByRole("button", { name: "Edit search" })).toHaveFocus();
+  });
+
+  it("puts focus on Search when a repeat search on a phone finds nothing", async () => {
+    mockDesktop = false;
+    const { user, fetchMock } = await search([voter(1)]);
+    fetchMock.mockImplementation(async () =>
+      fetchJsonResponse({ data: [], totalRecords: 0 }),
+    );
+    await user.click(screen.getByRole("button", { name: "Edit search" }));
+    await user.type(screen.getByLabelText("Last name"), "x{Enter}");
+    await screen.findByText("No voters found");
+    expect(screen.getByRole("button", { name: "Search" })).toHaveFocus();
   });
 
   it("stays open on a phone when nothing was found", async () => {
