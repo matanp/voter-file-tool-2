@@ -28,15 +28,22 @@ const HTTP_METHODS = [
 ];
 const WRAPPERS = ["withPrivilege", "withBackendCheck", "withPublic"];
 
+/** Route files whose handlers come from a library and can't use a wrapper. */
+const UNWRAPPED_ROUTES = new Set([
+  "/api/auth/[...nextauth]", // NextAuth's own sign-in handlers
+]);
+
 const methodAlternation = HTTP_METHODS.join("|");
 const exportConstPattern = new RegExp(
-  `export\\s+const\\s+(${methodAlternation})\\s*(?::[^=]+)?=\\s*([\\s\\S]*?);`,
+  `export\\s+(?:const|let|var)\\s+(${methodAlternation})\\s*(?::[^=]+)?=\\s*([\\s\\S]*?);`,
   "g",
 );
 const exportFunctionPattern = new RegExp(
   `export\\s+(?:async\\s+)?function\\s+(${methodAlternation})\\s*\\(`,
   "g",
 );
+// `export const { GET, POST } = handlers`, `export { handler as GET }` and `export { GET } from "./x"`.
+const exportBracesPattern = /export\s+(?:(?:const|let|var)\s*)?\{([^}]*)\}/g;
 const wrapperPattern = new RegExp(
   `\\b(${WRAPPERS.join("|")})\\s*(?:<[\\s\\S]*?>)?\\s*\\(`,
   "g",
@@ -80,6 +87,14 @@ function requiredPrivilegeFor(initializer, wrapper) {
     /\bwithPrivilege\s*(?:<[\s\S]*?>)?\s*\(\s*([^,\n)]+)/,
   );
   return match?.[1]?.trim() ?? "UNKNOWN";
+}
+
+/** The exported names in an export list or a destructured export: the last name in each entry. */
+function exportedNames(braces) {
+  return braces
+    .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")
+    .split(",")
+    .map((entry) => entry.split("=")[0].trim().split(/\s+as\s+|\s*:\s*/).at(-1));
 }
 
 function inventoryRow(filePath, method, line, initializer, wrappers) {
@@ -138,6 +153,31 @@ function checkSource(filePath, source) {
       message:
         "exports a direct handler function; wrap it with withPrivilege, withBackendCheck, or withPublic",
     });
+  }
+
+  for (const match of source.matchAll(exportBracesPattern)) {
+    for (const method of exportedNames(match[1])) {
+      if (!HTTP_METHODS.includes(method)) continue;
+      exportedMethods.add(method);
+      const line = lineFor(source, match.index ?? 0);
+      inventory.push(inventoryRow(filePath, method, line, "", []));
+      findings.push({
+        filePath,
+        method,
+        line,
+        message:
+          "is exported through braces, which hides its wrapper; use `export const " +
+          `${method} = withPrivilege(...)\`, withBackendCheck or withPublic`,
+      });
+    }
+  }
+
+  if (UNWRAPPED_ROUTES.has(routePathFor(filePath))) {
+    return {
+      exportedMethods,
+      findings: [],
+      inventory: inventory.map((row) => ({ ...row, wrapper: "ALLOWLISTED" })),
+    };
   }
 
   return { exportedMethods, findings, inventory };
