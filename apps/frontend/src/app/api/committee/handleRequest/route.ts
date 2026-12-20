@@ -4,14 +4,22 @@ import { PrivilegeLevel } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import { meetingRecordExists } from "~/app/api/lib/meetingRecords";
-import { getGovernanceConfig, isActiveMembershipPerTermConflict } from "~/app/api/lib/committeeValidation";
+import { getGovernanceConfig } from "~/app/api/lib/committeeValidation";
 import {
   confirmSubmittedMembership,
+  membershipDecisionError,
+  membershipDecisionFailureFromError,
   rejectSubmittedMembership,
+  type MembershipDecisionFailure,
 } from "~/app/api/lib/membershipConfirmation";
 import type { Session } from "next-auth";
 import { handleCommitteeRequestDataSchema } from "~/lib/validations/committee";
 import { validateEligibility } from "~/lib/eligibility";
+
+function decisionFailureResponse(failure: MembershipDecisionFailure) {
+  const { status, body } = membershipDecisionError(failure);
+  return NextResponse.json(body, { status });
+}
 
 async function handleRequestHandler(req: NextRequest, session: Session) {
   const body = (await req.json()) as unknown;
@@ -50,18 +58,10 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
       where: { id: membershipId },
     });
 
-    if (!membership) {
-      return NextResponse.json(
-        { error: "Committee membership request not found" },
-        { status: 404 },
-      );
-    }
+    if (!membership) return decisionFailureResponse({ kind: "notFound" });
 
     if (membership.status !== "SUBMITTED") {
-      return NextResponse.json(
-        { error: "This membership is not in a pending (SUBMITTED) state" },
-        { status: 400 },
-      );
+      return decisionFailureResponse({ kind: "notSubmitted" });
     }
 
     const actor = { userId, userRole: user.privilegeLevel };
@@ -134,40 +134,7 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
         }),
       );
 
-      if (outcome.kind === "notFound") {
-        return NextResponse.json(
-          { error: "Committee membership request not found" },
-          { status: 404 },
-        );
-      }
-
-      if (outcome.kind === "notSubmitted") {
-        return NextResponse.json(
-          { error: "This membership is not in a pending (SUBMITTED) state" },
-          { status: 400 },
-        );
-      }
-
-      if (outcome.kind === "anotherCommittee") {
-        return NextResponse.json(
-          { error: "INELIGIBLE", reasons: ["ALREADY_IN_ANOTHER_COMMITTEE"] },
-          { status: 422 },
-        );
-      }
-
-      if (outcome.kind === "replacementTargetInvalid") {
-        return NextResponse.json(
-          { error: "Replacement target not found or no longer active" },
-          { status: 422 },
-        );
-      }
-
-      if (outcome.kind === "atCapacity") {
-        return NextResponse.json(
-          { error: "INELIGIBLE", reasons: ["CAPACITY"] },
-          { status: 422 },
-        );
-      }
+      if (outcome.kind !== "accepted") return decisionFailureResponse(outcome);
 
       return NextResponse.json(
         {
@@ -186,19 +153,7 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
         }),
       );
 
-      if (outcome.kind === "notFound") {
-        return NextResponse.json(
-          { error: "Committee membership request not found" },
-          { status: 404 },
-        );
-      }
-
-      if (outcome.kind === "notSubmitted") {
-        return NextResponse.json(
-          { error: "This membership is not in a pending (SUBMITTED) state" },
-          { status: 400 },
-        );
-      }
+      if (outcome.kind !== "rejected") return decisionFailureResponse(outcome);
     }
 
     return NextResponse.json(
@@ -206,12 +161,8 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
       { status: 200 },
     );
   } catch (error) {
-    if (isActiveMembershipPerTermConflict(error)) {
-      return NextResponse.json(
-        { error: "INELIGIBLE", reasons: ["ALREADY_IN_ANOTHER_COMMITTEE"] },
-        { status: 422 },
-      );
-    }
+    const failure = membershipDecisionFailureFromError(error);
+    if (failure) return decisionFailureResponse(failure);
     console.error(error);
     return NextResponse.json(
       { error: "Internal server error" },
