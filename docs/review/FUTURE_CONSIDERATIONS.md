@@ -60,8 +60,9 @@ tooling once they are proven useful.
 - ~~**Accessibility & Mobile Operability:**~~ promoted — see `accessibility` vector in
   `scripts/review/vectors.conf` and
   [WHOLE_APP_ACCESSIBILITY_MOBILE_REVIEW_METHODOLOGY.md](./WHOLE_APP_ACCESSIBILITY_MOBILE_REVIEW_METHODOLOGY.md).
-- **Performance & Scale:** voter search query shape, Prisma select discipline, large-table rendering,
-  report-generation memory, import batch size, queue pressure, and N+1 risks.
+- ~~**Performance & Scale:**~~ promoted — see `performance` vector in
+  `scripts/review/vectors.conf` and
+  [WHOLE_APP_PERFORMANCE_REVIEW_METHODOLOGY.md](./WHOLE_APP_PERFORMANCE_REVIEW_METHODOLOGY.md).
 - **Dependency & Supply Chain Health:** package-manager compatibility, dependency drift, vulnerable
   packages, workspace build boundaries, and runtime version assumptions.
 - ~~**Data Lifecycle & Retention:**~~ promoted — see `data-lifecycle` vector in

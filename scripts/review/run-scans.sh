@@ -68,6 +68,11 @@ scan_def() {
     frontend-state)     printf '%s\t%s' 'isLoading|isSubmitting|isPending|useOptimistic|startTransition|window\.confirm|AlertDialog|disabled=\{|minPrivilege|hasPrivilegeFor' '' ;;
     accessibility)      printf '%s\t%s' 'aria-[a-z]+=|role=|DialogDescription|DialogTitle|VisuallyHidden|htmlFor=|alt=|flex-wrap|w-max|overflow-x-auto' '' ;;
     dev-experience)     printf '%s\t%s' 'DATABASE_URL|\.env\.(local|example)|docker[- ]compose|compose\.yaml|setup-dev-db|db:seed|seed-lted-crosswalk|testcontainers|TEST_DATABASE_URL|beforeAll\(|afterAll\(|process\.env\.[A-Z_]+ \?\?|require.*localhost' '' ;;
+    query-shape)        printf '%s\t%s' '\.(findMany|count|groupBy|aggregate)\(|\$(queryRaw|executeRaw)|\b(include|skip|take):' '' ;;
+    loop-io)            printf '%s\t%s' 'Promise\.all|for await|for \((const|let) |\.(map|forEach|reduce)\(async' '' ;;
+    client-data)        printf '%s\t%s' 'useApiQuery|useApiMutation|\bfetch\(|refetch|useEffect\(|router\.(refresh|push|replace)\(|useSearchParams\(|createContext|useContext\(' 'apps/frontend/src' ;;
+    client-render)      printf '%s\t%s' '^.use client.|dynamic\(|force-dynamic|revalidate|unstable_cache|\bcache\(|<Suspense|\bmemo\(|useMemo\(|useDeferredValue|[vV]irtualiz' '' ;;
+    heavy-work)         printf '%s\t%s' 'puppeteer|newPage|setContent|waitUntil|XLSX\.(read|write|utils\.[a-z]+_to_)|createReadStream|readFile|arrayBuffer\(|Buffer\.(from|concat)|BATCH|batchSize|[cC]hunk|maxDuration|[cC]oncurren|[sS]emaphore|[qQ]ueue' '' ;;
     *) return 1 ;;
   esac
 }
@@ -91,6 +96,7 @@ profile_scans() {
     accessibility-mobile)   echo "accessibility client-api-ui labels upload" ;;
     dev-experience-reproducibility) echo "dev-experience operations migration-data shared-helpers" ;;
     design-ui)                    echo "frontend-state client-api-ui messages-envelopes labels accessibility" ;;
+    performance-scale)            echo "client-data client-render query-shape loop-io heavy-work api-routes" ;;
     *) return 1 ;;
   esac
 }
@@ -126,7 +132,7 @@ run_scan() {
 
 if ! scans="$(profile_scans "$SCAN_PROFILE")"; then
   echo "Unknown SCAN_PROFILE: $SCAN_PROFILE" >&2
-  echo "Valid: architecture, trust, domain-invariants, contracts, validation-testability, pii-data, async-reliability, migration-data-evolution, operations-readiness, data-lifecycle-retention, frontend-state-interaction, accessibility-mobile, dev-experience-reproducibility" >&2
+  echo "Valid: architecture, trust, domain-invariants, contracts, validation-testability, pii-data, async-reliability, migration-data-evolution, operations-readiness, data-lifecycle-retention, frontend-state-interaction, accessibility-mobile, dev-experience-reproducibility, design-ui, performance-scale" >&2
   exit 1
 fi
 
