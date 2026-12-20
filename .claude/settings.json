@@ -35,7 +35,8 @@
       "Bash(git push *--no-verify*)",
 
       "Bash(gh pr create *--repo*)",
-      "Bash(gh pr create * -R *)",
+      "Bash(gh pr create -R*)",
+      "Bash(gh pr create * -R*)",
       "Bash(gh api *-X*)",
       "Bash(gh api *--method*)",
       "Bash(gh api *--input*)",
@@ -51,6 +52,12 @@
       "Bash(gh api graphql *@*)",
 
       "Bash(git branch -d -f*)",
+      "Bash(git branch -d -D*)",
+      "Bash(git branch -d * -D)",
+      "Bash(git branch -d * -D *)",
+      "Bash(git branch --delete -D*)",
+      "Bash(git branch --delete * -D)",
+      "Bash(git branch --delete * -D *)",
       "Bash(git branch -d * -f)",
       "Bash(git branch -d * -f *)",
       "Bash(git branch -d *--force*)",
@@ -86,8 +93,9 @@
       "Bash(git branch --delete * main *)",
 
       "Bash(docker exec vft-postgres-1 *dropdb*postgres1*)",
-      "Bash(docker exec vft-postgres-1 *dropdb*\" _ postgres)",
-      "Bash(docker exec vft-postgres-1 *dropdb*\" _ postgres *)",
+      "Bash(docker exec vft-postgres-1 *dropdb*' _ * *)",
+      "Bash(docker exec vft-postgres-1 *dropdb*' _ *\t*)",
+      "Bash(docker exec vft-postgres-1 *dropdb*' _ postgres)",
       "Bash(docker exec vft-postgres-1 *dropdb*template*)"
     ]
   }
