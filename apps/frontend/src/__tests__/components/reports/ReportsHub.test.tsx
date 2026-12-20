@@ -459,6 +459,24 @@ describe("ReportsHub rows", () => {
     );
   });
 
+  it("loads the server's original view again when Back returns to it from another", async () => {
+    const hub = () =>
+      withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />);
+    const { rerender } = render(hub());
+    await userEvent.click(screen.getByRole("button", { name: "Mine" }));
+
+    window.history.replaceState(null, "", "/reports");
+    rerender(hub());
+
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      "/api/reports?filter=all&page=1",
+    );
+  });
+
   it("keeps the last page the server sent for a page past the end", () => {
     window.history.replaceState(null, "", "/reports?page=99");
     render(
@@ -530,6 +548,16 @@ describe("ReportsHub rows", () => {
       expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps Next's history state, so a link click still loading isn't cancelled", async () => {
+      const answerWithLastPage = await clickOlder();
+      // Next marks its own entries with __NA, and ignores a replaceState that has it.
+      window.history.replaceState({ __NA: true }, "");
+      await answerWithLastPage();
+
+      expect(window.location.search).toBe("?page=2");
+      expect(window.history.state).toEqual({ __NA: true });
+    });
+
     it("leaves the URL alone if Back changed it meanwhile", async () => {
       const answerWithLastPage = await clickOlder();
       window.history.replaceState(null, "", "/committees");
@@ -596,6 +624,32 @@ describe("ReportsHub rows", () => {
       expect(
         screen.queryByRole("list", { name: "Reports" }),
       ).not.toBeInTheDocument();
+    });
+
+    it("keeps the list if a navigation dropped the user's request", async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const lists = [
+        new Promise<Response>(() => undefined), // the chip's, never answered
+        Promise.resolve({ ok: false, status: 500 } as Response),
+      ];
+      jest
+        .mocked(global.fetch)
+        .mockImplementation((url) =>
+          url === "/api/reports/status" ? statusResponse("|1") : lists.shift()!,
+        );
+      const { rerender } = render(
+        withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />),
+      );
+      await user.click(screen.getByRole("button", { name: "Mine" }));
+      window.history.replaceState(null, "", "/reports");
+      rerender(
+        withPrivilege(PrivilegeLevel.Leader, <Hub initial={{ ...data }} />),
+      );
+      await poll();
+
+      expect(lists).toHaveLength(0);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByRole("list", { name: "Reports" })).toBeInTheDocument();
     });
 
     it("keeps the list if the user's last request was already answered", async () => {

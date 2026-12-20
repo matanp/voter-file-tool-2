@@ -66,10 +66,19 @@ function hubUrl(filter: ReportsHubFilter, page: number): string {
   return query ? `?${query}` : "";
 }
 
-/** Keeps the view in the URL for reload and back, without a server round trip. */
-function replaceUrl(filter: ReportsHubFilter, page: number): void {
+/**
+ * Keeps the view in the URL for reload and back, without a server round trip.
+ * With a null `state`, Next's router follows the new URL, which also cancels a
+ * link click that's still loading. With the current `history.state`, it doesn't
+ * notice: use that when the user didn't ask for the change.
+ */
+function replaceUrl(
+  filter: ReportsHubFilter,
+  page: number,
+  state: unknown = null,
+): void {
   window.history.replaceState(
-    null,
+    state,
     "",
     `${window.location.pathname}${hubUrl(filter, page)}`,
   );
@@ -160,7 +169,7 @@ export function ReportsHub({
         // The list shrank, so the server sent its last page instead. Leave the
         // URL alone if it changed meanwhile: Back may be leaving this page.
         if (body.page !== next.page && window.location.href === startUrl) {
-          replaceUrl(next.filter, body.page);
+          replaceUrl(next.filter, body.page, window.history.state);
         }
       } catch (err) {
         if (seq !== requestSeq.current) return;
