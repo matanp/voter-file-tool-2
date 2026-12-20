@@ -307,7 +307,7 @@ describe("CommitteeActionDrawer: find candidate", () => {
       bodyOf(callsTo(fetchMock, "/api/fetchFilteredData")[0]).searchQuery,
     ).toEqual([
       { field: "stateAssmblyDistrict", values: ["134"] },
-      { field: "lastName", values: ["DOE"] }, // normalized, as in the legacy search
+      { field: "lastName", values: ["DOE"] }, // normalized
     ]);
     expect(drawer()).toHaveTextContent(
       "Voters living in this committee's assembly district.",
@@ -2170,7 +2170,7 @@ describe("CommitteeActionDrawer: voter details", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the committee address, as the legacy /committees cards did", async () => {
+  it("shows the committee address", async () => {
     serve({
       "/api/fetchFilteredData": [
         {

@@ -49,7 +49,7 @@ HIGH_RISK_SUBPATHS=(
   "committee/add"
   "committee/requestAdd"
   "committee/remove"
-  "admin/petition-outcomes"
+  "admin/petition-outcomes/record"
   "generateReport"
   "reportComplete"
   "auth"

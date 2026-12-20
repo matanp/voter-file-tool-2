@@ -7,11 +7,10 @@ import type { SeatRosterRow } from "~/lib/validations/committee";
  *
  * Whether the Petitioned/Appointed distinction and the petitioned-vacancy
  * marker count as "petition references" that Leaders must not see is still
- * open (leader-petition-visibility/01, group C). Until it is answered, every
- * roster surface (the workspace Roster tab and the town roster table) renders
- * these fields only through this helper, so the eventual change is one edit
- * here (for example, taking the acting privilege and collapsing the
- * distinction for Leaders).
+ * open (leader-petition-visibility/01, group C). Until it is answered, the
+ * workspace Roster tab renders these fields only through this helper, so the
+ * eventual change is one edit here (for example, taking the acting privilege
+ * and collapsing the distinction for Leaders).
  */
 export type SeatPetitionDisplay = {
   /** Occupant's membership type ("Petitioned" / "Appointed"), or "—". */
@@ -23,10 +22,9 @@ export type SeatPetitionDisplay = {
 };
 
 /**
- * Whether the membership type (Petitioned / Appointed) is shown anywhere: the
- * roster tables' Type column and the committee member card's badge. Hidden for
- * now; the data and rendering stay wired up so flipping this back to true
- * restores them.
+ * Whether the membership type (Petitioned / Appointed) is shown in the
+ * Roster tab's Type column. Hidden for now; the data and rendering stay wired
+ * up so flipping this back to true restores it.
  */
 export const SHOW_MEMBERSHIP_TYPE = false;
 
