@@ -198,12 +198,11 @@ export function GenerateReportDrawer({
             });
             settle(report.reportId);
           }}
-          onError={(message) => {
+          // The message is the worker's raw error, so it isn't shown.
+          onError={() => {
             toast({
               title: "Couldn't generate the report",
-              description:
-                message ||
-                SCOPE_REPORT_FORM_MESSAGES[report.type].errorFallback,
+              description: `${SCOPE_REPORT_FORM_MESSAGES[report.type].errorFallback}. You can try again from the Reports page.`,
               variant: "destructive",
             });
             settle(report.reportId);
