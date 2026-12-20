@@ -1,6 +1,7 @@
 /**
  * SRS §2.2 — Read-only preflight endpoint for eligibility (including warnings).
- * GET /api/committee/eligibility?voterRecordId=...&committeeListId=...
+ * GET /api/committee/eligibility?voterRecordId=...&committeeListId=...[&removeMemberId=...]
+ * removeMemberId: the voter ID of the member a replacement candidate would replace.
  * Returns { eligible, hardStops, warnings }. Use for UX prefetch only; mutation endpoints remain authoritative.
  */
 
@@ -15,6 +16,7 @@ import type { Session } from "next-auth";
 async function eligibilityHandler(req: NextRequest, _session: Session) {
   const { searchParams } = new URL(req.url ?? "", "http://localhost");
   const voterRecordId = searchParams.get("voterRecordId")?.trim();
+  const removeMemberId = searchParams.get("removeMemberId")?.trim();
   const committeeListIdRaw = searchParams.get("committeeListId");
 
   if (!voterRecordId) {
@@ -59,6 +61,7 @@ async function eligibilityHandler(req: NextRequest, _session: Session) {
         committeeListId,
         activeTermId,
         committeeList,
+        removeMemberId ? removeMemberId : null,
       ),
     );
   } catch (error) {

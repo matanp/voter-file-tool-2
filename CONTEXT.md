@@ -82,6 +82,10 @@ _Avoid_: date (unqualified), day, timestamp
 A specific moment, the same moment everywhere. When a record was created, when an audit entry was written, when a submission arrived. Distinct from a Calendar Date: an Instant answers "when did this happen", a Calendar Date answers "which day is this".
 _Avoid_: timestamp, datetime, date (unqualified)
 
+**App Time Zone**:
+The zone an Instant's day and time are shown in: the county party's, not the viewer's. Everyone sees a submission on the same day wherever they are, and the server prints the same day the browser does.
+_Avoid_: local time, user time zone, server time
+
 **Election Date**:
 The Calendar Date an election is held on. Held as a Reference List, chosen when generating a
 petition, and printed onto the petition itself.
@@ -138,7 +142,7 @@ The file a member's resignation came in, attached to a resignation Exit Report o
 _Avoid_: resignation document, attachment, upload
 
 **Hard Stop**:
-An eligibility rule a candidate fails that blocks adding or submitting them, such as a party or district mismatch or a full committee. A warning is the nonblocking counterpart.
+An eligibility rule a candidate fails that blocks adding or submitting them, such as a party or district mismatch or a full committee (unless the candidate replaces a member). A warning is the nonblocking counterpart.
 _Avoid_: error, validation failure
 
 **Eligibility Override**:

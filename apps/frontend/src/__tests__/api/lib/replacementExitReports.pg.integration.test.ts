@@ -354,6 +354,7 @@ describePg("Replacements paired with Exit Reports (PostgreSQL)", () => {
       const result = await prisma.$transaction((tx) =>
         confirmation.confirmSubmittedMembership(tx, {
           membershipId: candidate.id,
+          replacing: outgoing.id,
           meetingRecordId,
           actor: ACTOR,
           maxSeats: 1,
@@ -677,6 +678,7 @@ describePg("Replacements paired with Exit Reports (PostgreSQL)", () => {
       const result = await prisma.$transaction((tx) =>
         confirmation.confirmSubmittedMembership(tx, {
           membershipId: cand.id,
+          replacing: out.id,
           meetingRecordId,
           actor: ACTOR,
           maxSeats: 2,
@@ -773,6 +775,7 @@ describePg("Replacements paired with Exit Reports (PostgreSQL)", () => {
       const result = await prisma.$transaction((tx) =>
         confirmation.confirmSubmittedMembership(tx, {
           membershipId: cand.id,
+          replacing: out.id,
           meetingRecordId,
           actor: ACTOR,
           maxSeats: 1,

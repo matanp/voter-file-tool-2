@@ -1,5 +1,4 @@
-/** The county's time zone: every user is local, and the server runs in UTC. */
-export const HOME_TIME_ZONE = "America/New_York";
+import { APP_TIME_ZONE } from "~/lib/appTimeZone";
 
 /** "Good morning" / "Good afternoon" / "Good evening" for `now` in the county. */
 export function timeOfDayGreeting(now: Date = new Date()): string {
@@ -7,7 +6,7 @@ export function timeOfDayGreeting(now: Date = new Date()): string {
     new Intl.DateTimeFormat("en-US", {
       hour: "numeric",
       hourCycle: "h23",
-      timeZone: HOME_TIME_ZONE,
+      timeZone: APP_TIME_ZONE,
     }).format(now),
   );
   if (hour < 12) return "Good morning";
