@@ -131,7 +131,7 @@ export function CommitteeWorkspace({
   // --- URL writes ----------------------------------------------------------
   // Writes build on the latest params we know of — including writes whose
   // echo through useSearchParams has not landed yet — so two writes in one
-  // commit (e.g. the Leader shortcut and a recovery) do not clobber each other.
+  // commit (e.g. the single-scope shortcut and a recovery) do not clobber each other.
   const latestParams = useRef(new URLSearchParams(searchParams?.toString()));
   useEffect(() => {
     latestParams.current = new URLSearchParams(searchParams?.toString());
