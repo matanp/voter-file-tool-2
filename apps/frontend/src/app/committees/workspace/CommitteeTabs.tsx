@@ -10,16 +10,26 @@ import {
 } from "~/components/ui/tabs";
 import type { CommitteeActionHandler } from "./committeeAction";
 import { COMMITTEE_TABS } from "./tabs/registry";
-import type { CommitteeDetailState } from "./useCommitteeDetail";
+import { StreamedDetail } from "./StreamedDetail";
+import type { CommitteeDetailState, PendingSeed } from "./useCommitteeDetail";
 import {
   WORKSPACE_TABS,
   isWorkspaceTab,
   type WorkspaceTab,
 } from "./workspaceUrlState";
 
+/**
+ * Tabs that format instants in the viewer's time zone. The server doesn't know
+ * it, so rendering them there could show the wrong day and fail hydration; they
+ * wait for the client.
+ */
+const VIEWER_TIME_ZONE_TABS: readonly WorkspaceTab[] = ["pending", "history"];
+
 export type CommitteeTabsProps = {
   committeeId: number;
   detail: CommitteeDetailState;
+  /** The detail still streaming in with the page, if any. */
+  pendingSeed?: PendingSeed;
   tab: WorkspaceTab;
   onTabChange: (tab: WorkspaceTab) => void;
   /** Sticky content above the tab strip: the context header and summary. */
@@ -43,6 +53,7 @@ export type CommitteeTabsProps = {
 export function CommitteeTabs({
   committeeId,
   detail,
+  pendingSeed = null,
   tab,
   onTabChange,
   header,
@@ -72,16 +83,23 @@ export function CommitteeTabs({
         const { Component } = COMMITTEE_TABS[t];
         return (
           <TabsContent key={t} value={t} className="m-0 min-w-0">
-            {detail.status === "ready" ? (
-              <Component
-                committeeId={committeeId}
-                detail={detail.detail}
-                onRefresh={onRefresh}
-                onAction={onAction}
-              />
-            ) : (
-              <DetailStatus detail={detail} onRetry={onRetry} />
-            )}
+            <StreamedDetail
+              detail={detail}
+              pendingSeed={VIEWER_TIME_ZONE_TABS.includes(t) ? null : pendingSeed}
+            >
+              {(loaded) =>
+                loaded.status === "ready" ? (
+                  <Component
+                    committeeId={committeeId}
+                    detail={loaded.detail}
+                    onRefresh={onRefresh}
+                    onAction={onAction}
+                  />
+                ) : (
+                  <DetailStatus detail={loaded} onRetry={onRetry} />
+                )
+              }
+            </StreamedDetail>
           </TabsContent>
         );
       })}

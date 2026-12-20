@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useContext, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
 import { AlertCircle, ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { PageHeader } from "~/components/layout/PageHeader";
@@ -12,6 +20,10 @@ import { GlobalContext } from "~/components/providers/GlobalContext";
 import { useApiPatch } from "~/hooks/useApiMutation";
 import { useReportJobsPoll } from "~/hooks/useReportJobsPoll";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
+import {
+  reportsHubQuerySchema,
+  type ReportsHubQuery,
+} from "~/lib/validations/reports";
 import type {
   HubReport,
   ReportsHubData,
@@ -55,10 +67,39 @@ function hubUrl(filter: ReportsHubFilter, page: number): string {
 }
 
 /**
+ * Keeps the view in the URL for reload and back, without a server round trip.
+ * With a null `state`, Next's router follows the new URL, which also cancels a
+ * link click that's still loading. With the current `history.state`, it doesn't
+ * notice: use that when the user didn't ask for the change.
+ */
+function replaceUrl(
+  filter: ReportsHubFilter,
+  page: number,
+  state: unknown = null,
+): void {
+  window.history.replaceState(
+    state,
+    "",
+    `${window.location.pathname}${hubUrl(filter, page)}`,
+  );
+}
+
+function sameView(a: ReportsHubQuery, b: ReportsHubQuery): boolean {
+  return a.filter === b.filter && a.page === b.page;
+}
+
+/**
  * The /reports page: one dense list of the user's reports and the public
  * ones, with running and failed jobs pinned on top. Polls while a job runs.
  */
-export function ReportsHub({ initial }: { initial: ReportsHubData }) {
+export function ReportsHub({
+  initial,
+  requested,
+}: {
+  initial: ReportsHubData;
+  /** The query `initial` answers. Its page can be past the end; `initial.page` can't. */
+  requested: ReportsHubQuery;
+}) {
   const { actingPrivilege } = useContext(GlobalContext);
   const canTogglePublic = hasPrivilegeFor(
     actingPrivilege,
@@ -83,14 +124,36 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
   const sectionRef = useRef<HTMLElement>(null);
   // The latest request wins, so a slow poll can't overwrite a newer filter.
   const requestSeq = useRef(0);
+  // The user's own request (not a background reload) hasn't been answered yet.
+  const userWaiting = useRef(false);
+
+  // A link to /reports (the header's) keeps this mounted and only passes a new
+  // `initial`, so show that instead of the filter and page the user had.
+  const [shownInitial, setShownInitial] = useState(initial);
+  if (initial !== shownInitial) {
+    setShownInitial(initial);
+    setData(initial);
+    setFilter(initial.filter);
+    setPage(initial.page);
+    setLoading(false);
+    setError(false);
+  }
+  // Also drop a request still in flight for the old filter or page.
+  useLayoutEffect(() => {
+    requestSeq.current++;
+    userWaiting.current = false;
+  }, [initial]);
 
   const load = useCallback(
-    async (
-      next: { filter: ReportsHubFilter; page: number },
-      silent = false,
-    ) => {
+    async (next: ReportsHubQuery, background = false) => {
       const seq = ++requestSeq.current;
-      if (!silent) setLoading(true);
+      // A background reload that replaces the user's request answers for it.
+      const silent = background && !userWaiting.current;
+      const startUrl = window.location.href;
+      if (!silent) {
+        userWaiting.current = true;
+        setLoading(true);
+      }
       try {
         const params = new URLSearchParams({
           filter: next.filter,
@@ -103,13 +166,21 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
         setData(body);
         setPage(body.page);
         setError(false);
+        // The list shrank, so the server sent its last page instead. Leave the
+        // URL alone if it changed meanwhile: Back may be leaving this page.
+        if (body.page !== next.page && window.location.href === startUrl) {
+          replaceUrl(next.filter, body.page, window.history.state);
+        }
       } catch (err) {
         if (seq !== requestSeq.current) return;
         console.error("Error loading reports:", err);
         // A failed background poll keeps the list it has.
         if (!silent) setError(true);
       } finally {
-        if (seq === requestSeq.current) setLoading(false);
+        if (seq === requestSeq.current) {
+          userWaiting.current = false;
+          setLoading(false);
+        }
       }
     },
     [],
@@ -117,20 +188,33 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
 
   const current = useRef({ filter, page });
   current.current = { filter, page };
+
+  // Back and Forward change the URL, but the router restores an older `initial`
+  // or keeps the one it has. The URL wins.
+  const searchParams = useSearchParams();
+  useEffect(() => {
+    // `searchParams` says when to look; it can lag behind quick chip clicks.
+    const url = reportsHubQuerySchema.parse(
+      Object.fromEntries(new URLSearchParams(window.location.search)),
+    );
+    const shown = current.current;
+    if (sameView(url, shown)) return;
+    // Past the end, the server sends the last page: that's already the answer.
+    if (sameView(url, requested) && sameView(shown, initial)) return;
+    setFilter(url.filter);
+    setPage(url.page);
+    void load(url);
+  }, [initial, requested, searchParams, load]);
+
   const reload = useCallback(
-    (silent = true) => load(current.current, silent),
+    (background = true) => load(current.current, background),
     [load],
   );
 
   const navigate = (nextFilter: ReportsHubFilter, nextPage: number) => {
     setFilter(nextFilter);
     setPage(nextPage);
-    // Keep the view in the URL for reload and back, without a server round trip.
-    window.history.replaceState(
-      null,
-      "",
-      `${window.location.pathname}${hubUrl(nextFilter, nextPage)}`,
-    );
+    replaceUrl(nextFilter, nextPage);
     void load({ filter: nextFilter, page: nextPage });
     // Paging from the bottom of a long list: start the new page at its top.
     if (nextPage !== page && sectionRef.current) {

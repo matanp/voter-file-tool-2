@@ -24,7 +24,7 @@ export default async function ReportsPage({
 
   return (
     <PageContainer>
-      <ReportsHub initial={initial} />
+      <ReportsHub initial={initial} requested={query} />
     </PageContainer>
   );
 }
