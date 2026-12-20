@@ -1,4 +1,4 @@
-import type { LeaderAssignment } from "~/lib/loadScopedReportPageData";
+import type { LeaderAssignment } from "~/lib/loadScopedReportFormData";
 
 function toTitleCase(value: string): string {
   return value

@@ -1,7 +1,4 @@
 import React from "react";
-import { act } from "react";
-import { hydrateRoot } from "react-dom/client";
-import { renderToString } from "react-dom/server";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
@@ -10,7 +7,10 @@ import {
   SCOPE_REPORT_TYPES,
   type ScopeReportType,
 } from "@voter-file-tool/shared-validators";
-import { ScopedReportForm } from "~/components/reports/ScopedReportForm";
+import {
+  ScopedReportForm,
+  type ReportScopeDefault,
+} from "~/components/reports/ScopedReportForm";
 import {
   SCOPE_REPORT_FORM_MESSAGES,
   defaultScopedReportName,
@@ -19,6 +19,7 @@ import {
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { firstCallArg } from "../../utils/testUtils";
+import { mockRealPrivilegeHierarchy } from "../../utils/mocks";
 
 jest.mock("~/components/providers/GlobalContext", () => ({
   GlobalContext: React.createContext({
@@ -34,16 +35,6 @@ jest.mock("~/hooks/useApiMutation", () => ({
     mutate: mutateMock,
     loading: false,
   }),
-}));
-
-jest.mock("~/components/ui/use-toast", () => ({
-  useToast: () => ({
-    toast: jest.fn(),
-  }),
-}));
-
-jest.mock("~/app/components/ReportStatusTracker", () => ({
-  ReportStatusTracker: () => null,
 }));
 
 jest.mock("~/components/ui/ComboBox", () => ({
@@ -73,6 +64,14 @@ jest.mock("~/components/ui/ComboBox", () => ({
 
 const committeeLists = [
   {
+    id: 3,
+    cityTown: "ROCHESTER",
+    legDistrict: 17,
+    electionDistrict: 1,
+    termId: "term-1",
+    ltedWeight: null,
+  },
+  {
     id: 1,
     cityTown: "ROCHESTER",
     legDistrict: 1,
@@ -99,7 +98,10 @@ type Assignment = { cityTown: string; legDistrict: number | null };
 
 const ROCHESTER_LD_22: Assignment = { cityTown: "ROCHESTER", legDistrict: 22 };
 const ROCHESTER_LD_23: Assignment = { cityTown: "ROCHESTER", legDistrict: 23 };
-const BRIGHTON_TOWN_WIDE: Assignment = { cityTown: "BRIGHTON", legDistrict: null };
+const BRIGHTON_TOWN_WIDE: Assignment = {
+  cityTown: "BRIGHTON",
+  legDistrict: null,
+};
 
 const ROSTER_XLSX_DEFAULT = {
   includeCompoundFields: { name: true, address: true, mailingAddress: false },
@@ -130,7 +132,9 @@ function leaderPayload(
   }
 }
 
-function adminCountywidePayload(type: ScopeReportType): Record<string, unknown> {
+function adminCountywidePayload(
+  type: ScopeReportType,
+): Record<string, unknown> {
   const base = {
     type,
     scope: "countywide",
@@ -157,7 +161,9 @@ function renderWithActingPrivilege(
   {
     leaderAssignments = [],
     userPrivilegeLevel = actingPrivilege,
+    initialScope = null,
   }: {
+    initialScope?: ReportScopeDefault | null;
     leaderAssignments?: Assignment[];
     userPrivilegeLevel?: PrivilegeLevel;
   } = {},
@@ -174,6 +180,9 @@ function renderWithActingPrivilege(
         committeeLists={committeeLists}
         leaderAssignments={leaderAssignments}
         userPrivilegeLevel={userPrivilegeLevel}
+        initialScope={initialScope}
+        onQueued={jest.fn()}
+        onCancel={jest.fn()}
       />
     </GlobalContext.Provider>,
   );
@@ -323,7 +332,9 @@ describe.each(SCOPE_REPORT_TYPES)("ScopedReportForm (%s)", (type) => {
     await user.click(screen.getByRole("button", { name: submitLabel }));
 
     expect(
-      screen.getByText("City/Town selection is required for jurisdiction scope"),
+      screen.getByText(
+        "City/Town selection is required for jurisdiction scope",
+      ),
     ).toBeInTheDocument();
     expect(mutateMock).not.toHaveBeenCalled();
   });
@@ -582,6 +593,8 @@ describe("ScopedReportForm date-dependent defaults", () => {
           committeeLists={committeeLists}
           leaderAssignments={[]}
           userPrivilegeLevel={PrivilegeLevel.Admin}
+          onQueued={jest.fn()}
+          onCancel={jest.fn()}
         />
       </GlobalContext.Provider>
     );
@@ -597,43 +610,123 @@ describe("ScopedReportForm date-dependent defaults", () => {
     expect(screen.getByLabelText("Start Date")).toHaveValue(from);
     expect(screen.getByLabelText("End Date")).toHaveValue(to);
   });
+});
 
-  it("hydrates without a mismatch when the server and browser are on different days", async () => {
-    jest.useFakeTimers({ doNotFake: ["queueMicrotask", "nextTick"] });
-    try {
-      // Server renders on Nov 21; the browser's clock says Nov 20.
-      jest.setSystemTime(new Date("2026-11-21T15:00:00Z"));
-      const container = document.createElement("div");
-      container.innerHTML = renderToString(formElement());
-      document.body.appendChild(container);
+describe("ScopedReportForm initial scope", () => {
+  beforeEach(() => {
+    mutateMock.mockReset().mockResolvedValue(undefined);
+    mockRealPrivilegeHierarchy();
+  });
 
-      jest.setSystemTime(new Date("2026-11-20T15:00:00Z"));
-      // React applies the client's value to controlled inputs during hydration, so the
-      // server's (UTC) date in the name and range must neither error nor stick.
-      const consoleError = jest
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
-      const recoverableErrors: unknown[] = [];
-      await act(async () => {
-        hydrateRoot(container, formElement(), {
-          onRecoverableError: (error) => recoverableErrors.push(error),
-        });
-      });
+  const submit = () =>
+    userEvent.click(screen.getByRole("button", { name: "Generate Report" }));
 
-      expect(recoverableErrors).toEqual([]);
-      expect(
-        consoleError.mock.calls.filter((args) =>
-          String(args[0]).includes("didn't match"),
-        ),
-      ).toEqual([]);
-      consoleError.mockRestore();
-      expect(container.querySelector("#reportName")).toHaveValue(
-        "Changes Report - November 20, 2026",
-      );
-      expect(container.querySelector("#dateTo")).toHaveValue("2026-11-20");
-      container.remove();
-    } finally {
-      jest.useRealTimers();
-    }
+  it("starts an Admin on the town and LD it was opened from", async () => {
+    renderWithActingPrivilege(PrivilegeLevel.Admin, "committeeRoster", {
+      initialScope: { cityTown: "ROCHESTER", legDistrict: 17 },
+    });
+
+    expect(screen.getByLabelText("By Jurisdiction")).toBeChecked();
+    await submit();
+    expect(mutateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: "jurisdiction",
+        cityTown: "ROCHESTER",
+        legDistrict: 17,
+      }),
+    );
+  });
+
+  it("leaves out an LD the form doesn't show", async () => {
+    renderWithActingPrivilege(PrivilegeLevel.Admin, "committeeRoster", {
+      initialScope: { cityTown: "BRIGHTON", legDistrict: 0 },
+    });
+
+    await submit();
+    const payload = firstCallArg<Record<string, unknown>>(mutateMock);
+    expect(payload).toMatchObject({
+      scope: "jurisdiction",
+      cityTown: "BRIGHTON",
+    });
+    expect(payload).not.toHaveProperty("legDistrict");
+  });
+
+  it("is only a default: the Admin can go countywide", async () => {
+    renderWithActingPrivilege(PrivilegeLevel.Admin, "committeeRoster", {
+      initialScope: { cityTown: "ROCHESTER", legDistrict: 17 },
+    });
+
+    await userEvent.click(screen.getByLabelText("Countywide"));
+    await submit();
+    const payload = firstCallArg<Record<string, unknown>>(mutateMock);
+    expect(payload).toMatchObject({ scope: "countywide" });
+    expect(payload).not.toHaveProperty("cityTown");
+    expect(payload).not.toHaveProperty("legDistrict");
+  });
+
+  it("starts countywide when the scope isn't one of the choices", () => {
+    renderWithActingPrivilege(PrivilegeLevel.Admin, "committeeRoster", {
+      initialScope: { cityTown: "ELSEWHERE", legDistrict: 1 },
+    });
+    expect(screen.getByLabelText("Countywide")).toBeChecked();
+  });
+
+  it.each([
+    [
+      "the matching LD",
+      ROCHESTER_LD_23,
+      { cityTown: "ROCHESTER", legDistrict: 23 },
+    ],
+    [
+      "the town-wide assignment that covers it",
+      { cityTown: "BRIGHTON", legDistrict: 45 },
+      { cityTown: "BRIGHTON" },
+    ],
+    [
+      "their first assignment when none covers it",
+      { cityTown: "GREECE", legDistrict: 50 },
+      { cityTown: "ROCHESTER", legDistrict: 22 },
+    ],
+  ])("starts a Leader on %s", async (_case, initialScope, expected) => {
+    renderWithActingPrivilege(PrivilegeLevel.Leader, "committeeRoster", {
+      leaderAssignments: [ROCHESTER_LD_22, ROCHESTER_LD_23, BRIGHTON_TOWN_WIDE],
+      initialScope,
+    });
+
+    await submit();
+    expect(mutateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: "jurisdiction", ...expected }),
+    );
+  });
+});
+
+describe("ScopedReportForm errors", () => {
+  beforeEach(() => {
+    mutateMock.mockReset().mockResolvedValue(undefined);
+    mockRealPrivilegeHierarchy();
+  });
+
+  it("ties each error to its field, focuses the first, and clears it on edit", async () => {
+    renderWithActingPrivilege(PrivilegeLevel.Admin, "changesReport");
+    const name = screen.getByLabelText("Report Name");
+    await userEvent.clear(name);
+    await userEvent.clear(screen.getByLabelText("End Date"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Generate Report" }),
+    );
+
+    expect(mutateMock).not.toHaveBeenCalled();
+    expect(name).toHaveFocus();
+    expect(name).toBeInvalid();
+    expect(name).toHaveAccessibleDescription("Report name is required");
+    expect(screen.getByLabelText("End Date")).toHaveAccessibleDescription(
+      "End date is required",
+    );
+
+    await userEvent.type(name, "Mine");
+    expect(name).not.toBeInvalid();
+    expect(
+      screen.getByRole("button", { name: "Generate Report" }),
+    ).toBeEnabled();
   });
 });

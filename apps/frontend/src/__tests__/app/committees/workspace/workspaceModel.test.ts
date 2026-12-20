@@ -9,6 +9,7 @@ import {
   groupRollupsByTown,
   legDistrictsForTown,
   reconcileUrlState,
+  reportScopeOnScreen,
 } from "~/app/committees/workspace/gridModel";
 import type { EdRollup, RosterFilters } from "~/lib/validations/committee";
 
@@ -166,6 +167,20 @@ describe("reconcileUrlState", () => {
     expect(
       reconcileUrlState({ committeeId: null, town: "GREECE", ld: 28 }, SCOPE, [A, B]),
     ).toEqual({ ld: null });
+  });
+});
+
+describe("reportScopeOnScreen", () => {
+  const none = { selected: null, chosen: false, town: null, ld: null, visible: [A, C, D] };
+  it.each([
+    ["the chosen committee, over the filters", { selected: D, chosen: true, town: "ROCHESTER" }, { cityTown: "ROCHESTER", legDistrict: 29 }],
+    ["the town filter, over the row shown by default", { selected: C, town: "ROCHESTER" }, { cityTown: "ROCHESTER", legDistrict: null }],
+    ["the town and LD filters", { town: "ROCHESTER", ld: 28 }, { cityTown: "ROCHESTER", legDistrict: 28 }],
+    ["the committee shown by default", { selected: A }, { cityTown: "GREECE", legDistrict: 1 }],
+    ["an LD filter alone, with its town", { ld: 28, visible: [C] }, { cityTown: "ROCHESTER", legDistrict: 28 }],
+    ["nothing when nothing narrows the list", {}, null],
+  ])("is %s", (_case, state, expected) => {
+    expect(reportScopeOnScreen({ ...none, ...state })).toEqual(expected);
   });
 });
 
