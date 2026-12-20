@@ -2,7 +2,8 @@
  * Single-committee read helpers for `GET /api/committee/[committeeListId]/detail`:
  * load one CommitteeList with its ACTIVE memberships and seats, gate Leaders on
  * jurisdiction (SRS 3.1), and compute the SRS 2.7 designation-weight summary
- * from the loaded rows.
+ * from the loaded rows. `canAccessCommittee` also gates Resignation Letters
+ * (`resignationLetterAccess.ts`).
  */
 
 import type { Prisma, PrivilegeLevel } from "@prisma/client";
