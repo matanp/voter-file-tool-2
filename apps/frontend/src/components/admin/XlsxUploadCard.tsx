@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "~/components/ui/alert";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { actionName, track } from "~/lib/analytics";
+import { formatInstantDateTime } from "~/lib/dateUtils";
 
 type XlsxUploadCardProps<TResponse> = {
   endpoint: string;
@@ -126,7 +127,7 @@ export function XlsxUploadCard<TResponse>({
           <p className="text-sm text-muted-foreground">
             Last imported:{" "}
             {lastImported != null
-              ? new Date(lastImported).toLocaleString()
+              ? formatInstantDateTime(lastImported)
               : "Never"}
           </p>
         )}

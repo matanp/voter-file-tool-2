@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { signIn, useSession } from "next-auth/react";
+import { formatInstantDateTime } from "~/lib/dateUtils";
 import { signOutEverywhere } from "~/lib/signOut";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
@@ -20,7 +21,6 @@ import { PrivilegeLevel, type Invite } from "@prisma/client";
 import { authEmailsEqual } from "@voter-file-tool/shared-validators";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import {
-  formatInviteDate,
   privilegeLabel,
   jurisdictionLabel,
   type SerializedInviteJurisdiction,
@@ -367,7 +367,7 @@ export default function InvitePage() {
             <div className="flex items-center space-x-2">
               <Calendar className="h-5 w-5 text-muted-foreground" />
               <span className="text-sm text-muted-foreground">
-                Expires: {formatInviteDate(invite.expiresAt, { month: "long" })}
+                Expires: {formatInstantDateTime(invite.expiresAt)}
               </span>
             </div>
           </div>
