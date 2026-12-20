@@ -54,8 +54,8 @@ import {
   type PendingMembership,
 } from "~/lib/validations/committee";
 
-/** The parts of `submissionMetadata` the pending list reads. */
-const pendingSubmissionMetadataSchema = z
+/** The parts of `submissionMetadata` the pending lists (here and Meetings) read. */
+export const pendingSubmissionMetadataSchema = z
   .object({
     requestNotes: z.string().optional().catch(undefined),
     email: z.string().optional().catch(undefined),
