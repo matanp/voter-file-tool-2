@@ -36,9 +36,23 @@ jest.mock("next-auth/react", () => ({
   }),
 }));
 let mockDesktop = true;
+const mockWidthListeners = new Set<() => void>();
 jest.mock("~/hooks/useIsDesktop", () => ({
-  useIsDesktop: () => mockDesktop,
+  useIsDesktop: () =>
+    jest.requireActual<typeof React>("react").useSyncExternalStore(
+      (listener) => {
+        mockWidthListeners.add(listener);
+        return () => mockWidthListeners.delete(listener);
+      },
+      () => mockDesktop,
+    ),
 }));
+/** Resizes across the phone breakpoint with the page open. */
+const resizeTo = (width: "phone" | "desktop") =>
+  act(() => {
+    mockDesktop = width === "desktop";
+    mockWidthListeners.forEach((listener) => listener());
+  });
 
 const voter = (
   n: number,
@@ -141,6 +155,46 @@ describe("results list", () => {
     expect(
       screen.queryByRole("button", { name: /^Load/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("asks for the page after the last one it has", async () => {
+    const { user, fetchMock } = await search([voter(1)], { total: 3 });
+    for (const n of [2, 3]) {
+      fetchMock.mockImplementation(async () =>
+        fetchJsonResponse({ data: [voter(n)], totalRecords: 3 }),
+      );
+      await user.click(screen.getByRole("button", { name: /^Load/ }));
+      await waitFor(() => expect(rows()).toHaveLength(n));
+      const [, init] = fetchMock.mock.lastCall as [string, RequestInit];
+      expect(JSON.parse(init.body as string)).toMatchObject({ page: n });
+    }
+  });
+
+  it("leaves focus alone when the user has moved on before the next page arrives", async () => {
+    const { user, fetchMock } = await search([voter(1)], { total: 2 });
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    fetchMock.mockImplementation(async () => {
+      await held;
+      return fetchJsonResponse({ data: [voter(2)], totalRecords: 2 });
+    });
+    await user.click(screen.getByRole("button", { name: "Load 1 more" }));
+    await user.click(screen.getByLabelText("First name"));
+    answer();
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.getByLabelText("First name")).toHaveFocus();
+  });
+
+  it("can load more again after a page fails", async () => {
+    const { user, fetchMock } = await search([voter(1)], { total: 2 });
+    fetchMock.mockImplementation(async () => {
+      throw new Error("offline");
+    });
+    await user.click(screen.getByRole("button", { name: "Load 1 more" }));
+    expect(
+      await screen.findByRole("button", { name: "Load 1 more" }),
+    ).toBeInTheDocument();
+    expect(rows()).toHaveLength(1);
   });
 
   it("drops a page of the previous search that arrives after a new one", async () => {
@@ -405,6 +459,25 @@ describe("search form", () => {
     await user.type(screen.getByLabelText("Last name"), "x{Enter}");
     await screen.findByText("No voters found");
     expect(screen.getByRole("button", { name: "Search" })).toHaveFocus();
+  });
+
+  it("doesn't take focus when a phone with results is widened", async () => {
+    mockDesktop = false;
+    await search([voter(1)]);
+    act(() => (document.activeElement as HTMLElement).blur());
+    resizeTo("desktop");
+    expect(form()).not.toHaveClass("hidden");
+    expect(document.body).toHaveFocus();
+  });
+
+  it("doesn't reopen the sheet after widening and narrowing", async () => {
+    mockDesktop = false;
+    const { user } = await search([voter(1)]);
+    await user.click(rows()[0]!);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    resizeTo("desktop");
+    resizeTo("phone");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("stays open on a phone when nothing was found", async () => {
