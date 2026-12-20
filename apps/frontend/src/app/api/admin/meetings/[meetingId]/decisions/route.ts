@@ -40,6 +40,8 @@ type DecisionResult = {
   decision: "confirm" | "reject";
   success: boolean;
   error?: string;
+  /** Set when the failed confirm rejected the candidate (committee full). */
+  autoRejected?: true;
 };
 
 /**
@@ -52,7 +54,9 @@ async function runDecision(
   decide: () => Promise<
     ConfirmSubmittedMembershipResult | RejectSubmittedMembershipResult
   >,
-): Promise<{ success: true } | { success: false; error: string }> {
+): Promise<
+  { success: true } | { success: false; error: string; autoRejected?: true }
+> {
   let outcome:
     | ConfirmSubmittedMembershipResult
     | RejectSubmittedMembershipResult
@@ -67,7 +71,12 @@ async function runDecision(
   if (outcome.kind === "accepted" || outcome.kind === "rejected") {
     return { success: true };
   }
-  return { success: false, error: membershipDecisionError(outcome).message };
+  return {
+    success: false,
+    error: membershipDecisionError(outcome).message,
+    // A full committee rejects the candidate rather than leaving it pending.
+    ...(outcome.kind === "atCapacity" ? { autoRejected: true as const } : {}),
+  };
 }
 
 async function bulkDecisionsHandler(

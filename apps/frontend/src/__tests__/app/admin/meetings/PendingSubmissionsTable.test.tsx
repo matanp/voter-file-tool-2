@@ -60,7 +60,8 @@ const PLAIN_ADD = submission("m-add", "Jordan");
 /** Serves `lists` in order, one per load (the last one repeats), and `decide` for a batch. */
 function serve(
   lists: (MeetingSubmission[] | "fail")[],
-  decide: () => FetchJsonResponse = () => fetchJsonResponse({ results: [] }),
+  decide: () => FetchJsonResponse | Promise<FetchJsonResponse> = () =>
+    fetchJsonResponse({ results: [] }),
 ) {
   let loads = 0;
   return installFetchMock((_input, init) => {
@@ -184,23 +185,88 @@ describe("PendingSubmissionsTable", () => {
     expect(
       screen.getByRole("region", { name: "Pending submissions" }),
     ).toHaveFocus();
-    await waitFor(() =>
-      expect(screen.getByRole("alert")).not.toBe(firstAlert),
-    );
+    await waitFor(() => expect(screen.getByRole("alert")).not.toBe(firstAlert));
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Couldn't load submissions",
     );
   });
 
-  it("names the member in a failure and reloads, so a rejected candidate goes away", async () => {
-    const fetchMock = serve([[REPLACEMENT, PLAIN_ADD], [REPLACEMENT]], () =>
+  it("reports a mixed batch in one toast and says a full committee rejected the candidate", async () => {
+    const fetchMock = serve([[REPLACEMENT, PLAIN_ADD], []], () =>
+      fetchJsonResponse({
+        results: [
+          { membershipId: "m-rep", decision: "confirm", success: true },
+          {
+            membershipId: "m-add",
+            decision: "confirm",
+            success: false,
+            error: "Committee is at capacity",
+            autoRejected: true,
+          },
+        ],
+      }),
+    );
+    renderTable();
+
+    const { user, dialog } = await openDialog("Confirm", [
+      "Alex Sample",
+      "Jordan Sample",
+    ]);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    expect(
+      await screen.findByText("No pending submissions for the active term."),
+    ).toBeInTheDocument();
+    expect(loadCount(fetchMock)).toBe(2);
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "1 decision(s) processed, 1 failed",
+        description:
+          "Jordan Sample (ROCHESTER ED 3, Leg 17): Committee is at capacity, so the request was rejected.",
+      }),
+    );
+  });
+
+  it("says the replaced member's exit report stays pending when a full committee rejects a replacement", async () => {
+    serve([[REPLACEMENT], []], () =>
+      fetchJsonResponse({
+        results: [
+          {
+            membershipId: "m-rep",
+            decision: "confirm",
+            success: false,
+            error: "Committee is at capacity",
+            autoRejected: true,
+          },
+        ],
+      }),
+    );
+    renderTable();
+
+    const { user, dialog } = await openDialog("Confirm", ["Alex Sample"]);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "1 decision(s) failed",
+          description:
+            "Alex Sample (ROCHESTER ED 3, Leg 17): Committee is at capacity, so the request was rejected. Sam Seated's exit report is still pending.",
+        }),
+      ),
+    );
+  });
+
+  it("names a failure that left the request pending, and keeps its row", async () => {
+    serve([[REPLACEMENT, PLAIN_ADD]], () =>
       fetchJsonResponse({
         results: [
           {
             membershipId: "m-add",
             decision: "confirm",
             success: false,
-            error: "Committee is at capacity",
+            error: "Member is already in another committee",
           },
         ],
       }),
@@ -211,18 +277,73 @@ describe("PendingSubmissionsTable", () => {
     await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
 
     await waitFor(() =>
-      expect(
-        screen.queryByRole("row", { name: /Jordan Sample/ }),
-      ).not.toBeInTheDocument(),
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description:
+            "Jordan Sample (ROCHESTER ED 3, Leg 17): Member is already in another committee.",
+        }),
+      ),
     );
     expect(
-      screen.getByRole("row", { name: /Alex Sample/ }),
+      screen.getByRole("row", { name: /Jordan Sample/ }),
     ).toBeInTheDocument();
-    expect(loadCount(fetchMock)).toBe(2);
-    expect(mockToast).toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: "Jordan Sample: Committee is at capacity",
+  });
+
+  it("tells apart two rows for the same voter", async () => {
+    const otherDistrict = submission("m-add-2", "Jordan", {
+      voterRecordId: PLAIN_ADD.voterRecordId,
+      committeeList: { ...PLAIN_ADD.committeeList, id: 8, electionDistrict: 8 },
+    });
+    serve([[REPLACEMENT, PLAIN_ADD, otherDistrict]]);
+    renderTable();
+
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Select Jordan Sample (ROCHESTER ED 3, Leg 17)",
       }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", {
+        name: "Rejection note for Jordan Sample (ROCHESTER ED 8, Leg 17)",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: "Select Alex Sample" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the dialog open, with Cancel disabled, while the batch is sending", async () => {
+    let finish: (r: FetchJsonResponse) => void = () => undefined;
+    serve(
+      [[PLAIN_ADD], []],
+      () =>
+        new Promise<FetchJsonResponse>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderTable();
+
+    const { user, dialog } = await openDialog("Confirm", ["Jordan Sample"]);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    expect(
+      await within(dialog).findByRole("button", { name: "Processing..." }),
+    ).toBeDisabled();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    finish(
+      fetchJsonResponse({
+        results: [
+          { membershipId: "m-add", decision: "confirm", success: true },
+        ],
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
   });
 

@@ -476,10 +476,15 @@ describe("POST /api/admin/meetings/[meetingId]/decisions", () => {
     expect(response.status).toBe(200);
 
     const json = (await response.json()) as {
-      results: Array<{ success: boolean; error?: string }>;
+      results: Array<{
+        success: boolean;
+        error?: string;
+        autoRejected?: boolean;
+      }>;
     };
     expect(json.results[0]!.success).toBe(false);
     expect(json.results[0]!.error).toContain("capacity");
+    expect(json.results[0]!.autoRejected).toBe(true);
     expect(getMembershipMock(prismaMock).update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: MEMBERSHIP_ID },
