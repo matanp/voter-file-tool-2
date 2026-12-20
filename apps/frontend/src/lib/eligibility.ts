@@ -35,7 +35,6 @@ export interface EligibilityWarning {
 
 export type ValidateEligibilityPrefetched = {
   config?: CommitteeGovernanceConfig;
-  activeMemberCount?: number;
 };
 
 export type ValidateEligibilityOptions = {
@@ -61,11 +60,16 @@ const RECENT_RESIGNATION_DAYS = 90;
  * Validates eligibility for adding a voter to a committee (hard stops + non-blocking warnings).
  * Reads CommitteeGovernanceConfig for thresholds. Warnings never set eligible to false.
  * When forceAdd=true, overridable stops are bypassed and bypassedReasons returned for audit logging.
+ *
+ * `replacing` is the id of the membership the voter would replace, or null for a plain add. It is
+ * required so that no caller forgets to say: a replacement leaves the member count unchanged, so a
+ * full committee doesn't stop it.
  */
 export async function validateEligibility(
   voterRecordId: string,
   committeeListId: number,
   termId: string,
+  replacing: string | null,
   options?: ValidateEligibilityOptions,
 ): Promise<ValidateEligibilityResult> {
   const config =
@@ -169,16 +173,14 @@ export async function validateEligibility(
   }
 
   // 4. CAPACITY
-  const prefetchedActiveMemberCount = options?.prefetched?.activeMemberCount;
-  const atCapacity =
-    prefetchedActiveMemberCount !== undefined
-      ? prefetchedActiveMemberCount >= config.maxSeatsPerLted
-      : await isCommitteeAtCapacity(
-          committeeListId,
-          termId,
-          config.maxSeatsPerLted,
-        );
-  if (atCapacity) {
+  if (
+    await isCommitteeAtCapacity(
+      committeeListId,
+      termId,
+      config.maxSeatsPerLted,
+      replacing,
+    )
+  ) {
     hardStops.push("CAPACITY");
   }
 
