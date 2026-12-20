@@ -6,8 +6,9 @@
 
 **Purpose:** Findings-only review at branch tip for where users wait in the UI, and why. Frontend
 performance leads: page loads, interaction delay, request waterfalls, and render cost, followed down
-through the API to query shape, N+1, and over-fetching. Report-generation memory and import batch size
-are covered second. Not a code-tidiness review: a slow-looking pattern over ten rows is not a finding.
+through the API to query shape, N+1, and over-fetching. Jobs that run on the report server have their own
+[vector](./WHOLE_APP_REPORT_SERVER_PERFORMANCE_REVIEW_METHODOLOGY.md). Not a code-tidiness review: a
+slow-looking pattern over ten rows is not a finding.
 
 ---
 
@@ -93,10 +94,9 @@ Lane E leads. The lanes then cover what the journey traces missed.
   by shared helpers; heavy shared modules pulled into client bundles.
 - **B (medium):** Queries inside loops, long transactions and lock time, per-row writes that could be
   batched.
-- **C (medium):** Report-server fetch breadth, peak memory for XLSX and PDF output, browser launches per
-  job, job concurrency against the host's memory. Users wait on this in the background.
-- **D (medium):** Import batch size, memory for a whole parsed file, per-row lookups, work that can
-  outlast `maxDuration` or a transaction timeout.
+- **C (low):** Only the app side of a report: the form, the request, and how the finished report appears.
+- **D (medium):** Uploads, per-row lookups, and bulk work in API routes that can outlast `maxDuration` or a
+  transaction timeout.
 
 ## Mechanical scans
 
@@ -181,6 +181,7 @@ When done, stop the server by the PID you started and run `scripts/review/perf-a
 | Job stuck after a crash, retry or idempotency gap, even if slowness triggers it | Async reliability |
 | No tracing, health check, or alert where one is needed | Operations readiness |
 | UI shows stale or wrong state, or allows a double submit (a control that is right but slow stays here) | Frontend state & interaction |
+| Report generation, voter imports, or anything else that runs on the report server | Report server performance |
 | Response includes fields the user should not see | PII & data exposure |
 | Duplicate code with no measurable cost | Architecture & maintainability |
 

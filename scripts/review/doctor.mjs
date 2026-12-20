@@ -133,6 +133,7 @@ for (const script of [
   "scripts/review/freeze-basis.sh",
   "scripts/review/lib.sh",
   "scripts/review/perf-app.sh",
+  "scripts/review/perf-report-server.sh",
   "scripts/review/run-scans.sh",
   "scripts/review/scope-gate.sh",
   "scripts/review/test-coverage-map.sh",
