@@ -10,6 +10,7 @@ import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { actionName, track } from "~/lib/analytics";
 import { formatInstantDateTime } from "~/lib/dateUtils";
+import { readableErrorMessage } from "~/lib/apiError";
 
 type XlsxUploadCardProps<TResponse> = {
   endpoint: string;
@@ -72,7 +73,7 @@ export function XlsxUploadCard<TResponse>({
       track("admin_import_run", { import_type: actionName(endpoint), outcome: "error" });
       toast({
         title: "Couldn't import the file",
-        description: error.message,
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },

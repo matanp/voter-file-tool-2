@@ -34,6 +34,7 @@ import {
 import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
 import { formatLeaderAssignmentLabel } from "./leaderAssignmentLabel";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
+import { readableErrorMessage, RequestTimeoutError } from "~/lib/apiError";
 
 /** Where the drawer was opened from; `legDistrict: null` is the whole town. */
 export type ReportScopeDefault = {
@@ -165,22 +166,12 @@ function leaderAssignmentDefault(
   return Math.max(assignments.findIndex(inTown), 0);
 }
 
-type ApiError = Error & { apiErrorBody?: { error?: string } };
-
 /** What to tell the user: the server's reason if it gave a readable one. */
-function failureMessage(error: ApiError, fallback: string): string {
-  const reason = error.apiErrorBody?.error;
-  if (
-    reason &&
-    reason !== "Internal Server Error" &&
-    reason !== "Validation failed"
-  ) {
-    return reason;
-  }
-  if (error.message === "Request timed out") {
+function failureMessage(error: unknown, fallback: string): string {
+  if (error instanceof RequestTimeoutError) {
     return "The server took too long to answer. The report may still have started, so check Reports before you try again.";
   }
-  return `${fallback}. Try again in a moment.`;
+  return readableErrorMessage(error, `${fallback}. Try again in a moment.`);
 }
 
 const ERROR_FIELDS = ["name", "cityTown", "dateFrom", "dateTo"] as const;

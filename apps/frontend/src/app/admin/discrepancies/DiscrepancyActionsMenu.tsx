@@ -13,6 +13,7 @@ import {
 import { useToast } from "~/components/ui/use-toast";
 import type { CommitteeList } from "@prisma/client";
 import { useApiMutation } from "~/hooks/useApiMutation";
+import { readableErrorMessage } from "~/lib/apiError";
 
 export function DiscrepanciesActionsMenu({
   VRCNUM,
@@ -54,7 +55,7 @@ export function DiscrepanciesActionsMenu({
       console.error("Failed to handle action:", error);
       toast({
         title: "Couldn't resolve the discrepancy",
-        description: error.message || "Please try again.",
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },

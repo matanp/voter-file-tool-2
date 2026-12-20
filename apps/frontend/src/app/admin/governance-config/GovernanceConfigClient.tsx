@@ -23,6 +23,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiQuery } from "~/hooks/useApiQuery";
 import { EXIT_REPORT_INSTRUCTIONS_MAX } from "~/lib/validations/governanceConfig";
+import { ApiError, readableErrorMessage } from "~/lib/apiError";
 
 const governanceConfigApiPayloadSchema = z.object({
   requiredPartyCode: z.string(),
@@ -235,7 +236,7 @@ export function GovernanceConfigClient() {
           setSaveError(error ?? "Validation failed");
           return;
         }
-        throw new Error(error ?? `Save failed with status ${String(response.status)}`);
+        throw new ApiError(response.status, error ?? "Save failed", { error });
       }
 
       setShowConfirm(false);
@@ -260,7 +261,7 @@ export function GovernanceConfigClient() {
       setDraft(draftFrom(success.data.config));
       toast({ title: "Governance config saved", variant: "success" });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to save config";
+      const message = readableErrorMessage(error);
       setSaveError(message);
       toast({
         title: "Couldn't save the governance config",
