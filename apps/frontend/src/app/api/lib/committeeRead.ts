@@ -7,6 +7,9 @@
  * designation-weight summary from the loaded rows. Keeping the three pieces
  * here means the detail route composes the same data `fetchCommitteeList`
  * returns today rather than a parallel copy.
+ *
+ * Also holds the member contact policy (`canSeeMemberContact`), which the
+ * roster route shares.
  */
 
 import { PrivilegeLevel, type Prisma } from "@prisma/client";
@@ -16,6 +19,7 @@ import {
   getUserJurisdictions,
 } from "~/app/api/lib/committeeValidation";
 import { computeDesignationWeightFromData } from "~/lib/designationWeight";
+import { hasPrivilegeFor } from "~/lib/utils";
 import type { DesignationWeightSummary } from "~/lib/validations/committee";
 
 /**
@@ -57,16 +61,14 @@ export async function canAccessCommittee(params: {
 }
 
 /**
- * POLICY: contact (email/phone) and the other committee PII are Admin-only.
- * Leaders get names at jurisdiction scope (consistent with sign-in sheets) but
- * not contact. Takes the session's actual privilege. To expose more to
- * Leaders, change this one predicate.
+ * POLICY: members' contact info (email/phone) is Admin-only. Leaders get names
+ * at jurisdiction scope (consistent with sign-in sheets) but not contact. Takes
+ * the session's actual privilege. To expose contact to Leaders, change this one
+ * predicate. It covers contact only: use an Admin check for anything else that
+ * is Admin-only (petition outcomes, notes, actor names).
  */
-export function canSeeCommitteePii(privilegeLevel: PrivilegeLevel): boolean {
-  return (
-    privilegeLevel === PrivilegeLevel.Admin ||
-    privilegeLevel === PrivilegeLevel.Developer
-  );
+export function canSeeMemberContact(privilegeLevel: PrivilegeLevel): boolean {
+  return hasPrivilegeFor(privilegeLevel, PrivilegeLevel.Admin);
 }
 
 type WeightSummaryCommittee = {

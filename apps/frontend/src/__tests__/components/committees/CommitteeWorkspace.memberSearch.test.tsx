@@ -169,7 +169,7 @@ function renderWorkspace(role: PrivilegeLevel, query = "") {
     <GlobalContext.Provider
       value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}
     >
-      <CommitteeWorkspace termLabel="2024–2026" initialScope={null} />
+      <CommitteeWorkspace termLabel="2024–2026" />
     </GlobalContext.Provider>,
   );
 }

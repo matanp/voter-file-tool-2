@@ -23,7 +23,7 @@ import {
 } from "~/lib/validations/committee";
 import type { SeededGrid } from "./workspaceSeed";
 
-/** Page size for the grid: the endpoint's ceiling, so Admin scope is a few pages. */
+/** Page size for the grid: the endpoint's ceiling, so a whole county is one page. */
 export const GRID_PAGE_SIZE = ROSTER_MAX_LIMIT;
 
 export type CommitteeGridStatus =

@@ -37,7 +37,7 @@ import React, {
 import { usePathname, useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
 
-import type { CommitteeScope } from "../committeeScope";
+import { singleCommitteeScope } from "../committeeScope";
 import type {
   CommitteeDetailResponse,
   MemberSearchHit,
@@ -79,10 +79,10 @@ export type CommitteeWorkspaceProps = {
   /** Active term label for the header. */
   termLabel: string;
   /**
-   * Leader single-scope shortcut (`singleCommitteeScope`): applied as the
-   * town/LD filters when the URL carries neither. Null for everyone else.
+   * Leader shortcut: when the caller's whole scope is one (town, LD), start
+   * with it as the filters if the URL carries neither. True for Leaders only.
    */
-  initialScope: CommitteeScope | null;
+  applySingleScope?: boolean;
   /**
    * The first view's data. Null when the server couldn't load it: the grid and
    * detail then load from the API. Later values are ignored.
@@ -112,7 +112,7 @@ type LocalFilters = Pick<
 
 export function CommitteeWorkspace({
   termLabel,
-  initialScope,
+  applySingleScope = false,
   seed = null,
 }: CommitteeWorkspaceProps) {
   const pathname = usePathname() ?? "/committees";
@@ -152,19 +152,6 @@ export function CommitteeWorkspace({
     [pathname],
   );
 
-  // Leader single-scope shortcut: once, on arrival without town/LD filters.
-  const appliedInitialScope = useRef(false);
-  useEffect(() => {
-    if (appliedInitialScope.current) return;
-    appliedInitialScope.current = true;
-    if (initialScope && url.town === null && url.ld === null) {
-      writeUrl(
-        { town: initialScope.cityTown, ld: initialScope.legDistrict },
-        "replace",
-      );
-    }
-  }, [initialScope, url.town, url.ld, writeUrl]);
-
   // --- Filters -------------------------------------------------------------
   const [localFilters, setLocalFilters] = useState<LocalFilters>(EMPTY_GRID_FILTERS);
   // Cross-pane refresh after a detail mutation (see useGridRefresh).
@@ -173,6 +160,18 @@ export function CommitteeWorkspace({
     JSON.stringify([url.committeeId, url.town, url.ld, localFilters]),
   );
   const scope = grid.scopeFilters;
+
+  // Leader shortcut: once, on arrival without town/LD filters. Decided from the
+  // loaded scope, so it also works when the grid came from the API.
+  const singleScopeChecked = useRef(false);
+  useEffect(() => {
+    if (!applySingleScope || !scope || singleScopeChecked.current) return;
+    singleScopeChecked.current = true;
+    const only = singleCommitteeScope(scope.legDistricts);
+    if (only && url.town === null && url.ld === null) {
+      writeUrl({ town: only.cityTown, ld: only.legDistrict }, "replace");
+    }
+  }, [applySingleScope, scope, url.town, url.ld, writeUrl]);
 
   // URL filters outside the caller's scope are ignored now and cleared below.
   const { town, ld } = scope

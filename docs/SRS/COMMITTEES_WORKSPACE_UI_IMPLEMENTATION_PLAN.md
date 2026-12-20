@@ -55,8 +55,8 @@ full-screen.
    adapters. Update spec §14 in the first PR so the two documents agree
    throughout the migration, not only at cutover.
 10. Spec §16 open decisions resolved by this plan:
-    - Decision 1: roster contact info stays Admin-only, matching the existing
-      `includeContact` policy in `api/committee/roster/route.ts`.
+    - Decision 1: roster contact info stays Admin-only (`canSeeMemberContact`
+      in `api/lib/committeeRead.ts`).
     - Decision 3: `/committees` is fixed to the active term in v1; no term
       switcher.
 11. Committee identity is `committeeListId` in the URL and in action objects,
@@ -236,7 +236,7 @@ Selection behavior:
 - If absent, select the first visible committee on desktop.
 - Preserve the current Leader shortcut: a Leader whose scope is a single
   `(cityTown, legDistrict)` starts with that scope's filters applied (see
-  `singleCommitteeScope` in `committees/page.tsx`).
+  `singleCommitteeScope` in `committees/committeeScope.ts`).
 - On mobile, begin with the committee list unless a valid committee ID is
   present.
 - Clear or replace invalid selections after filters change.
