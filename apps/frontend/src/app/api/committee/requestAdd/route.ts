@@ -1,6 +1,23 @@
+/**
+ * POST /api/committee/requestAdd — a Leader (RequestAccess and above) submits
+ * a candidate for Admin review: a SUBMITTED membership.
+ *
+ * With `removeMemberId` it is a replacement (ticket 09): the Submission plus an
+ * Exit Report on the member being replaced, filed in one transaction, with the
+ * outgoing row's `replacementMembershipId` pointing at the candidate. The
+ * outgoing member's exit comes in `exitReport`. If they already have a pending
+ * report, the request names it (`existingExitReportedAt`, the report the
+ * Leader saw) and the replacement pairs with it rather than filing a second;
+ * `exitReport` alongside rewrites its fields. Both writes are conditional on
+ * the report the Leader saw (409 otherwise).
+ *
+ * The candidate's own row is read outside the transaction too, so reusing it
+ * is conditional on the status and `submittedAt` read, and creating it treats
+ * a unique-key collision (a concurrent submission) as a 409, not a retry.
+ */
 import prisma from "~/lib/prisma";
 import { type NextRequest, NextResponse } from "next/server";
-import { type Prisma, PrivilegeLevel } from "@prisma/client";
+import { Prisma, PrivilegeLevel } from "@prisma/client";
 import { committeeRequestDataSchema } from "~/lib/validations/committee";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { validateRequest } from "~/app/api/lib/validateRequest";
@@ -19,6 +36,27 @@ import {
   buildMembershipAuditSubject,
   mergeAuditMetadata,
 } from "~/lib/auditMembershipSubject";
+import {
+  OutgoingMemberChanged,
+  fileOutgoingExit,
+  findOutgoingMember,
+  outgoingMemberProblem,
+} from "~/app/api/lib/replacementExitReport";
+import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
+
+/**
+ * The candidate's row changed between the route's read and its write: a
+ * concurrent Admin decision on the reused row, or a concurrent submission that
+ * created it first. Rolls the transaction back; the route answers 409.
+ */
+class CandidateChanged extends Error {}
+
+const CANDIDATE_CHANGED_MESSAGE = "This candidate changed, refresh.";
+
+/** 409 when the request conflicts with a pending submission or pairing. */
+function conflict(error: string) {
+  return NextResponse.json({ success: false, error }, { status: 409 });
+}
 
 async function requestAddHandler(req: NextRequest, session: Session) {
   let body: unknown;
@@ -48,6 +86,8 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     addMemberId,
     removeMemberId,
     requestNotes,
+    exitReport,
+    existingExitReportedAt,
     forceAdd,
     overrideReason,
     email,
@@ -96,6 +136,13 @@ async function requestAddHandler(req: NextRequest, session: Session) {
   }
 
   const sanitizedAddMemberId = addMemberId.trim();
+  const outgoingVoterId = removeMemberId?.trim();
+  if (outgoingVoterId === sanitizedAddMemberId) {
+    return NextResponse.json(
+      { success: false, error: "A member can't replace themselves" },
+      { status: 422 },
+    );
+  }
 
   try {
     const activeTermId = await getActiveTermId();
@@ -148,8 +195,8 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     }
 
     // An existing membership is resubmitted below, unless it is still pending.
-    // Accepted race: two simultaneous first submits both find nothing; the
-    // unique key rejects the second create, which returns a 500, not the 409.
+    // Two simultaneous first submits both find nothing; the unique key rejects
+    // the second create, which answers 409 (CandidateChanged).
     const existing = await prisma.committeeMembership.findUnique({
       where: {
         voterRecordId_committeeListId_termId: {
@@ -202,10 +249,31 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       );
     }
 
+    // A replacement's outgoing member, ACTIVE here.
+    const outgoing = outgoingVoterId
+      ? await findOutgoingMember(
+          outgoingVoterId,
+          committeeRequested.id,
+          activeTermId,
+        )
+      : null;
+
+    if (outgoingVoterId) {
+      const problem = outgoingMemberProblem(outgoing, {
+        exitReport,
+        existingExitReportedAt,
+      });
+      if (problem) {
+        return NextResponse.json(
+          { success: false, error: problem.error },
+          { status: problem.status },
+        );
+      }
+    }
+
     // SRS §2.2 — Persist warning snapshot and include in audit
     const eligibilityWarnings = eligibility.warnings;
     const requestMetadata = {
-      ...(removeMemberId ? { removeMemberId: removeMemberId.trim() } : {}),
       ...(requestNotes ? { requestNotes } : {}),
       ...(email?.trim() ? { email: email.trim() } : {}),
       ...(phone?.trim() ? { phone: phone.trim() } : {}),
@@ -216,6 +284,12 @@ async function requestAddHandler(req: NextRequest, session: Session) {
           }
         : {}),
     } as Prisma.InputJsonValue;
+
+    if (outgoing && outgoing.replacementMembershipId !== null) {
+      return conflict(
+        "The member being replaced is already paired with another pending candidate",
+      );
+    }
 
     if (existing?.status === "ACTIVE") {
       return NextResponse.json(
@@ -231,10 +305,13 @@ async function requestAddHandler(req: NextRequest, session: Session) {
             overrideReason: eligibilityOptions.overrideReason,
           } as Record<string, unknown>)
         : undefined;
-    const auditMetadataWithWarnings =
-      eligibilityWarnings.length > 0
-        ? { ...auditMetadata, eligibilityWarnings }
-        : auditMetadata;
+    const auditMetadataWithWarnings = {
+      ...auditMetadata,
+      ...(eligibilityWarnings.length > 0 ? { eligibilityWarnings } : {}),
+      // Committee History names the member a submission would replace from
+      // here (the Submission itself no longer carries it).
+      ...(outgoing ? { removeMemberId: outgoing.voterRecordId } : {}),
+    };
 
     const voterRecord = await prisma.voterRecord.findUnique({
       where: { VRCNUM: sanitizedAddMemberId },
@@ -260,14 +337,38 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       seatNumber: null,
     });
     const auditMetadataWithSubject = mergeAuditMetadata(
-      auditMetadataWithWarnings,
+      Object.keys(auditMetadataWithWarnings).length > 0
+        ? auditMetadataWithWarnings
+        : undefined,
       membershipSubject,
     );
 
+    /** The outgoing half, in the Submission's transaction; a lost race rolls it back. */
+    const replaceOutgoing = async (
+      tx: Prisma.TransactionClient,
+      candidateId: string,
+    ) => {
+      if (!outgoing) return;
+      await fileOutgoingExit(tx, {
+        outgoing,
+        candidateId,
+        exitReport,
+        actor: { userId, privilegeLevel: userRole },
+        committee: committeeRequested,
+      });
+    };
+
     if (existing) {
       await prisma.$transaction(async (tx) => {
-        const resubmitted = await tx.committeeMembership.update({
-          where: { id: existing.id },
+        // `existing` was read outside this transaction. The write is
+        // conditional on what was read, so a concurrent Admin decision (or
+        // another resubmit) isn't silently reverted to SUBMITTED.
+        const { count } = await tx.committeeMembership.updateMany({
+          where: {
+            id: existing.id,
+            status: existing.status,
+            submittedAt: existing.submittedAt,
+          },
           data: {
             status: "SUBMITTED",
             submittedAt: new Date(),
@@ -291,18 +392,23 @@ async function requestAddHandler(req: NextRequest, session: Session) {
             submissionMetadata: requestMetadata,
           },
         });
+        // No pairing can point at the reused row: it isn't SUBMITTED, and
+        // every write out of SUBMITTED unpaired it
+        // (`writeMembershipLeavingSubmitted`).
+        if (count === 0) throw new CandidateChanged();
 
         await logAuditEventOrThrow(
           userId,
           userRole,
           "MEMBER_SUBMITTED",
           "CommitteeMembership",
-          resubmitted.id,
+          existing.id,
           { status: existing.status },
           { status: "SUBMITTED" },
           auditMetadataWithSubject as Prisma.InputJsonValue | undefined,
           tx,
         );
+        await replaceOutgoing(tx, existing.id);
       });
 
       return NextResponse.json(
@@ -318,17 +424,29 @@ async function requestAddHandler(req: NextRequest, session: Session) {
 
     // Create CommitteeMembership with status=SUBMITTED
     await prisma.$transaction(async (tx) => {
-      const newMembership = await tx.committeeMembership.create({
-        data: {
-          voterRecordId: sanitizedAddMemberId,
-          committeeListId: committeeRequested.id,
-          termId: activeTermId,
-          status: "SUBMITTED",
-          submittedById: userId,
-          // Store intended replacement target and notes for admin review.
-          submissionMetadata: requestMetadata,
-        },
-      });
+      const newMembership = await tx.committeeMembership
+        .create({
+          data: {
+            voterRecordId: sanitizedAddMemberId,
+            committeeListId: committeeRequested.id,
+            termId: activeTermId,
+            status: "SUBMITTED",
+            submittedById: userId,
+            submissionMetadata: requestMetadata,
+          },
+        })
+        .catch((error: unknown) => {
+          // A concurrent submission created the candidate's row after our
+          // read. Not treated as idempotent: it may be a different request
+          // (a plain add vs a replacement), so the Leader refreshes.
+          if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === "P2002"
+          ) {
+            throw new CandidateChanged();
+          }
+          throw error;
+        });
 
       await logAuditEventOrThrow(
         userId,
@@ -341,6 +459,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
         auditMetadataWithSubject as Prisma.InputJsonValue | undefined,
         tx,
       );
+      await replaceOutgoing(tx, newMembership.id);
     });
 
     return NextResponse.json(
@@ -352,6 +471,12 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof OutgoingMemberChanged) {
+      return conflict(MEMBER_CHANGED_MESSAGE);
+    }
+    if (error instanceof CandidateChanged) {
+      return conflict(CANDIDATE_CHANGED_MESSAGE);
+    }
     console.error(error);
     return NextResponse.json(
       { success: false, error: "Internal server error" },

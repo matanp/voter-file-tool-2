@@ -162,7 +162,7 @@ If any report rows remain stuck in `PENDING/PROCESSING` from old deployments, ma
 1. Update `apps/frontend/src/__tests__/api/generateReport.test.ts`
    - success path should no longer expect immediate `PROCESSING` update (if adopting status change).
 2. Keep `reportComplete` tests passing (`apps/frontend/src/__tests__/api/reportComplete.test.ts`).
-3. Keep `reportJobs` tests passing (`apps/frontend/src/__tests__/api/reportJobs.test.ts`).
+3. Keep the `reports` tests passing (`apps/frontend/src/__tests__/api/reports.test.ts`, `apps/frontend/src/__tests__/api/reports/status.test.ts`).
 
 ### Manual
 1. Create each supported report type (`ldCommittees`, `voterList`, `designatedPetition`, `absenteeReport`, `voterImport`).

@@ -44,6 +44,13 @@ const s3 = new S3Client({
 });
 
 /**
+ * Lifetime of a read URL signed when the user asks for the file (a click, a
+ * redirect): long enough for the browser to follow it, short enough that a
+ * leaked URL is soon useless.
+ */
+export const ON_DEMAND_READ_URL_TTL_SECONDS = 5 * 60;
+
+/**
  * Generate a presigned URL for reading a file from R2
  *
  * @param key - The object key (filename) in the bucket

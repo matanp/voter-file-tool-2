@@ -1,6 +1,6 @@
 ---
 name: adding-reports
-description: Add or extend report types in voter-file-tool (API schema, registry, UI page, grid card, report-server worker). Use when adding a new report, wiring generateReport, scoped report pages, ReportType enum migrations, or report-server processJob handlers.
+description: Add or extend report types in voter-file-tool (API schema, registry, UI page, New report menu entry, report-server worker). Use when adding a new report, wiring generateReport, scoped report pages, ReportType enum migrations, or report-server processJob handlers.
 ---
 
 # Adding Reports
@@ -31,7 +31,7 @@ Use when the report has `scope: "jurisdiction" | "countywide"` and Leader jurisd
 - [ ] 4. Frontend UI registry + form messages
 - [ ] 5. ScopedReportForm extras (if any)
 - [ ] 6. Page route
-- [ ] 7. Grid card (via UI registry order)
+- [ ] 7. New report menu entry (via UI registry order)
 - [ ] 8. Report-server worker branch
 - [ ] 9. Tests + illegible-bug checklist
 ```
@@ -88,7 +88,7 @@ Add parse/reject tests in [schemas/report.test.ts](../../packages/shared-validat
 ```ts
 myNewReport: {
   title: 'My New Report',              // page H1
-  gridTitle: 'My New Report',          // reports grid card
+  gridTitle: 'My New Report',          // New report menu item
   href: '/my-new-reports',
   pageDescription: '...',
   gridDescription: '...',
@@ -131,9 +131,9 @@ export default MyNewReportsPage;
 
 No custom jurisdiction filtering in the page — loader handles it.
 
-### 7. Grid card
+### 7. New report menu entry
 
-Scoped cards are derived from `SCOPE_REPORT_UI` + `SCOPE_REPORT_UI_ORDER` in [GenerateReportGrid.tsx](../../apps/frontend/src/components/reports/GenerateReportGrid.tsx). No manual card entry needed if UI registry is updated.
+The "+ New report" menu on `/reports` lists the scoped types from `SCOPE_REPORT_UI` + `SCOPE_REPORT_UI_ORDER`, through `NEW_REPORT_LINKS` in [reportTypeLinks.ts](../../apps/frontend/src/components/reports/reportTypeLinks.ts). The same file maps each Prisma `ReportType` to its form, for a failed row's "Try again". No manual entry needed if the UI registry is updated.
 
 ### 8. Report-server worker
 
@@ -180,7 +180,7 @@ Use when the report does **not** use jurisdiction scope (search-based, file uplo
 - [ ] 2. Zod variant in generateReportVariants
 - [ ] 3. REPORT_TYPE_MAPPINGS entry in reportTypeMapping.ts (non-scope section)
 - [ ] 4. Dedicated form/page (no ScopedReportForm)
-- [ ] 5. GenerateReportGrid entry in NON_SCOPE_REPORT_TYPES (or admin-only block)
+- [ ] 5. `NEW_REPORT_LINKS` and `FORM_HREF` entries in reportTypeLinks.ts
 - [ ] 6. report-server processJob branch
 - [ ] 7. Tests
 ```
@@ -213,9 +213,9 @@ flowchart LR
 | Concern | Rule |
 | --- | --- |
 | API / page loader | Actual session privilege from `auth()` |
-| Form scope defaults / grid visibility | `GlobalContext.actingPrivilege` |
+| Form scope defaults / menu visibility | `GlobalContext.actingPrivilege` |
 | Leader data scope | `loadScopedReportPageData` + `validateReportJurisdictionAccess` |
-| Grid `minPrivilege` | Display only — never authorization source |
+| Menu `minPrivilege` | Display only — never authorization source |
 
 Leaders with no jurisdictions or missing `user.id` → fail closed (empty committee list).
 

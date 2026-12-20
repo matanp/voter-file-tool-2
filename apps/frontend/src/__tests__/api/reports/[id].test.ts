@@ -327,6 +327,41 @@ describe("/api/reports/[id]", () => {
       );
     });
 
+    it.each([
+      ["blank", "   "],
+      ["over 200 characters", "x".repeat(201)],
+    ])("should return 400 when the title is %s", async (_label, title) => {
+      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockHasPrivilege(true);
+
+      const response = await PATCH(createPatchRequest({ title }), routeContext);
+
+      await expectErrorResponse(response, 400, "Validation failed");
+      expect(prismaMock.report.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("should store a trimmed title", async () => {
+      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockHasPrivilege(true);
+      prismaMock.report.findFirst.mockResolvedValue({
+        id: REPORT_ID,
+        generatedById: USER_ID,
+      } as never);
+      prismaMock.report.updateMany.mockResolvedValue({ count: 1 } as never);
+      prismaMock.report.findUnique.mockResolvedValue({
+        id: REPORT_ID,
+        title: "Roster",
+      } as never);
+
+      await PATCH(createPatchRequest({ title: "  Roster  " }), routeContext);
+
+      expect(prismaMock.report.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ title: "Roster" }) as unknown,
+        }),
+      );
+    });
+
     it("should return 400 when no updatable fields provided", async () => {
       mockAuthSession(
         createMockSession({
