@@ -299,13 +299,17 @@ describe("ReportsHub rows", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers Try again on a failed job, linking to that report's form", () => {
+  it("offers Try again on a failed job, opening that report's form in the drawer", async () => {
     render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
-    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
-      "href",
-      "/changes-reports",
-    );
+    const tryAgain = screen.getByRole("button", { name: /Try again/ });
+    await userEvent.click(tryAgain);
+
+    expect(
+      screen.getByRole("dialog", { name: "Changes Report" }),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(tryAgain).toHaveFocus();
   });
 
   it("marks other people's public reports and gives them no rename or delete", async () => {
@@ -804,14 +808,14 @@ describe("ReportsHub rows", () => {
   describe("with no reports at all", () => {
     const cards = () =>
       within(screen.getByRole("list", { name: "Report types" }))
-        .getAllByRole("link")
-        .map((link) => link.getAttribute("href"));
+        .getAllByRole("button")
+        .map((card) => card.querySelector("span")?.textContent);
 
     it("offers report types instead of the chips and the count", () => {
       render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={hubData()} />));
 
       expect(cards()).toHaveLength(4);
-      expect(cards()).toContain("/committee-roster-reports");
+      expect(cards()).toContain("Committee Roster");
       expect(
         screen.getAllByRole("button", { name: /New report/ }),
       ).toHaveLength(1);
@@ -826,7 +830,22 @@ describe("ReportsHub rows", () => {
         withPrivilege(PrivilegeLevel.ReadAccess, <Hub initial={hubData()} />),
       );
       expect(screen.getByText("No reports yet")).toBeInTheDocument();
-      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("list", { name: "Report types" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("opens a card's report in the drawer, and focus returns to the card", async () => {
+      render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={hubData()} />));
+      const card = screen.getByRole("button", { name: /Committee Roster/ });
+
+      await userEvent.click(card);
+
+      expect(
+        screen.getByRole("dialog", { name: "Committee Roster" }),
+      ).toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+      expect(card).toHaveFocus();
     });
   });
 });
@@ -1408,17 +1427,27 @@ describe("ReportsHub hydration", () => {
 });
 
 describe("NewReportMenu", () => {
+  const onPick = jest.fn();
   async function openMenu(privilege: PrivilegeLevel) {
-    render(withPrivilege(privilege, <NewReportMenu />));
+    onPick.mockReset();
+    render(
+      withPrivilege(
+        privilege,
+        <NewReportMenu fullPageLinks onPick={onPick}>
+          New report
+        </NewReportMenu>,
+      ),
+    );
     await userEvent.click(screen.getByRole("button", { name: /New report/ }));
   }
 
   it("lists the Leader reports but not the Admin-only ones to a Leader", async () => {
     await openMenu(PrivilegeLevel.Leader);
 
+    // Leaders read this, so it doesn't talk about Admins.
     expect(
       screen.getByRole("menuitem", { name: /Committee Roster/ }),
-    ).toHaveAttribute("href", "/committee-roster-reports");
+    ).not.toHaveTextContent(/admin|leader/i);
     expect(
       screen.getByRole("menuitem", { name: /Changes Report/ }),
     ).toBeInTheDocument();
@@ -1428,6 +1457,31 @@ describe("NewReportMenu", () => {
     expect(
       screen.queryByRole("menuitem", { name: /Designated Petition/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("hands the picked type and the button to the caller", async () => {
+    await openMenu(PrivilegeLevel.Leader);
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: /Sign-In Sheet/ }),
+    );
+    expect(onPick).toHaveBeenCalledWith(
+      "signInSheet",
+      screen.getByRole("button", { name: /New report/ }),
+    );
+  });
+
+  it("says there's more below only while there is", async () => {
+    const size = (name: "scrollHeight" | "clientHeight", value: number) =>
+      jest.spyOn(HTMLElement.prototype, name, "get").mockReturnValue(value);
+    size("scrollHeight", 500);
+    size("clientHeight", 200);
+    await openMenu(PrivilegeLevel.Admin);
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByText("More")).toBeInTheDocument();
+
+    menu.scrollTop = 300;
+    fireEvent.scroll(menu);
+    expect(within(menu).queryByText("More")).not.toBeInTheDocument();
   });
 
   it("adds Petition Outcomes and the full-page reports for an Admin", async () => {

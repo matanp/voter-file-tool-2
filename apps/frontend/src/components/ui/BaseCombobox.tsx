@@ -40,6 +40,11 @@ interface BaseComboboxProps {
   ariaLabel?: string;
   ariaDescribedBy?: string;
   id?: string;
+  /**
+   * Set inside a dialog or drawer. The list renders outside it, where the
+   * dialog's scroll lock would stop the wheel and touch from scrolling it.
+   */
+  modal?: boolean;
 }
 
 /**
@@ -58,6 +63,7 @@ export function BaseCombobox({
   ariaLabel,
   ariaDescribedBy,
   id,
+  modal = false,
 }: BaseComboboxProps) {
   const [open, setOpen] = React.useState(false);
 
@@ -73,7 +79,7 @@ export function BaseCombobox({
   const listboxId = `${comboboxId}-listbox`;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} modal={modal}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"

@@ -10,6 +10,7 @@
     "clean": "rm -rf dist",
     "build": "bash ./build.sh",
     "test": "jest",
+    "typecheck:test": "tsc -p tsconfig.test.json && tsc --noEmit -p pdf-validation/tsconfig.json",
     "build:css": "tailwindcss -i ./src/styles/tailwind.css -o ./public/tailwind.css --",
     "pdf-validation": "tsc -p pdf-validation/tsconfig.json && node pdf-validation/dist/cli.js",
     "prestart": "pnpm --filter '@voter-file-tool/voter-import-processor' run build && pnpm --filter '@voter-file-tool/shared-validators' run build && pnpm --filter '@voter-file-tool/shared-prisma' run build"
