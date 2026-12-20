@@ -4,7 +4,7 @@ import {
   withPrivilege,
   type SessionWithUser,
 } from "~/app/api/lib/withPrivilege";
-import { PrivilegeLevel } from "@prisma/client";
+import { PrivilegeLevel, type Prisma, type Seat } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import {
@@ -23,6 +23,34 @@ import {
   canAccessCommittee,
 } from "~/app/api/lib/committeeRead";
 import { findCommitteeAssemblyDistrict } from "@voter-file-tool/shared-prisma";
+import { hasPrivilegeFor } from "~/lib/utils";
+
+type ActiveMembership = Prisma.CommitteeMembershipGetPayload<{
+  include: { voterRecord: true };
+}>;
+
+/**
+ * A member as callers below Admin get them: the seat and the voter record,
+ * without contact info or date of birth. Leaves out the rest of the membership
+ * row, including submitted contact and notes, petition results, and who
+ * submitted or reported what.
+ */
+function membershipBelowAdmin({
+  voterRecord,
+  membershipType,
+  seatNumber,
+}: ActiveMembership) {
+  return {
+    voterRecord: { ...voterRecord, email: null, telephone: null, DOB: null },
+    membershipType,
+    seatNumber,
+  };
+}
+
+/** A seat as callers below Admin get it: without when its petition outcome was recorded. */
+function seatBelowAdmin({ id, seatNumber, isPetitioned, weight }: Seat) {
+  return { id, seatNumber, isPetitioned, weight };
+}
 
 async function getCommitteeList(req: NextRequest, session: SessionWithUser) {
   // Extract query parameters
@@ -131,6 +159,12 @@ async function getCommitteeList(req: NextRequest, session: SessionWithUser) {
     return NextResponse.json(
       {
         ...committee,
+        ...(hasPrivilegeFor(privilegeLevel, PrivilegeLevel.Admin)
+          ? {}
+          : {
+              memberships: committee.memberships.map(membershipBelowAdmin),
+              seats: committee.seats.map(seatBelowAdmin),
+            }),
         maxSeatsPerLted: config.maxSeatsPerLted,
         assemblyDistrict,
         requireAssemblyDistrictMatch: config.requireAssemblyDistrictMatch,
