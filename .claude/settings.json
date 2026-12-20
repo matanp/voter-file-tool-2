@@ -77,7 +77,13 @@
       "Bash(git push *--mirror*)",
 
       "Bash(git branch -d main)",
+      "Bash(git branch -d main *)",
+      "Bash(git branch -d * main)",
+      "Bash(git branch -d * main *)",
       "Bash(git branch --delete main)",
+      "Bash(git branch --delete main *)",
+      "Bash(git branch --delete * main)",
+      "Bash(git branch --delete * main *)",
 
       "Bash(docker exec vft-postgres-1 *dropdb*postgres1*)",
       "Bash(docker exec vft-postgres-1 *dropdb*\" _ postgres)",
