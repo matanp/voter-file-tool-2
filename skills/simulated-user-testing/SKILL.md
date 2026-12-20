@@ -53,10 +53,12 @@ first run. Inside a story: Sonnet D, Sonnet M, Opus D, Haiku D, Haiku M. Run-id:
 
 ## 0. Once per session
 
-1. **PostHog query access.** §6 needs the PostHog MCP's `execute-sql`; the app's `.env` has only the ingest key.
-   The plugin is off in global settings, so start the session with
-   `claude --settings '{"enabledPlugins":{"posthog@anthropic-plugin-directory":true}}'`. Without it, events still
-   arrive tagged but the run files' PostHog rows stay empty.
+1. **Launch with PostHog and Chrome.** Both are off by default, so start the session with `claude-with ph ch` (or run
+   `claude-with` and mark both). That is `claude --chrome --settings
+   '{"enabledPlugins":{"posthog@anthropic-plugin-directory":true}}'` where `claude-with` isn't installed. The persona
+   needs Chrome for every run (`/chrome` turns it on mid-session). §6 needs the PostHog MCP's `execute-sql`; the
+   app's `.env` has only the ingest key. Without the plugin, events still arrive tagged but the run files' PostHog
+   rows stay empty.
 2. **Serve a checkout that has `qa_run`:** `grep -n QA_RUN_PARAM src/lib/qaTags.ts` must hit.
 3. **Base DB:** `.claude/skills/run-frontend/reset-ust-db.sh --rebuild-base` (~10 s). Builds `vft_ust_base` from
    `postgres1` (read only) and seeds the fixtures: a fake Admin `ust-admin`, no sessions, no reports. Rerun it when
