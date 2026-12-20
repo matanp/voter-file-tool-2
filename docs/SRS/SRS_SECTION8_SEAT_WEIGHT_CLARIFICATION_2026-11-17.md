@@ -24,7 +24,7 @@ The weighted table itself confirms this. On every data row of `Base Committee We
 
 ## Definitions
 
-**LTED Weight**, **Base Weight** and **Designation Weight** are defined in `CONTEXT.md`.
+**LTED Weight**, **Base Weight** and **Designation Weight** are defined in `GLOSSARY.md`.
 
 ## Traceability
 

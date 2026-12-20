@@ -263,7 +263,7 @@ Add one `bulkUpdateById(tx, table, key, columns)` helper (parameterised `unnest`
 - Add one `test:pg` case asserting that `pg_indexes` and `pg_constraint` contain every raw-SQL constraint.
 - Add a `lockCommittee(tx, id)` helper so the twelve sites make one call.
 - Recompute seat weights in a single `UPDATE … FROM`, or drop `Seat.weight`.
-- Document both leg-district encodings in `CONTEXT.md`.
+- Document both leg-district encodings in `GLOSSARY.md`.
 
 **First step:** run the two duplicate-check queries against production (two ACTIVE rows in one seat; more than one active term). The indexes can't be created until both return nothing. **Size:** S. **Order:** before Finding 2, because the backstop makes the extraction safer.
 
@@ -435,7 +435,7 @@ These complement Finding 3 (durable queue) and tickets 09, 12, 24 and 27. **Firs
 
 ### 20. Docs have drifted, and stale docs crowd out the live ones
 **Severity: Medium · Blast radius: medium · Axis: drift-docs**
-**What & where.** `apps/report-server/AI_README.md` · `CLAUDE.md` · `AGENTS.md` · `CONTEXT.md` · `skills/adding-reports/SKILL.md` · `skills/auth-check-patterns/SKILL.md` · `docs/SHARED_PRISMA_ARCHITECTURE.md` · `docs/LOCAL_DEVELOPMENT.md` · `docs/adr/0001-committee-residency-by-assembly-district.md` · `infrastructure/ARCHITECTURE_DECISION.md` · `infrastructure/DEPLOYMENT_SETUP.md`
+**What & where.** `apps/report-server/AI_README.md` · `CLAUDE.md` · `AGENTS.md` · `GLOSSARY.md` · `skills/adding-reports/SKILL.md` · `skills/auth-check-patterns/SKILL.md` · `docs/SHARED_PRISMA_ARCHITECTURE.md` · `docs/LOCAL_DEVELOPMENT.md` · `docs/adr/0001-committee-residency-by-assembly-district.md` · `infrastructure/ARCHITECTURE_DECISION.md` · `infrastructure/DEPLOYMENT_SETUP.md`
 **Evidence.** H1-1, H1-2 (partial), H1-3, H1-4, H1-5, H1-6, H1-7, H1-9..H1-12, H1-15 (partial), G-5.
 - `apps/report-server/AI_README.md` describes a synchronous petition-only service that "returns the PDF". It is the agent entry point for that app.
 - `CLAUDE.md` lacks the test-type-safety pointer and the illegible-bug checklist that `AGENTS.md` has.
@@ -576,7 +576,7 @@ These complement Finding 3 (durable queue) and tickets 09, 12, 24 and 27. **Firs
 
 ## Coverage & limits
 
-- **Read in full:** the wrappers and validation helper; `auth.ts`; the generate, complete, token, reports and fetchFilteredData routes; `membershipExit`, `membershipConfirmation` and `seatUtils`; the add, requestAdd, remove, exitReport and handleRequest routes; the report-server `index.ts`, `jobOrchestration.ts` and webhook/S3 utils; the shared report schemas and registry; `bulkLoadCommittees` (route and 1,464-line utils), `bulkLoadData`, the discrepancy and undo routes, the crosswalk and weighted-table imports, and the voter-import package; the workspace core and hooks; the date helpers and the audit routes; `env.js`; all infrastructure scripts, configs and the CI workflow; `CONTEXT.md`, both ADRs, the auth and reports skills, the July review synthesis, and `apps/report-server/AI_README.md`.
+- **Read in full:** the wrappers and validation helper; `auth.ts`; the generate, complete, token, reports and fetchFilteredData routes; `membershipExit`, `membershipConfirmation` and `seatUtils`; the add, requestAdd, remove, exitReport and handleRequest routes; the report-server `index.ts`, `jobOrchestration.ts` and webhook/S3 utils; the shared report schemas and registry; `bulkLoadCommittees` (route and 1,464-line utils), `bulkLoadData`, the discrepancy and undo routes, the crosswalk and weighted-table imports, and the voter-import package; the workspace core and hooks; the date helpers and the audit routes; `env.js`; all infrastructure scripts, configs and the CI workflow; `GLOSSARY.md`, both ADRs, the auth and reports skills, the July review synthesis, and `apps/report-server/AI_README.md`.
 - **Read in part:** the decisions, petition-outcomes, governance-config, detail and roster routes; `committeeMappingHelpers.ts` and the worker `utils.ts`; `ScopedReportForm`; the admin panels; the schema and migrations (grepped for every index, CHECK, unique and `isActive`); about 40 docs (heads only for archive triage); the PDF-validation harness (README plus LOC).
 - **Not opened:** absentee processor internals, the PDF layout components, most legacy committee component bodies (judged by importers and LOC), `docs/UI_ARCHITECTURE_REVIEW/`, the AUTH_INVITE and AUDIT_TRAIL plans, and the bodies of six July review vectors (re-verified through the synthesis's evidence instead).
 - **No database access.** Index and performance claims are inferred from query shapes and the schema, without EXPLAIN. The Ably key's capability and the live firewall state were not checked.
