@@ -446,7 +446,7 @@ export function ScopedReportForm({
               onChange={(e) =>
                 handleFormatChange(e.target.value as ReportFormat)
               }
-              className="border rounded px-3 py-2 w-full max-w-[120px]"
+              className="block border rounded px-3 py-2 w-full max-w-[120px]"
             >
               {formatDef.options.map((option) => (
                 <option key={option} value={option}>
@@ -512,7 +512,7 @@ export function ScopedReportForm({
                   id="leaderAssignment"
                   value={assignmentIndex}
                   onChange={(e) => setAssignmentIndex(Number(e.target.value))}
-                  className="border rounded px-3 py-2 w-full max-w-xs"
+                  className="block border rounded px-3 py-2 w-full max-w-xs"
                 >
                   {leaderAssignments.map((assignment, index) => (
                     <option
@@ -543,7 +543,9 @@ export function ScopedReportForm({
                 items={cities.map((c) => ({ label: c, value: c }))}
                 initialValue={cityTown}
                 displayLabel="Select City/Town"
-                ariaLabel={cityTown ? `City/Town: ${cityTown}` : undefined}
+                ariaLabel={
+                  cityTown ? `City/Town: ${cityTown}` : "Select City/Town"
+                }
                 ariaDescribedBy={cityTownField["aria-describedby"]}
                 onSelect={handleCityChange}
               />
@@ -555,26 +557,29 @@ export function ScopedReportForm({
         {showLegDistrict && (
           <div className="space-y-2">
             <Label htmlFor={legDistrictId}>Legislative District</Label>
-            <ComboboxDropdown
-              modal
-              id={legDistrictId}
-              items={legDistricts.map((d) => ({
-                label: String(d),
-                value: String(d),
-              }))}
-              initialValue={
-                legDistrict !== undefined ? String(legDistrict) : ""
-              }
-              displayLabel="Select Legislative District"
-              ariaLabel={
-                legDistrict !== undefined
-                  ? `Legislative District: ${legDistrict}`
-                  : undefined
-              }
-              onSelect={(value) =>
-                setLegDistrict(value ? Number(value) : undefined)
-              }
-            />
+            {/* Puts the button on its own line, under the label. */}
+            <div>
+              <ComboboxDropdown
+                modal
+                id={legDistrictId}
+                items={legDistricts.map((d) => ({
+                  label: String(d),
+                  value: String(d),
+                }))}
+                initialValue={
+                  legDistrict !== undefined ? String(legDistrict) : ""
+                }
+                displayLabel="Select Legislative District"
+                ariaLabel={
+                  legDistrict !== undefined
+                    ? `Legislative District: ${legDistrict}`
+                    : "Select Legislative District"
+                }
+                onSelect={(value) =>
+                  setLegDistrict(value ? Number(value) : undefined)
+                }
+              />
+            </div>
           </div>
         )}
 

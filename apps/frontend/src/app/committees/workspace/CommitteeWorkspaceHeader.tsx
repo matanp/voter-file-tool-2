@@ -71,7 +71,7 @@ export function CommitteeWorkspaceHeader({
           (showAdminControls || showMeetingMaterials) && (
             <>
               {showAdminControls && (
-                <Button asChild size="sm" variant="outline">
+                <Button asChild size="sm" className="h-8" variant="outline">
                   <Link href="/committees/requests">Review pending</Link>
                 </Button>
               )}

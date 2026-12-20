@@ -240,6 +240,23 @@ describe("on /reports", () => {
     await waitFor(() => expect(listQueries).toHaveLength(2));
   });
 
+  it("says when the job fails, without the worker's raw error", async () => {
+    serve();
+    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    const dialog = await pick("New report", /^Sign-In Sheet/);
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: "Generate PDF" }),
+    );
+    await waitFor(() => expect(mockTrackers.has("new-job")).toBe(true));
+
+    act(() => mockTrackers.get("new-job")?.onError("Invalid `prisma.x()`"));
+
+    expect(
+      await screen.findByText(/Failed to generate sign-in sheet/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/prisma/)).not.toBeInTheDocument();
+  });
+
   it("keeps the form and focuses the reason when the server refuses", async () => {
     serve({
       generate: () =>
