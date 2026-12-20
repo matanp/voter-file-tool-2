@@ -110,8 +110,10 @@ describe("PendingSubmissionsTable", () => {
     expect(within(row).getByText("Resigned recently")).toBeInTheDocument();
 
     const plain = screen.getByRole("row", { name: /Jordan Sample/ });
-    expect(within(plain).queryByText(/Replaces|Notes:/)).not.toBeInTheDocument();
-    expect(within(plain).queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      within(plain).queryByText(/Replaces|Notes:/),
+    ).not.toBeInTheDocument();
+    expect(within(plain).queryByRole("note")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -127,7 +129,10 @@ describe("PendingSubmissionsTable", () => {
         "Alex Sample",
         "Jordan Sample",
       ]);
-      expect(within(dialog).getByText(effect)).toBeInTheDocument();
+      expect(dialog).toHaveAccessibleDescription(effect);
+      expect(dialog).toHaveAccessibleDescription(
+        /Alex Sample replaces Sam Seated/,
+      );
       const items = within(dialog).getAllByRole("listitem");
       expect(items).toHaveLength(1);
       expect(items[0]).toHaveTextContent(
@@ -136,12 +141,19 @@ describe("PendingSubmissionsTable", () => {
     },
   );
 
-  it("says nothing about replacements when none is selected", async () => {
+  it("says nothing about replacements when none is selected, and Cancel returns focus", async () => {
     serve([[REPLACEMENT, PLAIN_ADD]]);
     renderTable();
 
-    const { dialog } = await openDialog("Confirm", ["Jordan Sample"]);
+    const { user, dialog } = await openDialog("Confirm", ["Jordan Sample"]);
     expect(within(dialog).queryByRole("list")).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Confirm selected (1)" }),
+      ).toHaveFocus(),
+    );
   });
 
   it("shows an error with Retry, not an empty list, when the load fails", async () => {
@@ -151,7 +163,9 @@ describe("PendingSubmissionsTable", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Couldn't load submissions",
     );
-    expect(screen.queryByText(/No pending submissions/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/No pending submissions/),
+    ).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(
@@ -183,11 +197,69 @@ describe("PendingSubmissionsTable", () => {
         screen.queryByRole("row", { name: /Jordan Sample/ }),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole("row", { name: /Alex Sample/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("row", { name: /Alex Sample/ }),
+    ).toBeInTheDocument();
     expect(loadCount(fetchMock)).toBe(2);
     expect(mockToast).toHaveBeenCalledWith(
       expect.objectContaining({
         description: "Jordan Sample: Committee is at capacity",
+      }),
+    );
+  });
+
+  it("sends the chosen decision with its rejection note", async () => {
+    const fetchMock = serve([[REPLACEMENT, PLAIN_ADD], [REPLACEMENT]]);
+    renderTable();
+    await userEvent.type(
+      await screen.findByRole("textbox", {
+        name: "Rejection note for Jordan Sample",
+      }),
+      "Moved away",
+    );
+
+    const { user, dialog } = await openDialog("Reject", ["Jordan Sample"]);
+    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
+
+    await waitFor(() => expect(loadCount(fetchMock)).toBe(2));
+    const post = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === "POST",
+    );
+    expect(post?.[0]).toBe("/api/admin/meetings/mtg-1/decisions");
+    expect(post?.[1]?.body).toBe(
+      JSON.stringify({
+        decisions: [
+          {
+            membershipId: "m-add",
+            decision: "reject",
+            rejectionNote: "Moved away",
+          },
+        ],
+      }),
+    );
+    // The button that opened the dialog is disabled now.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("region", { name: "Pending submissions" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("says a timed-out batch may have gone through, and clears the selection", async () => {
+    serve([[PLAIN_ADD]], () => {
+      throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    });
+    renderTable();
+
+    const { user, dialog } = await openDialog("Confirm", ["Jordan Sample"]);
+    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Confirm selected (0)" }),
+    ).toBeDisabled();
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: expect.stringContaining("may have gone through") as string,
       }),
     );
   });
@@ -214,7 +286,9 @@ describe("PendingSubmissionsTable", () => {
   it("shows the error, not the old list, when the reload after a batch fails", async () => {
     serve([[PLAIN_ADD], "fail"], () =>
       fetchJsonResponse({
-        results: [{ membershipId: "m-add", decision: "confirm", success: true }],
+        results: [
+          { membershipId: "m-add", decision: "confirm", success: true },
+        ],
       }),
     );
     renderTable();

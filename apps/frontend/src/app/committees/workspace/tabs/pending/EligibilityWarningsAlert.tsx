@@ -9,7 +9,9 @@ export function EligibilityWarningsAlert({
 }) {
   if (warnings.length === 0) return null;
   return (
-    <Alert variant="warning" className="mt-1 p-3">
+    // Not the default role="alert": Meetings adds these rows after the page has
+    // loaded, so each one would interrupt a screen reader.
+    <Alert role="note" variant="warning" className="mt-1 p-3">
       <AlertTitle>Eligibility warnings</AlertTitle>
       <AlertDescription>
         <ul className="mt-1 list-inside list-disc text-sm">

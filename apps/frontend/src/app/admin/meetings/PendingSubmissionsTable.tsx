@@ -26,6 +26,7 @@ import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { EligibilityWarningsAlert } from "~/app/committees/workspace/tabs/pending/EligibilityWarningsAlert";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
+import { personName } from "~/lib/personName";
 import type { MeetingSubmission } from "~/lib/validations/committee";
 
 type DecisionResult = {
@@ -46,9 +47,7 @@ type DecisionPayload = {
 /** The candidate's full name, or their VRCNUM when the record has none. */
 function candidateName({ voterRecord: v }: MeetingSubmission): string {
   return (
-    [v.firstName, v.middleInitial, v.lastName, v.suffixName]
-      .filter(Boolean)
-      .join(" ") || v.VRCNUM
+    [personName(v), v.suffixName?.trim()].filter(Boolean).join(" ") || v.VRCNUM
   );
 }
 
@@ -69,6 +68,10 @@ export function PendingSubmissionsTable({
   const [loadFailed, setLoadFailed] = useState(false);
   /** Identifies the newest load, so an older or unmounted one is ignored. */
   const latestLoad = useRef(0);
+  /** Stays mounted through every state, so focus has somewhere to go. */
+  const regionRef = useRef<HTMLDivElement>(null);
+  /** The button that opened the dialog, or the region once a batch is sent. */
+  const focusAfterDialog = useRef<HTMLElement | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [rejectionNotes, setRejectionNotes] = useState<Record<string, string>>(
     {},
@@ -144,13 +147,18 @@ export function PendingSubmissionsTable({
       void loadSubmissions();
     },
     onError: (err: Error) => {
+      // The server carries on after the client gives up waiting.
+      const timedOut = err.message === "Request timed out";
       toast({
-        title: "Couldn't process the decisions",
-        description: err.message,
+        title: timedOut
+          ? "This is taking longer than expected"
+          : "Couldn't process the decisions",
+        description: timedOut
+          ? "Some decisions may have gone through. Check the list before trying again."
+          : err.message,
         variant: "destructive",
       });
-      // The batch may have gone through anyway (a timeout), so show what's
-      // pending now before it can be sent again.
+      if (timedOut) setSelected(new Set());
       setShowConfirm(false);
       void loadSubmissions();
     },
@@ -174,7 +182,7 @@ export function PendingSubmissionsTable({
   }, [submissions]);
 
   const openConfirmDialog = useCallback(
-    (action: "confirm" | "reject") => {
+    (action: "confirm" | "reject", opener: HTMLElement) => {
       if (selected.size === 0) {
         toast({
           title: "Nothing selected",
@@ -183,6 +191,7 @@ export function PendingSubmissionsTable({
         });
         return;
       }
+      focusAfterDialog.current = opener;
       setPendingAction(action);
       setShowConfirm(true);
     },
@@ -198,12 +207,26 @@ export function PendingSubmissionsTable({
         ? { rejectionNote: rejectionNotes[membershipId] }
         : {}),
     }));
+    // The batch clears the selection, which disables the button.
+    focusAfterDialog.current = regionRef.current;
     // onError already reported the failure.
     decisionMutation.mutate({ decisions }).catch(() => undefined);
   }, [pendingAction, selected, rejectionNotes, decisionMutation]);
 
+  const region = (content: React.ReactNode) => (
+    <div
+      ref={regionRef}
+      role="region"
+      aria-label="Pending submissions"
+      tabIndex={-1}
+      className="outline-none"
+    >
+      {content}
+    </div>
+  );
+
   if (loadFailed) {
-    return (
+    return region(
       <StatusPanel
         size="section"
         icon={TriangleAlert}
@@ -214,7 +237,11 @@ export function PendingSubmissionsTable({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void loadSubmissions()}
+            onClick={() => {
+              // The button is disabled while loading, then goes away.
+              regionRef.current?.focus();
+              void loadSubmissions();
+            }}
             disabled={loading}
           >
             {loading ? "Retrying..." : "Retry"}
@@ -222,19 +249,21 @@ export function PendingSubmissionsTable({
         }
       >
         There may be submissions waiting for a decision.
-      </StatusPanel>
+      </StatusPanel>,
     );
   }
 
   if (submissions === null) {
-    return <p className="text-sm text-muted-foreground">Loading submissions...</p>;
+    return region(
+      <p className="text-sm text-muted-foreground">Loading submissions...</p>,
+    );
   }
 
   if (submissions.length === 0) {
-    return (
+    return region(
       <p className="text-sm text-muted-foreground">
         No pending submissions for the active term.
-      </p>
+      </p>,
     );
   }
 
@@ -245,13 +274,13 @@ export function PendingSubmissionsTable({
       : [],
   );
 
-  return (
+  return region(
     <>
       <div className="space-y-4" aria-busy={busy}>
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            onClick={() => openConfirmDialog("confirm")}
+            onClick={(e) => openConfirmDialog("confirm", e.currentTarget)}
             disabled={busy || selected.size === 0}
           >
             Confirm selected ({selected.size})
@@ -259,7 +288,7 @@ export function PendingSubmissionsTable({
           <Button
             size="sm"
             variant="destructive"
-            onClick={() => openConfirmDialog("reject")}
+            onClick={(e) => openConfirmDialog("reject", e.currentTarget)}
             disabled={busy || selected.size === 0}
           >
             Reject selected ({selected.size})
@@ -319,9 +348,7 @@ export function PendingSubmissionsTable({
                   {s.committeeList.electionDistrict} · Leg{" "}
                   {s.committeeList.legDistrict}
                 </TableCell>
-                <TableCell>
-                  {formatInstantDateNumeric(s.submittedAt)}
-                </TableCell>
+                <TableCell>{formatInstantDateNumeric(s.submittedAt)}</TableCell>
                 <TableCell>
                   <Input
                     placeholder="Rejection note (optional)"
@@ -343,7 +370,12 @@ export function PendingSubmissionsTable({
       </div>
 
       <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            focusAfterDialog.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>
               {pendingAction === "confirm"
@@ -351,41 +383,43 @@ export function PendingSubmissionsTable({
                 : "Reject selected members"}
             </DialogTitle>
           </DialogHeader>
-          <DialogDescription className="text-foreground">
-            Are you sure you want to{" "}
-            <strong>{pendingAction}</strong>{" "}
-            {selected.size} submission(s)?
-            {pendingAction === "confirm" &&
-              " Members will be immediately activated and assigned seats."}
-          </DialogDescription>
-          {selectedReplacements.length > 0 && (
-            <div className="space-y-2 text-sm">
+          <DialogDescription asChild className="text-foreground">
+            <div className="space-y-4">
               <p>
-                {pendingAction === "confirm"
-                  ? "Confirming a replacement also ends the replaced member's membership, as reported:"
-                  : "Rejecting a replacement also rejects the replaced member's exit report, so they stay on the committee:"}
+                Are you sure you want to <strong>{pendingAction}</strong>{" "}
+                {selected.size} submission(s)?
+                {pendingAction === "confirm" &&
+                  " Members will be immediately activated and assigned seats."}
               </p>
-              <ul
-                aria-label="Replacements"
-                className="max-h-60 list-inside list-disc space-y-1 overflow-y-auto"
-              >
-                {selectedReplacements.map((r) => (
-                  <li key={r.id}>
-                    {r.candidate} replaces <strong>{r.replaces.name}</strong>{" "}
-                    (member ID {r.replaces.voterRecordId})
-                  </li>
-                ))}
-              </ul>
+              {selectedReplacements.length > 0 && (
+                <div className="space-y-2">
+                  <p>
+                    {pendingAction === "confirm"
+                      ? "Confirming a replacement also ends the replaced member's membership, as reported:"
+                      : "Rejecting a replacement also rejects the replaced member's exit report, so they stay on the committee:"}
+                  </p>
+                  <ul
+                    aria-label="Replacements"
+                    className="max-h-60 list-inside list-disc space-y-1 overflow-y-auto"
+                  >
+                    {selectedReplacements.map((r) => (
+                      <li key={r.id}>
+                        {r.candidate} replaces{" "}
+                        <strong>{r.replaces.name}</strong> (member ID{" "}
+                        {r.replaces.voterRecordId})
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
-          )}
+          </DialogDescription>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowConfirm(false)}>
               Cancel
             </Button>
             <Button
-              variant={
-                pendingAction === "reject" ? "destructive" : "default"
-              }
+              variant={pendingAction === "reject" ? "destructive" : "default"}
               onClick={handleSubmitDecisions}
               disabled={decisionMutation.loading}
             >
@@ -398,6 +432,6 @@ export function PendingSubmissionsTable({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </>,
   );
 }
