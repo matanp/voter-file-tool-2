@@ -227,6 +227,35 @@ describe("on /reports", () => {
     expect(menuButton("New report")).toHaveFocus();
   });
 
+  it("leaves focus alone when a job from elsewhere replaces the empty page", async () => {
+    installFetchMock(async (input) => {
+      const url = new URL(input as string, "http://localhost");
+      if (url.pathname === "/api/reports/status") {
+        return fetchJsonResponse({ signature: "new-job|0" });
+      }
+      if (url.pathname === "/api/reports") {
+        return fetchJsonResponse(
+          hubData({
+            pinned: [NEW_JOB],
+            jobsSignature: "new-job|0",
+            counts: { total: 1, running: 1, failed: 0 },
+          }),
+        );
+      }
+      return new Promise<FetchJsonResponse>(() => undefined);
+    });
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+    expect(document.body).toHaveFocus();
+
+    // Coming back to the tab checks for jobs started elsewhere.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    await screen.findByRole("list", { name: "Reports" });
+    expect(document.body).toHaveFocus();
+  });
+
   it("goes back to All from a filter that doesn't show running jobs", async () => {
     window.history.replaceState(null, "", "/reports?filter=public");
     const { listQueries } = serve();
