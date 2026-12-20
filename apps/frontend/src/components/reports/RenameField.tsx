@@ -51,6 +51,14 @@ export function RenameField({
         event.preventDefault();
         if (title) onSave(title);
       }}
+      // On the form, so Escape also works from Save and Cancel.
+      onKeyDown={(event) => {
+        if (isComposingKey(event)) {
+          if (event.key === "Enter") event.preventDefault();
+        } else if (event.key === "Escape") {
+          onCancel();
+        }
+      }}
     >
       {/* Pulled left by its border and padding, so the text stays where the
           title was. 16px on phones, or iOS zooms in. */}
@@ -62,13 +70,6 @@ export function RenameField({
         aria-label={`New name for ${fullTitle}`}
         autoComplete="off"
         onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (isComposingKey(event)) {
-            if (event.key === "Enter") event.preventDefault();
-          } else if (event.key === "Escape") {
-            onCancel();
-          }
-        }}
         className="-ml-[9px] h-7 min-w-0 flex-1 rounded border border-slate-400 bg-white px-2 text-base font-medium outline-none focus:ring-2 focus:ring-ring md:text-sm"
       />
       <Button

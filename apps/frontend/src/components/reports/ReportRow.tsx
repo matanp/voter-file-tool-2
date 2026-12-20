@@ -75,8 +75,14 @@ function RowGlyph({
       <Loader2 className="h-4 w-4 animate-spin text-info-solid" aria-hidden />
     );
   }
-  const Icon = report.fileType === "XLSX" ? FileSpreadsheet : FileText;
-  return <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />;
+  // Not red for PDF: most rows would look failed.
+  if (report.fileType === "PDF") {
+    return <FileText className="h-4 w-4 text-blue-600" aria-hidden />;
+  }
+  if (report.fileType === "XLSX") {
+    return <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden />;
+  }
+  return <FileText className="h-4 w-4 text-muted-foreground" aria-hidden />;
 }
 
 export type RowHandlers = {
@@ -283,7 +289,8 @@ export function ReportRow({
                 </span>
               )}
               {canRename(report) && (
-                // A shortcut for the mouse; keyboard and touch have the menu.
+                // A shortcut for the mouse; keyboard and touch have the menu. Only where
+                // there is hover, or a tablet could tap it while it's invisible.
                 <button
                   type="button"
                   tabIndex={-1}
@@ -292,7 +299,7 @@ export function ReportRow({
                   onClick={() =>
                     handlers.onRenameStart(report, renameStartValue(report))
                   }
-                  className="hidden shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-slate-200 hover:text-foreground group-hover:opacity-100 md:block"
+                  className="hidden shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-slate-200 hover:text-foreground group-hover:opacity-100 [@media(hover:hover)]:md:block"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
