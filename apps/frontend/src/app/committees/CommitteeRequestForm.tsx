@@ -397,7 +397,6 @@ export const CommitteeRequestForm: React.FC<CommitteeRequestFormProps> = ({
           />
           <VoterRecordTable
             records={addFormRecords.slice(0, 4)}
-            paginated={false}
             fieldsList={[]}
             extraContent={(record) => {
               const member = committeeList.find(

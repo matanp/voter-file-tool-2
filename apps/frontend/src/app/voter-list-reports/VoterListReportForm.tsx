@@ -12,7 +12,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "~/components/ui/accordion";
-import { VoterRecordTable } from "../recordsearch/VoterRecordTable";
+import { VoterDetailSheet } from "../recordsearch/VoterDetail";
+import { VoterResultList } from "../recordsearch/VoterResultList";
 import { FieldSelection } from "../committee-reports/components/FieldSelection";
 import { XLSXConfig } from "../committee-reports/components/XLSXConfig";
 import { useFormValidation } from "../committee-reports/hooks/useFormValidation";
@@ -129,9 +130,15 @@ interface VoterListReportFormData {
 }
 
 export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
-  const { flattenedSearchQuery, clearSearchQuery } = useVoterSearch();
+  const {
+    flattenedSearchQuery,
+    fieldsList: searchedFields,
+    clearSearchQuery,
+  } = useVoterSearch();
 
   const [searchResults, setSearchResults] = useState<VoterRecord[]>([]);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [totalRecords, setTotalRecords] = useState(0);
   const [reportId, setReportId] = useState<string | null>(null);
   const { toast } = useToast();
@@ -421,15 +428,23 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
                 </AccordionTrigger>
                 <AccordionContent>
                   <div className="mt-4">
-                    <VoterRecordTable
+                    <VoterResultList
                       records={searchResults}
-                      fieldsList={[]}
-                      paginated={false}
+                      searchedFields={searchedFields}
+                      onSelect={(record) => {
+                        setDetailId(record.VRCNUM);
+                        setDetailOpen(true);
+                      }}
                     />
                   </div>
                 </AccordionContent>
               </AccordionItem>
             </Accordion>
+            <VoterDetailSheet
+              record={searchResults.find((r) => r.VRCNUM === detailId)}
+              open={detailOpen}
+              onClose={() => setDetailOpen(false)}
+            />
           </CardContent>
         </Card>
       )}

@@ -10,15 +10,17 @@ import {
 import type { Prisma } from "@prisma/client";
 import { withPrivilege, type SessionWithUser } from "../lib/withPrivilege";
 import { PrivilegeLevel } from "@prisma/client";
-import { activeCommitteesForRecords } from "../lib/recordSearchCommittees";
-import type { RecordSearchCommittee } from "~/lib/recordSearch";
+import {
+  committeesForRecords,
+  type RecordCommittees,
+} from "../lib/recordSearchCommittees";
 
 /**
  * Record search. Open to ReadAccess. With `includeCommittee: true` (sent only
- * by the record search page), each record gains `activeCommittee` when the
- * caller's real role may see that committee's roster (see
- * `activeCommitteesForRecords`). Otherwise the key is absent and no
- * membership lookup runs.
+ * by the record search page), each record gains `activeCommittee` (the one the
+ * voter serves on) and `homeCommittee` (the one for their ED) when the caller's
+ * real role may see that committee (see `committeesForRecords`). Otherwise the
+ * keys are absent and no lookup runs.
  */
 async function fetchFilteredDataHandler(
   req: NextRequest,
@@ -58,18 +60,14 @@ async function fetchFilteredDataHandler(
     });
 
     const committees = includeCommittee
-      ? await activeCommitteesForRecords(
-          records.map((record) => record.VRCNUM),
-          session.user,
-        )
-      : new Map<string, RecordSearchCommittee>();
+      ? await committeesForRecords(records, session.user)
+      : new Map<string, RecordCommittees>();
 
     // Convert Prisma records to API format (Date -> string conversion)
-    const apiRecords = records.map((record) => {
-      const apiRecord = convertPrismaVoterRecordToAPI(record);
-      const activeCommittee = committees.get(record.VRCNUM);
-      return activeCommittee ? { ...apiRecord, activeCommittee } : apiRecord;
-    });
+    const apiRecords = records.map((record) => ({
+      ...convertPrismaVoterRecordToAPI(record),
+      ...committees.get(record.VRCNUM),
+    }));
 
     return NextResponse.json(
       { data: apiRecords, totalRecords: totalRecords },
