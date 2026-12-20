@@ -375,7 +375,7 @@ added, include it in `find` roots and Appendix B.
 | LTED crosswalk & weighted import | `admin/data/{LtedCrosswalkTab,WeightedTableImport}`, `api/admin/{crosswalk,weightedTable}/**`, `lib/lted/**` | medium |
 | Meetings & executive confirmation | `admin/meetings/**`, confirmation service, decisions/submissions APIs | medium |
 | Petition reports & outcomes admin | `/petitions`, designated petition schema, `admin/petition-outcomes/**`, membership confirmation tie-in | medium |
-| Reports UI, jobs & realtime status | report hubs/forms/grids, `reportJobs`/`reports`/`reportComplete`, Ably/token, status trackers | high |
+| Reports UI, jobs & realtime status | report hubs/forms/grids, `reports`/`reportComplete`, Ably/token, status trackers | high |
 | Non-scoped & advanced reports | `committee-reports/**`, `voter-list-reports/**`, absentee/voter-import report paths | medium |
 | Report server generation | `apps/report-server/src/**`, processors, xlsx/html, webhooks | high |
 | Upload/import workflows | voter/absentee import, presigned uploads, `voter-import-processor`, S3 helpers | high |

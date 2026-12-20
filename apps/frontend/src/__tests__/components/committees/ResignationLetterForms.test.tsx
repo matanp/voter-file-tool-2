@@ -64,7 +64,6 @@ describe("RecordResignationForm", () => {
         memberLabel="Rita (V1), seat 3"
         onCancel={jest.fn()}
         onSuccess={jest.fn()}
-        Footer={({ children }) => <div>{children}</div>}
       />,
     );
     expect(screen.getByTestId("resignation-letter-field")).toBeInTheDocument();
@@ -111,7 +110,6 @@ describe("RecordResignationForm with a refused letter", () => {
         memberLabel="Rita (V1), seat 3"
         onCancel={jest.fn()}
         onSuccess={jest.fn()}
-        Footer={({ children }) => <div>{children}</div>}
       />,
     );
 
@@ -143,7 +141,9 @@ describe("PendingExitReportItem letter", () => {
     seatNumber: 3,
     kind: "RESIGNATION",
     reportedAt: "2026-10-30T15:04:05.678Z",
+    replacement: null,
     isOwnReport: true,
+    complete: true,
     letter: LETTER,
   };
 

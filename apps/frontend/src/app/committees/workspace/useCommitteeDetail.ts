@@ -11,6 +11,10 @@
  * `reload` refetches the same committee. A successful detail stays on screen
  * (with `refreshing: true`) until the new one arrives; a failed one turns back
  * into `loading`.
+ *
+ * A `seed` (the first committee's detail, streamed with the page) stands in for
+ * the first request. It is dropped once the selection moves or `reload` runs,
+ * so coming back to that committee fetches it afresh.
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -18,6 +22,7 @@ import {
   committeeDetailResponseSchema,
   type CommitteeDetailResponse,
 } from "~/lib/validations/committee";
+import type { SeededDetail } from "./workspaceSeed";
 
 export type CommitteeDetailState =
   /** No committee selected. */
@@ -26,9 +31,14 @@ export type CommitteeDetailState =
   | { status: "ready"; detail: CommitteeDetailResponse; refreshing: boolean }
   | { status: "error"; error: string };
 
+/** The seeded response while the hook is `loading` from it, else null. */
+export type PendingSeed = SeededDetail["response"] | null;
+
 export type CommitteeDetailData = CommitteeDetailState & {
   /** Refetches the current committee (retry, or after a mutation). */
   reload: () => void;
+  /** For `StreamedDetail`, so the server can render the detail into the page. */
+  pendingSeed: PendingSeed;
 };
 
 type Result = {
@@ -67,9 +77,19 @@ async function fetchCommitteeDetail(
 
 export function useCommitteeDetail(
   committeeId: number | null,
+  initialSeed: SeededDetail | null = null,
 ): CommitteeDetailData {
+  const [seed, setSeed] = useState(initialSeed);
   const [generation, setGeneration] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
+
+  const activeSeed =
+    seed !== null && generation === 0 && seed.committeeListId === committeeId
+      ? seed
+      : null;
+  useEffect(() => {
+    if (seed !== null && activeSeed === null) setSeed(null);
+  }, [seed, activeSeed]);
 
   useEffect(() => {
     if (committeeId === null) return;
@@ -77,7 +97,12 @@ export function useCommitteeDetail(
     const { signal } = controller;
     const tag = { committeeId, generation };
 
-    fetchCommitteeDetail(committeeId, signal).then(
+    const request = activeSeed
+      ? activeSeed.response.then(
+          (detail) => detail ?? fetchCommitteeDetail(committeeId, signal),
+        )
+      : fetchCommitteeDetail(committeeId, signal);
+    request.then(
       (detail) => {
         if (!signal.aborted) setResult({ ...tag, ok: true, detail });
       },
@@ -91,11 +116,17 @@ export function useCommitteeDetail(
       },
     );
     return () => controller.abort();
-  }, [committeeId, generation]);
+  }, [committeeId, generation, activeSeed]);
 
   const reload = useCallback(() => setGeneration((g) => g + 1), []);
 
-  return { ...deriveState(committeeId, generation, result), reload };
+  const state = deriveState(committeeId, generation, result);
+  return {
+    ...state,
+    reload,
+    pendingSeed:
+      state.status === "loading" ? (activeSeed?.response ?? null) : null,
+  };
 }
 
 function deriveState(

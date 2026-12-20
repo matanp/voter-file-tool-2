@@ -63,7 +63,7 @@ first run. Inside a story: Sonnet D, Sonnet M, Opus D, Haiku D, Haiku M. Run-id:
    `postgres1` changes.
 4. **Start the stack** in the background:
    ```bash
-   .claude/skills/run-frontend/serve.sh --workspace --db vft_ust --port 3003 --host ust.localhost --with-report-server
+   .claude/skills/run-frontend/serve.sh --db vft_ust --port 3003 --host ust.localhost --with-report-server
    ```
    Check that `curl -s $BASE/api/auth/session` returns `null` and the log's first line names `vft_ust`. The host must
    be `ust.localhost` ([why](#sign-in)).
@@ -93,7 +93,7 @@ first run. Inside a story: Sonnet D, Sonnet M, Opus D, Haiku D, Haiku M. Run-id:
 
 1. **Reset:** `.claude/skills/run-frontend/reset-ust-db.sh` (~2–5 s). First check no other session is
    mid-run on `vft_ust`, since the reset ends every connection and deletes every session:
-   `docker exec frontend-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "select pid, backend_start from pg_stat_activity where datname = \$\$vft_ust\$\$"'`.
+   `docker exec vft-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "select pid, backend_start from pg_stat_activity where datname = \$\$vft_ust\$\$"'`.
    The script warms the server afterwards, absorbing the one failed query each cut connection causes; if the warm-up
    fails, restart the stack.
 2. **Story state:** if the story needs state the base doesn't have (a pending proposal, a reported resignation),
@@ -144,16 +144,17 @@ cookies with `localhost`, and Next leaves it alone. `serve.sh --host` binds 127.
    } else {
      document.cookie = `authjs.session-token=${TOK}; path=/; SameSite=Lax`;
      const s = await session();
-     const r = s ? await fetch("/api/user/jurisdictions") : null; // Leader and above
-     const j = r && r.ok ? await r.json() : [];
+     const r = s ? await fetch("/api/committee/roster?includeRows=false&limit=1") : null; // Leader and above
+     const j = want.privilegeLevel === "Leader" && r && r.ok ? (await r.json()).filters.legDistricts : [];
      const got = { privilegeLevel: s?.privilegeLevel ?? null,
-       jurisdictions: j.map(x => `${x.cityTown} LD ${x.legDistrict ?? "*"}`).sort() };
+       jurisdictions: j.map(x => `${x.cityTown} LD ${x.legDistrict}`).sort() };
      out = { ok: got.privilegeLevel === want.privilegeLevel &&
        JSON.stringify(got.jurisdictions) === JSON.stringify(want.jurisdictions), host: location.host, got };
    }
    out
    ```
-   Jurisdictions are the active term's. The session response also holds the user's name and email: keep them out
+   Jurisdictions here are the (town, LD) pairs the Leader can see in the active term, so a town-wide jurisdiction
+   lists every LD in the town. The session response also holds the user's name and email: keep them out
    of run files.
 3. The cookie covers the whole host, so the persona's tab opens signed in.
 

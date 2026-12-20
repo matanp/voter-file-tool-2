@@ -40,6 +40,8 @@ const REPORT: PendingExitReport = {
   kind: "REMOVAL",
   reportedAt: REPORTED_AT,
   isOwnReport: false,
+  complete: true,
+  replacement: null,
   reportedBy: { id: "u-1", name: "Lee Leader" },
   removalReason: "DECEASED",
   removalNotes: null,

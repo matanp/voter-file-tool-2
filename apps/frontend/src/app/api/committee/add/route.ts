@@ -131,6 +131,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
       memberId,
       committee.id,
       activeTermId,
+      null,
       eligibilityOptions,
     );
 
@@ -247,6 +248,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
           committee.id,
           activeTermId,
           config.maxSeatsPerLted,
+          null,
           tx,
         )
       ) {
@@ -254,7 +256,9 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
       }
 
       // Write the membership ACTIVE (admin direct-add): reactivate a previously
-      // non-active row, or create one. The helper picks the seat.
+      // non-active row, or create one. The helper picks the seat. A pending
+      // replacement candidate added directly is an add: the outgoing member's
+      // report stays pending, unpaired.
       const seat = {
         committeeListId: committee.id,
         termId: activeTermId,
