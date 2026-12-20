@@ -8,20 +8,31 @@
     "dev": "tsc --watch",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "test": "jest",
-    "typecheck:test": "tsc --noEmit"
+    "test:pg": "jest --config jest.pg.config.cjs --runInBand",
+    "typecheck:test": "tsc --noEmit",
+    "load:statewide": "tsx src/statewide/cli.ts"
   },
   "peerDependencies": {
     "@prisma/client": "*"
   },
   "dependencies": {
     "@voter-file-tool/shared-validators": "workspace:*",
-    "csv-parser": "^3.0.0"
+    "csv-parser": "^3.0.0",
+    "pg": "^8.23.1",
+    "pg-copy-streams": "^7.0.0",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^20.0.0",
+    "@types/pg": "^8.23.1",
+    "@types/pg-copy-streams": "^1.2.5",
+    "@types/yauzl": "^3.4.0",
+    "@types/yazl": "^3.3.1",
     "jest": "^30.1.2",
     "ts-jest": "^29.4.6",
-    "typescript": "^5.0.0"
+    "tsx": "^4.21.0",
+    "typescript": "^5.0.0",
+    "yazl": "^3.3.1"
   }
 }

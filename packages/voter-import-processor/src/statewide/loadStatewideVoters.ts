@@ -1,0 +1,204 @@
+import type { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { Client } from "pg";
+import { from as copyFrom } from "pg-copy-streams";
+import {
+  STAGING_TABLE,
+  TABLE_STRUCTURE_SQL,
+  badDateCountsSql,
+  copyIntoStagingSql,
+  createStagingTableSql,
+  transformSql,
+} from "./sql";
+
+export interface LoadStatewideVotersOptions {
+  /** The statewide file's bytes (the .txt inside the zip), Latin-1 CSV. */
+  source: Readable;
+  /** The file's snapshot date, `YYYY-MM-DD`. */
+  snapshotDate: string;
+  /** File name for the import record. A name only, not a path. */
+  sourceFile: string;
+  /** Session `maintenance_work_mem` for the index builds. Default `1GB`. */
+  maintenanceWorkMem?: string;
+  /** Progress lines. Only step names, counts and timings go here, never row data. */
+  log?: (message: string) => void;
+}
+
+export interface LoadStatewideVotersResult {
+  importId: number;
+  rowsStaged: number;
+  rowsLoaded: number;
+  seconds: Record<string, number>;
+}
+
+/** Another snapshot is already loaded; replacing it needs the re-import merge, not built yet. */
+export class OtherSnapshotLoadedError extends Error {}
+
+/** The file has date values that aren't `YYYYMMDD`. Holds a count per field, never values. */
+export class BadDateValuesError extends Error {
+  constructor(readonly counts: Record<string, number>) {
+    super(
+      `Date fields with values that aren't blank or YYYYMMDD: ${Object.entries(counts)
+        .map(([field, n]) => `${field}=${n}`)
+        .join(", ")}`,
+    );
+  }
+}
+
+const SNAPSHOT_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Loads one statewide file into `StatewideVoter`, replacing what's there.
+ *
+ * 1. `COPY` the file into an all-text, unlogged staging table, with the client encoding set to
+ *    LATIN1 so Postgres converts the bytes to UTF-8.
+ * 2. In one transaction: record the import, empty `StatewideVoter`, drop its constraints and
+ *    indexes, run the `INSERT … SELECT` transform, then recreate them. A failure anywhere rolls
+ *    back to the previous contents, indexes included.
+ * 3. Drop the staging table, and `ANALYZE`.
+ *
+ * Idempotent for one snapshot: a re-run replaces the rows and keeps the import id. A different
+ * snapshot is refused while one is loaded, since refreshing means merging on
+ * (countyCode, VRCNUM) and flagging voters the new file lacks, which isn't built.
+ *
+ * The client's search_path picks the schema. The caller owns the connection.
+ */
+export async function loadStatewideVoters(
+  client: Client,
+  options: LoadStatewideVotersOptions,
+): Promise<LoadStatewideVotersResult> {
+  const { source, snapshotDate, sourceFile } = options;
+  const log = options.log ?? (() => {});
+  const maintenanceWorkMem = options.maintenanceWorkMem ?? "1GB";
+  if (!SNAPSHOT_DATE.test(snapshotDate)) {
+    throw new Error(`snapshotDate must be YYYY-MM-DD, got ${JSON.stringify(snapshotDate)}`);
+  }
+
+  const seconds: Record<string, number> = {};
+  const timed = async <T>(step: string, run: () => Promise<T>): Promise<T> => {
+    const started = Date.now();
+    const result = await run();
+    seconds[step] = (Date.now() - started) / 1000;
+    log(`${step}: ${seconds[step].toFixed(1)} s`);
+    return result;
+  };
+
+  await assertNoOtherSnapshot(client, snapshotDate);
+
+  await client.query(`DROP TABLE IF EXISTS ${STAGING_TABLE}`);
+  await client.query(createStagingTableSql());
+  try {
+    const rowsStaged = await timed("copy into staging", async () => {
+      await client.query("SET client_encoding = 'LATIN1'");
+      try {
+        const copy = client.query(copyFrom(copyIntoStagingSql()));
+        await pipeline(source, copy);
+        return copy.rowCount;
+      } finally {
+        await client.query("SET client_encoding = 'UTF8'");
+      }
+    });
+    log(`rows staged: ${rowsStaged}`);
+
+    await timed("check dates", async () => {
+      const { rows } = await client.query<Record<string, string>>(badDateCountsSql());
+      const bad = Object.fromEntries(
+        Object.entries(rows[0]).map(([field, n]) => [field, Number(n)]),
+      );
+      if (Object.values(bad).some((n) => n > 0)) throw new BadDateValuesError(bad);
+    });
+
+    const { importId, rowsLoaded } = await replaceRows(client, {
+      snapshotDate,
+      sourceFile,
+      maintenanceWorkMem,
+      timed,
+    });
+    log(`rows loaded: ${rowsLoaded}`);
+
+    if (rowsLoaded !== rowsStaged) {
+      // Can't happen with INSERT … SELECT and no filter; checked so a future filter can't
+      // silently drop voters.
+      throw new Error(`Loaded ${rowsLoaded} rows but staged ${rowsStaged}`);
+    }
+
+    await client.query(`DROP TABLE ${STAGING_TABLE}`);
+    await timed("analyze", () => client.query(`ANALYZE "StatewideVoter"`));
+    return { importId, rowsStaged, rowsLoaded, seconds };
+  } finally {
+    await client.query(`DROP TABLE IF EXISTS ${STAGING_TABLE}`).catch(() => {});
+  }
+}
+
+async function assertNoOtherSnapshot(client: Client, snapshotDate: string): Promise<void> {
+  const { rows } = await client.query<{ snapshot: string }>(
+    `SELECT to_char("snapshotDate", 'YYYY-MM-DD') AS snapshot
+       FROM "StatewideVoterImport" WHERE "snapshotDate" <> $1::date
+      ORDER BY "snapshotDate"`,
+    [snapshotDate],
+  );
+  if (rows.length > 0) {
+    throw new OtherSnapshotLoadedError(
+      `StatewideVoter already holds snapshot ${rows.map((r) => r.snapshot).join(", ")}; ` +
+        `loading ${snapshotDate} over it needs the re-import merge, which isn't built`,
+    );
+  }
+}
+
+async function replaceRows(
+  client: Client,
+  args: {
+    snapshotDate: string;
+    sourceFile: string;
+    maintenanceWorkMem: string;
+    timed: <T>(step: string, run: () => Promise<T>) => Promise<T>;
+  },
+): Promise<{ importId: number; rowsLoaded: number }> {
+  const { snapshotDate, sourceFile, maintenanceWorkMem, timed } = args;
+  await client.query("BEGIN");
+  try {
+    await client.query(`SELECT set_config('maintenance_work_mem', $1, true)`, [
+      maintenanceWorkMem,
+    ]);
+    await client.query(`LOCK TABLE "StatewideVoterImport", "StatewideVoter" IN ACCESS EXCLUSIVE MODE`);
+    // Checked again under the lock, in case another load committed since the first check.
+    await assertNoOtherSnapshot(client, snapshotDate);
+
+    const { rows: importRows } = await client.query<{ id: number }>(
+      `INSERT INTO "StatewideVoterImport" ("snapshotDate", "sourceFile", "rowCount")
+       VALUES ($1::date, $2, 0)
+       ON CONFLICT ("snapshotDate")
+       DO UPDATE SET "sourceFile" = EXCLUDED."sourceFile", "rowCount" = 0, "loadedAt" = now()
+       RETURNING id`,
+      [snapshotDate, sourceFile],
+    );
+    const importId = importRows[0].id;
+
+    await client.query(`TRUNCATE "StatewideVoter"`);
+    const { rows: structure } = await client.query<{
+      kind: string;
+      drop_sql: string;
+      create_sql: string;
+    }>(TABLE_STRUCTURE_SQL);
+    for (const { drop_sql } of [...structure].reverse()) await client.query(drop_sql);
+
+    const inserted = await timed("transform into StatewideVoter", () =>
+      client.query(transformSql(), [snapshotDate, importId]),
+    );
+    const rowsLoaded = inserted.rowCount ?? 0;
+
+    await timed("constraints and indexes", async () => {
+      for (const { create_sql } of structure) await client.query(create_sql);
+    });
+
+    await client.query(`UPDATE "StatewideVoterImport" SET "rowCount" = $1 WHERE id = $2`, [
+      rowsLoaded,
+      importId,
+    ]);
+    await client.query("COMMIT");
+    return { importId, rowsLoaded };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  }
+}
