@@ -1,5 +1,7 @@
 import { useState, useCallback, useRef } from "react";
 
+import { RequestTimeoutError } from "~/lib/requestTimeoutError";
+
 export interface ApiMutationOptions<TData = unknown, TPayload = unknown> {
   onSuccess?: (data: TData, payload?: TPayload) => void;
   onError?: (error: Error) => void;
@@ -132,8 +134,8 @@ export const useApiMutation = <TData = unknown, TPayload = unknown>(
         let errorToThrow: Error;
 
         if (err instanceof Error && err.name === "AbortError") {
-          errorMessage = "Request timed out";
-          errorToThrow = new Error(errorMessage);
+          errorToThrow = new RequestTimeoutError();
+          errorMessage = errorToThrow.message;
         } else {
           errorMessage =
             err instanceof Error ? err.message : "Unknown error occurred";
