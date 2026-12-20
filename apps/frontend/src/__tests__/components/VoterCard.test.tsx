@@ -55,8 +55,8 @@ describe("VoterCard", () => {
         })}
       />,
     );
-    expect(field("Legislative")).toBe("50");
-    expect(field("Election")).toBe("7");
+    expect(field("LD")).toBe("50");
+    expect(field("ED")).toBe("7");
     expect(field("County leg.")).toBe("19");
     expect(field("Assembly")).toBe("134");
     expect(field("Senate")).toBe("62");
@@ -75,7 +75,7 @@ describe("VoterCard", () => {
         })}
       />,
     );
-    expect(field("Election")).toBeNull();
+    expect(field("ED")).toBeNull();
     expect(field("Town")).toBeNull();
     expect(field("Village / Ward")).toBeNull();
     expect(screen.queryByText("Contact")).not.toBeInTheDocument();
