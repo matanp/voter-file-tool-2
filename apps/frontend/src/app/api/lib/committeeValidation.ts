@@ -145,7 +145,7 @@ export async function getUserJurisdictions(
 }
 
 /**
- * A Jurisdiction (CONTEXT.md): a city or town, optionally narrowed to one legislative district.
+ * A Jurisdiction (GLOSSARY.md): a city or town, optionally narrowed to one legislative district.
  * legDistrict null means the whole cityTown.
  */
 export type Jurisdiction = Pick<UserJurisdiction, "cityTown" | "legDistrict">;
