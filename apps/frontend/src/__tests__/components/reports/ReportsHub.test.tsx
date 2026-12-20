@@ -1,12 +1,13 @@
 import React, { act } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import { ReportsHub } from "~/components/reports/ReportsHub";
 import { NewReportMenu } from "~/components/reports/NewReportMenu";
 import { GlobalContext } from "~/components/providers/GlobalContext";
+import { toast } from "~/components/ui/use-toast";
 import { hasPrivilegeFor } from "~/lib/utils";
 import type { HubReport, ReportsHubData } from "~/lib/reportsHub";
 import type { ReportsHubQuery } from "~/lib/validations/reports";
@@ -30,6 +31,8 @@ jest.mock("next/navigation", () => ({
   },
 }));
 
+jest.mock("~/components/ui/use-toast", () => ({ toast: jest.fn() }));
+
 const mockCapture = jest.fn<void, unknown[]>();
 jest.mock("posthog-js", () => ({
   __esModule: true,
@@ -51,7 +54,6 @@ function report(overrides: Partial<HubReport>): HubReport {
     reportType: "VacancyReport",
     status: "COMPLETED",
     fileType: "PDF",
-    fileSize: 353_000,
     hasFile: true,
     public: false,
     mine: true,
@@ -103,6 +105,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/reports");
   mockLaggingSearch = null;
   mockCapture.mockReset();
+  jest.mocked(toast).mockReset();
   jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
     const userIdx = PRIVILEGE_ORDER.indexOf(user);
     const requiredIdx = PRIVILEGE_ORDER.indexOf(required);
@@ -126,7 +129,6 @@ describe("ReportsHub rows", () => {
         reportType: "SignInSheet",
         status: "PROCESSING",
         fileType: null,
-        fileSize: null,
         hasFile: false,
       }),
       report({
@@ -135,7 +137,6 @@ describe("ReportsHub rows", () => {
         reportType: "ChangesReport",
         status: "FAILED",
         fileType: null,
-        fileSize: null,
         hasFile: false,
       }),
     ],
@@ -184,7 +185,6 @@ describe("ReportsHub rows", () => {
       .closest("li")!;
     expect(within(row).getByText("Vacancy Report")).toBeInTheDocument();
     expect(within(row).getAllByText("Vacancy Report")).toHaveLength(1);
-    expect(within(row).getByText("345 KB")).toBeInTheDocument();
   });
 
   it("offers no download until the file's type is known, nor without a stored file", () => {
@@ -203,32 +203,77 @@ describe("ReportsHub rows", () => {
     );
 
     expect(
-      screen.queryByRole("link", { name: /^Download/ }),
+      screen.queryByRole("link", { name: /^(Download|Open|Vacancy)/ }),
     ).not.toBeInTheDocument();
   });
 
-  it("opens a PDF inline in a new tab through the file route", async () => {
-    const open = jest.spyOn(window, "open").mockImplementation(() => null);
+  it("opens a PDF in a new tab from its title and its button", async () => {
     render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
+    const links = [
+      screen.getByRole("link", { name: "Vacancy Report" }),
+      screen.getByRole("link", {
+        name: "Open Vacancy Report - November 18, 2026",
+      }),
+    ];
+    for (const link of links) {
+      expect(link).toHaveAttribute(
+        "href",
+        "/api/reports/done/file?disposition=inline",
+      );
+      expect(link).toHaveAttribute("target", "_blank");
+      link.addEventListener("click", (event) => event.preventDefault());
+      mockCapture.mockReset();
+      await userEvent.click(link);
+      expect(mockCapture).toHaveBeenCalledWith(
+        "report_downloaded",
+        expect.objectContaining({ via: "view" }),
+      );
+    }
+  });
+
+  it("downloads a PDF from its menu", async () => {
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
     await userEvent.click(
       screen.getByRole("button", {
         name: "More actions for Vacancy Report - November 18, 2026",
       }),
     );
-    await userEvent.click(
-      screen.getByRole("menuitem", { name: "Open in new tab" }),
-    );
+    const item = screen.getByRole("menuitem", { name: "Download" });
+    expect(item).toHaveAttribute("href", "/api/reports/done/file");
+    // On window, after the menu's own handlers, which skip a prevented click.
+    window.addEventListener("click", (event) => event.preventDefault(), {
+      once: true,
+    });
+    await userEvent.click(item);
 
-    expect(open).toHaveBeenCalledWith(
-      "/api/reports/done/file?disposition=inline",
-      "_blank",
-      "noopener",
-    );
     expect(mockCapture).toHaveBeenCalledWith(
       "report_downloaded",
-      expect.objectContaining({ via: "view" }),
+      expect.objectContaining({ via: "download" }),
     );
+  });
+
+  it("shows the type after a custom title only", () => {
+    render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <Hub
+          initial={hubData({
+            reports: [
+              report({ id: "custom", title: "LD 17 vacancies" }),
+              report({ id: "untitled", title: null }),
+            ],
+          })}
+        />,
+      ),
+    );
+    const [custom, untitled] = screen.getAllByRole("listitem");
+    expect(
+      within(custom!).getAllByText("Vacancy Report").length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(untitled!).queryByText("Vacancy Report"),
+    ).not.toBeInTheDocument();
   });
 
   it("offers Try again on a failed job, linking to that report's form", () => {
@@ -246,7 +291,7 @@ describe("ReportsHub rows", () => {
     const row = screen.getByText("Countywide roster").closest("li")!;
     expect(within(row).getByText("Public")).toBeInTheDocument();
     expect(within(row).getAllByText("by Pat Admin").length).toBeGreaterThan(0);
-    // An XLSX has nothing to open in a tab, and it isn't the user's: no menu.
+    // An XLSX's one action is the row's button, and it isn't the user's: no menu.
     expect(
       within(row).queryByRole("button", { name: /More actions/ }),
     ).not.toBeInTheDocument();
@@ -258,6 +303,9 @@ describe("ReportsHub rows", () => {
       name: "Download Countywide roster",
     });
     expect(link).toHaveAttribute("href", "/api/reports/shared/file");
+    expect(
+      screen.getByRole("link", { name: "Countywide roster" }),
+    ).toHaveAttribute("href", "/api/reports/shared/file");
     // jsdom can't navigate; the click is only for the analytics event.
     link.addEventListener("click", (event) => event.preventDefault());
 
@@ -682,10 +730,89 @@ describe("ReportsHub rows", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it("says when there are no reports yet", () => {
-    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={hubData()} />));
+  it("hides the Failed chip while nothing failed, unless it's the filter", () => {
+    const nothingFailed = hubData({
+      reports: [report({})],
+      counts: { total: 1, running: 0, failed: 0 },
+    });
+    const { unmount } = render(
+      withPrivilege(PrivilegeLevel.Leader, <Hub initial={nothingFailed} />),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Failed" }),
+    ).not.toBeInTheDocument();
+    unmount();
 
-    expect(screen.getByText("No reports yet")).toBeInTheDocument();
+    window.history.replaceState(null, "", "/reports?filter=failed");
+    render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <Hub initial={{ ...nothingFailed, filter: "failed", reports: [] }} />,
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Failed" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("offers Show all reports under another empty filter", async () => {
+    window.history.replaceState(null, "", "/reports?filter=public");
+    render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <Hub
+          initial={hubData({
+            filter: "public",
+            counts: { total: 3, running: 0, failed: 0 },
+          })}
+        />,
+      ),
+    );
+    expect(screen.getByText("No public reports")).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show all reports" }),
+    );
+    expect(global.fetch).toHaveBeenCalledWith("/api/reports?filter=all&page=1");
+  });
+
+  describe("with no reports at all", () => {
+    const cards = () =>
+      within(screen.getByRole("list", { name: "Report types" }))
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href"));
+
+    it("offers report types instead of the chips and the count", () => {
+      render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={hubData()} />));
+
+      expect(cards()).toHaveLength(4);
+      expect(cards()).toContain("/committee-roster-reports");
+      expect(
+        screen.getAllByRole("button", { name: /New report/ }),
+      ).toHaveLength(1);
+      expect(screen.queryByText(/0 reports/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "All" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("offers only the types the acting privilege may make", () => {
+      jest
+        .mocked(hasPrivilegeFor)
+        .mockImplementation((_, required) => required === PrivilegeLevel.Admin);
+      const { unmount } = render(
+        withPrivilege(PrivilegeLevel.Admin, <Hub initial={hubData()} />),
+      );
+      expect(cards()).toEqual(["/petition-outcomes-reports"]);
+      unmount();
+
+      jest.mocked(hasPrivilegeFor).mockReturnValue(false);
+      render(
+        withPrivilege(PrivilegeLevel.ReadAccess, <Hub initial={hubData()} />),
+      );
+      expect(screen.getByText("No reports yet")).toBeInTheDocument();
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    });
   });
 });
 
@@ -727,41 +854,361 @@ describe("ReportsHub row actions", () => {
     );
   }
 
-  it("renames a report and closes the dialog", async () => {
-    okFetch();
-    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={initial} />));
-    await openMenu();
-    await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
-    const input = screen.getByLabelText("Name");
-    await userEvent.clear(input);
-    await userEvent.type(input, "LD 17 vacancies{Enter}");
+  describe("rename in place", () => {
+    const MENU = "More actions for Vacancy Report - November 18, 2026";
+    const FIELD = "New name for Vacancy Report - November 18, 2026";
+    const twoRows = hubData({
+      reports: [
+        report({ id: "done" }),
+        report({ id: "other", title: "Sign-in sheets" }),
+      ],
+      reportCount: 2,
+      counts: { total: 2, running: 0, failed: 0 },
+    });
 
-    expect(global.fetch).toHaveBeenCalledWith(
-      "/api/reports/done",
-      expect.objectContaining({
-        method: "PATCH",
-        body: JSON.stringify({ title: "LD 17 vacancies" }),
-        // useApiMutation's timeout, so a hung request can't lock the dialog.
-        signal: expect.any(AbortSignal) as unknown,
-      }),
-    );
-    expect(await screen.findByText("Vacancy Report")).toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(global.fetch).toHaveBeenCalledWith("/api/reports?filter=all&page=1");
+    const field = (name: string | RegExp = FIELD) =>
+      screen.getByRole<HTMLInputElement>("textbox", { name });
+    const noField = () =>
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    const patches = () =>
+      jest
+        .mocked(global.fetch)
+        .mock.calls.filter(([, init]) => init?.method === "PATCH");
+
+    async function startRename(menu = MENU) {
+      await userEvent.click(screen.getByRole("button", { name: menu }));
+      await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    }
+
+    /** Holds saves and list loads until the test answers them. */
+    function holdFetch() {
+      const held = {
+        saves: [] as ((ok: boolean) => Promise<void>)[],
+        lists: [] as ((rows: HubReport[]) => Promise<void>)[],
+      };
+      jest.mocked(global.fetch).mockImplementation(
+        (url) =>
+          new Promise<Response>((resolve) => {
+            if (String(url).startsWith("/api/reports/")) {
+              held.saves.push((ok) =>
+                act(async () => resolve(await jsonResponse(ok))),
+              );
+            } else {
+              held.lists.push((rows) =>
+                act(async () =>
+                  resolve({
+                    ok: true,
+                    json: () => Promise.resolve({ ...twoRows, reports: rows }),
+                  } as Response),
+                ),
+              );
+            }
+          }),
+      );
+      return held;
+    }
+
+    function renderHub(initialData = twoRows) {
+      return render(
+        withPrivilege(PrivilegeLevel.Admin, <Hub initial={initialData} />),
+      );
+    }
+
+    beforeEach(() => {
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+    });
+
+    it("starts with the short name selected and the cursor in it", async () => {
+      renderHub();
+      await startRename();
+
+      expect(field()).toHaveValue("Vacancy Report");
+      expect(field()).toHaveFocus();
+      expect(field().selectionStart).toBe(0);
+      expect(field().selectionEnd).toBe("Vacancy Report".length);
+    });
+
+    it("works by keyboard alone, from the menu to the save", async () => {
+      const held = holdFetch();
+      renderHub();
+      screen.getByRole("button", { name: MENU }).focus();
+      // Download, then Rename.
+      await userEvent.keyboard("{Enter}{ArrowDown}{Enter}");
+      expect(field()).toHaveFocus();
+      await userEvent.keyboard("LD 17 vacancies{Enter}");
+
+      expect(held.saves).toHaveLength(1);
+    });
+
+    it("starts from the row's pencil too", async () => {
+      renderHub();
+      await userEvent.click(screen.getAllByTitle("Rename")[0]!);
+
+      expect(field()).toHaveFocus();
+    });
+
+    it("shows the new name at once, saves it and returns focus to the menu", async () => {
+      const held = holdFetch();
+      renderHub();
+      await startRename();
+      await userEvent.keyboard("  LD 17 vacancies {Enter}");
+
+      noField();
+      expect(screen.getByText("LD 17 vacancies")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", {
+          name: "More actions for LD 17 vacancies",
+        }),
+      ).toHaveFocus();
+      expect(patches()).toEqual([
+        [
+          "/api/reports/done",
+          expect.objectContaining({
+            body: JSON.stringify({ title: "LD 17 vacancies" }),
+            // useApiMutation's timeout, so a hung save ends as a failure.
+            signal: expect.any(AbortSignal) as unknown,
+          }),
+        ],
+      ]);
+
+      await held.saves[0]!(true);
+      expect(held.lists).toHaveLength(1);
+      expect(screen.getByText("LD 17 vacancies")).toBeInTheDocument();
+    });
+
+    it.each([
+      ["Escape", () => userEvent.keyboard("Other{Escape}")],
+      [
+        "Cancel",
+        async () => {
+          await userEvent.keyboard("Other");
+          await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        },
+      ],
+      ["an unchanged name", () => userEvent.keyboard("{Enter}")],
+    ])("saves nothing on %s", async (_, end) => {
+      renderHub();
+      await startRename();
+      await end();
+
+      noField();
+      expect(
+        screen.getByRole("link", { name: "Vacancy Report" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: MENU })).toHaveFocus();
+      expect(patches()).toEqual([]);
+    });
+
+    it("doesn't save a blank name", async () => {
+      renderHub();
+      await startRename();
+      await userEvent.clear(field());
+      await userEvent.type(field(), "   {Enter}");
+
+      expect(field()).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      expect(patches()).toEqual([]);
+    });
+
+    it("starts an untitled report empty, with its name as the placeholder", async () => {
+      renderHub(hubData({ ...twoRows, reports: [report({ title: null })] }));
+      await startRename("More actions for Untitled Vacancy Report");
+
+      const input = field("New name for Untitled Vacancy Report");
+      expect(input).toHaveValue("");
+      expect(input).toHaveAttribute("placeholder", "Untitled Vacancy Report");
+    });
+
+    it("keeps the text on a click elsewhere", async () => {
+      renderHub();
+      await startRename();
+      await userEvent.keyboard("Draft");
+      await userEvent.click(screen.getByRole("heading", { level: 1 }));
+
+      expect(field()).not.toHaveFocus();
+      expect(field()).toHaveValue("Draft");
+      expect(patches()).toEqual([]);
+    });
+
+    it.each([
+      ["isComposing", { isComposing: true }],
+      ["keyCode 229, as Safari ends a composition", { keyCode: 229 }],
+    ])("ignores Enter and Escape with %s", async (_, init) => {
+      renderHub();
+      await startRename();
+      await userEvent.keyboard("Draft");
+      fireEvent.keyDown(field(), { key: "Escape", ...init });
+      // Not prevented, the browser would submit the form.
+      const enterGoesThrough = fireEvent.keyDown(field(), {
+        key: "Enter",
+        ...init,
+      });
+
+      expect(enterGoesThrough).toBe(false);
+      expect(field()).toHaveValue("Draft");
+      expect(patches()).toEqual([]);
+    });
+
+    it("brings back the old name and reopens the input if the save fails", async () => {
+      const held = holdFetch();
+      renderHub();
+      await startRename();
+      await userEvent.keyboard("LD 17 vacancies{Enter}");
+      await held.saves[0]!(false);
+
+      // Its accessible name has the old name: the row is back to it.
+      expect(field()).toHaveValue("LD 17 vacancies");
+      expect(field()).toHaveFocus();
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          description: '"LD 17 vacancies" wasn\'t saved.',
+        }),
+      );
+    });
+
+    it("leaves another row's rename alone if a save fails meanwhile", async () => {
+      const held = holdFetch();
+      renderHub();
+      await startRename();
+      await userEvent.keyboard("LD 17 vacancies{Enter}");
+      await startRename("More actions for Sign-in sheets");
+      await userEvent.keyboard("June");
+      await held.saves[0]!(false);
+
+      expect(screen.getAllByRole("textbox")).toHaveLength(1);
+      expect(field("New name for Sign-in sheets")).toHaveValue("June");
+      expect(field("New name for Sign-in sheets")).toHaveFocus();
+      expect(
+        screen.getByRole("link", { name: "Vacancy Report" }),
+      ).toBeInTheDocument();
+      expect(toast).toHaveBeenCalled();
+    });
+
+    it("keeps the text through a reload, even one that drops the row for a while", async () => {
+      const held = holdFetch();
+      renderHub();
+      await startRename();
+      await userEvent.keyboard("Draft");
+      await userEvent.click(screen.getByRole("button", { name: "Mine" }));
+      await held.lists[0]!([report({ id: "done" })]);
+      expect(field()).toHaveValue("Draft");
+
+      await userEvent.click(screen.getByRole("button", { name: "Public" }));
+      await held.lists[1]!([report({ id: "other", title: "Sign-in sheets" })]);
+      noField();
+      const all = screen.getByRole("button", { name: "All" });
+      await userEvent.click(all);
+      await held.lists[2]!([report({ id: "done" })]);
+      expect(field()).toHaveValue("Draft");
+      // Back by itself, so it doesn't take the user's focus.
+      expect(all).toHaveFocus();
+    });
+
+    it("keeps the new name through reloads until one includes it", async () => {
+      const held = holdFetch();
+      renderHub();
+      await startRename();
+      await userEvent.keyboard("New name{Enter}");
+      const old = [report({ id: "done" })];
+
+      // Mid-save.
+      await userEvent.click(screen.getByRole("button", { name: "Mine" }));
+      await held.lists[0]!(old);
+      expect(
+        screen.getByRole("link", { name: "New name" }),
+      ).toBeInTheDocument();
+
+      // Saved, but the next list failed or was asked for before the save.
+      await held.saves[0]!(true);
+      expect(
+        screen.getByRole("link", { name: "New name" }),
+      ).toBeInTheDocument();
+
+      // The list asked for after the save has the last word.
+      await held.lists[1]!([
+        report({ id: "done", title: "Renamed elsewhere" }),
+      ]);
+      expect(screen.getByText("Renamed elsewhere")).toBeInTheDocument();
+    });
+
+    it("saves two renames of one report in order, and a failed second keeps the first", async () => {
+      const held = holdFetch();
+      renderHub();
+      await startRename();
+      await userEvent.keyboard("First{Enter}");
+      await startRename("More actions for First");
+      await userEvent.keyboard("Second{Enter}");
+      expect(held.saves).toHaveLength(1);
+
+      await held.saves[0]!(true);
+      expect(held.saves).toHaveLength(2);
+      expect(screen.getByText("Second")).toBeInTheDocument();
+      await held.saves[1]!(false);
+
+      expect(field("New name for First")).toHaveValue("Second");
+    });
   });
 
-  it("returns focus to the row's menu button when the rename is cancelled", async () => {
-    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={initial} />));
+  it("shows Make public at once, and takes it back if the save fails", async () => {
+    let fail: () => void = () => undefined;
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    jest.mocked(global.fetch).mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          fail = () => void jsonResponse(false).then(resolve);
+        }),
+    );
+    render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={initial} />));
     await openMenu();
-    await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Make public" }),
+    );
+    const row = screen.getByRole("listitem");
+    expect(within(row).getByText("Public")).toBeInTheDocument();
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", {
-        name: "More actions for Vacancy Report - November 18, 2026",
+    await act(async () => fail());
+    expect(within(row).queryByText("Public")).not.toBeInTheDocument();
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: '"Vacancy Report" is still private.',
       }),
-    ).toHaveFocus();
+    );
+  });
+
+  it("sets Delete apart only when there's something above it", async () => {
+    render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <Hub
+          initial={hubData({
+            reports: [
+              report({ id: "done" }),
+              report({
+                id: "failed",
+                title: "Failed one",
+                status: "FAILED",
+                hasFile: false,
+              }),
+            ],
+          })}
+        />,
+      ),
+    );
+    await openMenu();
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Download",
+      "Rename",
+      "Delete",
+    ]);
+    expect(screen.getByRole("separator")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "More actions for Failed one" }),
+    );
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
   });
 
   it("asks before deleting, and keeps the dialog open if the delete fails", async () => {
@@ -773,7 +1220,7 @@ describe("ReportsHub row actions", () => {
     // Several rows can read "Vacancy Report": the format and date say which.
     expect(
       within(screen.getByRole("alertdialog")).getByText(
-        /^"Vacancy Report" \(PDF, Nov 18(, 2026)?\) will be removed/,
+        /^"Vacancy Report" \(PDF, .+\) will be removed/,
       ),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -864,7 +1311,8 @@ describe("ReportsHub hydration", () => {
     });
 
     expect(recoverableErrors).toEqual([]);
-    expect(container.textContent).toContain("Nov 20");
+    // The App Time Zone's day and time, not the browser's Pacific 6:19 PM.
+    expect(container.textContent).toMatch(/Nov 20, (2026|9:19 PM)/);
     container.remove();
   });
 });
