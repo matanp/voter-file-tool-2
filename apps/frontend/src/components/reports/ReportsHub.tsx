@@ -256,7 +256,10 @@ export function ReportsHub({
   const drawer = useReportDrawerWithUrl();
   // The header's New report, or FirstReport's while the list is empty.
   const newReportRef = useRef<HTMLButtonElement>(null);
+  // Set when a job is queued; read once the list next changes from empty.
+  const jobJustQueued = useRef(false);
   const showNewJob = (drawerWasOpen: boolean) => {
+    jobJustQueued.current = true;
     const shown = current.current;
     const pinsJobs = shown.filter === "all" || shown.filter === "mine";
     // Running jobs are pinned on the first page of All and Mine; go there,
@@ -367,12 +370,16 @@ export function ReportsHub({
     counts.running === 0 &&
     counts.failed === 0;
   // A drawer queued from FirstReport can hand focus to its New report just
-  // before the new job replaces it; move focus to the header's.
+  // before the new job replaces it; move focus to the header's. Only after
+  // a queue here: a job from another tab mustn't move focus.
   const hadNoReports = useRef(noReports);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const was = hadNoReports.current;
     hadNoReports.current = noReports;
-    if (!was || noReports) return;
+    if (was === noReports) return;
+    const queued = jobJustQueued.current;
+    jobJustQueued.current = false;
+    if (!queued || noReports) return;
     const active = document.activeElement;
     if (!active || active === document.body) newReportRef.current?.focus();
   }, [noReports]);
