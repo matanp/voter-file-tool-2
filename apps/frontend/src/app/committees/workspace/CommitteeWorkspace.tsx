@@ -60,6 +60,7 @@ import {
   groupRollupsByTown,
   legDistrictsForTown,
   reconcileUrlState,
+  reportScopeOnScreen,
   scopedUrlFilters,
   type CommitteeGridFilters,
 } from "./gridModel";
@@ -409,7 +410,11 @@ export function CommitteeWorkspace({
   if (gridComplete && grid.rollups.length === 0) {
     return (
       <div className="flex h-[calc(100dvh-var(--app-bar-height))] max-sm:h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] w-full flex-col overflow-hidden">
-        <CommitteeWorkspaceHeader termLabel={termLabel} summary={grid.summary} />
+        <CommitteeWorkspaceHeader
+          termLabel={termLabel}
+          summary={grid.summary}
+          hasCommittees={false}
+        />
         <CommitteeEmptyScope termLabel={termLabel} />
       </div>
     );
@@ -417,7 +422,17 @@ export function CommitteeWorkspace({
 
   return (
     <div className="flex h-[calc(100dvh-var(--app-bar-height))] max-sm:h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] w-full flex-col overflow-hidden">
-      <CommitteeWorkspaceHeader termLabel={termLabel} summary={grid.summary} />
+      <CommitteeWorkspaceHeader
+        termLabel={termLabel}
+        summary={grid.summary}
+        reportScope={reportScopeOnScreen({
+          selected: selectedCommittee,
+          chosen: urlCommittee !== null,
+          town,
+          ld,
+          visible,
+        })}
+      />
       <ListDetailLayout
         idPrefix="committee-list"
         listLabel="Committee list"

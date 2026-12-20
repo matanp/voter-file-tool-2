@@ -2,18 +2,21 @@
 
 import * as React from "react";
 import { useContext, useMemo, useState } from "react";
-import Link from "next/link";
 import { PrivilegeLevel } from "@prisma/client";
 import type {
   LeaderAssignment,
   ScopedReportCommitteeList,
-} from "~/lib/loadScopedReportPageData";
+} from "~/lib/loadScopedReportFormData";
+import { useFieldErrors } from "~/app/committees/workspace/drawer/drawerParts";
+import {
+  ActionDrawerAlert,
+  ActionDrawerBody,
+  ActionDrawerFooter,
+} from "~/components/ui/action-drawer";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
-import { useToast } from "~/components/ui/use-toast";
 import { ComboboxDropdown } from "~/components/ui/ComboBox";
-import { ReportStatusTracker } from "~/app/components/ReportStatusTracker";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import {
@@ -32,6 +35,19 @@ import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
 import { formatLeaderAssignmentLabel } from "./leaderAssignmentLabel";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
 
+/** Where the drawer was opened from; `legDistrict: null` is the whole town. */
+export type ReportScopeDefault = {
+  cityTown: string;
+  legDistrict: number | null;
+};
+
+/** A report job the server accepted. */
+export type QueuedReport = {
+  reportId: string;
+  type: ScopeReportType;
+  format: ReportFormat;
+};
+
 interface ScopedReportFormProps {
   type: ScopeReportType;
   /** Admin City/Town and LD choices. Not used in the Leader form. */
@@ -39,6 +55,13 @@ interface ScopedReportFormProps {
   /** The Leader form's only jurisdiction choices. */
   leaderAssignments: LeaderAssignment[];
   userPrivilegeLevel: PrivilegeLevel;
+  /**
+   * The scope to start on, if it's one of the user's choices. Only a default:
+   * the user can change it, and the server checks whatever is submitted.
+   */
+  initialScope?: ReportScopeDefault | null;
+  onQueued: (report: QueuedReport) => void;
+  onCancel: () => void;
 }
 
 const NO_ASSIGNMENT_MESSAGE =
@@ -80,17 +103,101 @@ function getDefaultFormat(type: ScopeReportType): ReportFormat {
   return formatDef.default;
 }
 
+function legDistrictsIn(
+  committeeLists: ScopedReportCommitteeList[],
+  cityTown: string,
+): number[] {
+  return Array.from(
+    new Set(
+      committeeLists
+        .filter((c) => c.cityTown === cityTown)
+        .map((c) => c.legDistrict),
+    ),
+  ).sort((a, b) => a - b);
+}
+
+/** Whether a town's LDs are worth a choice; elsewhere the town is the scope. */
+function picksLegDistrict(cityTown: string, legDistricts: number[]): boolean {
+  return cityTown.toUpperCase() === "ROCHESTER" && legDistricts.length > 1;
+}
+
+/** The Admin form's starting town and LD, or null to start countywide. */
+function adminScopeDefault(
+  initialScope: ReportScopeDefault | null | undefined,
+  committeeLists: ScopedReportCommitteeList[],
+): { cityTown: string; legDistrict: number | undefined } | null {
+  if (!initialScope) return null;
+  const { cityTown, legDistrict } = initialScope;
+  const legDistricts = legDistrictsIn(committeeLists, cityTown);
+  if (legDistricts.length === 0) return null;
+  return {
+    cityTown,
+    // Never filter by an LD the form doesn't show.
+    legDistrict:
+      legDistrict !== null &&
+      picksLegDistrict(cityTown, legDistricts) &&
+      legDistricts.includes(legDistrict)
+        ? legDistrict
+        : undefined,
+  };
+}
+
+/** The Leader's own assignment that covers `initialScope`, else their first. */
+function leaderAssignmentDefault(
+  initialScope: ReportScopeDefault | null | undefined,
+  assignments: LeaderAssignment[],
+): number {
+  if (!initialScope) return 0;
+  const inTown = (a: LeaderAssignment) => a.cityTown === initialScope.cityTown;
+  const exact = assignments.findIndex(
+    (a) => inTown(a) && a.legDistrict === initialScope.legDistrict,
+  );
+  if (exact !== -1) return exact;
+  const townWide = assignments.findIndex(
+    (a) => inTown(a) && a.legDistrict === null,
+  );
+  return Math.max(townWide, 0);
+}
+
+type ApiError = Error & { apiErrorBody?: { error?: string } };
+
+/** What to tell the user: the server's reason if it gave a readable one. */
+function failureMessage(error: ApiError, fallback: string): string {
+  const reason = error.apiErrorBody?.error;
+  if (
+    reason &&
+    reason !== "Internal Server Error" &&
+    reason !== "Validation failed"
+  ) {
+    return reason;
+  }
+  if (error.message === "Request timed out") {
+    return "The server took too long to answer. The report may still have started, so check Reports before you try again.";
+  }
+  return `${fallback}. Try again in a moment.`;
+}
+
+const ERROR_FIELDS = ["name", "cityTown", "dateFrom", "dateTo"] as const;
+type ErrorField = (typeof ERROR_FIELDS)[number];
+
+/**
+ * The form inside the Generate report drawer, for every scoped report type:
+ * a scrolling body and the drawer's footer. It only starts the job; the
+ * drawer (`GenerateReportDrawer`) toasts, closes and follows the job.
+ */
 export function ScopedReportForm({
   type,
   committeeLists,
   leaderAssignments,
   userPrivilegeLevel,
+  initialScope,
+  onQueued,
+  onCancel,
 }: ScopedReportFormProps) {
   const ui = SCOPE_REPORT_UI[type];
   const messages = SCOPE_REPORT_FORM_MESSAGES[type];
   const formatDef = SCOPE_REPORT_REGISTRY[type].format;
 
-  const { toast } = useToast();
   const { actingPrivilege } = useContext(GlobalContext);
 
   const effectivePrivilege = actingPrivilege ?? userPrivilegeLevel;
@@ -105,12 +212,19 @@ export function ScopedReportForm({
   const [format, setFormat] = useState<ReportFormat>(() =>
     getDefaultFormat(type),
   );
-  const [scope, setScope] = useState<Scope>(
-    isLeaderOnly ? "jurisdiction" : "countywide",
+  const [adminDefault] = useState(() =>
+    isLeaderOnly ? null : adminScopeDefault(initialScope, committeeLists),
   );
-  const [cityTown, setCityTown] = useState("");
-  const [legDistrict, setLegDistrict] = useState<number | undefined>(undefined);
-  const [assignmentIndex, setAssignmentIndex] = useState(0);
+  const [scope, setScope] = useState<Scope>(
+    isLeaderOnly || adminDefault ? "jurisdiction" : "countywide",
+  );
+  const [cityTown, setCityTown] = useState(adminDefault?.cityTown ?? "");
+  const [legDistrict, setLegDistrict] = useState<number | undefined>(
+    adminDefault?.legDistrict,
+  );
+  const [assignmentIndex, setAssignmentIndex] = useState(() =>
+    leaderAssignmentDefault(initialScope, leaderAssignments),
+  );
   const [meetingDate, setMeetingDate] = useState("");
   const [meetingName, setMeetingName] = useState("");
   const [vacancyFilter, setVacancyFilter] =
@@ -120,89 +234,48 @@ export function ScopedReportForm({
   );
   const [dateFrom, setDateFrom] = useState(defaultRange.from);
   const [dateTo, setDateTo] = useState(defaultRange.to);
-  const [reportId, setReportId] = useState<string | null>(null);
-  const [reportUrl, setReportUrl] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const errors = useFieldErrors(ERROR_FIELDS);
 
   const cities = useMemo(() => {
     const set = new Set(committeeLists.map((c) => c.cityTown));
     return Array.from(set).sort();
   }, [committeeLists]);
 
-  const legDistricts = useMemo(() => {
-    if (!cityTown) return [];
-    return Array.from(
-      new Set(
-        committeeLists
-          .filter((c) => c.cityTown === cityTown)
-          .map((c) => c.legDistrict),
-      ),
-    ).sort((a, b) => a - b);
-  }, [committeeLists, cityTown]);
+  const legDistricts = useMemo(
+    () => legDistrictsIn(committeeLists, cityTown),
+    [committeeLists, cityTown],
+  );
 
   const showLegDistrict =
-    !isLeaderOnly &&
-    cityTown.toUpperCase() === "ROCHESTER" &&
-    legDistricts.length > 1;
+    !isLeaderOnly && picksLegDistrict(cityTown, legDistricts);
 
   const selectedAssignment: LeaderAssignment | undefined =
     leaderAssignments[assignmentIndex];
   const leaderHasNoAssignment = isLeaderOnly && !selectedAssignment;
 
-  const generateReportMutation = useGenerateReport<
-    GenerateReportData
-  >({
-    onSuccess: (data) => {
-      setReportId(data.reportId);
-      toast({
-        title: messages.toastStartedTitle,
-        description: messages.toastStartedDescription,
-        variant: "success",
-      });
-    },
+  const generateReportMutation = useGenerateReport<GenerateReportData>({
+    onSuccess: ({ reportId }) => onQueued({ reportId, type, format }),
     onError: (error) => {
-      const msg =
-        error instanceof Error ? error.message : messages.errorFallback;
-      toast({
-        title: "Couldn't generate the report",
-        description: msg || messages.errorFallback,
-        variant: "destructive",
-      });
+      setFailure(failureMessage(error, messages.errorFallback));
+      errors.focusAlert();
     },
   });
 
-  const clearFieldError = (field: string) => {
-    if (!errors[field]) return;
-    setErrors((prev) => {
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-  };
-
-  const handleNameChange = (value: string) => {
-    setName(value);
-    if (value.trim()) {
-      clearFieldError("name");
-    }
-  };
-
+  /** Shows any problems next to their fields; true if there are none. */
   function validate(): boolean {
-    const newErrors: Record<string, string> = {};
+    const found: Partial<Record<ErrorField, string>> = {};
     if (!name.trim()) {
-      newErrors.name = "Report name is required";
+      found.name = "Report name is required";
     }
     if (!isLeaderOnly && scope === "jurisdiction" && !cityTown) {
-      newErrors.cityTown =
-        "City/Town selection is required for jurisdiction scope";
+      found.cityTown = "City/Town selection is required for jurisdiction scope";
     }
     if (type === "changesReport") {
-      if (!dateFrom) newErrors.dateFrom = "Start date is required";
-      if (!dateTo) newErrors.dateTo = "End date is required";
+      if (!dateFrom) found.dateFrom = "Start date is required";
+      if (!dateTo) found.dateTo = "End date is required";
     }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return !errors.show(found);
   }
 
   /** Switches format and resets Phone to that format's default; other picks carry over. */
@@ -222,9 +295,7 @@ export function ScopedReportForm({
   const handleCityChange = (value: string) => {
     setCityTown(value);
     setLegDistrict(undefined);
-    if (value) {
-      clearFieldError("cityTown");
-    }
+    errors.clear(["cityTown"]);
   };
 
   const jurisdictionFields = (): {
@@ -312,360 +383,325 @@ export function ScopedReportForm({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (leaderHasNoAssignment) return;
-    setHasSubmitted(true);
+    if (leaderHasNoAssignment || generateReportMutation.loading) return;
+    setFailure(null);
     if (!validate()) return;
-    setReportUrl(null);
-    await generateReportMutation.mutate(buildPayload());
+    // `onError` has already shown a failure.
+    await generateReportMutation.mutate(buildPayload()).catch(() => undefined);
   };
 
-  const submitLabel =
-    type === "signInSheet"
-      ? messages.submitLabel
-      : generateReportMutation.loading
-        ? "Generating..."
-        : messages.submitLabel;
+  const legDistrictId = `${errors.inputId("cityTown")}-ld`;
+  const cityTownField = errors.fieldProps("cityTown");
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
-      <div className="space-y-2">
-        <Label htmlFor="reportName">Report Name</Label>
-        <Input
-          id="reportName"
-          value={name}
-          onChange={(e) => handleNameChange(e.target.value)}
-          placeholder="Enter report name"
-        />
-        {hasSubmitted && errors.name && (
-          <p className="text-sm text-destructive">{errors.name}</p>
-        )}
-      </div>
-
-      {formatDef.kind === "select" && (
-        <div className="space-y-2">
-          <Label htmlFor="reportFormat">Format</Label>
-          <select
-            id="reportFormat"
-            value={format}
-            onChange={(e) => handleFormatChange(e.target.value as ReportFormat)}
-            className="border rounded px-3 py-2 w-full max-w-[120px]"
+    <form
+      onSubmit={handleSubmit}
+      aria-label={`${ui.gridTitle} options`}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <ActionDrawerBody className="space-y-6">
+        {failure !== null && (
+          <ActionDrawerAlert
+            title="Couldn't generate the report"
+            alertRef={errors.alertRef}
           >
-            {formatDef.options.map((option) => (
-              <option key={option} value={option}>
-                {option.toUpperCase()}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {!isLeaderOnly && (
+            {failure}
+          </ActionDrawerAlert>
+        )}
         <div className="space-y-2">
-          <Label>Scope</Label>
-          <div className="flex gap-4">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="scope"
-                value="countywide"
-                checked={scope === "countywide"}
-                onChange={() => {
-                  setScope("countywide");
-                  setCityTown("");
-                  setLegDistrict(undefined);
-                }}
-                className="accent-primary"
-              />
-              <span className="text-sm">Countywide</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="scope"
-                value="jurisdiction"
-                checked={scope === "jurisdiction"}
-                onChange={() => setScope("jurisdiction")}
-                className="accent-primary"
-              />
-              <span className="text-sm">By Jurisdiction</span>
-            </label>
+          <Label htmlFor={errors.inputId("name")}>Report Name</Label>
+          <Input
+            {...errors.fieldProps("name")}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              errors.clear(["name"]);
+            }}
+            placeholder="Enter report name"
+          />
+          {errors.fieldError("name")}
+        </div>
+
+        {formatDef.kind === "select" && (
+          <div className="space-y-2">
+            <Label htmlFor="reportFormat">Format</Label>
+            <select
+              id="reportFormat"
+              value={format}
+              onChange={(e) =>
+                handleFormatChange(e.target.value as ReportFormat)
+              }
+              className="border rounded px-3 py-2 w-full max-w-[120px]"
+            >
+              {formatDef.options.map((option) => (
+                <option key={option} value={option}>
+                  {option.toUpperCase()}
+                </option>
+              ))}
+            </select>
           </div>
-        </div>
-      )}
+        )}
 
-      {isLeaderOnly && (
-        <div className="space-y-2">
-          {!selectedAssignment ? (
-            <p className="text-sm text-muted-foreground">
-              {NO_ASSIGNMENT_MESSAGE}
-            </p>
-          ) : leaderAssignments.length === 1 ? (
-            <>
-              <Label>Committee</Label>
-              <p className="text-sm">
-                {formatLeaderAssignmentLabel(selectedAssignment)}
-              </p>
-            </>
-          ) : (
-            <>
-              <Label htmlFor="leaderAssignment">Committee</Label>
-              <select
-                id="leaderAssignment"
-                value={assignmentIndex}
-                onChange={(e) => setAssignmentIndex(Number(e.target.value))}
-                className="border rounded px-3 py-2 w-full max-w-xs"
-              >
-                {leaderAssignments.map((assignment, index) => (
-                  <option
-                    key={`${assignment.cityTown}-${assignment.legDistrict ?? "all"}`}
-                    value={index}
-                  >
-                    {formatLeaderAssignmentLabel(assignment)}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-        </div>
-      )}
-
-      {!isLeaderOnly && scope === "jurisdiction" && (
-        <div className="space-y-2">
-          <Label>City/Town</Label>
-          <ComboboxDropdown
-            items={cities.map((c) => ({ label: c, value: c }))}
-            initialValue={cityTown}
-            displayLabel="Select City/Town"
-            onSelect={handleCityChange}
-          />
-          {hasSubmitted && errors.cityTown && (
-            <p className="text-sm text-destructive">{errors.cityTown}</p>
-          )}
-        </div>
-      )}
-
-      {showLegDistrict && (
-        <div className="space-y-2">
-          <Label>Legislative District</Label>
-          <ComboboxDropdown
-            items={legDistricts.map((d) => ({
-              label: String(d),
-              value: String(d),
-            }))}
-            initialValue={legDistrict !== undefined ? String(legDistrict) : ""}
-            displayLabel="Select Legislative District"
-            onSelect={(value) =>
-              setLegDistrict(value ? Number(value) : undefined)
-            }
-          />
-        </div>
-      )}
-
-      {type === "committeeRoster" && (
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium leading-none">Include</legend>
-          <div className="flex flex-wrap gap-4 pt-2">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked
-                disabled
-                className="accent-primary"
-              />
-              <span className="text-sm">Name</span>
-            </label>
-            {ROSTER_FIELD_OPTIONS.map(({ key, label }) => (
-              <label
-                key={key}
-                className="flex items-center gap-2 cursor-pointer"
-              >
+        {!isLeaderOnly && (
+          <div className="space-y-2">
+            <Label>Scope</Label>
+            <div className="flex gap-4">
+              <label className="flex items-center gap-2 cursor-pointer">
                 <input
-                  type="checkbox"
-                  checked={rosterFields[key]}
-                  onChange={(e) =>
-                    setRosterFields((prev) => ({
-                      ...prev,
-                      [key]: e.target.checked,
-                    }))
-                  }
+                  type="radio"
+                  name="scope"
+                  value="countywide"
+                  checked={scope === "countywide"}
+                  onChange={() => {
+                    setScope("countywide");
+                    setCityTown("");
+                    setLegDistrict(undefined);
+                    errors.clear(["cityTown"]);
+                  }}
                   className="accent-primary"
                 />
-                <span className="text-sm">{label}</span>
+                <span className="text-sm">Countywide</span>
               </label>
-            ))}
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="scope"
+                  value="jurisdiction"
+                  checked={scope === "jurisdiction"}
+                  onChange={() => setScope("jurisdiction")}
+                  className="accent-primary"
+                />
+                <span className="text-sm">By Jurisdiction</span>
+              </label>
+            </div>
           </div>
-          {showRosterPdfNote && (
-            <p className="text-sm text-muted-foreground">
-              {ROSTER_PDF_CUTOFF_NOTE}
-            </p>
-          )}
-        </fieldset>
-      )}
+        )}
 
-      {type === "signInSheet" && (
-        <>
+        {isLeaderOnly && (
           <div className="space-y-2">
-            <Label htmlFor="meetingName">Meeting Name (optional)</Label>
-            <Input
-              id="meetingName"
-              type="text"
-              maxLength={100}
-              value={meetingName}
-              onChange={(e) => setMeetingName(e.target.value)}
+            {!selectedAssignment ? (
+              <p className="text-sm text-muted-foreground">
+                {NO_ASSIGNMENT_MESSAGE}
+              </p>
+            ) : leaderAssignments.length === 1 ? (
+              <>
+                <Label>Committee</Label>
+                <p className="text-sm">
+                  {formatLeaderAssignmentLabel(selectedAssignment)}
+                </p>
+              </>
+            ) : (
+              <>
+                <Label htmlFor="leaderAssignment">Committee</Label>
+                <select
+                  id="leaderAssignment"
+                  value={assignmentIndex}
+                  onChange={(e) => setAssignmentIndex(Number(e.target.value))}
+                  className="border rounded px-3 py-2 w-full max-w-xs"
+                >
+                  {leaderAssignments.map((assignment, index) => (
+                    <option
+                      key={`${assignment.cityTown}-${assignment.legDistrict ?? "all"}`}
+                      value={index}
+                    >
+                      {formatLeaderAssignmentLabel(assignment)}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+          </div>
+        )}
+
+        {!isLeaderOnly && scope === "jurisdiction" && (
+          <div className="space-y-2">
+            <Label htmlFor={cityTownField.id}>City/Town</Label>
+            {/* The combobox takes no ref, so the wrapper finds its button. */}
+            <div
+              ref={(el) =>
+                cityTownField.ref(el?.querySelector("button") ?? null)
+              }
+            >
+              <ComboboxDropdown
+                id={cityTownField.id}
+                items={cities.map((c) => ({ label: c, value: c }))}
+                initialValue={cityTown}
+                displayLabel="Select City/Town"
+                ariaLabel={cityTown ? `City/Town: ${cityTown}` : undefined}
+                ariaDescribedBy={cityTownField["aria-describedby"]}
+                onSelect={handleCityChange}
+              />
+            </div>
+            {errors.fieldError("cityTown")}
+          </div>
+        )}
+
+        {showLegDistrict && (
+          <div className="space-y-2">
+            <Label htmlFor={legDistrictId}>Legislative District</Label>
+            <ComboboxDropdown
+              id={legDistrictId}
+              items={legDistricts.map((d) => ({
+                label: String(d),
+                value: String(d),
+              }))}
+              initialValue={
+                legDistrict !== undefined ? String(legDistrict) : ""
+              }
+              displayLabel="Select Legislative District"
+              ariaLabel={
+                legDistrict !== undefined
+                  ? `Legislative District: ${legDistrict}`
+                  : undefined
+              }
+              onSelect={(value) =>
+                setLegDistrict(value ? Number(value) : undefined)
+              }
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="meetingDate">Meeting Date (optional)</Label>
-            <Input
-              id="meetingDate"
-              type="date"
-              value={meetingDate}
-              onChange={(e) => setMeetingDate(e.target.value)}
-            />
-          </div>
-        </>
-      )}
+        )}
 
-      {type === "vacancyReport" && (
-        <div className="space-y-2">
-          <Label>Vacancy Filter</Label>
+        {type === "committeeRoster" && (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium leading-none">
+              Include
+            </legend>
+            <div className="flex flex-wrap gap-4 pt-2">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked
+                  disabled
+                  className="accent-primary"
+                />
+                <span className="text-sm">Name</span>
+              </label>
+              {ROSTER_FIELD_OPTIONS.map(({ key, label }) => (
+                <label
+                  key={key}
+                  className="flex items-center gap-2 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={rosterFields[key]}
+                    onChange={(e) =>
+                      setRosterFields((prev) => ({
+                        ...prev,
+                        [key]: e.target.checked,
+                      }))
+                    }
+                    className="accent-primary"
+                  />
+                  <span className="text-sm">{label}</span>
+                </label>
+              ))}
+            </div>
+            {showRosterPdfNote && (
+              <p className="text-sm text-muted-foreground">
+                {ROSTER_PDF_CUTOFF_NOTE}
+              </p>
+            )}
+          </fieldset>
+        )}
+
+        {type === "signInSheet" && (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor="meetingName">Meeting Name (optional)</Label>
+              <Input
+                id="meetingName"
+                type="text"
+                maxLength={100}
+                value={meetingName}
+                onChange={(e) => setMeetingName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="meetingDate">Meeting Date (optional)</Label>
+              <Input
+                id="meetingDate"
+                type="date"
+                value={meetingDate}
+                onChange={(e) => setMeetingDate(e.target.value)}
+              />
+            </div>
+          </>
+        )}
+
+        {type === "vacancyReport" && (
+          <div className="space-y-2">
+            <Label>Vacancy Filter</Label>
+            <div className="flex gap-4">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="vacancyFilter"
+                  value="vacantOnly"
+                  checked={vacancyFilter === "vacantOnly"}
+                  onChange={() => setVacancyFilter("vacantOnly")}
+                  className="accent-primary"
+                />
+                <span className="text-sm">Vacant only</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="vacancyFilter"
+                  value="all"
+                  checked={vacancyFilter === "all"}
+                  onChange={() => setVacancyFilter("all")}
+                  className="accent-primary"
+                />
+                <span className="text-sm">Show all</span>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {type === "changesReport" && (
           <div className="flex gap-4">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="vacancyFilter"
-                value="vacantOnly"
-                checked={vacancyFilter === "vacantOnly"}
-                onChange={() => setVacancyFilter("vacantOnly")}
-                className="accent-primary"
+            <div className="space-y-2 flex-1">
+              <Label htmlFor={errors.inputId("dateFrom")}>Start Date</Label>
+              <Input
+                {...errors.fieldProps("dateFrom")}
+                type="date"
+                value={dateFrom}
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  errors.clear(["dateFrom"]);
+                }}
               />
-              <span className="text-sm">Vacant only</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="vacancyFilter"
-                value="all"
-                checked={vacancyFilter === "all"}
-                onChange={() => setVacancyFilter("all")}
-                className="accent-primary"
+              {errors.fieldError("dateFrom")}
+            </div>
+            <div className="space-y-2 flex-1">
+              <Label htmlFor={errors.inputId("dateTo")}>End Date</Label>
+              <Input
+                {...errors.fieldProps("dateTo")}
+                type="date"
+                value={dateTo}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  errors.clear(["dateTo"]);
+                }}
               />
-              <span className="text-sm">Show all</span>
-            </label>
+              {errors.fieldError("dateTo")}
+            </div>
           </div>
-        </div>
-      )}
-
-      {type === "changesReport" && (
-        <div className="flex gap-4">
-          <div className="space-y-2 flex-1">
-            <Label htmlFor="dateFrom">Start Date</Label>
-            <Input
-              id="dateFrom"
-              type="date"
-              value={dateFrom}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
-                if (e.target.value) clearFieldError("dateFrom");
-              }}
-            />
-            {hasSubmitted && errors.dateFrom && (
-              <p className="text-sm text-destructive">{errors.dateFrom}</p>
-            )}
-          </div>
-          <div className="space-y-2 flex-1">
-            <Label htmlFor="dateTo">End Date</Label>
-            <Input
-              id="dateTo"
-              type="date"
-              value={dateTo}
-              onChange={(e) => {
-                setDateTo(e.target.value);
-                if (e.target.value) clearFieldError("dateTo");
-              }}
-            />
-            {hasSubmitted && errors.dateTo && (
-              <p className="text-sm text-destructive">{errors.dateTo}</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="flex items-center gap-3">
+        )}
+      </ActionDrawerBody>
+      <ActionDrawerFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
         <Button
           type="submit"
-          disabled={
-            generateReportMutation.loading ||
-            leaderHasNoAssignment ||
-            (hasSubmitted && Object.keys(errors).length > 0)
-          }
+          disabled={generateReportMutation.loading || leaderHasNoAssignment}
         >
-          {generateReportMutation.loading ? "Generating..." : submitLabel}
+          {generateReportMutation.loading
+            ? "Generating..."
+            : messages.submitLabel}
         </Button>
-        <p className="text-xs text-muted-foreground">
-          Find your report in the{" "}
-          <Link
-            href="/reports"
-            className="text-blue-600 hover:text-blue-800 underline"
-          >
-            Reports page
-          </Link>
-        </p>
-      </div>
-
-      {generateReportMutation.loading && (
-        <div className="bg-surface-subtle p-4 rounded-lg flex items-center gap-2">
-          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary" />
-          <span>{messages.loadingMessage}</span>
-        </div>
-      )}
-
-      {reportId && (
-        <ReportStatusTracker
-          reportId={reportId}
-          onComplete={(url) => {
-            toast({
-              description: messages.successToast,
-              duration: 5000,
-              variant: "success",
-            });
-            setReportUrl(url);
-            setReportId(null);
-          }}
-          onError={(msg) => {
-            toast({
-              variant: "destructive",
-              title: "Couldn't generate the report",
-              description: msg || messages.errorFallback,
-              duration: 5000,
-            });
-            setReportId(null);
-          }}
-        />
-      )}
-
-      {reportUrl && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-4 py-2">
-            <p className="font-medium">{messages.successHeading}</p>
-            <a
-              href={reportUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-blue-600 hover:text-blue-800 underline font-medium"
-            >
-              Open in New Tab
-            </a>
-          </div>
-          {messages.showPdfPreview && (
-            <iframe
-              className="w-full h-[100vh] max-w-[800px] max-h-[1200px] border rounded-lg"
-              src={reportUrl}
-              title="Generated Report PDF"
-            />
-          )}
-        </div>
-      )}
+      </ActionDrawerFooter>
     </form>
   );
 }

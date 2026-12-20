@@ -10,7 +10,13 @@ import {
 } from "react";
 import { useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
-import { AlertCircle, ChevronLeft, ChevronRight, FileText } from "lucide-react";
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Plus,
+} from "lucide-react";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Button } from "~/components/ui/button";
 import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
@@ -26,10 +32,12 @@ import type {
   ReportsHubData,
   ReportsHubFilter,
 } from "~/lib/reportsHub";
+import { GenerateReportDrawer } from "./GenerateReportDrawer";
 import { NewReportMenu } from "./NewReportMenu";
 import { ReportRow, type RowHandlers } from "./ReportRow";
 import { RenameReportDialog } from "./RenameReportDialog";
 import { DeleteReportDialog } from "./DeleteReportDialog";
+import { useReportDrawerWithUrl } from "./useReportDrawer";
 
 const FILTER_LABELS: Record<ReportsHubFilter, string> = {
   all: "All",
@@ -195,6 +203,17 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
     onChange: () => void reload(),
   });
 
+  const drawer = useReportDrawerWithUrl();
+  const newReportRef = useRef<HTMLButtonElement>(null);
+  const showNewJob = (drawerWasOpen: boolean) => {
+    const shown = current.current;
+    const pinsJobs = shown.filter === "all" || shown.filter === "mine";
+    // Running jobs are pinned on the first page of All and Mine; go there,
+    // unless the user had moved on from the drawer.
+    if (!drawerWasOpen || (pinsJobs && shown.page === 1)) void reload();
+    else navigate(pinsJobs ? shown.filter : "all", 1);
+  };
+
   const setVisibility = useApiPatch<unknown, { public: boolean }>(
     "/api/reports",
   );
@@ -226,6 +245,8 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
     onDelete: (report, trigger) =>
       setDialog({ kind: "delete", open: true, report, trigger }),
     onTogglePublic: (report) => void togglePublic(report),
+    onTryAgain: (type, trigger) =>
+      drawer.open(type, { returnFocusTo: trigger }),
   };
   const closeDialog = (open: boolean) => {
     if (!open) setDialog((d) => d && { ...d, open: false });
@@ -261,7 +282,18 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
           counts.running > 0 && `${counts.running} generating`,
           counts.failed > 0 && `${counts.failed} failed`,
         ]}
-        actions={<NewReportMenu />}
+        actions={
+          <NewReportMenu
+            fullPageLinks
+            triggerRef={newReportRef}
+            onPick={(type, trigger) =>
+              drawer.open(type, { returnFocusTo: trigger })
+            }
+          >
+            <Plus className="mr-1 h-4 w-4" aria-hidden />
+            New report
+          </NewReportMenu>
+        }
       />
       <div className="border-b px-4 py-2">
         <ChipGroup aria-label="Show">
@@ -382,6 +414,13 @@ export function ReportsHub({ initial }: { initial: ReportsHubData }) {
         </nav>
       )}
 
+      <GenerateReportDrawer
+        request={drawer.request}
+        onClose={drawer.close}
+        onQueued={showNewJob}
+        onSettled={() => void reload()}
+        fallbackFocus={() => newReportRef.current}
+      />
       <RenameReportDialog
         report={dialog?.kind === "rename" ? dialog.report : null}
         open={dialog?.kind === "rename" && dialog.open}
