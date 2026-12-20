@@ -575,15 +575,13 @@ export async function rejectExitReport(
   if (!(await clearRejectedExitReport(tx, row.id, row.exitReportedAt))) {
     return false;
   }
-  await logAuditEventOrThrow(
-    actor.userId,
-    actor.userRole,
-    "MEMBER_EXIT_REPORT_REJECTED",
-    "CommitteeMembership",
-    row.id,
-    pendingExitReportAuditValue(row),
-    { status: ACTIVE_MEMBERSHIP_STATUS },
-    mergeAuditMetadata(
+  await logAuditEventOrThrow(tx, {
+    actor: actor,
+    action: "MEMBER_EXIT_REPORT_REJECTED",
+    entity: { type: "CommitteeMembership", id: row.id },
+    before: pendingExitReportAuditValue(row),
+    after: { status: ACTIVE_MEMBERSHIP_STATUS },
+    metadata: mergeAuditMetadata(
       {
         ...metadata,
         reportedById: row.exitReportedById,
@@ -591,8 +589,7 @@ export async function rejectExitReport(
       },
       subject,
     ),
-    tx,
-  );
+  });
   return true;
 }
 

@@ -6,13 +6,16 @@ import { PrivilegeLevel } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "~/lib/prisma";
 import { logAuditEvent } from "~/lib/auditLog";
-import { withPrivilege, type SessionWithUser } from "~/app/api/lib/withPrivilege";
+import {
+  withPrivilege,
+  type PrivilegedSession,
+} from "~/app/api/lib/withPrivilege";
 
 type RouteContext = { params?: Promise<{ id: string }> };
 
 async function deleteHandler(
   _req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const context = contextArgs[0] as RouteContext | undefined;
@@ -34,20 +37,18 @@ async function deleteHandler(
   });
 
   // Fail-open: crosswalk delete is reference/config data, not membership compliance state.
-  await logAuditEvent(
-    session.user.id,
-    session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-    "DISCREPANCY_RESOLVED",
-    "LtedDistrictCrosswalk",
-    id,
-    {
+  await logAuditEvent(prisma, {
+    actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+    action: "DISCREPANCY_RESOLVED",
+    entity: { type: "LtedDistrictCrosswalk", id: id },
+    before: {
       cityTown: existing.cityTown,
       legDistrict: existing.legDistrict,
       electionDistrict: existing.electionDistrict,
     },
-    null,
-    { actionType: "crosswalk_delete" },
-  );
+    after: null,
+    metadata: { actionType: "crosswalk_delete" },
+  });
 
   return NextResponse.json({ success: true }, { status: 200 });
 }

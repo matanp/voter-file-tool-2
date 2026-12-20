@@ -379,15 +379,13 @@ export async function auditInviteJurisdictionGrants({
   const inviterRole = inviter?.privilegeLevel ?? PrivilegeLevel.Admin;
 
   for (const j of jurisdictions) {
-    await logAuditEventOrThrow(
-      createdBy,
-      inviterRole,
-      AuditAction.JURISDICTION_ASSIGNED,
-      "UserJurisdiction",
-      j.id,
-      null,
-      null,
-      {
+    await logAuditEventOrThrow(client, {
+      actor: { userId: createdBy, userRole: inviterRole },
+      action: AuditAction.JURISDICTION_ASSIGNED,
+      entity: { type: "UserJurisdiction", id: j.id },
+      before: null,
+      after: null,
+      metadata: {
         userId,
         cityTown: j.cityTown,
         legDistrict: j.legDistrict,
@@ -395,7 +393,6 @@ export async function auditInviteJurisdictionGrants({
         source: "invite",
         inviteId,
       },
-      client,
-    );
+    });
   }
 }

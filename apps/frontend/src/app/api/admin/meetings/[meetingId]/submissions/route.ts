@@ -9,14 +9,14 @@ import prisma from "~/lib/prisma";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 
 type RouteContext = { params?: Promise<{ meetingId: string }> };
 
 async function getSubmissionsHandler(
   _req: NextRequest,
-  _session: SessionWithUser,
+  _session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const context = contextArgs[0] as RouteContext | undefined;

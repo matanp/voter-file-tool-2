@@ -730,15 +730,13 @@ async function removeMembershipForSync(
       `Membership ${membership.id} changed during bulk import synchronization`,
     );
   }
-  await logAuditEventOrThrow(
-    actor.userId,
-    actor.userRole,
-    "MEMBER_REMOVED",
-    "CommitteeMembership",
-    membership.id,
-    { status: ACTIVE_MEMBERSHIP_STATUS },
-    { status: "REMOVED", removalReason: "OTHER" },
-    mergeAuditMetadata(
+  await logAuditEventOrThrow(tx, {
+    actor: actor,
+    action: "MEMBER_REMOVED",
+    entity: { type: "CommitteeMembership", id: membership.id },
+    before: { status: ACTIVE_MEMBERSHIP_STATUS },
+    after: { status: "REMOVED", removalReason: "OTHER" },
+    metadata: mergeAuditMetadata(
       {
         source: "bulk_import_sync",
         reason: "not_in_import_file",
@@ -747,8 +745,7 @@ async function removeMembershipForSync(
       },
       context.subject,
     ),
-    tx,
-  );
+  });
 }
 
 type PlannedMoveRemoval = PlannedRemoval & { committeeListId: number };
@@ -935,19 +932,17 @@ async function activateMember(
     );
   }
   const { seatNumber } = activation;
-  await logAuditEventOrThrow(
-    actor.userId,
-    actor.userRole,
-    "MEMBER_ACTIVATED",
-    "CommitteeMembership",
-    activation.membership.id,
-    existingMembership ? { status: existingMembership.status } : null,
-    {
+  await logAuditEventOrThrow(tx, {
+    actor: actor,
+    action: "MEMBER_ACTIVATED",
+    entity: { type: "CommitteeMembership", id: activation.membership.id },
+    before: existingMembership ? { status: existingMembership.status } : null,
+    after: {
       status: ACTIVE_MEMBERSHIP_STATUS,
       membershipType,
       seatNumber,
     },
-    mergeAuditMetadata(
+    metadata: mergeAuditMetadata(
       {
         source: "bulk_import_sync",
         committeeId: committee.id,
@@ -955,8 +950,7 @@ async function activateMember(
       },
       subject(seatNumber),
     ),
-    tx,
-  );
+  });
   return {
     voterRecordId,
     committee: committeeIdentity,

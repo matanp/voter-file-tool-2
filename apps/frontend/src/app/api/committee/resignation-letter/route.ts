@@ -16,7 +16,7 @@ import { PrivilegeLevel } from "@prisma/client";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import { letterOnRow } from "~/lib/resignationLetter";
@@ -24,7 +24,7 @@ import { letterViewQuerySchema } from "~/lib/validations/committee";
 import { letterViewAccess } from "~/app/api/lib/resignationLetterAccess";
 import { letterReadUrl } from "~/app/api/lib/resignationLetterStorage";
 
-async function getLetterHandler(req: NextRequest, session: SessionWithUser) {
+async function getLetterHandler(req: NextRequest, session: PrivilegedSession) {
   const { searchParams } = req.nextUrl;
   const validation = validateRequest(
     {

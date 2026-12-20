@@ -22,7 +22,7 @@ import {
   parseXlsxUpload,
 } from "~/lib/lted/xlsxUpload";
 import type { NextRequest } from "next/server";
-import type { SessionWithUser } from "~/app/api/lib/withPrivilege";
+import type { PrivilegedSession } from "~/app/api/lib/withPrivilege";
 
 export const maxDuration = 60;
 
@@ -68,7 +68,7 @@ function districtKey(legDistrict: number, electionDistrict: number): string {
   return `${legDistrict}|${electionDistrict}`;
 }
 
-async function importHandler(req: NextRequest, session: SessionWithUser) {
+async function importHandler(req: NextRequest, session: PrivilegedSession) {
   try {
     const formData = await req.formData();
     const file = formData.get("weightedTable");
@@ -354,14 +354,12 @@ async function importHandler(req: NextRequest, session: SessionWithUser) {
 
     // Fail-open, like the crosswalk import: weights are reference data re-imported
     // from the county file, not membership state.
-    await logAuditEvent(
-      session.user.id,
-      session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-      "WEIGHTED_TABLE_IMPORTED",
-      "CommitteeList",
-      `import-${Date.now()}`,
-      null,
-      {
+    await logAuditEvent(prisma, {
+      actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+      action: "WEIGHTED_TABLE_IMPORTED",
+      entity: { type: "CommitteeList", id: `import-${Date.now()}` },
+      before: null,
+      after: {
         rowsProcessed: rows.length,
         matched,
         committeesUpdated,
@@ -369,12 +367,12 @@ async function importHandler(req: NextRequest, session: SessionWithUser) {
         skippedNoCommittee,
         skippedAmbiguous,
       },
-      {
+      metadata: {
         importType: "weightedTable",
         termId: activeTermId,
         usedLtedMatrix: isUploadFile(matrixFile),
       },
-    );
+    });
 
     return NextResponse.json(
       {

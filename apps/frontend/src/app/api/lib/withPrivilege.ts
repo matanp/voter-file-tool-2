@@ -7,23 +7,52 @@ import { hasPrivilegeFor } from "~/lib/utils";
 /** Privilege level or "Authenticated" (any valid session, no privilege check). */
 export type AuthLevel = PrivilegeLevel | "Authenticated";
 
-/** Session with user guaranteed to be defined (after withPrivilege guards). */
-export type SessionWithUser = Session & {
-  user: NonNullable<Session["user"]> & { id: string };
+type SessionUser = NonNullable<Session["user"]>;
+
+/**
+ * Session with user guaranteed to be defined (after withPrivilege guards).
+ * `privilegeLevel` is optional: an "Authenticated" route does not check it.
+ */
+export type SessionWithUser = Omit<Session, "user"> & {
+  user: Omit<SessionUser, "privilegeLevel"> & {
+    id: string;
+    privilegeLevel?: PrivilegeLevel;
+  };
 };
+
+/**
+ * Session on a PrivilegeLevel-gated route: withPrivilege has checked that `privilegeLevel`
+ * is present and at least the required level, so handlers (and audit actors) use it as is.
+ */
+export type PrivilegedSession = Omit<SessionWithUser, "user"> & {
+  user: SessionWithUser["user"] & { privilegeLevel: PrivilegeLevel };
+};
+
+type RouteHandler<T extends NextRequest, S> = (
+  req: T,
+  session: S,
+  ...contextArgs: unknown[]
+) => Promise<NextResponse>;
 
 /**
  * Wraps API route handlers with session and optional privilege checks.
  * Use "Authenticated" for any logged-in user; use a PrivilegeLevel for role gating.
- * Handlers receive SessionWithUser (user is defined after the guard).
+ * Handlers on a PrivilegeLevel-gated route receive a PrivilegedSession (privilegeLevel set);
+ * "Authenticated" handlers receive a SessionWithUser (privilegeLevel may be missing).
  */
 export function withPrivilege<T extends NextRequest = NextRequest>(
+  requiredLevel: PrivilegeLevel,
+  handler: RouteHandler<T, PrivilegedSession>,
+): (req: T, ...contextArgs: unknown[]) => Promise<NextResponse>;
+export function withPrivilege<T extends NextRequest = NextRequest>(
+  requiredLevel: "Authenticated",
+  handler: RouteHandler<T, SessionWithUser>,
+): (req: T, ...contextArgs: unknown[]) => Promise<NextResponse>;
+export function withPrivilege<T extends NextRequest = NextRequest>(
   requiredLevel: AuthLevel,
-  handler: (
-    req: T,
-    session: SessionWithUser,
-    ...contextArgs: unknown[]
-  ) => Promise<NextResponse>,
+  handler:
+    | RouteHandler<T, PrivilegedSession>
+    | RouteHandler<T, SessionWithUser>,
 ) {
   return async (req: T, ...contextArgs: unknown[]) => {
     const session = await auth();
@@ -32,10 +61,13 @@ export function withPrivilege<T extends NextRequest = NextRequest>(
       return NextResponse.json({ error: "Please log in" }, { status: 401 });
     }
 
-    const sessionWithUser = session as SessionWithUser;
-
     if (requiredLevel === "Authenticated") {
-      return handler(req, sessionWithUser, ...contextArgs);
+      const authenticatedHandler = handler as RouteHandler<T, SessionWithUser>;
+      return authenticatedHandler(
+        req,
+        session as SessionWithUser,
+        ...contextArgs,
+      );
     }
 
     if (!session.user.privilegeLevel) {
@@ -57,7 +89,8 @@ export function withPrivilege<T extends NextRequest = NextRequest>(
       );
     }
 
-    return handler(req, sessionWithUser, ...contextArgs);
+    const privilegedHandler = handler as RouteHandler<T, PrivilegedSession>;
+    return privilegedHandler(req, session as PrivilegedSession, ...contextArgs);
   };
 }
 

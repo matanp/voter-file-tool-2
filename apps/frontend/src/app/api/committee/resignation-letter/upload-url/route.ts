@@ -21,7 +21,7 @@ import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import {
@@ -37,7 +37,7 @@ function failure(status: number, message: string) {
   return NextResponse.json({ success: false, error: message }, { status });
 }
 
-async function uploadUrlHandler(req: NextRequest, session: SessionWithUser) {
+async function uploadUrlHandler(req: NextRequest, session: PrivilegedSession) {
   let body: unknown;
   try {
     body = await req.json();

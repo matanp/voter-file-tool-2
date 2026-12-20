@@ -17,7 +17,7 @@ import { PrivilegeLevel } from "@prisma/client";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
@@ -27,7 +27,7 @@ import { rejectExitReportSchema } from "~/lib/validations/committee";
 
 async function rejectExitReportHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   let body: unknown;
   try {

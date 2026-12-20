@@ -399,17 +399,16 @@ async function requestAddHandler(req: NextRequest, session: Session) {
         // (`writeMembershipLeavingSubmitted`).
         if (count === 0) throw new CandidateChanged();
 
-        await logAuditEventOrThrow(
-          userId,
-          userRole,
-          "MEMBER_SUBMITTED",
-          "CommitteeMembership",
-          existing.id,
-          { status: existing.status },
-          { status: "SUBMITTED" },
-          auditMetadataWithSubject as Prisma.InputJsonValue | undefined,
-          tx,
-        );
+        await logAuditEventOrThrow(tx, {
+          actor: { userId, userRole },
+          action: "MEMBER_SUBMITTED",
+          entity: { type: "CommitteeMembership", id: existing.id },
+          before: { status: existing.status },
+          after: { status: "SUBMITTED" },
+          metadata: auditMetadataWithSubject as
+            | Prisma.InputJsonValue
+            | undefined,
+        });
         await replaceOutgoing(tx, existing.id);
       });
 
@@ -450,17 +449,14 @@ async function requestAddHandler(req: NextRequest, session: Session) {
           throw error;
         });
 
-      await logAuditEventOrThrow(
-        userId,
-        userRole,
-        "MEMBER_SUBMITTED",
-        "CommitteeMembership",
-        newMembership.id,
-        null,
-        { status: "SUBMITTED" },
-        auditMetadataWithSubject as Prisma.InputJsonValue | undefined,
-        tx,
-      );
+      await logAuditEventOrThrow(tx, {
+        actor: { userId, userRole },
+        action: "MEMBER_SUBMITTED",
+        entity: { type: "CommitteeMembership", id: newMembership.id },
+        before: null,
+        after: { status: "SUBMITTED" },
+        metadata: auditMetadataWithSubject as Prisma.InputJsonValue | undefined,
+      });
       await replaceOutgoing(tx, newMembership.id);
     });
 

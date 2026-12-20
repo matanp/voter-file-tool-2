@@ -6,7 +6,7 @@ import prisma from "~/lib/prisma";
 import { logAuditEvent } from "~/lib/auditLog";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   INVALID_DATE_MESSAGE,
@@ -42,7 +42,7 @@ function utcDayKey(date: Date): string {
  */
 async function bulkCreateElectionDatesHandler(
   request: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   try {
     const body = (await request.json()) as unknown;
@@ -112,16 +112,20 @@ async function bulkCreateElectionDatesHandler(
       // Fail-open: election-config bulk adds are reference/config telemetry, not
       // membership state. A failed audit write must not stop an admin loading their
       // election dates.
-      await logAuditEvent(
-        session.user.id,
-        session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-        "ELECTION_DATES_BULK_CREATED",
-        "ElectionDate",
-        `bulk-${Date.now()}`,
-        null,
-        { created },
-        { createdCount: created.length, skippedCount: skipped.length },
-      );
+      await logAuditEvent(prisma, {
+        actor: {
+          userId: session.user.id,
+          userRole: session.user.privilegeLevel,
+        },
+        action: "ELECTION_DATES_BULK_CREATED",
+        entity: { type: "ElectionDate", id: `bulk-${Date.now()}` },
+        before: null,
+        after: { created },
+        metadata: {
+          createdCount: created.length,
+          skippedCount: skipped.length,
+        },
+      });
     }
 
     revalidatePath("/petitions");

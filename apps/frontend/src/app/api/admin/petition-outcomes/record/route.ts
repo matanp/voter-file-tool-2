@@ -68,7 +68,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const userId = session.user.id;
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
 
   try {
     const termId = bodyTermId ?? (await getActiveTermId());
@@ -281,15 +281,13 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
               data: baseData,
             });
           }
-          await logAuditEventOrThrow(
-            userId,
-            userRole,
-            "PETITION_RECORDED",
-            "CommitteeMembership",
-            existing.id,
-            beforeMembershipState,
-            afterMembershipState,
-            mergeAuditMetadata(
+          await logAuditEventOrThrow(tx, {
+            actor: { userId, userRole },
+            action: "PETITION_RECORDED",
+            entity: { type: "CommitteeMembership", id: existing.id },
+            before: beforeMembershipState,
+            after: afterMembershipState,
+            metadata: mergeAuditMetadata(
               {
                 source: "petition_outcome",
                 committeeListId,
@@ -308,8 +306,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
               },
               buildCandidateSubject(c.voterRecordId, finalSeatNumber),
             ),
-            tx,
-          );
+          });
           candidateOutcomeAuditRows.push({
             membershipId: existing.id,
             candidateVoterRecordId: c.voterRecordId,
@@ -321,15 +318,16 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
             exclusionReason,
           });
           if (isWinner && beforeStatus !== ACTIVE_MEMBERSHIP_STATUS) {
-            await logAuditEventOrThrow(
-              userId,
-              userRole,
-              "MEMBER_ACTIVATED",
-              "CommitteeMembership",
-              existing.id,
-              { status: beforeStatus },
-              { status: ACTIVE_MEMBERSHIP_STATUS, seatNumber: finalSeatNumber },
-              mergeAuditMetadata(
+            await logAuditEventOrThrow(tx, {
+              actor: { userId, userRole },
+              action: "MEMBER_ACTIVATED",
+              entity: { type: "CommitteeMembership", id: existing.id },
+              before: { status: beforeStatus },
+              after: {
+                status: ACTIVE_MEMBERSHIP_STATUS,
+                seatNumber: finalSeatNumber,
+              },
+              metadata: mergeAuditMetadata(
                 {
                   source: "petition_outcome",
                   candidateVoterRecordId: c.voterRecordId,
@@ -339,8 +337,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
                 },
                 buildCandidateSubject(c.voterRecordId, finalSeatNumber),
               ),
-              tx,
-            );
+            });
           }
         } else {
           const created = await tx.committeeMembership.create({
@@ -351,15 +348,13 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
               ...baseData,
             },
           });
-          await logAuditEventOrThrow(
-            userId,
-            userRole,
-            "PETITION_RECORDED",
-            "CommitteeMembership",
-            created.id,
-            null,
-            afterMembershipState,
-            mergeAuditMetadata(
+          await logAuditEventOrThrow(tx, {
+            actor: { userId, userRole },
+            action: "PETITION_RECORDED",
+            entity: { type: "CommitteeMembership", id: created.id },
+            before: null,
+            after: afterMembershipState,
+            metadata: mergeAuditMetadata(
               {
                 source: "petition_outcome",
                 committeeListId,
@@ -377,8 +372,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
               },
               buildCandidateSubject(c.voterRecordId, finalSeatNumber),
             ),
-            tx,
-          );
+          });
           candidateOutcomeAuditRows.push({
             membershipId: created.id,
             candidateVoterRecordId: c.voterRecordId,
@@ -390,15 +384,16 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
             exclusionReason,
           });
           if (isWinner) {
-            await logAuditEventOrThrow(
-              userId,
-              userRole,
-              "MEMBER_ACTIVATED",
-              "CommitteeMembership",
-              created.id,
-              null,
-              { status: ACTIVE_MEMBERSHIP_STATUS, seatNumber: finalSeatNumber },
-              mergeAuditMetadata(
+            await logAuditEventOrThrow(tx, {
+              actor: { userId, userRole },
+              action: "MEMBER_ACTIVATED",
+              entity: { type: "CommitteeMembership", id: created.id },
+              before: null,
+              after: {
+                status: ACTIVE_MEMBERSHIP_STATUS,
+                seatNumber: finalSeatNumber,
+              },
+              metadata: mergeAuditMetadata(
                 {
                   source: "petition_outcome",
                   candidateVoterRecordId: c.voterRecordId,
@@ -408,27 +403,24 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
                 },
                 buildCandidateSubject(c.voterRecordId, finalSeatNumber),
               ),
-              tx,
-            );
+            });
           }
         }
       }
 
-      await logAuditEventOrThrow(
-        userId,
-        userRole,
-        "PETITION_RECORDED",
-        "Seat",
-        seat.id,
-        {
+      await logAuditEventOrThrow(tx, {
+        actor: { userId, userRole },
+        action: "PETITION_RECORDED",
+        entity: { type: "Seat", id: seat.id },
+        before: {
           isPetitioned: seat.isPetitioned,
           petitionOutcomeRecordedAt: null,
         },
-        {
+        after: {
           isPetitioned: isPetitionedAfter,
           petitionOutcomeRecordedAt: recordedAt.toISOString(),
         },
-        {
+        metadata: {
           committeeListId,
           termId,
           seatNumber,
@@ -436,8 +428,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
           candidateOutcomes: candidateOutcomeAuditRows,
           candidateCount: candidateOutcomeAuditRows.length,
         },
-        tx,
-      );
+      });
     });
 
     return NextResponse.json(

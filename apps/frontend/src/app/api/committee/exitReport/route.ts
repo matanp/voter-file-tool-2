@@ -23,7 +23,7 @@ import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import {
@@ -49,7 +49,7 @@ import {
 } from "~/lib/auditMembershipSubject";
 import { reportExitDataSchema } from "~/lib/validations/committee";
 
-async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
+async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
   let body: unknown;
   try {
     body = await req.json();
@@ -174,15 +174,13 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
       const at = await fileExitReport(tx, membership.id, reported);
       if (at === null) return null;
 
-      await logAuditEventOrThrow(
-        userId,
-        userRole,
-        "MEMBER_EXIT_REPORTED",
-        "CommitteeMembership",
-        membership.id,
-        { status: ACTIVE_MEMBERSHIP_STATUS },
-        exitReportedAuditValue(at, reported),
-        mergeAuditMetadata(
+      await logAuditEventOrThrow(tx, {
+        actor: { userId, userRole },
+        action: "MEMBER_EXIT_REPORTED",
+        entity: { type: "CommitteeMembership", id: membership.id },
+        before: { status: ACTIVE_MEMBERSHIP_STATUS },
+        after: exitReportedAuditValue(at, reported),
+        metadata: mergeAuditMetadata(
           promoted
             ? {
                 resignationLetterKey: promoted.key,
@@ -196,8 +194,7 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
             seatNumber: membership.seatNumber,
           }),
         ),
-        tx,
-      );
+      });
       return at;
     });
 
