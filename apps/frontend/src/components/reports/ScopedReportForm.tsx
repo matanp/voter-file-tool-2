@@ -61,6 +61,8 @@ interface ScopedReportFormProps {
    */
   initialScope?: ReportScopeDefault | null;
   onQueued: (report: QueuedReport) => void;
+  /** The form shows the failure itself; this is for when it's gone by then. */
+  onFailed?: (message: string) => void;
   onCancel: () => void;
 }
 
@@ -142,7 +144,10 @@ function adminScopeDefault(
   };
 }
 
-/** The Leader's own assignment that covers `initialScope`, else their first. */
+/**
+ * The Leader's own assignment that covers `initialScope`, else their first in
+ * that town, else their first.
+ */
 function leaderAssignmentDefault(
   initialScope: ReportScopeDefault | null | undefined,
   assignments: LeaderAssignment[],
@@ -156,7 +161,8 @@ function leaderAssignmentDefault(
   const townWide = assignments.findIndex(
     (a) => inTown(a) && a.legDistrict === null,
   );
-  return Math.max(townWide, 0);
+  if (townWide !== -1) return townWide;
+  return Math.max(assignments.findIndex(inTown), 0);
 }
 
 type ApiError = Error & { apiErrorBody?: { error?: string } };
@@ -192,6 +198,7 @@ export function ScopedReportForm({
   userPrivilegeLevel,
   initialScope,
   onQueued,
+  onFailed,
   onCancel,
 }: ScopedReportFormProps) {
   const ui = SCOPE_REPORT_UI[type];
@@ -255,9 +262,17 @@ export function ScopedReportForm({
   const leaderHasNoAssignment = isLeaderOnly && !selectedAssignment;
 
   const generateReportMutation = useGenerateReport<GenerateReportData>({
-    onSuccess: ({ reportId }) => onQueued({ reportId, type, format }),
+    // The payload's format: the field can change while the request runs.
+    onSuccess: ({ reportId }, payload) =>
+      onQueued({
+        reportId,
+        type,
+        format: payload?.format === "pdf" ? "pdf" : "xlsx",
+      }),
     onError: (error) => {
-      setFailure(failureMessage(error, messages.errorFallback));
+      const message = failureMessage(error, messages.errorFallback);
+      setFailure(message);
+      onFailed?.(message);
       errors.focusAlert();
     },
   });
@@ -523,6 +538,7 @@ export function ScopedReportForm({
               }
             >
               <ComboboxDropdown
+                modal
                 id={cityTownField.id}
                 items={cities.map((c) => ({ label: c, value: c }))}
                 initialValue={cityTown}
@@ -540,6 +556,7 @@ export function ScopedReportForm({
           <div className="space-y-2">
             <Label htmlFor={legDistrictId}>Legislative District</Label>
             <ComboboxDropdown
+              modal
               id={legDistrictId}
               items={legDistricts.map((d) => ({
                 label: String(d),

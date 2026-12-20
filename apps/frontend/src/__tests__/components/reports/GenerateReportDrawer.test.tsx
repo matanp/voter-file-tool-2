@@ -302,6 +302,88 @@ describe("on /reports", () => {
     expect(second).toBeInTheDocument();
   });
 
+  it("says so when a job fails to start after the drawer was closed", async () => {
+    let answer: (response: FetchJsonResponse) => void = () => undefined;
+    serve({
+      generate: () => new Promise<FetchJsonResponse>((r) => (answer = r)),
+    });
+    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    const dialog = await pick("New report", /^Committee Roster/);
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: "Generate Report" }),
+    );
+    await userEvent.keyboard("{Escape}");
+    act(() => answer(fetchJsonResponse({ error: "Not your committee" }, 403)));
+
+    expect(await screen.findByText("Not your committee")).toBeInTheDocument();
+  });
+
+  it("leaves the next page's URL alone when the answer comes after leaving", async () => {
+    window.history.replaceState(null, "", "/reports?filter=public");
+    let answer: (response: FetchJsonResponse) => void = () => undefined;
+    serve({
+      generate: () => new Promise<FetchJsonResponse>((r) => (answer = r)),
+    });
+    const { unmount } = renderAs(
+      PrivilegeLevel.Admin,
+      <ReportsHub initial={hubData({ filter: "public" })} />,
+    );
+    const dialog = await pick("New report", /^Committee Roster/);
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: "Generate Report" }),
+    );
+    unmount();
+    window.history.replaceState(null, "", "/committees?town=ROCHESTER");
+    await act(async () =>
+      answer(fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 })),
+    );
+
+    expect(window.location.search).toBe("?town=ROCHESTER");
+  });
+
+  it("offers the file in the format that was sent, not one picked since", async () => {
+    let answer: (response: FetchJsonResponse) => void = () => undefined;
+    serve({
+      generate: () => new Promise<FetchJsonResponse>((r) => (answer = r)),
+    });
+    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    const dialog = await pick("New report", /^Vacancy Report/);
+    const format = await within(dialog).findByLabelText("Format");
+    await userEvent.selectOptions(format, "pdf");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Generate Report" }),
+    );
+    await userEvent.selectOptions(format, "xlsx");
+    act(() => answer(fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 })));
+    await waitFor(() => expect(mockTrackers.has("new-job")).toBe(true));
+    act(() =>
+      mockTrackers.get("new-job")?.onComplete("https://signed.example"),
+    );
+
+    expect(
+      await screen.findByRole("link", { name: "Open" }),
+    ).toBeInTheDocument();
+  });
+
+  it("starts focus just above the form, so Tab reaches its first field", async () => {
+    serve();
+    renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);
+    for (const _opening of ["first, loading", "second, loaded"]) {
+      menuButton("New report").focus();
+      await userEvent.keyboard("{Enter}");
+      await userEvent.keyboard("{Enter}");
+      const dialog = await screen.findByRole("dialog");
+      const name = await within(dialog).findByLabelText("Report Name");
+      expect(
+        within(dialog).getByRole("button", { name: "Close" }),
+      ).not.toHaveFocus();
+      await userEvent.tab();
+      expect(name).toHaveFocus();
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    }
+  });
+
   it("returns focus to the menu button on Cancel and on Escape", async () => {
     serve();
     renderAs(PrivilegeLevel.Admin, <ReportsHub initial={hubData()} />);

@@ -10,7 +10,7 @@ import { reportDrawerHref } from "./reportDrawerUrl";
  * A scoped report's own URL: opens the Generate report drawer on /reports.
  * Set `minPagePrivilege` per page rather than from the UI registry's
  * display-only `minPrivilege`. Signed-out visitors go on to /reports, which
- * asks them to sign in and then opens the drawer.
+ * asks them to sign in.
  */
 export function reportDeepLinkPage(
   type: ScopeReportType,
