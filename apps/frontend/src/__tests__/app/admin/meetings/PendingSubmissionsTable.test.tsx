@@ -174,6 +174,24 @@ describe("PendingSubmissionsTable", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("announces a retry that fails again with a fresh alert", async () => {
+    serve(["fail", "fail", []]);
+    renderTable();
+
+    const firstAlert = await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(
+      screen.getByRole("region", { name: "Pending submissions" }),
+    ).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).not.toBe(firstAlert),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't load submissions",
+    );
+  });
+
   it("names the member in a failure and reloads, so a rejected candidate goes away", async () => {
     const fetchMock = serve([[REPLACEMENT, PLAIN_ADD], [REPLACEMENT]], () =>
       fetchJsonResponse({
@@ -281,6 +299,10 @@ describe("PendingSubmissionsTable", () => {
     ).toBeEnabled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(loadCount(fetchMock)).toBe(2);
+    // The dialog has no trigger, so without onCloseAutoFocus focus is lost.
+    expect(
+      screen.getByRole("region", { name: "Pending submissions" }),
+    ).toHaveFocus();
   });
 
   it("shows the error, not the old list, when the reload after a batch fails", async () => {

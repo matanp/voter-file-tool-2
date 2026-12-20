@@ -27,6 +27,7 @@ import { useApiMutation } from "~/hooks/useApiMutation";
 import { EligibilityWarningsAlert } from "~/app/committees/workspace/tabs/pending/EligibilityWarningsAlert";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import { personName } from "~/lib/personName";
+import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 import type { MeetingSubmission } from "~/lib/validations/committee";
 
 type DecisionResult = {
@@ -148,7 +149,7 @@ export function PendingSubmissionsTable({
     },
     onError: (err: Error) => {
       // The server carries on after the client gives up waiting.
-      const timedOut = err.message === "Request timed out";
+      const timedOut = err instanceof RequestTimeoutError;
       toast({
         title: timedOut
           ? "This is taking longer than expected"
@@ -207,7 +208,7 @@ export function PendingSubmissionsTable({
         ? { rejectionNote: rejectionNotes[membershipId] }
         : {}),
     }));
-    // The batch clears the selection, which disables the button.
+    // The opener may be disabled once the list reloads, so focus the list.
     focusAfterDialog.current = regionRef.current;
     // onError already reported the failure.
     decisionMutation.mutate({ decisions }).catch(() => undefined);
@@ -238,7 +239,10 @@ export function PendingSubmissionsTable({
             variant="outline"
             size="sm"
             onClick={() => {
-              // The button is disabled while loading, then goes away.
+              // Leave the error state so a second failure re-mounts the
+              // alert and is announced again.
+              setLoadFailed(false);
+              setSubmissions(null);
               regionRef.current?.focus();
               void loadSubmissions();
             }}
