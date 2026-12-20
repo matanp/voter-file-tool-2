@@ -55,8 +55,8 @@ full-screen.
    adapters. Update spec §14 in the first PR so the two documents agree
    throughout the migration, not only at cutover.
 10. Spec §16 open decisions resolved by this plan:
-    - Decision 1: roster contact info stays Admin-only, matching the existing
-      `includeContact` policy in `api/committee/roster/route.ts`.
+    - Decision 1: roster contact info stays Admin-only (`canSeeMemberContact`
+      in `api/lib/committeeRead.ts`).
     - Decision 3: `/committees` is fixed to the active term in v1; no term
       switcher.
 11. Committee identity is `committeeListId` in the URL and in action objects,
@@ -226,16 +226,17 @@ Represent the selected committee, tab, and active filters in the URL:
 This provides browser back/forward support, reload stability, and shareable
 committee links. Filters belong in the URL too: without them a shared link
 drops its context and "select the first visible committee" picks the wrong row.
-Use `router.replace` for filter and tab changes and `router.push` for committee
+Use `window.history.replaceState` for filter and tab changes and `pushState` (not the
+router, which re-runs the page and its grid query on the server) for committee
 selection so back/forward moves between committees, not between keystrokes.
 
 Selection behavior:
 
 - Restore an accessible committee from the URL.
 - If absent, select the first visible committee on desktop.
-- Preserve the current Leader shortcut: a Leader whose scope is a single
-  `(cityTown, legDistrict)` starts with that scope's filters applied (see
-  `singleCommitteeScope` in `committees/page.tsx`).
+- Preserve the current Leader shortcut: a caller whose whole scope is a single
+  `(cityTown, legDistrict)`, as for most Leaders, starts with that scope's
+  filters applied (see `singleCommitteeScope` in `committees/committeeScope.ts`).
 - On mobile, begin with the committee list unless a valid committee ID is
   present.
 - Clear or replace invalid selections after filters change.

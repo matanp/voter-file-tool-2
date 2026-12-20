@@ -23,6 +23,7 @@ import {
 import {
   mockAuthSession,
   mockHasPrivilege,
+  mockRealPrivilegeHierarchy,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -171,14 +172,14 @@ function adminSession() {
   mockAuthSession(
     createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
   );
-  mockHasPrivilege(true);
+  mockRealPrivilegeHierarchy();
 }
 
 function leaderSession() {
   mockAuthSession(
     createMockSession({ user: { privilegeLevel: PrivilegeLevel.Leader } }),
   );
-  mockHasPrivilege(true);
+  mockRealPrivilegeHierarchy();
 }
 
 function rosterRequest(params: Record<string, string>) {
