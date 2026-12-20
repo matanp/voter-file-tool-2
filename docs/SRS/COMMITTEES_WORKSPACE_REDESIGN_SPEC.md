@@ -1,7 +1,7 @@
 # Committees Workspace Redesign Spec (PRD + Architecture)
 
 **Date:** February 19, 2026  
-**Status:** Proposed  
+**Status:** Workspace UI shipped (§14 Phases B–D and the legacy deletion in F); Phases A and E are not done  
 **Owner:** Product + Engineering  
 **Primary Route:** `/committees`
 
@@ -33,7 +33,7 @@ Primary requirements:
 - `docs/UI_ARCHITECTURE_REVIEW/03_RECOMMENDATIONS.md`
 - `docs/UI_ARCHITECTURE_REVIEW/04_SRS_GAP_MAPPING.md`
 
-Current implementation constraints observed in code:
+Implementation constraints observed in code when this was written (`CommitteeSelector`, `AddCommitteeForm`, `CommitteeRequestForm` and `fetchCommitteeList` have since been deleted):
 
 - `apps/frontend/src/app/committees/page.tsx`
 - `apps/frontend/src/app/committees/CommitteeSelector.tsx`
@@ -393,7 +393,7 @@ Final Leader PII policy must be confirmed by product/policy before rollout.
 
 *Fourth (plan §11, PR 7).*
 
-- Reduce old selector/request surfaces to compatibility wrappers.
+- Delete the old selector and request forms and the routes only they called (done; no compatibility wrappers were kept). `/committees/requests` stays.
 - Retire duplicate state mutation logic paths.
 
 ---

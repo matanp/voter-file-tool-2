@@ -1,9 +1,7 @@
 "use client";
 /**
- * Removal and resignation (plan §9, ticket 14), moved out of
- * `CommitteeSelector.tsx`. The drawer renders them for `remove-member` and
- * `record-resignation`. Until cutover (ticket 16), the legacy selector's
- * dialogs render the same forms, so the domain rules live in one place:
+ * Removal and resignation (plan §9). The drawer renders them for
+ * `remove-member` and `record-resignation`:
  *
  * - removal requires a reason, and **Other** requires notes (SRS 2.5);
  * - resignation requires the received date and method, and has no reason

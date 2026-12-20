@@ -11,7 +11,7 @@
  *
  * Scope (SRS 3.1): unknown id or a committee outside the active term → 404;
  * a Leader whose jurisdictions do not cover the committee → 403 (the
- * convention `fetchCommitteeList` and `designationWeight` already follow).
+ * convention `designationWeight` also follows).
  *
  * PII: contact (email/phone, including `submissionMetadata` contact), free
  * text notes, eligibility warnings, submitter identity and audit actor names
