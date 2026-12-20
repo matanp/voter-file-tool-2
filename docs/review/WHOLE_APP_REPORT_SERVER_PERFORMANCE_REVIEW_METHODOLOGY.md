@@ -36,11 +36,14 @@ Read the current values from the code before relying on these:
 | Limit | Value | Where |
 | --- | --- | --- |
 | Jobs at once | 2, for every job type; the rest wait in memory | `QUEUE_CONCURRENCY` in `apps/report-server/src/index.ts` |
-| Node heap | 384 MB; past it the process dies and every queued job is lost | `node_args` in the PM2 config |
-| Node resident memory | 700 MB; PM2 checks every 30 s and restarts the server | `max_memory_restart` in the PM2 config |
-| The box | 1 GB RAM (about 600 MB free when idle), 2 burstable CPUs, 2.7 GB swap. Chrome shares it and has no limit of its own | Lightsail bundle in `main.tf` |
+| Node heap | 384 MB; past it the process dies and every queued job is lost | `node_args` in the report server's ecosystem.config.js |
+| Node resident memory | 700 MB; PM2 checks every 30 s and restarts the server, so a spike of a few seconds usually passes unseen | `max_memory_restart` in the same file |
+| The box | 1 GB RAM (about 600 MB free when idle), 2 burstable CPUs, 2.7 GB swap. Chrome shares it and has no limit of its own. That leaves about 700 MB of RAM for the server and Chrome together | Lightsail bundle in `main.tf` |
 | One thread | XLSX building, HTML rendering, CSV parsing and PDF merging block it. Meanwhile `/start-job` can't answer, and another job's Chrome can't fetch its stylesheet | Node |
 | Database distance | The server is in Oregon (`main.tf`) and the database in Ohio: roughly 50 ms per round trip | Confirm with the maintainer |
+
+The ecosystem.config.js file and `scripts/` are outside the manifest, so in the deliverable name them without backticks or the
+scope gate rejects them.
 
 ## Evidence labels
 
@@ -54,22 +57,26 @@ Put the label on the severity line: `**Severity: High · Blast radius: medium ·
 | **measured (lab)** | A `perf-report-server.sh` number, with data size, database delay, and number of runs. |
 | **inferred** | The code path, the variable that cost grows with, and that variable's realistic size today. |
 
-**The lab counts one way only.** Its CPU is far faster than the box's. A lab time over a line is over it in production
-too, but a time under the line clears nothing. Multiply nothing: say the server time is unknown, or cite one.
+**Lab times count one way only.** The lab's CPU is far faster than the box's. A lab time over a line is over it in
+production too, but a time under the line clears nothing. Don't scale it: say the server time is unknown, or cite one.
+
+**Lab memory is a size, not a verdict.** Running out of node's heap (`SIGABRT`) is real, because the limit is the same.
+Needing more RAM than the box has means it would swap there, not that it would fail: only the box shows how badly.
 
 ## Severity rubric
 
 | Severity | Meaning |
 | --- | --- |
-| **High** | **Measured only.** At a realistic data size: a routine report takes over 30 s from request to done (field p95 or lab median); or a job holds up other jobs, or stops the server from answering, for over 60 s; or a job reaches the heap cap or the PM2 limit, or on the box pushes it over 200 MB further into swap. |
-| **Medium** | Measured cost below those lines that a waiting user notices (over about 5 s), or that takes most of the remaining memory; or inferred cost that grows with voters, committees, or rows on a routine job. |
+| **High** | **Measured only.** At a realistic data size: a routine report takes over 30 s from request to done (field p95, or a server or lab median); or a job makes another job finish over 60 s later than it would alone, or stops the server from answering for that long; or a job reaches the heap limit; or node stays over the PM2 limit for over 15 s in all, job time included, so that a 30 s check probably catches it; or the box goes over 200 MB further into swap (measured there). |
+| **Medium** | Measured cost below those lines that a waiting user notices (over about 5 s), or a need for more RAM than the box has that wasn't measured there; or inferred cost that grows with voters, committees, or rows on a routine job. |
 | **Low** | Wasted work that is cheap at today's size, or slow work nobody waits for. |
 
 **Routine** means run in normal use: committee rosters, sign-in sheets, voter lists, weight, vacancy and changes
 reports. A yearly import isn't routine itself, but the jobs it delays are.
 **Realistic** means a size the data or the app's own limits allow today. Say where the size came from.
 An inferred finding is **Medium at most**. If field and lab disagree, the field decides the severity, unless it
-predates a fix: then use the lab and say so.
+predates a fix: then use the lab and say so. Holding one of the two slots hurts only if another job waits for it, so
+measure that wait.
 
 ## Job traces (before lane work)
 
@@ -139,35 +146,45 @@ scripts/review/perf-report-server.sh build           # image of the last commit;
 scripts/review/perf-report-server.sh db              # fresh vft_perf_rs
 scripts/review/perf-report-server.sh list            # cases
 PERF_DB_DELAY_MS=50 scripts/review/perf-report-server.sh run roster-pdf voterlist-xlsx
-scripts/review/perf-report-server.sh queries --reset # then run one case, then: queries
+scripts/review/perf-report-server.sh queries         # SQL behind the last case that ran
 scripts/review/perf-report-server.sh drop            # at the very end
 ```
 
-It runs the compiled server with production's node flags in a Linux container limited to about the memory the box has
-for it, posts real jobs to `/start-job`, and prints time per stage, peak memory, and the longest time the server
-couldn't answer. Each case gets a fresh server, a discarded warm-up, and 5 measured runs.
+It runs the compiled server with production's node flags in a Linux container, posts real jobs to `/start-job`, and
+prints time per stage, peak memory, and the longest time the server couldn't answer. Each case gets a fresh server, a
+discarded warm-up, and 5 measured runs. Failed runs are listed apart and left out of the medians.
 
 - **Use `PERF_DB_DELAY_MS=50`** for any job time you report. The script measures and prints the real round trip.
 - **Measure overlap, not only single jobs.** `run import+roster-town-pdf` sends both at once; with three or more, the
   rest wait. Cover at least: two large PDFs, a voter list beside a PDF, and an import with several reports behind it.
-- **Find where growth breaks.** Use `--rows` for absentee and import, and raise it until something fails. Exit code 2
-  and `server died` are results, not script errors.
-- **An idle machine.** The script warns when the Mac is busy. Memory results from a busy machine are usable; timings
-  aren't. Only the main session measures, with no subagents running.
-- **An import changes the data.** Run `db` again after one, before measuring anything else.
+- **Find where growth breaks.** Use `--rows` for absentee and import, and raise it until something fails.
+  The other reports are as large as the data allows: the local copy has every committee, and a voter list stops at
+  20,000 rows. For a fully seated county, scale by 4 seats per committee and label the result inferred.
+- **Read a failure before using it.** `server died (SIGABRT)` is the heap limit and is a result. "The container ran out of
+  memory" is the lab's own limit and proves nothing: raise `PERF_MEMORY_MB`. Anything else needs `server.log`.
+- **A quiet machine.** Only the main session measures, with no subagents running. The script warns when under 60% of the
+  CPU is idle: wait and rerun. If that keeps happening, don't compare times across runs, give ranges, and say so under
+  Basis. Memory results are usable either way. Don't rely on a timing whose highest run is over 1.5× its lowest.
+- **An import changes the data.** Run `db` again after one, before measuring anything else. A real import is the whole
+  voter file, about 495,000 rows: `run --runs 1 --rows 500000 import`. A smaller one marks every member it leaves out as possibly
+  inactive, so ignore the eligibility follow-up it triggers and measure the `eligibility` case instead.
 
 How to read the output:
 
 - Spans are nested by call path, so a parent includes its children. `unspanned` is the rest of the job. One `db` span is
   one Prisma call, which may run several statements in a row.
+- `server thread busy` is how long the one thread ran JavaScript during that span, **for any job**. A slow `db` span that is
+  mostly busy time was waiting for another job's work, not for the database. Measure the job alone before blaming a query.
 - `needed` is memory the server and Chrome can't give back; judge headroom by it. `node` (resident) is what PM2
   compares with its limit. `chrome` (resident) counts shared pages more than once, so only compare it with other
   resident figures, such as the ones from `pdf-validation`.
 - Memory is sampled every 50 ms, so a short spike can be missed.
 
-What the lab doesn't show: upload and download time, the box's burstable CPU, an archive table the size of
-production's, and the pinned Chrome build (it uses Debian's Chromium). Docker's own swap is smaller than the box's, so a
-job killed for memory here might swap there instead. Petition outcomes have almost no rows in this data: judge that
+- `queries` adds up all measured runs of the last group, so divide by the number of runs.
+
+What the lab doesn't show: upload and download time and buffers, the box's burstable CPU, an archive table the size of
+production's, and the pinned Chrome build (it uses Debian's Chromium). Waits inside
+`page.setContent` may depend on that build, so check one against a box run before making it a finding. Petition outcomes have almost no rows in this data: judge that
 report by its code, or add rows to `vft_perf_rs` and say so.
 
 ### 3. The box
@@ -187,7 +204,8 @@ it. It covers PDF rendering alone: no queue, database, XLSX, imports or callback
 
 ## Prior work
 
-Read this after the lanes, so it doesn't steer them, and before writing any finding. Check each number's date against
+This is an exception to the base rule against reading earlier reviews. Read it after the lanes, so it doesn't steer them, and
+before writing any finding. Check each number's date against
 later changes, and link a finding to its open ticket instead of presenting it as new.
 
 - `.scratch/report-server-provisioning/`: ticket 24 (large PDFs, with box measurements), 08 and 20 (measuring), 09 (two
@@ -228,7 +246,7 @@ base rule against plans. Don't file tickets unless asked.
 
 - [ ] Every finding has an evidence label, and no inferred finding is High.
 - [ ] No lab time is used to clear a job.
-- [ ] Every lab number has its data size, database delay and run count, from a machine that wasn't busy.
+- [ ] Every lab number has its data size, database delay and run count, and timings from a busy machine are marked.
 - [ ] The Jobs table covers every job type, and each has a finding or an Already good entry.
 - [ ] Overlapping jobs were measured, not only single ones.
 - [ ] Basis lists the sources used, the ones unavailable, and the row counts assumed.

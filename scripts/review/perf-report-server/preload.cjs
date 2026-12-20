@@ -22,21 +22,26 @@ function timed(name, fn) {
     if (!parent) return fn.apply(this, args);
     const span = parent.path ? `${parent.path} > ${name}` : name;
     const start = now();
-    const end = (sync) =>
-      send({ type: 'span', jobId: parent.jobId, span, start, end: now(), sync, heapMb: process.memoryUsage().heapUsed / 2 ** 20 });
+    const loop = performance.eventLoopUtilization();
+    // busyMs: how long the event loop ran JavaScript during the span, whichever job it ran for.
+    const end = () =>
+      send({
+        type: 'span', jobId: parent.jobId, span, start, end: now(),
+        busyMs: performance.eventLoopUtilization(loop).active, heapMbAtEnd: process.memoryUsage().heapUsed / 2 ** 20,
+      });
     return ctx.run({ jobId: parent.jobId, path: span }, () => {
       let result;
       try {
         result = fn.apply(this, args);
       } catch (error) {
-        end(true);
+        end();
         throw error;
       }
       if (typeof result?.then !== 'function') {
-        end(true);
+        end();
         return result;
       }
-      return result.finally(() => end(false));
+      return result.finally(end);
     });
   };
 }
