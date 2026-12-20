@@ -11,13 +11,12 @@ const WORKSPACE_ROOT = join(SCRIPT_DIR, "..");
 const REVIEW_DIR = resolveReviewDir(WORKSPACE_ROOT);
 // The root package doesn't depend on typescript, so use the frontend's copy.
 const ts = createRequire(join(WORKSPACE_ROOT, "apps", "frontend", "package.json"))("typescript");
-const API_ROOT = join(
+const APP_ROOT = join(
   WORKSPACE_ROOT,
   "apps",
   "frontend",
   "src",
   "app",
-  "api",
 );
 
 const HTTP_METHODS = [
@@ -29,6 +28,8 @@ const HTTP_METHODS = [
   "OPTIONS",
   "HEAD",
 ];
+/** Next serves a route file with any of these extensions, inside or outside /api. */
+const ROUTE_FILE = /^route\.(ts|tsx|js|jsx)$/;
 const WRAPPERS = ["withPrivilege", "withBackendCheck", "withPublic"];
 
 /** Methods a library handles, so they can't use a wrapper. */
@@ -44,7 +45,7 @@ async function listRouteFiles(dir) {
     const fullPath = join(dir, entry.name);
     if (entry.isDirectory()) {
       files.push(...(await listRouteFiles(fullPath)));
-    } else if (entry.isFile() && entry.name === "route.ts") {
+    } else if (entry.isFile() && ROUTE_FILE.test(entry.name)) {
       files.push(fullPath);
     }
   }
@@ -53,11 +54,11 @@ async function listRouteFiles(dir) {
 }
 
 function routePathFor(filePath) {
-  const relativePath = relative(API_ROOT, filePath)
+  const relativePath = relative(APP_ROOT, filePath)
     .split(sep)
     .slice(0, -1)
     .join("/");
-  return `/api/${relativePath}`;
+  return `/${relativePath}`;
 }
 
 /** Every wrapper called anywhere in the expression. */
@@ -159,7 +160,10 @@ function checkSource(filePath, source) {
         for (const element of statement.exportClause.elements) {
           if (!element.isTypeOnly) record(element, element.name.text, undefined, hiddenWrapper);
         }
-      } else if (!statement.exportClause) {
+      } else if (statement.exportClause) {
+        // `export * as GET from "./x"`
+        record(statement, statement.exportClause.name.text, undefined, hiddenWrapper);
+      } else {
         findings.push({
           filePath,
           method: "*",
@@ -219,7 +223,7 @@ async function writeInventory(rows) {
 async function main() {
   const writeInventoryFlag = process.argv.includes("--inventory");
   const inventoryOnly = process.argv.includes("--inventory-only");
-  const routeFiles = (await listRouteFiles(API_ROOT)).sort();
+  const routeFiles = (await listRouteFiles(APP_ROOT)).sort();
   const allFindings = [];
   const inventoryRows = [];
   let checkedMethods = 0;
