@@ -9,6 +9,22 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SKIP_ENV_VALIDATION: '1'
+    services:
+      postgres:
+        # Same major version as production and compose.yaml.
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          # test:pg refuses a database whose name doesn't end in _test.
+          POSTGRES_DB: voter_file_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
 
@@ -23,6 +39,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: API route wrapper check
+        run: pnpm check:api-routes
+
+      - name: Typecheck, including tests
+        run: pnpm check:test-types
+
       - run: pnpm test
 
       - name: Frontend lint
@@ -30,3 +52,22 @@ jobs:
 
       - name: Infrastructure script tests
         run: python3 -m unittest discover -s infrastructure/tests -v
+
+      - name: Migrations apply and match schema.prisma
+        working-directory: apps/frontend
+        env:
+          POSTGRES_PRISMA_URL: postgresql://postgres:postgres@localhost:5432/voter_file_test
+          SHADOW_URL: postgresql://postgres:postgres@localhost:5432/shadow
+        run: |
+          psql "$POSTGRES_PRISMA_URL" -c 'CREATE DATABASE shadow'
+          pnpm exec prisma migrate deploy
+          pnpm exec prisma migrate diff --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "$SHADOW_URL" --exit-code
+
+      - name: Postgres integration tests
+        working-directory: apps/frontend
+        env:
+          POSTGRES_PRISMA_URL: postgresql://postgres:postgres@localhost:5432/voter_file_test
+          POSTGRES_PRISMA_URL_TEST: postgresql://postgres:postgres@localhost:5432/voter_file_test
+        run: pnpm test:pg
