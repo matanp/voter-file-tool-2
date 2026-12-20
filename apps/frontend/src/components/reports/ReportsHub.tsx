@@ -17,7 +17,6 @@ import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
 import { StatusPanel } from "~/components/ui/status-panel";
 import { toast } from "~/components/ui/use-toast";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { useApiPatch } from "~/hooks/useApiMutation";
 import { useReportJobsPoll } from "~/hooks/useReportJobsPoll";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
 import {
@@ -29,10 +28,11 @@ import type {
   ReportsHubData,
   ReportsHubFilter,
 } from "~/lib/reportsHub";
-import { NewReportMenu } from "./NewReportMenu";
-import { ReportRow, type RowHandlers } from "./ReportRow";
-import { RenameReportDialog } from "./RenameReportDialog";
 import { DeleteReportDialog } from "./DeleteReportDialog";
+import { FirstReport } from "./FirstReport";
+import { NewReportMenu } from "./NewReportMenu";
+import { ReportRow, reportDisplayTitle, type RowHandlers } from "./ReportRow";
+import { useReportEdits } from "./useReportEdits";
 
 const FILTER_LABELS: Record<ReportsHubFilter, string> = {
   all: "All",
@@ -50,9 +50,14 @@ function emptyCopy(filter: ReportsHubFilter): { title: string; body: string } {
       };
     case "failed":
       return { title: "No failed reports", body: "Nothing needs a retry." };
-    default:
+    case "mine":
       return {
-        title: "No reports yet",
+        title: "No reports of your own",
+        body: "Start one with New report. It shows up here while it generates.",
+      };
+    case "all":
+      return {
+        title: "No reports to show",
         body: "Start one with New report. It shows up here while it generates.",
       };
   }
@@ -112,18 +117,25 @@ export function ReportsHub({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   /**
-   * The rename or delete dialog. Closing keeps the report and the row's
-   * trigger, so the closing dialog keeps its text and can refocus the trigger.
+   * The delete dialog. Closing keeps the report and the row's trigger, so the
+   * closing dialog keeps its text and can refocus the trigger.
    */
   const [dialog, setDialog] = useState<{
-    kind: "rename" | "delete";
     open: boolean;
     report: HubReport;
     trigger: HTMLButtonElement | null;
   } | null>(null);
+  /** The one report being renamed. Kept here, so a list reload keeps the text. */
+  const [renaming, setRenaming] = useState<{
+    reportId: string;
+    value: string;
+  } | null>(null);
+  const focusRename = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
   // The latest request wins, so a slow poll can't overwrite a newer filter.
   const requestSeq = useRef(0);
+  const edits = useReportEdits(() => requestSeq.current);
+  const { listArrived } = edits;
   // The user's own request (not a background reload) hasn't been answered yet.
   const userWaiting = useRef(false);
 
@@ -164,6 +176,7 @@ export function ReportsHub({
         const body = (await response.json()) as ReportsHubData;
         if (seq !== requestSeq.current) return;
         setData(body);
+        listArrived(seq);
         setPage(body.page);
         setError(false);
         // The list shrank, so the server sent its last page instead. Leave the
@@ -183,7 +196,7 @@ export function ReportsHub({
         }
       }
     },
-    [],
+    [listArrived],
   );
 
   const current = useRef({ filter, page });
@@ -231,36 +244,71 @@ export function ReportsHub({
     onChange: () => void reload(),
   });
 
-  const setVisibility = useApiPatch<unknown, { public: boolean }>(
-    "/api/reports",
-  );
   const togglePublic = async (report: HubReport) => {
-    const failure = "Couldn't change who can see the report";
     try {
-      await setVisibility.mutate(
-        { public: !report.public },
-        `/api/reports/${report.id}`,
-      );
+      await edits.save(report.id, { public: !report.public });
       toast({
         title: report.public ? "Report is now private" : "Report is now public",
         variant: "success",
       });
-      void reload();
     } catch (err) {
+      const failure = "Couldn't change who can see the report";
       console.error(failure, err);
       toast({
         title: failure,
-        description: "Try again in a moment.",
+        description: `"${reportDisplayTitle(report)}" is still ${report.public ? "public" : "private"}.`,
         variant: "destructive",
       });
     }
+    void reload();
+  };
+
+  const rows = [...data.pinned, ...data.reports];
+  // The row being renamed, if the list shows it: a reload or another filter
+  // can leave it out.
+  const renamingRow = useRef<string | null>(null);
+  const shownRows = useRef<readonly HubReport[]>(rows);
+  shownRows.current = error ? [] : rows;
+  const isShown = (id: string) => shownRows.current.some((r) => r.id === id);
+  renamingRow.current =
+    renaming && isShown(renaming.reportId) ? renaming.reportId : null;
+
+  const startRename = (report: HubReport, value: string) => {
+    focusRename.current = true;
+    setRenaming({ reportId: report.id, value });
+  };
+  /** True once after `startRename`: an input that a reload brings back leaves focus alone. */
+  const takeRenameFocus = () => {
+    const take = focusRename.current;
+    focusRename.current = false;
+    return take;
+  };
+  const rename = async (report: HubReport, title: string) => {
+    setRenaming(null);
+    try {
+      await edits.save(report.id, { title });
+    } catch (err) {
+      console.error("Couldn't rename the report", err);
+      toast({
+        title: "Couldn't rename the report",
+        description: `"${title}" wasn't saved.`,
+        variant: "destructive",
+      });
+      // Bring the text back, unless that takes the cursor from another rename.
+      if (renamingRow.current === null && isShown(report.id)) {
+        startRename(report, title);
+      }
+    }
+    // Also after a failure: a save that timed out may have landed.
+    void reload();
   };
 
   const handlers: RowHandlers = {
-    onRename: (report, trigger) =>
-      setDialog({ kind: "rename", open: true, report, trigger }),
-    onDelete: (report, trigger) =>
-      setDialog({ kind: "delete", open: true, report, trigger }),
+    onRenameStart: startRename,
+    onRenameChange: (value) => setRenaming((r) => r && { ...r, value }),
+    onRenameSave: (report, title) => void rename(report, title),
+    onRenameCancel: () => setRenaming(null),
+    onDelete: (report, trigger) => setDialog({ open: true, report, trigger }),
     onTogglePublic: (report) => void togglePublic(report),
   };
   const closeDialog = (open: boolean) => {
@@ -271,16 +319,31 @@ export function ReportsHub({
     closeDialog(false);
     void reload();
   };
+  const renderRow = (report: HubReport) => (
+    <ReportRow
+      key={report.id}
+      report={edits.apply(report)}
+      canTogglePublic={canTogglePublic}
+      renameValue={renaming?.reportId === report.id ? renaming.value : null}
+      takeRenameFocus={takeRenameFocus}
+      handlers={handlers}
+    />
+  );
 
   const { counts } = data;
-  const rows = [...data.pinned, ...data.reports];
+  const noReports =
+    rows.length === 0 &&
+    counts.total === 0 &&
+    counts.running === 0 &&
+    counts.failed === 0;
   // All and Mine pin only the newest failed jobs; point to the rest.
   const shownFailed = data.pinned.filter((r) => r.status === "FAILED").length;
   const hiddenFailed =
     data.page === 1 && (filter === "all" || filter === "mine")
       ? counts.failed - shownFailed
       : 0;
-  const empty = emptyCopy(filter);
+  // The filter the list answers, which a chip click is ahead of.
+  const empty = emptyCopy(data.filter);
   const firstShown = (data.page - 1) * data.pageSize + 1;
 
   return (
@@ -292,33 +355,45 @@ export function ReportsHub({
         variant="compact"
         title="Reports"
         liveStats
-        stats={[
-          `${counts.total} ${counts.total === 1 ? "report" : "reports"}`,
-          counts.running > 0 && `${counts.running} generating`,
-          counts.failed > 0 && `${counts.failed} failed`,
-        ]}
-        actions={<NewReportMenu />}
+        stats={
+          noReports
+            ? []
+            : [
+                `${counts.total} ${counts.total === 1 ? "report" : "reports"}`,
+                counts.running > 0 && `${counts.running} generating`,
+                counts.failed > 0 && `${counts.failed} failed`,
+              ]
+        }
+        // `FirstReport` has its own, next to the report types.
+        actions={noReports && !error ? null : <NewReportMenu />}
       />
-      <div className="border-b px-4 py-2">
-        <ChipGroup aria-label="Show">
-          {(Object.keys(FILTER_LABELS) as ReportsHubFilter[]).map((key) => (
-            <FilterChip
-              key={key}
-              pressed={filter === key}
-              onPressedChange={() => {
-                if (filter !== key) navigate(key, 1);
-              }}
-              count={
-                key === "failed" && counts.failed > 0
-                  ? counts.failed
-                  : undefined
-              }
-            >
-              {FILTER_LABELS[key]}
-            </FilterChip>
-          ))}
-        </ChipGroup>
-      </div>
+      {!noReports && (
+        <div className="border-b px-4 py-2">
+          <ChipGroup aria-label="Show">
+            {(Object.keys(FILTER_LABELS) as ReportsHubFilter[])
+              .filter(
+                (key) =>
+                  key !== "failed" || counts.failed > 0 || filter === "failed",
+              )
+              .map((key) => (
+                <FilterChip
+                  key={key}
+                  pressed={filter === key}
+                  onPressedChange={() => {
+                    if (filter !== key) navigate(key, 1);
+                  }}
+                  count={
+                    key === "failed" && counts.failed > 0
+                      ? counts.failed
+                      : undefined
+                  }
+                >
+                  {FILTER_LABELS[key]}
+                </FilterChip>
+              ))}
+          </ChipGroup>
+        </div>
+      )}
 
       <div
         aria-busy={loading}
@@ -340,25 +415,27 @@ export function ReportsHub({
           >
             Try again in a moment.
           </StatusPanel>
+        ) : noReports ? (
+          <FirstReport />
         ) : rows.length === 0 ? (
           <StatusPanel
             size="section"
             icon={FileText}
             headingLevel="h2"
             title={empty.title}
+            action={
+              filter !== "all" && (
+                <Button variant="outline" onClick={() => navigate("all", 1)}>
+                  Show all reports
+                </Button>
+              )
+            }
           >
             {empty.body}
           </StatusPanel>
         ) : (
           <ul aria-label="Reports">
-            {data.pinned.map((report) => (
-              <ReportRow
-                key={report.id}
-                report={report}
-                canTogglePublic={canTogglePublic}
-                handlers={handlers}
-              />
-            ))}
+            {data.pinned.map(renderRow)}
             {hiddenFailed > 0 && (
               <li className="border-b border-slate-100 px-4 py-1.5 pl-11 text-xs">
                 <button
@@ -371,14 +448,7 @@ export function ReportsHub({
                 </button>
               </li>
             )}
-            {data.reports.map((report) => (
-              <ReportRow
-                key={report.id}
-                report={report}
-                canTogglePublic={canTogglePublic}
-                handlers={handlers}
-              />
-            ))}
+            {data.reports.map(renderRow)}
           </ul>
         )}
       </div>
@@ -418,16 +488,9 @@ export function ReportsHub({
         </nav>
       )}
 
-      <RenameReportDialog
-        report={dialog?.kind === "rename" ? dialog.report : null}
-        open={dialog?.kind === "rename" && dialog.open}
-        onOpenChange={closeDialog}
-        onDone={dialogDone}
-        returnFocusTo={dialog?.trigger ?? null}
-      />
       <DeleteReportDialog
-        report={dialog?.kind === "delete" ? dialog.report : null}
-        open={dialog?.kind === "delete" && dialog.open}
+        report={dialog?.report ?? null}
+        open={dialog?.open ?? false}
         onOpenChange={closeDialog}
         onDone={dialogDone}
         returnFocusTo={dialog?.trigger ?? null}
