@@ -19,6 +19,8 @@ export type CandidateEligibility =
 export function useCandidateEligibility(
   committee: CommitteeRef,
   voterRecordId: string | null,
+  /** The voter the candidate would replace, or null for a plain add. */
+  removeMemberId: string | null,
 ): CandidateEligibility & { retry: () => void } {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<CandidateEligibility>({ status: "loading" });
@@ -27,7 +29,12 @@ export function useCandidateEligibility(
     if (voterRecordId === null) return;
     const controller = new AbortController();
     setState({ status: "loading" });
-    fetchCandidateEligibility(committee, voterRecordId, controller.signal).then(
+    fetchCandidateEligibility(
+      committee,
+      voterRecordId,
+      removeMemberId,
+      controller.signal,
+    ).then(
       (preflight) => {
         if (!controller.signal.aborted) setState({ status: "ready", preflight });
       },
@@ -40,7 +47,7 @@ export function useCandidateEligibility(
       },
     );
     return () => controller.abort();
-  }, [committee, voterRecordId, attempt]);
+  }, [committee, voterRecordId, removeMemberId, attempt]);
 
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
   return { ...state, retry };

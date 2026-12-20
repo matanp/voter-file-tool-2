@@ -131,6 +131,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
       memberId,
       committee.id,
       activeTermId,
+      null,
       eligibilityOptions,
     );
 
@@ -247,6 +248,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
           committee.id,
           activeTermId,
           config.maxSeatsPerLted,
+          null,
           tx,
         )
       ) {

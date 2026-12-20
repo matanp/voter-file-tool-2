@@ -1,9 +1,6 @@
 import { z } from "zod";
 // TS types below resolve after running `prisma migrate dev` or `prisma generate`.
 import {
-  type CommitteeList,
-  type IneligibilityReason,
-  type VoterRecord,
   MeetingType,
   MembershipStatus,
   ExitReportKind,
@@ -31,42 +28,6 @@ export type CommitteeMembershipSubmissionMetadata = {
   phone?: string;
   /** SRS §2.2 — Snapshot of eligibility warnings at add/request/accept time. */
   eligibilityWarnings?: EligibilityWarning[];
-};
-
-/** Response shape from /api/fetchCommitteeList with memberships + voterRecord + seats + maxSeatsPerLted. */
-export type FetchCommitteeListResponse = CommitteeList & {
-  ltedWeight?: number | string | null;
-  /** The committee's AD from LtedDistrictCrosswalk (trimmed), or null when its LTED has none. */
-  assemblyDistrict: string | null;
-  requireAssemblyDistrictMatch: boolean;
-  memberships: Array<{
-    voterRecord: VoterRecord;
-    membershipType: MembershipType | null;
-    seatNumber?: number | null;
-    /** SRS 2.1a — submission contact overrides for display (email/phone). */
-    submissionMetadata?: CommitteeMembershipSubmissionMetadata | null;
-  }>;
-  seats?: Array<{
-    id: string;
-    seatNumber: number;
-    isPetitioned: boolean;
-    weight: number | string | null;
-  }>;
-  designationWeightSummary?: {
-    totalWeight: number;
-    totalContributingSeats: number;
-    seats: Array<{
-      seatNumber: number;
-      isPetitioned: boolean;
-      isOccupied: boolean;
-      occupantMembershipType: "PETITIONED" | "APPOINTED" | null;
-      seatWeight: number | null;
-      contributes: boolean;
-      contributionWeight: number;
-    }>;
-    missingWeightSeatNumbers: number[];
-  };
-  maxSeatsPerLted?: number;
 };
 
 // SRS 2.1a — the optional member contact on add and requestAdd. The drawer
@@ -375,84 +336,6 @@ export type RecordPetitionOutcomeData = z.infer<
   typeof recordPetitionOutcomeSchema
 >;
 
-// SRS 2.6 — List petition outcomes query (filter by petition outcome statuses)
-export const getPetitionOutcomesQuerySchema = z
-  .object({
-    termId: z.string().trim().min(1).optional(),
-    committeeListId: z.coerce.number().int().positive().optional(),
-    status: z
-      .enum(["ACTIVE", "PETITIONED_LOST", "PETITIONED_TIE"])
-      .optional(),
-  })
-  .strict();
-
-export type GetPetitionOutcomesQuery = z.infer<
-  typeof getPetitionOutcomesQuerySchema
->;
-
-// Fetch committee list query parameters validation schema
-export const fetchCommitteeListQuerySchema = z
-  .object({
-    cityTown: z.string().trim().min(1, "City/Town is required"),
-    legDistrict: z
-      .string()
-      .trim()
-      .transform((v) => (v === "" ? undefined : v))
-      .optional()
-      .refine(
-        (val) => {
-          if (val === undefined) return true;
-          const parsed = Number(val);
-          return Number.isInteger(parsed) && parsed > 0;
-        },
-        {
-          message:
-            "Legislative District must be a positive integer when provided",
-        },
-      ),
-    electionDistrict: z
-      .string()
-      .trim()
-      .regex(/^\d+$/, "Election District must contain only digits"),
-    // SRS 2.7 — include designation-weight summary payload when needed.
-    includeDesignationWeightSummary: z
-      .string()
-      .trim()
-      .optional()
-      .transform((v) => (v == null ? undefined : v.toLowerCase()))
-      .refine((v) => v == null || v === "true" || v === "false", {
-        message:
-          "includeDesignationWeightSummary must be 'true' or 'false' when provided",
-      })
-      .transform((v) => (v == null ? undefined : v === "true")),
-  })
-  .strict();
-
-// API Response types for committee operations (SRS §2.1 + §2.2)
-export type AddCommitteeResponse =
-  | {
-      success: true;
-      message: string;
-      idempotent?: true;
-      /** SRS §2.2 — Non-blocking warnings; frontend renders only server-returned warnings. */
-      warnings?: EligibilityWarning[];
-    }
-  | { success: false; error: string }
-  | {
-      success: false;
-      error: "INELIGIBLE";
-      reasons: IneligibilityReason[];
-    };
-
-export type CommitteeRequestResponse =
-  | {
-      success: true;
-      message: string;
-      /** SRS §2.2 — Non-blocking warnings. */
-      warnings?: EligibilityWarning[];
-    }
-  | { success: false; error: string };
-
 // --- Exit Reports (leader-feedback-2026-11 ticket 01) ---------------------------
 
 /**
@@ -706,12 +589,8 @@ export type ExitInstructionsResponse = z.infer<
 export type CommitteeData = z.infer<typeof committeeDataSchema>;
 export type RemoveCommitteeData = z.infer<typeof removeCommitteeDataSchema>;
 export type ResignCommitteeData = z.infer<typeof resignCommitteeDataSchema>;
-export type CommitteeRequestData = z.infer<typeof committeeRequestDataSchema>;
 export type HandleCommitteeRequestData = z.infer<
   typeof handleCommitteeRequestDataSchema
->;
-export type FetchCommitteeListQuery = z.infer<
-  typeof fetchCommitteeListQuerySchema
 >;
 
 // ---------------------------------------------------------------------------
@@ -1200,7 +1079,7 @@ export const pendingMembershipSchema = detailVoterSchema.extend({
 
 export type PendingMembership = z.infer<typeof pendingMembershipSchema>;
 
-/** SRS 2.6 — one petition candidate as `/api/admin/petition-outcomes` lists it (Admin-only). */
+/** SRS 2.6 — one petition candidate in the committee detail's `petitionContext` (Admin-only). */
 export const petitionOutcomeContextSchema = z.object({
   id: z.string(),
   voterRecordId: z.string(),

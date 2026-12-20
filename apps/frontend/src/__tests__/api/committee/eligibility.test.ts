@@ -3,10 +3,13 @@ import { PrivilegeLevel } from "@prisma/client";
 import {
   createMockRequest,
   createMockGovernanceConfig,
+  createMockMembership,
   createMockSession,
   createMockVoterRecord,
   parseJsonResponse,
   getMembershipMock,
+  stubActiveMemberCount,
+  stubMembershipRows,
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
@@ -76,7 +79,6 @@ describe("/api/committee/eligibility", () => {
     expect(data.snapshot.committee.activeMemberCount).toBe(2);
     expect(data.snapshot.committee.maxSeatsPerLted).toBe(4);
     expect(data.snapshot.warningState).toBe("NONE");
-    expect(getMembershipMock(prismaMock).count).toHaveBeenCalledTimes(1);
     expect(
       prismaMock.committeeGovernanceConfig.findFirst,
     ).toHaveBeenCalledTimes(1);
@@ -124,10 +126,72 @@ describe("/api/committee/eligibility", () => {
     expect(data.warnings[0]?.code).toBe("POSSIBLY_INACTIVE");
     expect(data.snapshot.warningState).toBe("HAS_WARNINGS");
     expect(data.snapshot.committee.activeMemberCount).toBe(1);
-    expect(getMembershipMock(prismaMock).count).toHaveBeenCalledTimes(1);
     expect(
       prismaMock.committeeGovernanceConfig.findFirst,
     ).toHaveBeenCalledTimes(1);
+  });
+
+  describe("replacements on a full committee (4/4)", () => {
+    const OUTGOING_ID = "membership-outgoing-1";
+    const outgoing = createMockMembership({
+      id: OUTGOING_ID,
+      voterRecordId: "OLD_MEMBER",
+      status: "ACTIVE",
+    });
+
+    async function getPreflight(params: Record<string, string> = {}) {
+      const response = await GET(
+        createMockRequest(
+          {},
+          { voterRecordId: "TEST123456", committeeListId: "1", ...params },
+          { method: "GET" },
+        ),
+      );
+      expect(response.status).toBe(200);
+      return parseJsonResponse<{
+        eligible: boolean;
+        hardStops: string[];
+        snapshot: { committee: { activeMemberCount: number } };
+      }>(response as Response);
+    }
+
+    beforeEach(() => {
+      prismaMock.voterRecord.findUnique.mockResolvedValue(
+        createMockVoterRecord({ party: "DEM", stateAssmblyDistrict: "1" }),
+      );
+      prismaMock.voterRecord.findFirst.mockResolvedValue(null);
+      stubActiveMemberCount(prismaMock, 4, OUTGOING_ID);
+      stubMembershipRows(prismaMock, [outgoing]);
+    });
+
+    it("passes a replacement, still showing 4 seats taken and nothing about the outgoing member", async () => {
+      const data = await getPreflight({ removeMemberId: " OLD_MEMBER " });
+
+      expect(data.eligible).toBe(true);
+      expect(data.hardStops).toEqual([]);
+      expect(data.snapshot.committee.activeMemberCount).toBe(4);
+      expect(JSON.stringify(data)).not.toContain("OLD_MEMBER");
+      expect(JSON.stringify(data)).not.toContain(OUTGOING_ID);
+    });
+
+    it("stops a plain add", async () => {
+      expect((await getPreflight()).hardStops).toEqual(["CAPACITY"]);
+    });
+
+    it.each([
+      ["isn't in this committee", "SOMEONE_ELSE"],
+      ["is blank", " "],
+    ])("treats a removeMemberId that %s as a plain add", async (_case, removeMemberId) => {
+      expect((await getPreflight({ removeMemberId })).hardStops).toEqual(["CAPACITY"]);
+    });
+
+    it("treats a candidate replacing themselves as a plain add", async () => {
+      stubMembershipRows(prismaMock, [{ ...outgoing, voterRecordId: "TEST123456" }]);
+
+      const data = await getPreflight({ removeMemberId: "TEST123456" });
+
+      expect(data.hardStops).toEqual(["CAPACITY"]);
+    });
   });
 
   describe("snapshot committee assembly district", () => {

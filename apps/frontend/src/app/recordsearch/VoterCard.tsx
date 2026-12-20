@@ -1,9 +1,8 @@
 import React from "react";
-import type { MembershipType, VoterRecord } from "@prisma/client";
+import type { VoterRecord } from "@prisma/client";
 
 import { VILLAGE_WARD_LABEL } from "@voter-file-tool/shared-validators";
 
-import { Badge } from "~/components/ui/badge";
 import { formatCalendarDateNumeric } from "~/lib/dateUtils";
 import type { RecordSearchCommittee } from "~/lib/recordSearch";
 import {
@@ -22,14 +21,12 @@ export type SubmissionContactOverrides = {
 export const VoterCard = ({
   record,
   committee,
-  membershipType,
   submissionMetadata,
   activeCommittee,
   headingLevel: Heading = "h2",
 }: {
   record: VoterRecord;
   committee?: boolean;
-  membershipType?: MembershipType | null;
   /** SRS 2.1a — when present, display email/phone from submission over voter record. */
   submissionMetadata?: SubmissionContactOverrides | null;
   /** Record search: the committee this voter is an ACTIVE member of, when the viewer may see it. */
@@ -50,11 +47,6 @@ export const VoterCard = ({
         <Heading className="text-xl font-medium text-gray-800">
           {`${record.firstName} ${record.lastName}`}
         </Heading>
-        {committee && membershipType != null && (
-          <Badge variant="secondary" hoverable={false}>
-            {membershipType === "APPOINTED" ? "Appointed" : "Petitioned"}
-          </Badge>
-        )}
       </div>
       {activeCommittee && (
         <CommitteeMembershipBadge

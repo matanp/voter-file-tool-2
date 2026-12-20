@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { format } from "date-fns";
+import { formatInstantDateTime } from "~/lib/dateUtils";
 import {
   Sheet,
   SheetContent,
@@ -128,7 +128,7 @@ export function AuditDetailDrawer({ entryId, open, onClose }: AuditDetailDrawerP
                   beforeValue: entry.beforeValue as Record<string, unknown> | null,
                   afterValue: entry.afterValue as Record<string, unknown> | null,
                   metadata: entry.metadata as Record<string, unknown> | null,
-                })} · ${format(new Date(entry.timestamp), "MMM d, yyyy h:mm a")}`
+                })} · ${formatInstantDateTime(entry.timestamp)}`
               : "Audit entry"}
           </SheetTitle>
         </SheetHeader>

@@ -276,6 +276,28 @@ type MockMembershipModel = {
 export const getMembershipMock = (mock: unknown): MockMembershipModel =>
   (mock as { committeeMembership: MockMembershipModel }).committeeMembership;
 
+/**
+ * Answers the capacity count from the query itself: `total` ACTIVE members, one
+ * fewer when the query excludes `outgoingId` (a replacement). Call order
+ * doesn't matter, so a check that forgets the outgoing member sees a full
+ * committee.
+ */
+export function stubActiveMemberCount(
+  mock: typeof prismaMock,
+  total: number,
+  outgoingId: string | null = null,
+): void {
+  mock.committeeMembership.count.mockImplementation(
+    (args?: Prisma.CommitteeMembershipCountArgs) => {
+      const id = args?.where?.id;
+      const excluded = typeof id === "object" && id !== null ? id.not : undefined;
+      return resolvesTo<number>(
+        outgoingId !== null && excluded === outgoingId ? total - 1 : total,
+      );
+    },
+  );
+}
+
 /** Typed mock model accessor for auditLog (pre-migration cast helper). */
 type MockAuditLogModel = {
   create: jest.Mock;
@@ -858,39 +880,7 @@ export const expectErrorResponse = async (
 
 // Prisma query object helpers
 
-/**
- * Expected args for `prisma.committeeList.findUnique` in the fetchCommitteeList route (SRS 1.2).
- * Returns active memberships with voterRecord included.
- */
-export const createCommitteeFindUniqueArgs = (
-  overrides: {
-    cityTown?: string;
-    legDistrict?: number;
-    electionDistrict?: number;
-    termId?: string;
-  } = {},
-) => {
-  const termId = overrides.termId ?? DEFAULT_ACTIVE_TERM_ID;
-  return {
-    where: {
-      cityTown_legDistrict_electionDistrict_termId: {
-        cityTown: overrides.cityTown ?? "Test City",
-        legDistrict: overrides.legDistrict ?? 1,
-        electionDistrict: overrides.electionDistrict ?? 1,
-        termId,
-      },
-    },
-    include: {
-      memberships: {
-        where: { status: "ACTIVE", termId },
-        include: { voterRecord: true },
-      },
-      seats: { orderBy: { seatNumber: "asc" } },
-    },
-  };
-};
-
-/** Where clause only, for routes that don't use include (e.g. remove). */
+/** `prisma.committeeList.findUnique` args with only the term included (e.g. remove). */
 export const createCommitteeFindUniqueWhereArgs = (
   overrides: {
     cityTown?: string;

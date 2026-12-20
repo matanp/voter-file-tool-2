@@ -214,6 +214,11 @@ const callsTo = (fetchMock: FetchMock, pathname: string) =>
     ([input]) =>
       new URL(String(input), "http://localhost").pathname === pathname,
   );
+/** The query of each eligibility preflight sent. */
+const preflightParams = (fetchMock: FetchMock) =>
+  callsTo(fetchMock, "/api/committee/eligibility").map(([input]) =>
+    Object.fromEntries(new URL(String(input), "http://localhost").searchParams),
+  );
 const bodyOf = (call: Parameters<FetchMockImpl> | undefined) =>
   JSON.parse(String(call?.[1]?.body)) as Record<string, unknown>;
 
@@ -307,7 +312,7 @@ describe("CommitteeActionDrawer: find candidate", () => {
       bodyOf(callsTo(fetchMock, "/api/fetchFilteredData")[0]).searchQuery,
     ).toEqual([
       { field: "stateAssmblyDistrict", values: ["134"] },
-      { field: "lastName", values: ["DOE"] }, // normalized, as in the legacy search
+      { field: "lastName", values: ["DOE"] }, // normalized
     ]);
     expect(drawer()).toHaveTextContent(
       "Voters living in this committee's assembly district.",
@@ -1207,6 +1212,8 @@ describe("CommitteeActionDrawer: submission roles", () => {
 
     await searchAndSelect();
     await within(drawer()).findByText("Eligibility Snapshot");
+    expect(preflightParams(fetchMock)[0]).not.toHaveProperty("removeMemberId");
+    expect(drawer()).not.toHaveTextContent("A replacement doesn't change this count");
     await userEvent.click(continueButton());
     expect(
       within(drawer()).queryByRole("radio", { name: "Appointed" }),
@@ -1278,6 +1285,11 @@ describe("CommitteeActionDrawer: submission roles", () => {
 
     await searchAndSelect();
     await within(drawer()).findByText("Eligibility Snapshot");
+    // The preflight is told who is leaving, so a full committee passes.
+    expect(preflightParams(fetchMock)).toEqual([
+      { voterRecordId: "V-JANE", committeeListId: "7", removeMemberId: "V-SEATED" },
+    ]);
+    expect(drawer()).toHaveTextContent("A replacement doesn't change this count");
     await userEvent.click(continueButton());
     await userEvent.click(continueButton());
 
@@ -2170,7 +2182,7 @@ describe("CommitteeActionDrawer: voter details", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the committee address, as the legacy /committees cards did", async () => {
+  it("shows the committee address", async () => {
     serve({
       "/api/fetchFilteredData": [
         {
