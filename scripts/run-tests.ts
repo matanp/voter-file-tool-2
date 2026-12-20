@@ -34,7 +34,12 @@ async function findTestPackages(): Promise<TestPackage[]> {
       const manifest = JSON.parse(await readFile(manifestPath, "utf-8")) as {
         scripts?: Record<string, string>;
       };
-      if (manifest.scripts?.test) packages.push({ dir, label });
+      if (!manifest.scripts?.test) continue;
+      // Jest doesn't type-check, and check:test-types skips a package without this script.
+      if (!manifest.scripts["typecheck:test"]) {
+        throw new Error(`${dir} has a test script but no typecheck:test script`);
+      }
+      packages.push({ dir, label });
     }
   }
   return packages;
