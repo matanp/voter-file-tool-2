@@ -57,15 +57,23 @@ export async function findActiveTerm(
   return client.committeeTerm.findFirst({ where: { isActive: true } });
 }
 
+/** No CommitteeTerm is marked active. Routes answer it with a 409. */
+export class NoActiveTermError extends Error {
+  constructor() {
+    super("No active committee term. Create one in Admin > Terms first.");
+    this.name = "NoActiveTermError";
+  }
+}
+
 /**
  * Fetch the active CommitteeTerm (SRS §5.1).
- * Throws if no active term exists.
+ * Throws NoActiveTermError if no active term exists.
  */
 export async function getActiveTerm(
   client: CommitteeTermClient = prisma,
 ): Promise<CommitteeTerm> {
   const term = await findActiveTerm(client);
-  if (!term) throw new Error("No active CommitteeTerm — create one in Admin > Terms");
+  if (!term) throw new NoActiveTermError();
   return term;
 }
 

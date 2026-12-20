@@ -77,6 +77,7 @@ export {
 
 export {
   computeDesignationWeight,
+  DataIntegrityError,
   indexActiveMembershipsBySeat,
   type ComputeDesignationWeightInput,
   type DesignationMembershipInput,
