@@ -221,10 +221,34 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       );
     }
 
+    // A replacement's outgoing member, ACTIVE here. Checked before eligibility,
+    // whose capacity rule leaves them out.
+    const outgoing = outgoingVoterId
+      ? await findOutgoingMember(
+          outgoingVoterId,
+          committeeRequested.id,
+          activeTermId,
+        )
+      : null;
+
+    if (outgoingVoterId) {
+      const problem = outgoingMemberProblem(outgoing, {
+        exitReport,
+        existingExitReportedAt,
+      });
+      if (problem) {
+        return NextResponse.json(
+          { success: false, error: problem.error },
+          { status: problem.status },
+        );
+      }
+    }
+
     const eligibility = await validateEligibility(
       sanitizedAddMemberId,
       committeeRequested.id,
       activeTermId,
+      outgoing?.id ?? null,
       eligibilityOptions,
     );
 
@@ -247,28 +271,6 @@ async function requestAddHandler(req: NextRequest, session: Session) {
         },
         { status: 422 },
       );
-    }
-
-    // A replacement's outgoing member, ACTIVE here.
-    const outgoing = outgoingVoterId
-      ? await findOutgoingMember(
-          outgoingVoterId,
-          committeeRequested.id,
-          activeTermId,
-        )
-      : null;
-
-    if (outgoingVoterId) {
-      const problem = outgoingMemberProblem(outgoing, {
-        exitReport,
-        existingExitReportedAt,
-      });
-      if (problem) {
-        return NextResponse.json(
-          { success: false, error: problem.error },
-          { status: problem.status },
-        );
-      }
     }
 
     // SRS §2.2 — Persist warning snapshot and include in audit

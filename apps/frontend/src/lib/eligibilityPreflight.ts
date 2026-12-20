@@ -4,6 +4,7 @@ import {
   countActiveMembers,
   getGovernanceConfig,
 } from "~/app/api/lib/committeeValidation";
+import { findOutgoingMember } from "~/app/api/lib/replacementExitReport";
 import {
   validateEligibility,
   type EligibilityWarning,
@@ -101,23 +102,34 @@ export function buildEligibilitySnapshot(
   };
 }
 
-/** Runs eligibility validation once and returns the preflight payload with snapshot. */
+/**
+ * Runs eligibility validation once and returns the preflight payload with snapshot.
+ *
+ * `removeMemberId` is the voter the candidate would replace, if any. One who has no membership
+ * here, or who is the candidate, makes this a plain add; the response doesn't say so. The
+ * snapshot's `activeMemberCount` always includes them: they stay seated until an Admin accepts.
+ */
 export async function runEligibilityPreflight(
   voterRecordId: string,
   committeeListId: number,
   activeTermId: string,
   committeeList: CommitteeListLted,
+  removeMemberId: string | null,
 ): Promise<EligibilityPreflightResponse> {
-  const [governanceConfig, activeMemberCount] = await Promise.all([
+  const [governanceConfig, activeMemberCount, outgoing] = await Promise.all([
     getGovernanceConfig(),
     countActiveMembers(committeeListId, activeTermId),
+    removeMemberId !== null && removeMemberId !== voterRecordId
+      ? findOutgoingMember(removeMemberId, committeeListId, activeTermId)
+      : null,
   ]);
 
   const result = await validateEligibility(
     voterRecordId,
     committeeListId,
     activeTermId,
-    { prefetched: { config: governanceConfig, activeMemberCount } },
+    outgoing?.id ?? null,
+    { prefetched: { config: governanceConfig } },
   );
 
   const [voter, committeeAssemblyDistrict] = await Promise.all([

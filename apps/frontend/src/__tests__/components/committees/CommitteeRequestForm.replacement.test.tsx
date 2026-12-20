@@ -104,7 +104,16 @@ async function submitReplacement(
 
   const submitButton = screen.getByRole("button", { name: "Submit Request" });
   await waitFor(() => expect(submitButton).toBeEnabled());
+  expect(
+    screen.getByText(/A replacement doesn't change this count/),
+  ).toBeInTheDocument();
   await userEvent.setup().click(submitButton);
+
+  // The preflight is told who is leaving, so a full committee passes.
+  const preflightUrl = fetchMock.mock.calls
+    .map(([input]) => String(input))
+    .find((url) => url.startsWith("/api/committee/eligibility?"));
+  expect(preflightUrl).toContain(`removeMemberId=${OUTGOING_ID}`);
 
   let body: Record<string, unknown> | undefined;
   await waitFor(() => {

@@ -19,8 +19,9 @@ import {
 import {
   ACTIVE_MEMBERSHIP_STATUS,
   ALREADY_IN_ANOTHER_COMMITTEE_ERROR,
-  countActiveMembers,
+  type CommitteeMembershipClient,
   isActiveMembershipPerTermConflict,
+  isCommitteeAtCapacity,
   isVoterActiveInAnotherCommittee,
 } from "~/app/api/lib/committeeValidation";
 import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
@@ -36,6 +37,7 @@ import {
   writeMembershipLeavingSubmitted,
 } from "~/app/api/lib/membershipExit";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
+import prisma from "~/lib/prisma";
 import {
   fetchMembershipAuditSubject,
   mergeAuditMetadata,
@@ -125,7 +127,24 @@ async function rejectPairedExitReport(
   if (!cleared) throw new PairedExitReportChanged();
 }
 
-/** Confirms a SUBMITTED membership: lock, capacity, seat assign, ACTIVE update, audit pair. */
+/**
+ * The id of the membership a pending candidate would replace (the row whose
+ * Exit Report is paired with them), or null for a plain add. For the
+ * eligibility check before an accept; `confirmSubmittedMembership` reads the
+ * pairing again under its locks.
+ */
+export async function findReplacedMembershipId(
+  candidateId: string,
+  client: CommitteeMembershipClient = prisma,
+): Promise<string | null> {
+  const outgoing = await client.committeeMembership.findUnique({
+    where: { replacementMembershipId: candidateId },
+    select: { id: true },
+  });
+  return outgoing?.id ?? null;
+}
+
+/** Confirms a SUBMITTED membership: lock and re-read, capacity, seat assign, ACTIVE update, audit pair. */
 export async function confirmSubmittedMembership(
   tx: Prisma.TransactionClient,
   params: ConfirmSubmittedMembershipParams,
@@ -141,15 +160,15 @@ export async function confirmSubmittedMembership(
   } = params;
   const { userId, userRole } = actor;
 
-  const submittedMembership = await tx.committeeMembership.findUnique({
+  const unlocked = await tx.committeeMembership.findUnique({
     where: { id: membershipId },
   });
 
-  if (!submittedMembership) {
+  if (!unlocked) {
     return { kind: "notFound" };
   }
 
-  if (submittedMembership.status !== "SUBMITTED") {
+  if (unlocked.status !== "SUBMITTED") {
     return { kind: "notSubmitted" };
   }
 
@@ -157,9 +176,26 @@ export async function confirmSubmittedMembership(
   await tx.$queryRaw`
     SELECT id
     FROM "CommitteeList"
-    WHERE id = ${submittedMembership.committeeListId}
+    WHERE id = ${unlocked.committeeListId}
     FOR UPDATE
   `;
+
+  // Another decision may have landed while this waited. Without the re-read, a
+  // second accept of a replacement finds no pairing and a full committee, and
+  // the capacity reject below overwrites the member the first one seated. The
+  // row lock keeps a reject, which doesn't take the committee lock, out too.
+  await tx.$queryRaw`
+    SELECT "id"
+    FROM "CommitteeMembership"
+    WHERE "id" = ${membershipId}
+    FOR UPDATE
+  `;
+  const submittedMembership = await tx.committeeMembership.findUnique({
+    where: { id: membershipId },
+  });
+  if (submittedMembership?.status !== "SUBMITTED") {
+    return { kind: "notSubmitted" };
+  }
 
   // SRS §7.1: Reject if voter is already ACTIVE in another committee.
   if (
@@ -195,15 +231,15 @@ export async function confirmSubmittedMembership(
     }
   }
 
-  const activeCount = await countActiveMembers(
-    submittedMembership.committeeListId,
-    submittedMembership.termId,
-    tx,
-  );
-
-  const effectiveActiveCount = activeCount - (replacementTarget ? 1 : 0);
-
-  if (effectiveActiveCount >= maxSeats) {
+  if (
+    await isCommitteeAtCapacity(
+      submittedMembership.committeeListId,
+      submittedMembership.termId,
+      maxSeats,
+      replacementTarget?.id ?? null,
+      tx,
+    )
+  ) {
     const capacityRejectSubject = await fetchMembershipAuditSubject(tx, {
       voterRecordId: submittedMembership.voterRecordId,
       committeeListId: submittedMembership.committeeListId,

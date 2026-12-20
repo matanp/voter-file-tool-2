@@ -231,7 +231,11 @@ export function AddMemberFlow({
   const setExitField = (patch: Partial<ExitReportInput>) =>
     setExitInput((prev) => ({ ...prev, ...patch }));
 
-  const eligibility = useCandidateEligibility(action.committee, candidate?.VRCNUM ?? null);
+  const eligibility = useCandidateEligibility(
+    action.committee,
+    candidate?.VRCNUM ?? null,
+    action.kind === "replace-member" ? action.memberId : null,
+  );
   const existingMemberIds = useMemo(
     () =>
       new Set(
@@ -384,6 +388,7 @@ export function AddMemberFlow({
           preflight={eligibility.status === "ready" ? eligibility.preflight : null}
           loading={eligibility.status === "loading"}
           error={eligibility.status === "error" ? eligibility.error : null}
+          isReplacement={isReplace}
         />
         {eligibility.status === "error" && (
           <Button type="button" variant="outline" size="sm" onClick={eligibility.retry}>

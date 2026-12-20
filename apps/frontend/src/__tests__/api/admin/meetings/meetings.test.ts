@@ -24,6 +24,7 @@ import {
   getMeetingRecordMock,
   resolvesTo,
   setupEligibilityPass,
+  stubActiveMemberCount,
   stubMembershipRows,
 } from "../../../utils/testUtils";
 import {
@@ -429,10 +430,7 @@ describe("POST /api/admin/meetings/[meetingId]/decisions", () => {
       createMockMembership({ id: MEMBERSHIP_ID, status: "SUBMITTED" }),
       replacementTarget,
     ]);
-    getMembershipMock(prismaMock).count.mockImplementation(async () => {
-      const callCount = getMembershipMock(prismaMock).count.mock.calls.length;
-      return callCount <= 1 ? 2 : 4;
-    });
+    stubActiveMemberCount(prismaMock, 4, replacementTarget.id);
 
     const body = {
       decisions: [{ membershipId: MEMBERSHIP_ID, decision: "confirm" }],
