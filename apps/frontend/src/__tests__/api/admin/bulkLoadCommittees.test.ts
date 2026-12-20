@@ -767,7 +767,7 @@ describe("/api/admin/bulkLoadCommittees", () => {
         response,
         bulkLoadCommitteesErrorSchema,
       );
-      expect(json.success).toBe(false);
+      expect(json).not.toHaveProperty("success");
       expect(json.error).toBe("Invalid request data");
       expect(readFileSyncMock).not.toHaveBeenCalled();
       expect(planRosterImportMock).not.toHaveBeenCalled();
@@ -783,7 +783,7 @@ describe("/api/admin/bulkLoadCommittees", () => {
         response,
         bulkLoadCommitteesErrorSchema,
       );
-      expect(json.success).toBe(false);
+      expect(json).not.toHaveProperty("success");
       expect(json.error).toContain(ARCHIVED_FORMAT);
       expect(json.error).toContain("archived");
       expect(readFileSyncMock).not.toHaveBeenCalled();
@@ -805,7 +805,7 @@ describe("/api/admin/bulkLoadCommittees", () => {
         response,
         bulkLoadCommitteesErrorSchema,
       );
-      expect(json.success).toBe(false);
+      expect(json).not.toHaveProperty("success");
       expect(json.error).toContain("data");
       expect(existsSyncMock).not.toHaveBeenCalled();
       expect(readFileSyncMock).not.toHaveBeenCalled();
@@ -823,19 +823,21 @@ describe("/api/admin/bulkLoadCommittees", () => {
         response,
         bulkLoadCommitteesErrorSchema,
       );
-      expect(json.success).toBe(false);
+      expect(json).not.toHaveProperty("success");
       expect(json.error).toContain(FILE_NAME);
       expect(readFileSyncMock).not.toHaveBeenCalled();
       expect(planRosterImportMock).not.toHaveBeenCalled();
     });
 
-    it("returns 503 when there is no active committee term", async () => {
-      getActiveTermIdMock.mockRejectedValue(new Error("No active term"));
+    it("returns 409 when there is no active committee term", async () => {
+      getActiveTermIdMock.mockRejectedValue(
+        new committeeValidation.NoActiveTermError(),
+      );
       authenticateAdmin();
 
       const response = await POST(importRequest());
 
-      expect(response.status).toBe(503);
+      expect(response.status).toBe(409);
       const json = await parseJsonResponseWith(
         response,
         bulkLoadCommitteesErrorSchema,
@@ -863,7 +865,7 @@ describe("/api/admin/bulkLoadCommittees", () => {
         response,
         bulkLoadCommitteesErrorSchema,
       );
-      expect(json.success).toBe(false);
+      expect(json).not.toHaveProperty("success");
       expect(json.error).toContain("ROCHESTER-1-1");
       expect(json.capacityFailures).toEqual(capacityFailures);
       expect(prismaMock.$transaction).not.toHaveBeenCalled();
@@ -888,7 +890,7 @@ describe("/api/admin/bulkLoadCommittees", () => {
         response,
         bulkLoadCommitteesErrorSchema,
       );
-      expect(json.success).toBe(false);
+      expect(json).not.toHaveProperty("success");
       expect(json.error).toBe(
         "File is not the boe-elected-list format: the header row has 1 tab-separated, 12 comma-separated fields, not the 52 this format expects",
       );
@@ -911,7 +913,7 @@ describe("/api/admin/bulkLoadCommittees", () => {
         response,
         bulkLoadCommitteesErrorSchema,
       );
-      expect(json.error).toBe("Error loading committee lists");
+      expect(json.error).toBe("Internal server error");
       expect(
         prismaMock.committeeUploadDiscrepancy.deleteMany,
       ).not.toHaveBeenCalled();

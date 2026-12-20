@@ -221,18 +221,15 @@ export type BulkLoadCommitteesResponse = z.infer<
 >;
 
 /**
- * Every failure body the endpoint returns. `error` is the one thing they all carry; the
- * guards that reject a request add `success: false`, while the environment and server
- * failures answer with `error` alone. Naming both in one schema keeps a failing assertion
- * about `success` a type error rather than a union narrowing exercise.
+ * Every failure body the endpoint returns: `{ error }`, plus `capacityFailures` when
+ * a roster would overfill committees.
  */
 export const bulkLoadCommitteesErrorSchema = z
   .object({
     error: z.string(),
-    success: z.literal(false).optional(),
     /** Present only on the 422 an apply request gets when the plan would overfill a committee. */
     capacityFailures: plannedCapacityFailureSchema.array().optional(),
-    /** A request-validation 422's per-field messages (`validateRequest`). */
+    /** A request-validation 422's per-field messages (from `readJson`). */
     fieldErrors: fieldErrorsSchema.optional(),
   })
   .strict();

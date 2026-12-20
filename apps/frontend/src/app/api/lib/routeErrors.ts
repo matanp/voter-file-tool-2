@@ -60,18 +60,23 @@ export function validationErrorJson(
 
 /**
  * Reads the request body and parses it with `schema`. A body that isn't JSON
- * throws a 400; one that fails the schema throws a ZodError, which the route
- * wrappers answer with a 422 carrying `fieldErrors`.
+ * throws a 400, unless `options.emptyBody` is given: then a missing or
+ * unreadable body is parsed as that value. A body that fails the schema throws
+ * a ZodError, which the route wrappers answer with a 422 carrying `fieldErrors`.
  */
 export async function readJson<Output>(
   req: Request,
   schema: z.ZodType<Output, z.ZodTypeDef, unknown>,
+  options: { emptyBody?: unknown } = {},
 ): Promise<Output> {
   let body: unknown;
   try {
     body = await req.json();
   } catch {
-    throw new HttpError(400, "The request body isn't valid JSON");
+    if (!("emptyBody" in options)) {
+      throw new HttpError(400, "The request body isn't valid JSON");
+    }
+    body = options.emptyBody;
   }
   return schema.parse(body);
 }

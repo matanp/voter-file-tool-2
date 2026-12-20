@@ -26,65 +26,57 @@ async function getSubmissionsHandler(
   }
   const { meetingId } = await params;
 
-  try {
-    const meeting = await prisma.meetingRecord.findUnique({
-      where: { id: meetingId },
-    });
-    if (!meeting) {
-      return NextResponse.json(
-        { error: "Meeting not found" },
-        { status: 404 },
-      );
-    }
-
-    const activeTermId = await getActiveTermId();
-
-    const submissions = await prisma.committeeMembership.findMany({
-      where: {
-        status: "SUBMITTED",
-        termId: activeTermId,
-      },
-      include: {
-        voterRecord: {
-          select: {
-            VRCNUM: true,
-            firstName: true,
-            lastName: true,
-            middleInitial: true,
-            suffixName: true,
-          },
-        },
-        committeeList: {
-          select: {
-            id: true,
-            cityTown: true,
-            legDistrict: true,
-            electionDistrict: true,
-          },
-        },
-      },
-      orderBy: { submittedAt: "asc" },
-    });
-
-    return NextResponse.json({
-      submissions: submissions.map((s) => ({
-        id: s.id,
-        voterRecordId: s.voterRecordId,
-        voterRecord: s.voterRecord,
-        committeeListId: s.committeeListId,
-        committeeList: s.committeeList,
-        membershipType: s.membershipType,
-        submittedAt: s.submittedAt.toISOString(),
-        submissionMetadata: s.submissionMetadata,
-      })),
-    });
-  } catch (error) {
-    console.error("Error fetching submissions:", error);
+  const meeting = await prisma.meetingRecord.findUnique({
+    where: { id: meetingId },
+  });
+  if (!meeting) {
     return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
+      { error: "Meeting not found" },
+      { status: 404 },
     );
   }
+
+  const activeTermId = await getActiveTermId();
+
+  const submissions = await prisma.committeeMembership.findMany({
+    where: {
+      status: "SUBMITTED",
+      termId: activeTermId,
+    },
+    include: {
+      voterRecord: {
+        select: {
+          VRCNUM: true,
+          firstName: true,
+          lastName: true,
+          middleInitial: true,
+          suffixName: true,
+        },
+      },
+      committeeList: {
+        select: {
+          id: true,
+          cityTown: true,
+          legDistrict: true,
+          electionDistrict: true,
+        },
+      },
+    },
+    orderBy: { submittedAt: "asc" },
+  });
+
+  return NextResponse.json({
+    submissions: submissions.map((s) => ({
+      id: s.id,
+      voterRecordId: s.voterRecordId,
+      voterRecord: s.voterRecord,
+      committeeListId: s.committeeListId,
+      committeeList: s.committeeList,
+      membershipType: s.membershipType,
+      submittedAt: s.submittedAt.toISOString(),
+      submissionMetadata: s.submissionMetadata,
+    })),
+  });
 }
 
 export const GET = withPrivilege(

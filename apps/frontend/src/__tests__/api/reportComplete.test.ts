@@ -160,6 +160,16 @@ describe("POST /api/reportComplete", () => {
     );
   });
 
+  it("answers a payload that fails the schema with a 422 and saves nothing", async () => {
+    const res = await POST(signedRequest({ success: true }));
+
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as { error: string; fieldErrors?: object };
+    expect(body.error).toBe("Invalid request data");
+    expect(body.fieldErrors).toHaveProperty("jobId");
+    expect(prismaMock.report.update).not.toHaveBeenCalled();
+  });
+
   it("saves the report and skips Ably when no key is set", async () => {
     delete process.env.ABLY_API_KEY;
 
