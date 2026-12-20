@@ -21,7 +21,7 @@ Agents push and open PRs on their own; the user merges.
 - **Existing PRs:** before pushing more commits to a branch with a PR, check `gh pr view <N> --json state`. If it's merged or closed, open a new PR instead of pushing to the dead one.
 - **Unpushed commits:** if you stop with local commits that an open PR doesn't include yet, say so plainly.
 
-This doesn't cover the `.scratch` tracker repo: commit to it freely (see "Issue tracker" below), but leave pushing it to the user.
+This doesn't cover the `.scratch` tracker repo: commit to it freely (see "Issue tracker" below), but never push it yourself. The `pre-push` hook pushes it whenever this repo is pushed to `origin`, so your PR pushes carry your tracker commits along.
 
 ## Agent skills
 
@@ -29,7 +29,7 @@ This doesn't cover the `.scratch` tracker repo: commit to it freely (see "Issue 
 
 Issues and specs live as markdown files under `.scratch/<feature-slug>/`: one live, untracked copy shared by every worktree, with its own git repo. See `docs/agents/issue-tracker.md`.
 
-Commit every tracker edit as you make it: `git -C .scratch add <your files> && git -C .scratch commit -m "<effort> NN: <summary>"`. No branch or PR, and don't push (the user's pushes push it). Never check out, restore, stash, reset or clean tracker files you didn't write. Worktree-isolated subagents can't write the tracker; they report ticket changes to the parent session instead.
+Commit every tracker edit as you make it: `git -C .scratch add <your files> && git -C .scratch commit -m "<effort> NN: <summary>"`. No branch or PR, and don't push it: any push of this repo to `origin`, yours or the user's, pushes the tracker too. Never check out, restore, stash, reset or clean tracker files you didn't write. Worktree-isolated subagents can't write the tracker; they report ticket changes to the parent session instead.
 
 ### Triage labels
 
