@@ -14,6 +14,11 @@ if (!process.env.POSTGRES_PRISMA_URL_TEST && process.env.POSTGRES_PRISMA_URL) {
   }
 }
 
+// Without a URL every test is skipped and Jest exits 0, so CI would pass having tested nothing.
+if (process.env.CI && !process.env.POSTGRES_PRISMA_URL_TEST) {
+  throw new Error("POSTGRES_PRISMA_URL_TEST must be set in CI");
+}
+
 if (process.env.POSTGRES_PRISMA_URL_TEST) {
   let parsedTestUrl;
   try {
