@@ -4,7 +4,7 @@ import {
   withPrivilege,
   type SessionWithUser,
 } from "~/app/api/lib/withPrivilege";
-import { PrivilegeLevel, type Prisma } from "@prisma/client";
+import { PrivilegeLevel, type Prisma, type Seat } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { validateRequest } from "~/app/api/lib/validateRequest";
 import {
@@ -32,8 +32,8 @@ type ActiveMembership = Prisma.CommitteeMembershipGetPayload<{
 /**
  * A member as callers below Admin get them: the seat and the voter record,
  * without contact info or date of birth. Leaves out the rest of the membership
- * row, which is Admin-only: submitted contact and notes, petition results, and
- * who submitted or reported what.
+ * row, including submitted contact and notes, petition results, and who
+ * submitted or reported what.
  */
 function membershipBelowAdmin({
   voterRecord,
@@ -45,6 +45,11 @@ function membershipBelowAdmin({
     membershipType,
     seatNumber,
   };
+}
+
+/** A seat as callers below Admin get it: without when its petition outcome was recorded. */
+function seatBelowAdmin({ id, seatNumber, isPetitioned, weight }: Seat) {
+  return { id, seatNumber, isPetitioned, weight };
 }
 
 async function getCommitteeList(req: NextRequest, session: SessionWithUser) {
@@ -154,9 +159,12 @@ async function getCommitteeList(req: NextRequest, session: SessionWithUser) {
     return NextResponse.json(
       {
         ...committee,
-        memberships: hasPrivilegeFor(privilegeLevel, PrivilegeLevel.Admin)
-          ? committee.memberships
-          : committee.memberships.map(membershipBelowAdmin),
+        ...(hasPrivilegeFor(privilegeLevel, PrivilegeLevel.Admin)
+          ? {}
+          : {
+              memberships: committee.memberships.map(membershipBelowAdmin),
+              seats: committee.seats.map(seatBelowAdmin),
+            }),
         maxSeatsPerLted: config.maxSeatsPerLted,
         assemblyDistrict,
         requireAssemblyDistrictMatch: config.requireAssemblyDistrictMatch,

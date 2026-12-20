@@ -15,6 +15,7 @@ import {
   expectAnything,
   createAuthTestSuite,
   resolvesTo,
+  DEFAULT_ACTIVE_TERM_ID,
   type AuthTestConfig,
   type CommitteeListWithMembers,
 } from "../utils/testUtils";
@@ -124,7 +125,7 @@ describe("/api/fetchCommitteeList", () => {
       );
     });
 
-    describe("member fields by role", () => {
+    describe("member and seat fields by role", () => {
       const membership = {
         ...createMockMembership({
           status: "ACTIVE",
@@ -145,45 +146,67 @@ describe("/api/fetchCommitteeList", () => {
           DOB: new Date("1970-01-02"),
         }),
       };
+      const seat = {
+        id: "seat-2",
+        committeeListId: 1,
+        termId: DEFAULT_ACTIVE_TERM_ID,
+        seatNumber: 2,
+        isPetitioned: true,
+        petitionOutcomeRecordedAt: new Date("2024-07-01"),
+        weight: null,
+      };
 
-      async function getMembershipsAs(privilegeLevel: PrivilegeLevel) {
+      async function getFieldsAs(privilegeLevel: PrivilegeLevel) {
         mockRealPrivilegeHierarchy();
         mockAuthSession(createMockSession({ user: { privilegeLevel } }));
         prismaMock.userJurisdiction.findMany.mockResolvedValue([
           jurisdictionRow("Test City", 1),
         ]);
-        prismaMock.committeeList.findUnique.mockResolvedValue(
-          createMockCommittee({ memberships: [membership] }),
-        );
+        const committee = {
+          ...createMockCommittee({ memberships: [membership] }),
+          seats: [seat],
+        };
+        prismaMock.committeeList.findUnique.mockResolvedValue(committee);
         const response = await GET(
           new NextRequest(
             "http://localhost:3000/api/fetchCommitteeList?electionDistrict=1&cityTown=Test%20City&legDistrict=1",
           ),
         );
         expect(response.status).toBe(200);
-        const body = (await response.json()) as { memberships: unknown };
-        return body.memberships;
+        const { memberships, seats } = (await response.json()) as {
+          memberships: unknown;
+          seats: unknown;
+        };
+        return { memberships, seats };
       }
 
-      it("gives a Leader the seat and voter record, without contact, DOB or the rest of the membership", async () => {
-        expect(await getMembershipsAs(PrivilegeLevel.Leader)).toEqual([
-          {
-            voterRecord: {
-              ...membership.voterRecord,
-              email: null,
-              telephone: null,
-              DOB: null,
+      it("gives a Leader members without contact, DOB or the rest of the membership, and seats without the outcome date", async () => {
+        expect(await getFieldsAs(PrivilegeLevel.Leader)).toEqual({
+          memberships: [
+            {
+              voterRecord: {
+                ...membership.voterRecord,
+                email: null,
+                telephone: null,
+                DOB: null,
+              },
+              membershipType: "APPOINTED",
+              seatNumber: 2,
             },
-            membershipType: "APPOINTED",
-            seatNumber: 2,
-          },
-        ]);
+          ],
+          seats: [
+            { id: "seat-2", seatNumber: 2, isPetitioned: true, weight: null },
+          ],
+        });
       });
 
       it.each([PrivilegeLevel.Admin, PrivilegeLevel.Developer])(
-        "gives a %s the whole membership",
+        "gives a %s the whole membership and seat",
         async (privilegeLevel) => {
-          expect(await getMembershipsAs(privilegeLevel)).toEqual([membership]);
+          expect(await getFieldsAs(privilegeLevel)).toEqual({
+            memberships: [membership],
+            seats: [seat],
+          });
         },
       );
     });
