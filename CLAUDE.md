@@ -10,6 +10,19 @@ Before running or adding simulated user tests (`user-stories/`, the `ux-persona`
 
 When driving a browser against production or a Vercel preview, open every new tab's first URL with `?qa_agent=1` (e.g. `https://opensourcepolitics.online/?qa_agent=1`). The flag tags that tab's PostHog events so the project's test-account filter drops them from analytics. It sticks to the tab across navigations, so you don't need it on every URL, only the first one in each new tab.
 
+## Pushing and PRs
+
+Agents push and open PRs on their own; the user merges.
+
+- **When:** once the work is committed and the checks relevant to the change pass (the affected tests, plus typecheck/lint), push the feature branch and open a PR without asking. Don't ask for confirmation first.
+- **Draft or ready:** open a normal PR when the work is finished. Open a draft only when something known is left (a failing or skipped test, a deferred piece), and say what in the PR body.
+- **Merging:** never merge unless the current request explicitly says to merge that PR.
+- **Never push to `main`.** Use `--force-with-lease` only on your own feature branch.
+- **Existing PRs:** before pushing more commits to a branch with a PR, check `gh pr view <N> --json state`. If it's merged or closed, open a new PR instead of pushing to the dead one.
+- **Unpushed commits:** if you stop with local commits that an open PR doesn't include yet, say so plainly.
+
+This doesn't cover the `.scratch` tracker repo: commit to it freely (see "Issue tracker" below), but leave pushing it to the user.
+
 ## Agent skills
 
 ### Issue tracker
