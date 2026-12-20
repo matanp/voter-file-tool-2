@@ -134,11 +134,12 @@ async function bulkDecisionsHandler(
         }
 
         if (decision === "confirm") {
+          const replacing = await findReplacedMembershipId(membershipId, tx);
           const eligibility = await validateEligibility(
             membership.voterRecordId,
             membership.committeeListId,
             membership.termId,
-            await findReplacedMembershipId(membershipId, tx),
+            replacing,
           );
           if (eligibility.validationError) {
             decisionResults.push({
@@ -165,6 +166,7 @@ async function bulkDecisionsHandler(
             ...(await runDecision(tx, () =>
               confirmSubmittedMembership(tx, {
                 membershipId,
+                replacing,
                 meetingRecordId: meetingId,
                 actor,
                 maxSeats,

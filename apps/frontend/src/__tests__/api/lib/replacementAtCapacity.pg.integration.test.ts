@@ -9,6 +9,7 @@
  */
 import { PrivilegeLevel, type PrismaClient } from "@prisma/client";
 import type { NextRequest } from "next/server";
+import type * as MembershipExit from "~/app/api/lib/membershipExit";
 import type * as Confirmation from "~/app/api/lib/membershipConfirmation";
 import type { GET as EligibilityGet } from "~/app/api/committee/eligibility/route";
 import type { POST as RequestAddPost } from "~/app/api/committee/requestAdd/route";
@@ -44,6 +45,7 @@ function jsonRequest(body: unknown): NextRequest {
 describePg("Replacing a member on a full committee (PostgreSQL)", () => {
   let prisma: PrismaClient;
   let confirmation: typeof Confirmation;
+  let exits: typeof MembershipExit;
   let eligibilityGet: typeof EligibilityGet;
   let requestAddPost: typeof RequestAddPost;
   let handleRequestPost: typeof HandleRequestPost;
@@ -53,6 +55,7 @@ describePg("Replacing a member on a full committee (PostgreSQL)", () => {
   beforeAll(async () => {
     prisma = (await import("~/lib/prisma")).default;
     confirmation = await import("~/app/api/lib/membershipConfirmation");
+    exits = await import("~/app/api/lib/membershipExit");
     ({ GET: eligibilityGet } = await import("~/app/api/committee/eligibility/route"));
     ({ POST: requestAddPost } = await import("~/app/api/committee/requestAdd/route"));
     ({ POST: handleRequestPost } = await import(
@@ -215,6 +218,7 @@ describePg("Replacing a member on a full committee (PostgreSQL)", () => {
     const { id: membershipId } = await row(CANDIDATE);
     const params = {
       membershipId,
+      replacing: (await row(OUTGOING)).id,
       meetingRecordId,
       actor: { userId: ADMIN_ID, userRole: PrivilegeLevel.Admin },
       maxSeats: 4,
@@ -240,6 +244,32 @@ describePg("Replacing a member on a full committee (PostgreSQL)", () => {
     expect(await second).toEqual({ kind: "notSubmitted" });
     expect(await row(CANDIDATE)).toMatchObject({ status: "ACTIVE", seatNumber: 2 });
     expect(await activeVoters()).toHaveLength(4);
+  });
+
+  it("an accept whose exit report is rejected after its eligibility check leaves the candidate pending", async () => {
+    expect((await submit(true)).status).toBe(201);
+    const { id: membershipId } = await row(CANDIDATE);
+
+    let accept: Promise<Response> | undefined;
+    await prisma.$transaction(
+      async (tx) => {
+        // Holds the committee, so the accept passes eligibility and then waits.
+        await tx.$queryRaw`SELECT id FROM "CommitteeList" WHERE id = ${committeeListId} FOR UPDATE`;
+        accept = handleRequestPost(
+          jsonRequest({ membershipId, acceptOrReject: "accept", meetingRecordId }),
+        ) as Promise<Response>;
+        await waitForLockWaiter();
+        await tx.committeeMembership.update({
+          where: { replacementMembershipId: membershipId },
+          data: { ...exits.CLEARED_EXIT_REPORT_FIELDS, ...exits.CLEARED_EXIT_FIELDS },
+        });
+      },
+      { timeout: 15_000 },
+    );
+
+    expect((await accept)?.status).toBe(409);
+    expect((await row(CANDIDATE)).status).toBe("SUBMITTED");
+    expect(await activeVoters()).toEqual(SEATED);
   });
 
   /** Until another backend of this database is waiting on a lock. */

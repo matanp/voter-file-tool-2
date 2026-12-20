@@ -64,6 +64,13 @@ export type ConfirmMembershipActor = {
 
 export type ConfirmSubmittedMembershipParams = {
   membershipId: string;
+  /**
+   * The membership the caller's eligibility check took the candidate to
+   * replace (`findReplacedMembershipId`), or null for a plain add. If the
+   * pairing is different by the time the locks are held, the accept throws
+   * `PairedExitReportChanged`.
+   */
+  replacing: string | null;
   meetingRecordId: string;
   actor: ConfirmMembershipActor;
   maxSeats: number;
@@ -151,6 +158,7 @@ export async function confirmSubmittedMembership(
 ): Promise<ConfirmSubmittedMembershipResult> {
   const {
     membershipId,
+    replacing,
     meetingRecordId,
     actor,
     maxSeats,
@@ -214,6 +222,12 @@ export async function confirmSubmittedMembership(
   const replacementTarget = await tx.committeeMembership.findUnique({
     where: { replacementMembershipId: submittedMembership.id },
   });
+  // The exit report was rejected, confirmed or re-paired since the eligibility
+  // check. Going on as a plain add would hit the capacity reject below on a
+  // full committee and end a candidate who should stay pending.
+  if ((replacementTarget?.id ?? null) !== replacing) {
+    throw new PairedExitReportChanged();
+  }
   let replacementExit: ReturnType<typeof reportedExit> | null = null;
   if (replacementTarget) {
     if (
