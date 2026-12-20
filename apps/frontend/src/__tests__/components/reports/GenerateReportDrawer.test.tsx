@@ -256,6 +256,59 @@ describe("on /reports", () => {
     expect(document.body).toHaveFocus();
   });
 
+  it.each([
+    ["fails", () => fetchJsonResponse({}, 500)],
+    ["comes back empty", () => fetchJsonResponse(hubData())],
+  ])(
+    "leaves focus alone on a later refill when the reload after queuing %s",
+    async (_, firstList) => {
+      let listCalls = 0;
+      installFetchMock(async (input) => {
+        const url = new URL(input as string, "http://localhost");
+        switch (url.pathname) {
+          case "/api/reports/formOptions":
+            return fetchJsonResponse(ADMIN_FORM);
+          case "/api/generateReport":
+            return fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 });
+          case "/api/reports/status":
+            return fetchJsonResponse({ signature: "new-job|0" });
+          case "/api/reports":
+            listCalls++;
+            return listCalls === 1
+              ? firstList()
+              : fetchJsonResponse(
+                  hubData({
+                    pinned: [NEW_JOB],
+                    jobsSignature: "new-job|0",
+                    counts: { total: 1, running: 1, failed: 0 },
+                  }),
+                );
+          default:
+            return new Promise<FetchJsonResponse>(() => undefined);
+        }
+      });
+      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+      const dialog = await pick("New report", /^Committee Roster/);
+      await userEvent.click(
+        await within(dialog).findByRole("button", { name: "Generate Report" }),
+      );
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      await waitFor(() => expect(listCalls).toBe(1));
+      expect(
+        screen.queryByRole("list", { name: "Reports" }),
+      ).not.toBeInTheDocument();
+      // The user clicks away from the page's buttons.
+      (document.activeElement as HTMLElement).blur();
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      await screen.findByRole("list", { name: "Reports" });
+      expect(document.body).toHaveFocus();
+    },
+  );
+
   it("goes back to All from a filter that doesn't show running jobs", async () => {
     window.history.replaceState(null, "", "/reports?filter=public");
     const { listQueries } = serve();
