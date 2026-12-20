@@ -37,7 +37,16 @@ const loadTracker = () =>
   import("~/app/components/ReportStatusTracker").then(
     (m) => m.ReportStatusTracker,
   );
-const ReportStatusTracker = dynamic(loadTracker, { ssr: false });
+// Without it the job still runs and /reports still polls, so a failed load
+// mustn't take the page down.
+const ReportStatusTracker = dynamic(
+  () => loadTracker().catch((): typeof NoTracker => NoTracker),
+  { ssr: false },
+);
+function NoTracker(_props: React.ComponentProps<TrackerComponent>) {
+  return null;
+}
+type TrackerComponent = Awaited<ReturnType<typeof loadTracker>>;
 
 /** Longer than a plain success toast: there's a link in it to reach. */
 const TOAST_WITH_LINK_MS = 10_000;
@@ -90,7 +99,12 @@ export function GenerateReportDrawer({
   const openRequest = useRef(request);
   useEffect(() => {
     openRequest.current = request;
+    // Gone with the page: a late answer mustn't act on the next one.
+    return () => {
+      openRequest.current = null;
+    };
   });
+  const start = useRef<HTMLDivElement>(null);
   const justQueued = useRef(false);
   const open = request !== null;
   useEffect(() => {
@@ -117,6 +131,15 @@ export function GenerateReportDrawer({
     onQueued?.(wasOpen);
   };
 
+  const handleFailed = (from: ReportDrawerRequest, message: string) => {
+    if (openRequest.current === from) return; // The form shows it.
+    toast({
+      title: "Couldn't generate the report",
+      description: message,
+      variant: "destructive",
+    });
+  };
+
   const settle = (reportId: string) => {
     setRunning((prev) => prev.filter((r) => r.reportId !== reportId));
     onSettled?.();
@@ -131,6 +154,12 @@ export function GenerateReportDrawer({
         description={
           current ? SCOPE_REPORT_UI[current.type].gridDescription : null
         }
+        // Focus starts above the form and stays put while it loads, so the
+        // next Tab goes to the first field.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          start.current?.focus();
+        }}
         onCloseAutoFocus={(event) => {
           const queued = justQueued.current;
           justQueued.current = false;
@@ -147,9 +176,11 @@ export function GenerateReportDrawer({
         {current && (
           <DrawerContent
             key={shown?.generation}
+            startRef={start}
             request={current}
             formData={formData}
             onQueued={(report) => handleQueued(current, report)}
+            onFailed={(message) => handleFailed(current, message)}
             onClose={onClose}
           />
         )}
@@ -207,23 +238,23 @@ function OpenReportAction({ report }: { report: TrackedReport }) {
 }
 
 function DrawerContent({
+  startRef,
   request,
   formData: { state, reload },
   onQueued,
+  onFailed,
   onClose,
 }: {
+  startRef: React.RefObject<HTMLDivElement | null>;
   request: ReportDrawerRequest;
   formData: ReturnType<typeof useReportFormData>;
   onQueued: (report: QueuedReport) => void;
+  onFailed: (message: string) => void;
   onClose: () => void;
 }) {
-  // Focus lands here when the drawer opens and stays put while the form loads,
-  // so the next Tab goes to the form's first field.
-  const start = useRef<HTMLDivElement>(null);
-  useEffect(() => start.current?.focus(), []);
   const retry = () => {
     // Its button goes away while loading.
-    start.current?.focus();
+    startRef.current?.focus();
     reload();
   };
 
@@ -276,6 +307,7 @@ function DrawerContent({
         userPrivilegeLevel={state.data.privilegeLevel}
         initialScope={request.scope}
         onQueued={onQueued}
+        onFailed={onFailed}
         onCancel={onClose}
       />
     );
@@ -283,7 +315,7 @@ function DrawerContent({
 
   return (
     <div
-      ref={start}
+      ref={startRef}
       tabIndex={-1}
       className="flex min-h-0 flex-1 flex-col outline-none"
     >

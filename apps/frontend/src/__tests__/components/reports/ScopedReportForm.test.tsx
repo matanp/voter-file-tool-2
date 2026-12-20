@@ -683,13 +683,18 @@ describe("ScopedReportForm initial scope", () => {
       { cityTown: "BRIGHTON" },
     ],
     [
+      "their first in that town when only a town is given",
+      { cityTown: "ROCHESTER", legDistrict: null },
+      { cityTown: "ROCHESTER", legDistrict: 22 },
+    ],
+    [
       "their first assignment when none covers it",
       { cityTown: "GREECE", legDistrict: 50 },
-      { cityTown: "ROCHESTER", legDistrict: 22 },
+      { cityTown: "BRIGHTON" },
     ],
   ])("starts a Leader on %s", async (_case, initialScope, expected) => {
     renderWithActingPrivilege(PrivilegeLevel.Leader, "committeeRoster", {
-      leaderAssignments: [ROCHESTER_LD_22, ROCHESTER_LD_23, BRIGHTON_TOWN_WIDE],
+      leaderAssignments: [BRIGHTON_TOWN_WIDE, ROCHESTER_LD_22, ROCHESTER_LD_23],
       initialScope,
     });
 
