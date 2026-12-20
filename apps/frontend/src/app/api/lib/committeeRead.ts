@@ -1,12 +1,9 @@
 /**
- * Single-committee read helpers shared by `GET /api/fetchCommitteeList`
- * (retired in plan §11) and `GET /api/committee/[committeeListId]/detail`.
- *
- * Both routes load one CommitteeList with its ACTIVE memberships and seats,
- * gate Leaders on jurisdiction (SRS 3.1), and compute the SRS 2.7
- * designation-weight summary from the loaded rows. Keeping the three pieces
- * here means the detail route composes the same data `fetchCommitteeList`
- * returns today rather than a parallel copy.
+ * Single-committee read helpers for the detail read model
+ * (`committeeDetail.ts`): load one CommitteeList with its ACTIVE memberships
+ * and seats, gate Leaders on jurisdiction (SRS 3.1), and compute the SRS 2.7
+ * designation-weight summary from the loaded rows. `canAccessCommittee` also
+ * gates Resignation Letters (`resignationLetterAccess.ts`).
  *
  * Also holds the member contact policy (`canSeeMemberContact`), which the
  * roster route shares.
@@ -24,7 +21,7 @@ import type { DesignationWeightSummary } from "~/lib/validations/committee";
 
 /**
  * SRS 1.2 / 1.4 — ACTIVE memberships (with voter data) and seats in seat order.
- * Both routes pass this as `include` so their payload types stay narrow.
+ * Passed as `include` so the payload type stays narrow.
  */
 export function activeCommitteeInclude(termId: string) {
   return {

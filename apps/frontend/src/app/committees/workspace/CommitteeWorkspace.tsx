@@ -1,9 +1,8 @@
 "use client";
 /**
- * Committee Operations Workspace (plan §6), rendered by `committees/page.tsx`
- * when `COMMITTEES_WORKSPACE=1`. Owns only: filters, the selected committee
- * id, the selected tab, the open action (the action drawer, plan §8), and
- * loading/error coordination.
+ * Committee Operations Workspace (plan §6), rendered by `committees/page.tsx`.
+ * Owns only: filters, the selected committee id, the selected tab, the open
+ * action (the action drawer, plan §8), and loading/error coordination.
  *
  * URL is the source of truth for `committee`, `tab`, `town`, and `ld`:
  * - committee selection pushes a history entry (back/forward moves between

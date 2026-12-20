@@ -41,10 +41,9 @@ Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh`
 
 ## Run
 
-1. Start the server in the background. `--workspace` sets `COMMITTEES_WORKSPACE=1`, which production
-   uses; without it the helper forces the flag off and you get the legacy `/committees` page.
+1. Start the server in the background.
    ```bash
-   .claude/skills/run-frontend/serve.sh --workspace        # run_in_background
+   .claude/skills/run-frontend/serve.sh        # run_in_background
    curl -s -o /dev/null -w "%{http_code}\n" --retry 15 --retry-connrefused --retry-delay 2 --max-time 180 http://localhost:3000/
    ```
    `serve.sh` exits if the port is taken (often another worktree's `next dev`); then add `--port 3100`

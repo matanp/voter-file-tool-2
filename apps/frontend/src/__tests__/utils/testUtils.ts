@@ -858,39 +858,7 @@ export const expectErrorResponse = async (
 
 // Prisma query object helpers
 
-/**
- * Expected args for `prisma.committeeList.findUnique` in the fetchCommitteeList route (SRS 1.2).
- * Returns active memberships with voterRecord included.
- */
-export const createCommitteeFindUniqueArgs = (
-  overrides: {
-    cityTown?: string;
-    legDistrict?: number;
-    electionDistrict?: number;
-    termId?: string;
-  } = {},
-) => {
-  const termId = overrides.termId ?? DEFAULT_ACTIVE_TERM_ID;
-  return {
-    where: {
-      cityTown_legDistrict_electionDistrict_termId: {
-        cityTown: overrides.cityTown ?? "Test City",
-        legDistrict: overrides.legDistrict ?? 1,
-        electionDistrict: overrides.electionDistrict ?? 1,
-        termId,
-      },
-    },
-    include: {
-      memberships: {
-        where: { status: "ACTIVE", termId },
-        include: { voterRecord: true },
-      },
-      seats: { orderBy: { seatNumber: "asc" } },
-    },
-  };
-};
-
-/** Where clause only, for routes that don't use include (e.g. remove). */
+/** `prisma.committeeList.findUnique` args with only the term included (e.g. remove). */
 export const createCommitteeFindUniqueWhereArgs = (
   overrides: {
     cityTown?: string;
