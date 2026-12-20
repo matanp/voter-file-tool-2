@@ -226,14 +226,21 @@ async function reviewEligibilityFlagHandler(
         seatNumber: flag.membership.seatNumber,
       });
 
-      const exitResult = await writeMembershipExit(tx, flag.membership, {
-        status: "REMOVED",
-        at: now,
-        resignationDateReceived: null,
-        resignationMethod: null,
-        removalReason,
-        removalNotes: removalNotes ?? null,
-      });
+      // The exit resolves the member's other pending flags; this one is
+      // recorded as CONFIRMED below.
+      const exitResult = await writeMembershipExit(
+        tx,
+        flag.membership,
+        {
+          status: "REMOVED",
+          at: now,
+          resignationDateReceived: null,
+          resignationMethod: null,
+          removalReason,
+          removalNotes: removalNotes ?? null,
+        },
+        { decidingFlagId: flag.id },
+      );
       if (exitResult.kind !== "written") {
         return { kind: "membershipChanged" as const };
       }
