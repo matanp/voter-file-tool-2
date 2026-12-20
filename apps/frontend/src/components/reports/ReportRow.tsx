@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { ReportType } from "@prisma/client";
+import type { ScopeReportType } from "@voter-file-tool/shared-validators";
 import {
   Download,
   ExternalLink,
@@ -29,7 +30,7 @@ import { cn } from "~/lib/utils";
 import type { HubReport } from "~/lib/reportsHub";
 import { RenameField } from "./RenameField";
 import { formatReportType } from "./reportUtils";
-import { reportFormHref } from "./reportTypeLinks";
+import { reportForm } from "./reportTypeLinks";
 
 /**
  * Drops the " - November 18, 2026" the report forms append to default
@@ -94,6 +95,8 @@ export type RowHandlers = {
   onRenameCancel: () => void;
   onDelete: (report: HubReport, trigger: HTMLButtonElement | null) => void;
   onTogglePublic: (report: HubReport) => void;
+  /** Opens the drawer on a failed report's form. */
+  onTryAgain: (type: ScopeReportType, trigger: HTMLButtonElement) => void;
 };
 
 function trackOpened(report: HubReport, via: "download" | "view") {
@@ -220,8 +223,15 @@ export function ReportRow({
       };
   const FileIcon = opensInTab ? ExternalLink : Download;
   const fileAction = opensInTab ? "Open" : "Download";
-  const retryHref =
-    report.status === "FAILED" ? reportFormHref(report.reportType) : null;
+  const retryForm =
+    report.status === "FAILED" ? reportForm(report.reportType) : null;
+  const retryLabel = `Try again: open the ${typeLabel} form`;
+  const retryContent = (
+    <>
+      <RotateCw className="h-3.5 w-3.5 md:mr-1.5" aria-hidden />
+      <span className="max-md:hidden">Try again</span>
+    </>
+  );
 
   const items = rowMenuItems(report, { opensInTab, canTogglePublic, handlers });
 
@@ -355,19 +365,27 @@ export function ReportRow({
                   <span className="max-md:hidden">{fileAction}</span>
                 </a>
               </Button>
-            ) : retryHref ? (
+            ) : retryForm?.kind === "drawer" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className={ROW_BUTTON}
+                aria-label={retryLabel}
+                onClick={(event) =>
+                  handlers.onTryAgain(retryForm.type, event.currentTarget)
+                }
+              >
+                {retryContent}
+              </Button>
+            ) : retryForm ? (
               <Button
                 asChild
                 variant="outline"
                 size="sm"
                 className={ROW_BUTTON}
               >
-                <Link
-                  href={retryHref}
-                  aria-label={`Try again: open the ${typeLabel} form`}
-                >
-                  <RotateCw className="h-3.5 w-3.5 md:mr-1.5" aria-hidden />
-                  <span className="max-md:hidden">Try again</span>
+                <Link href={retryForm.href} aria-label={retryLabel}>
+                  {retryContent}
                 </Link>
               </Button>
             ) : (

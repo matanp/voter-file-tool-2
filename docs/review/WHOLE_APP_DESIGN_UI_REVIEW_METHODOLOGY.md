@@ -38,7 +38,7 @@ pnpm review:scans design-ui
 | Committees | `/committees` | Committee selector, roster, member cards, forms |
 | Committee Requests | `/committees/requests` | Pending request list, request detail |
 | Reports Hub | `/reports` | Report jobs grid, report cards, public/my-reports |
-| Scoped reports | `/sign-in-sheet-reports` · `/committee-roster-reports` · `/changes-reports` · `/vacancy-reports` · `/petition-outcomes-reports` | ScopedReportPageShell + ScopedReportForm |
+| Scoped reports | `/sign-in-sheet-reports` · `/committee-roster-reports` · `/changes-reports` · `/vacancy-reports` · `/petition-outcomes-reports` | GenerateReportDrawer + ScopedReportForm (redirect to `/reports?new=`) |
 | Committee Reports (XLSX) | `/committee-reports` | Field configuration form |
 | Designation Weight | `/weight-summary-reports` | Report page |
 | Petition Outcomes | `/petition-outcomes-reports` | Report page |

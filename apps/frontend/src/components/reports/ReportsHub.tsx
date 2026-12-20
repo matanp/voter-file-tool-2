@@ -10,7 +10,14 @@ import {
 } from "react";
 import { useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
-import { AlertCircle, ChevronLeft, ChevronRight, FileText } from "lucide-react";
+import type { ScopeReportType } from "@voter-file-tool/shared-validators";
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Plus,
+} from "lucide-react";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Button } from "~/components/ui/button";
 import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
@@ -30,8 +37,10 @@ import type {
 } from "~/lib/reportsHub";
 import { DeleteReportDialog } from "./DeleteReportDialog";
 import { FirstReport } from "./FirstReport";
+import { GenerateReportDrawer } from "./GenerateReportDrawer";
 import { NewReportMenu } from "./NewReportMenu";
 import { ReportRow, reportDisplayTitle, type RowHandlers } from "./ReportRow";
+import { useReportDrawerWithUrl } from "./useReportDrawer";
 import { useReportEdits } from "./useReportEdits";
 
 const FILTER_LABELS: Record<ReportsHubFilter, string> = {
@@ -244,6 +253,22 @@ export function ReportsHub({
     onChange: () => void reload(),
   });
 
+  const drawer = useReportDrawerWithUrl();
+  // The header's New report, or FirstReport's while the list is empty.
+  const newReportRef = useRef<HTMLButtonElement>(null);
+  const showNewJob = (drawerWasOpen: boolean) => {
+    const shown = current.current;
+    const pinsJobs = shown.filter === "all" || shown.filter === "mine";
+    // Running jobs are pinned on the first page of All and Mine; go there,
+    // unless the user had moved on from the drawer.
+    if (!drawerWasOpen || (pinsJobs && shown.page === 1)) void reload();
+    else navigate(pinsJobs ? shown.filter : "all", 1);
+  };
+  const openDrawer = (
+    type: ScopeReportType,
+    trigger: HTMLButtonElement | null,
+  ) => drawer.open(type, { returnFocusTo: trigger });
+
   const togglePublic = async (report: HubReport) => {
     try {
       await edits.save(report.id, { public: !report.public });
@@ -314,6 +339,7 @@ export function ReportsHub({
     onRenameCancel: () => setRenaming(null),
     onDelete: (report, trigger) => setDialog({ open: true, report, trigger }),
     onTogglePublic: (report) => void togglePublic(report),
+    onTryAgain: openDrawer,
   };
   const closeDialog = (open: boolean) => {
     if (!open) setDialog((d) => d && { ...d, open: false });
@@ -369,7 +395,18 @@ export function ReportsHub({
               ]
         }
         // `FirstReport` has its own, next to the report types.
-        actions={noReports && !error ? null : <NewReportMenu />}
+        actions={
+          noReports && !error ? null : (
+            <NewReportMenu
+              fullPageLinks
+              triggerRef={newReportRef}
+              onPick={openDrawer}
+            >
+              <Plus className="mr-1 h-4 w-4" aria-hidden />
+              New report
+            </NewReportMenu>
+          )
+        }
       />
       {!noReports && (
         <div className="border-b px-4 py-2">
@@ -420,7 +457,7 @@ export function ReportsHub({
             Try again in a moment.
           </StatusPanel>
         ) : noReports ? (
-          <FirstReport />
+          <FirstReport triggerRef={newReportRef} onPick={openDrawer} />
         ) : rows.length === 0 ? (
           <StatusPanel
             size="section"
@@ -501,6 +538,13 @@ export function ReportsHub({
         </nav>
       )}
 
+      <GenerateReportDrawer
+        request={drawer.request}
+        onClose={drawer.close}
+        onQueued={showNewJob}
+        onSettled={() => void reload()}
+        fallbackFocus={() => newReportRef.current}
+      />
       <DeleteReportDialog
         report={dialog?.report ?? null}
         open={dialog?.open ?? false}
