@@ -49,7 +49,7 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 ## PRs, reviews and QA
 
 - **`PR:` line.** When you open a PR for a ticket, add `PR: #N` on its own line under `Status:`, and commit it in
-  `.scratch`. More PRs go on the same line: `PR: #206, #209`. `whois` and `/wrap-up` read it to link the ticket
+  `.scratch`. More PRs go on the same line: `PR: #206, #209`. `herdr-whois` and `/wrap-up` read it to link the ticket
   to its PRs.
 - **`## Reviews and QA`.** Every review or QA event adds one line to this section of the ticket, newest last.
   The session that ran the review or QA writes the line when it finishes, and commits it:
@@ -65,7 +65,7 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   (the first 8 characters of `$CLAUDE_CODE_SESSION_ID`), the outcome, then free text.
   - **Outcome** is exactly one of `pass`, `fix(build)` (the code needs changes), `fix(spec)` (the ticket itself is
     wrong or ambiguous) or `escalate` (needs the user's decision). Scripts read the newest one
-    (`whois --outcome <effort>/NN`), so put nothing else in that field.
+    (`herdr-whois --outcome <effort>/NN`), so put nothing else in that field.
   - **Always include the SHA**, so a reader can tell whether the review still covers the PR's head.
   - **Use the session id, not the pane**: `claude -r <id>` can reopen a session; a pane id means nothing later.
   - **One line per event.** Put full findings in a results file or the ticket's `## Comments`, and link to them.
@@ -74,8 +74,8 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - **PR with no ticket:** post the same line as a PR comment, `gh pr comment <n> --body '<line>'`.
 - **Built-in `/code-review` can't write the line itself**, so whoever runs it does. Our own review and QA skills
   write it themselves.
-- **Find a ticket's or PR's sessions** with `whois <effort>/NN`, `whois <PR>` or `whois <branch>` (herdr-tooling).
-  `whois --audit --session <id>` lists a session's reviews that have no line yet.
+- **Find a ticket's or PR's sessions** with `herdr-whois <effort>/NN`, `herdr-whois <PR>` or `herdr-whois <branch>` (herdr-tooling).
+  `herdr-whois --audit --session <id>` lists a session's reviews that have no line yet.
 
 ## When a skill says "publish to the issue tracker"
 
