@@ -142,6 +142,10 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   editingIdRef.current = editingId;
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const modeToggleRef = useRef<HTMLButtonElement>(null);
+  // The Search button, when it was clicked with the editor open. Focusing it at once would add
+  // typed text as a chip before the submit handler sees it.
+  const focusOnSearch = useRef<HTMLElement | null>(null);
   const asSheet = !useIsDesktop();
   const { addRowReplacingEmpty, dropEmptyRows, removeSearchRow } = searchState;
   const { whenRowsSettled, settleThen, commitThen } =
@@ -207,6 +211,8 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // advanced, but never filter a simple search.
   const submitRows = useCallback(
     async (filteredRows: SearchField[]) => {
+      focusOnSearch.current?.focus();
+      focusOnSearch.current = null;
       setEditingId(null);
       await handleSubmit(
         submitSearchWithContext(
@@ -280,7 +286,11 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // Carry the name across the switch, including one typed in the editor this click closed.
   const handleModeChange = useCallback(
     (next: SearchMode) => {
-      commitThen(() => applyModeChangeRef.current(next, searchRowsRef.current));
+      commitThen(() => {
+        // The closing editor may still have the focus.
+        modeToggleRef.current?.focus();
+        applyModeChangeRef.current(next, searchRowsRef.current);
+      });
     },
     [commitThen],
   );
@@ -321,7 +331,13 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     <div>
       <form
         ref={formRef}
-        onSubmit={handleFormSubmit}
+        onSubmit={(event) => {
+          // Enter in the editor submits without a submitter, and focus returns to the chip.
+          focusOnSearch.current = editingIdRef.current
+            ? ((event.nativeEvent as SubmitEvent).submitter ?? null)
+            : null;
+          handleFormSubmit(event);
+        }}
         onMouseDown={keepPendingChipFocus}
         // Both modes fit on one line from sm up: the inputs or chips, Search, then the mode link.
         className={
@@ -405,7 +421,11 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
         )}
 
         <div className="flex items-center sm:min-h-9">
-          <ModeToggle mode={mode} onModeChange={handleModeChange} />
+          <ModeToggle
+            ref={modeToggleRef}
+            mode={mode}
+            onModeChange={handleModeChange}
+          />
         </div>
       </form>
 
@@ -424,10 +444,12 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
 
 /** Link that switches record search between the name box and the criteria builder. */
 const ModeToggle: React.FC<{
+  ref: React.Ref<HTMLButtonElement>;
   mode: SearchMode;
   onModeChange: (mode: SearchMode) => void;
-}> = ({ mode, onModeChange }) => (
+}> = ({ ref, mode, onModeChange }) => (
   <button
+    ref={ref}
     type="button"
     className="rounded-sm text-sm text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
     onClick={() => onModeChange(mode === "simple" ? "advanced" : "simple")}

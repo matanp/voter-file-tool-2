@@ -5,6 +5,7 @@
 import React from "react";
 import {
   act,
+  createEvent,
   screen,
   fireEvent,
   waitFor,
@@ -51,6 +52,23 @@ const noEditor = () =>
   expect(
     screen.queryByRole("dialog", { name: "Filter" }),
   ).not.toBeInTheDocument();
+
+/** The editor hands focus back on a timer after it closes. */
+const afterCloseFocus = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+/** A tap: a browser sends the mouse events, focus change included, only after the finger lifts. */
+const tap = (target: HTMLElement) => {
+  for (const name of ["pointerDown", "pointerUp"] as const) {
+    const event = createEvent[name](target);
+    // jsdom drops it from the event's init, which would make this a mouse press.
+    Object.defineProperty(event, "pointerType", { value: "touch" });
+    fireEvent(target, event);
+  }
+  if (fireEvent.mouseDown(target)) act(() => target.focus());
+  fireEvent.mouseUp(target);
+  fireEvent.click(target);
+};
 
 /** Adds a Name filter with a first name, closed with Done. */
 const addFirstNameFilter = async (
@@ -275,26 +293,51 @@ describe("VoterRecordSearch criteria builder", () => {
       },
     );
 
-    it("keeps typed text and opens the filter whose chip is pressed", async () => {
+    it("closes the editor on a click on the form's blank space", async () => {
       const { user } = renderSearch();
-      await addFirstNameFilter(user, "John");
-      const editor = await addFilter(user, "Voter ID");
+      const editor = await addFilter(user, "Name");
       await user.type(
-        within(editor).getByPlaceholderText("Enter Voter ID(s)"),
-        "12",
+        within(editor).getByPlaceholderText("Enter First Name(s)"),
+        "Jane",
       );
 
-      await user.click(
-        screen.getByRole("button", { name: "Edit filter First name: John" }),
-      );
+      await user.click(screen.getByRole("search"));
 
-      await waitFor(() =>
-        expect(
-          screen.getByPlaceholderText("Enter First Name(s)"),
-        ).toBeVisible(),
-      );
-      expect(filterChips()[1]).toHaveTextContent("Voter ID: 12");
+      await waitFor(noEditor);
+      expect(filterChips()[0]).toHaveTextContent("First name: Jane");
     });
+
+    it.each(["mouse", "touch"])(
+      "switches filters on one %s press, keeping typed text",
+      async (pointer) => {
+        const { user } = renderSearch();
+        await addFirstNameFilter(user, "John");
+        const editor = await addFilter(user, "Voter ID");
+        const input = within(editor).getByPlaceholderText("Enter Voter ID(s)");
+        await user.type(input, "12");
+
+        const chip = screen.getByRole("button", {
+          name: "Edit filter First name: John",
+        });
+        if (pointer === "touch") tap(chip);
+        else {
+          await user.pointer({ keys: "[MouseLeft>]", target: chip });
+          expect(input).toHaveFocus();
+          await user.pointer({ keys: "[/MouseLeft]", target: chip });
+        }
+
+        const firstName = await screen.findByPlaceholderText(
+          "Enter First Name(s)",
+        );
+        expect(filterEditor()).toContainElement(firstName);
+        await waitFor(() =>
+          expect(filterEditor()).toContainElement(
+            document.activeElement as HTMLElement,
+          ),
+        );
+        expect(filterChips()[1]).toHaveTextContent("Voter ID: 12");
+      },
+    );
 
     it("removes another filter while text is typed in the editor", async () => {
       const { user } = renderSearch();
@@ -305,9 +348,13 @@ describe("VoterRecordSearch criteria builder", () => {
         "12",
       );
 
-      await user.click(
-        screen.getByRole("button", { name: "Remove filter First name: John" }),
-      );
+      const remove = screen.getByRole("button", {
+        name: "Remove filter First name: John",
+      });
+      await user.pointer({ keys: "[MouseLeft>]", target: remove });
+      // Not added on mousedown, which could move the × from under the pointer.
+      expect(filterChips()[1]).not.toHaveTextContent("12");
+      await user.pointer({ keys: "[/MouseLeft]", target: remove });
 
       await waitFor(noEditor);
       expect(filterChips()).toHaveLength(1);
@@ -486,6 +533,61 @@ describe("VoterRecordSearch criteria builder", () => {
         }
       },
     );
+
+    it.each([
+      ["typed", "Jane"],
+      ["added", "Jane{Enter}"],
+    ])(
+      "leaves focus on Search when it is clicked with %s text in the editor",
+      async (_, keys) => {
+        const { user, handleSubmit } = renderSearch();
+        const editor = await addFilter(user, "Name");
+        await user.type(
+          within(editor).getByPlaceholderText("Enter First Name(s)"),
+          keys,
+        );
+
+        await user.click(searchButton());
+
+        await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+        await waitFor(noEditor);
+        await afterCloseFocus();
+        expect(searchButton()).toHaveFocus();
+      },
+    );
+
+    it("leaves focus on the mode link when it is clicked with typed text", async () => {
+      const onModeChange = jest.fn();
+      const { user, props, rerender } = renderSearch({ onModeChange });
+      const editor = await addFilter(user, "Name");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter First Name(s)"),
+        "Jane",
+      );
+
+      await user.click(screen.getByRole("button", { name: "← Simple search" }));
+
+      await waitFor(() => expect(onModeChange).toHaveBeenCalledWith("simple"));
+      rerender(<VoterRecordSearch {...props} mode="simple" />);
+      await afterCloseFocus();
+      expect(
+        screen.getByRole("button", { name: "Advanced search →" }),
+      ).toHaveFocus();
+    });
+
+    it("searches typed text when Search is tapped", async () => {
+      const { user, handleSubmit, submittedRows } = renderSearch();
+      const editor = await addFilter(user, "Name");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter First Name(s)"),
+        "Jane",
+      );
+
+      tap(searchButton());
+
+      await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+      expect(submittedRows()).toHaveLength(1);
+    });
 
     it("searches on Enter in a single-value input of the editor", async () => {
       const { user, handleSubmit, submittedRows } = renderSearch();
