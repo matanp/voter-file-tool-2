@@ -50,11 +50,16 @@ interface RecordsListProps {
   dropdownList: DropdownLists;
 }
 
+/** Same criteria in any order: removing and re-adding a filter isn't a change. */
+const sameCriteria = (a: string[], b: string[]) =>
+  a.length === b.length &&
+  JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+
 /**
  * The Voters page: the search form, then the results as a list with a detail
  * pane from `md` up, or a list whose rows open a sheet on phones. Once there are
- * results, a form that would push them down (any form on a phone, the criteria
- * builder elsewhere) folds away behind "Edit search".
+ * results, the form folds away behind "Edit search" on phones. While the form
+ * holds criteria that haven't been searched, the results are dimmed.
  */
 export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   const router = useRouter();
@@ -67,6 +72,10 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   const [records, setRecords] = React.useState<RecordSearchResult[]>([]);
   const [totalRecords, setTotalRecords] = React.useState(0);
   const [criteria, setCriteria] = React.useState<string[]>([]);
+  // What the form would search for now; null until it reports.
+  const [draftCriteria, setDraftCriteria] = React.useState<string[] | null>(
+    null,
+  );
   const [page, setPage] = React.useState(1);
   const [hasSearched, setHasSearched] = React.useState(false);
   const [searchFailed, setSearchFailed] = React.useState(false);
@@ -201,12 +210,15 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   };
 
   const hasResults = records.length > 0;
-  const isBuilder = searchMode === "advanced";
-  const canFoldForm = hasResults && (!isDesktop || isBuilder);
+  const canFoldForm = hasResults && !isDesktop;
   const formVisible = !canFoldForm || editingSearch;
-  // The builder can be taller than the screen, so the page scrolls past it to
-  // the results instead of squeezing them into what is left.
-  const pageScrolls = !hasResults || (formVisible && isBuilder);
+  // With results the page is the screen's height and the list scrolls inside it.
+  const pageScrolls = !hasResults;
+  const resultsStale =
+    hasResults &&
+    !searching &&
+    draftCriteria !== null &&
+    !sameCriteria(draftCriteria, criteria);
 
   const formRef = React.useRef<HTMLDivElement>(null);
   const editButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -264,6 +276,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       `${totalRecords.toLocaleString()} ${totalRecords === 1 ? "voter" : "voters"}`,
       records.length < totalRecords &&
         `showing ${records.length.toLocaleString()}`,
+      resultsStale && "Search to update",
     ];
   } else {
     stats = ["Search by name, or use Advanced for address, district or party"];
@@ -358,6 +371,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
               setSearchMode(next);
             }}
             initialQuickName={urlQuickName}
+            onCriteriaChange={setDraftCriteria}
           />
         )}
       </div>
@@ -369,9 +383,11 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
         </div>
       ) : hasResults ? (
         <div
+          data-stale={resultsStale || undefined}
           className={cn(
-            "flex min-h-0 flex-col",
-            pageScrolls ? "h-[calc(100dvh-var(--app-bar-height))]" : "flex-1",
+            "flex min-h-0 flex-1 flex-col transition-opacity",
+            // Still usable: dimmed only to show they're from the last search.
+            resultsStale && "opacity-50",
           )}
         >
           <ListDetailLayout
