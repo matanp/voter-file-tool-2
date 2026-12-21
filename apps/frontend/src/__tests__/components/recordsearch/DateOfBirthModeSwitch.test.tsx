@@ -50,5 +50,5 @@ it("shows the chosen date of birth after editing another field and switching mod
 
   expect(
     screen.getByRole("button", { name: "Select date of birth" }),
-  ).toHaveTextContent(chosen!);
+  ).toHaveTextContent(chosen);
 });
