@@ -1,5 +1,9 @@
 import { useState, useCallback, useMemo } from "react";
-import type { SearchField, SearchFieldValue } from "~/types/searchFields";
+import type {
+  BaseSearchField,
+  SearchField,
+  SearchFieldValue,
+} from "~/types/searchFields";
 import type { SearchQueryField } from "@voter-file-tool/shared-validators";
 import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
 import { SEARCH_CONFIG } from "./searchConfiguration";
@@ -240,32 +244,21 @@ export const useLocalSearchState = () => {
             return prev;
         }
 
-        // Use JSON parse/stringify for deep updates to avoid mutation (Jest compatible)
-        const newRows = JSON.parse(JSON.stringify(prev)) as SearchField[];
-        const targetRow = newRows[index];
+        const withValue = <T extends BaseSearchField>(field: T): T => ({
+          ...field,
+          value: SearchFieldProcessor.normalizeForStorage(value, field),
+        });
+        const newRow: SearchField = updatedRow.compoundType
+          ? {
+              ...updatedRow,
+              fields: updatedRow.fields.map((field, i) =>
+                i === compoundIndex ? withValue(field) : field,
+              ),
+            }
+          : withValue(updatedRow);
 
-        if (!targetRow) return prev;
-
-        if (!targetRow.compoundType) {
-          // Handle simple field
-          const processedValue = SearchFieldProcessor.normalizeForStorage(
-            value,
-            targetRow,
-          );
-          targetRow.value = processedValue;
-        } else if (compoundIndex !== undefined) {
-          // Handle compound field
-          const targetField = targetRow.fields[compoundIndex];
-          if (targetField) {
-            const processedValue = SearchFieldProcessor.normalizeForStorage(
-              value,
-              targetField,
-            );
-            targetField.value = processedValue;
-          }
-        }
-
-        return newRows;
+        // The other rows keep their values as they are, Dates included.
+        return prev.map((row, i) => (i === index ? newRow : row));
       });
     },
     [],
