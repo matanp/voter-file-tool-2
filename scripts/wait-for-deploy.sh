@@ -9,7 +9,7 @@
 # not only what was built. The commit's Vercel status is read only to stop early when the build failed.
 #
 # Prints progress when something changes, then two lines:
-#   live_sha: <full sha, or "unknown">
+#   live_sha: <last full sha read, or "unknown">
 #   result: live | build-failed | timed-out | unreadable
 # Exit codes: 0 live, 2 bad arguments or unknown commit, 3 build failed, 4 timed out, 5 live commit unreadable.
 set -uo pipefail
@@ -46,8 +46,10 @@ read_live_sha() {
 
 # success, pending, failure, error, none (no status yet) or unknown (GitHub did not answer).
 vercel_state() {
-  gh api "repos/$REPO/commits/$1/status" \
-    --jq '[.statuses[] | select(.context == "Vercel") | .state][0] // "none"' 2>/dev/null || echo unknown
+  local state # captured, because gh prints an HTTP error's body to stdout
+  state=$(gh api "repos/$REPO/commits/$1/status" \
+    --jq '[.statuses[] | select(.context == "Vercel") | .state][0] // "none"' 2>/dev/null) || state=unknown
+  echo "$state"
 }
 failed() { [ "$1" = failure ] || [ "$1" = error ]; }
 
@@ -59,6 +61,7 @@ build_is_dead() {
   local tip later state
   tip=$(git rev-parse origin/main)
   for later in $(git rev-list --first-parent "$sha..$tip"); do
+    is_ancestor "$sha" "$later" || continue
     state=$(vercel_state "$later")
     failed "$state" && continue
     # Only the last commit of a push gets a status, so "none" is a build still to come only at the tip.
@@ -68,7 +71,7 @@ build_is_dead() {
   return 0
 }
 
-finish() { echo "live_sha: ${live:-unknown}"; echo "result: $1"; exit "$2"; }
+finish() { echo "live_sha: ${shown:-unknown}"; echo "result: $1"; exit "$2"; }
 
 git rev-parse --git-dir > /dev/null 2>&1 || die "run this inside a checkout of $REPO"
 fetch_main
@@ -78,7 +81,7 @@ is_ancestor "$sha" origin/main ||
   echo "warning: $sha is not on origin/main, so production will not serve it until it is merged"
 
 echo "waiting for $sha (up to ${timeout}s)"
-live="" shown="" unreadable=0
+shown="" unreadable=0
 while :; do
   if live=$(read_live_sha); then
     unreadable=0
@@ -99,7 +102,7 @@ while :; do
 
   left=$((timeout - SECONDS))
   if [ "$left" -le 0 ]; then
-    [ "$unreadable" -eq 0 ] || finish unreadable 5
+    [ -n "$shown" ] || finish unreadable 5
     echo "Production did not serve $sha within ${timeout}s. Vercel status of that commit: $(vercel_state "$sha")."
     finish timed-out 4
   fi
