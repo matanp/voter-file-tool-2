@@ -11,6 +11,10 @@ import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
 import { SEARCH_CONFIG } from "~/lib/searchConfiguration";
 import { searchCriteria } from "~/lib/searchCriteria";
 import { getAvailableFields, isSearchableRow } from "~/lib/searchHelpers";
+import {
+  focusedInputWithPendingChip,
+  keepPendingChipFocus,
+} from "~/lib/pendingChip";
 import type { SearchField, SearchFieldValue } from "~/types/searchFields";
 
 const EDITOR_ID = "search-filter-editor";
@@ -46,6 +50,8 @@ export interface CriteriaBuilderProps {
   ) => void;
   dropdownList: DropdownLists;
   addButtonRef: React.RefObject<HTMLButtonElement | null>;
+  /** The search form. Its controls close or switch the editor themselves, on click. */
+  formRef: React.RefObject<HTMLFormElement | null>;
   /** Phones edit in a bottom sheet instead of a popover. */
   asSheet: boolean;
 }
@@ -68,6 +74,7 @@ export function CriteriaBuilder({
   onValueChange,
   dropdownList,
   addButtonRef,
+  formRef,
   asSheet,
 }: CriteriaBuilderProps) {
   const editingIndex = rows.findIndex((row) => row.id === editingId);
@@ -78,19 +85,53 @@ export function CriteriaBuilder({
   const lastEditedId = React.useRef<string | null>(null);
   if (editingId) lastEditedId.current = editingId;
 
-  const anchorRef = React.useRef({
-    getBoundingClientRect: () => {
-      const chip = lastEditedId.current
-        ? document.getElementById(filterChipId(lastEditedId.current))
-        : null;
-      return (
-        (chip ?? addButtonRef.current)?.getBoundingClientRect() ?? new DOMRect()
-      );
-    },
-  });
+  // A new anchor per row, so an editor that switches rows moves to the other chip.
+  const anchorId = lastEditedId.current;
+  const anchorRef = React.useMemo(
+    () => ({
+      current: {
+        getBoundingClientRect: () => {
+          const chip = anchorId
+            ? document.getElementById(filterChipId(anchorId))
+            : null;
+          return (
+            (chip ?? addButtonRef.current)?.getBoundingClientRect() ??
+            new DOMRect()
+          );
+        },
+      },
+    }),
+    [anchorId, addButtonRef],
+  );
+
+  // Opening moves focus into the editor; switching an open one to another row does it here.
+  const openRowId = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    const switched =
+      editingId && openRowId.current && openRowId.current !== editingId;
+    openRowId.current = editingId;
+    if (switched) {
+      document
+        .getElementById(EDITOR_ID)
+        ?.querySelector<HTMLElement>("button, input")
+        ?.focus();
+    }
+  }, [editingId]);
 
   // A click outside moves focus where it lands; anything else returns it to the chip.
   const interactedOutside = React.useRef(false);
+  const onInteractOutside = (event: Event) => {
+    const { target } = event;
+    // On touch this arrives after the click, which may have removed the chip it was on.
+    if (
+      target instanceof Node &&
+      (!target.isConnected || formRef.current?.contains(target))
+    ) {
+      event.preventDefault();
+      return;
+    }
+    interactedOutside.current = true;
+  };
   const restoreFocus = (event: Event) => {
     event.preventDefault();
     if (interactedOutside.current) {
@@ -123,6 +164,7 @@ export function CriteriaBuilder({
   const editor = editingRow && (
     <>
       <SearchRow
+        key={editingRow.id}
         row={editingRow}
         index={editingIndex}
         dropdownList={dropdownList}
@@ -221,10 +263,11 @@ export function CriteriaBuilder({
             align="start"
             sideOffset={6}
             collisionPadding={8}
-            onInteractOutside={() => (interactedOutside.current = true)}
+            onInteractOutside={onInteractOutside}
+            onMouseDown={keepPendingChipFocus}
             onCloseAutoFocus={restoreFocus}
             onKeyDown={submitOnEnter}
-            className="z-50 max-h-[var(--radix-popover-content-available-height)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-md border border-slate-200 bg-white p-4 text-slate-950 shadow-md outline-none"
+            className="z-50 max-h-[var(--radix-popover-content-available-height)] w-[min(29rem,calc(100vw-1rem))] overflow-y-auto rounded-md border border-slate-200 bg-white p-4 text-slate-950 shadow-md outline-none"
           >
             {editor}
           </PopoverPrimitive.Content>
@@ -245,12 +288,16 @@ export function CriteriaBuilder({
           <div
             aria-hidden="true"
             className="fixed inset-0 z-50 bg-black/40"
+            onMouseDown={(event) => {
+              if (focusedInputWithPendingChip()) event.preventDefault();
+            }}
             onClick={onClose}
           />
           <DialogPrimitive.Content
             id={EDITOR_ID}
             onPointerDownOutside={(event) => event.preventDefault()}
-            onInteractOutside={() => (interactedOutside.current = true)}
+            onInteractOutside={onInteractOutside}
+            onMouseDown={keepPendingChipFocus}
             onCloseAutoFocus={restoreFocus}
             onKeyDown={submitOnEnter}
             className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-xl border-t bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg outline-none"
