@@ -167,6 +167,43 @@ describe("VoterRecordSearch criteria builder", () => {
       expect(filterChips()[0]).toHaveTextContent("First name: Jane");
     });
 
+    it.each([
+      ["main st", "Street: Main St"],
+      ["Main", "Street: Main"],
+    ])("keeps the typed street %j as %j", async (typed, chip) => {
+      const { user } = renderSearch();
+
+      const editor = await addFilter(user, "Address");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Street(s)"),
+        typed,
+      );
+      await user.click(within(editor).getByRole("button", { name: "Done" }));
+
+      await waitFor(noEditor);
+      expect(filterChips()[0]).toHaveTextContent(chip);
+    });
+
+    it("lets the keyboard reach a street suggestion without adding the typed text", async () => {
+      const { user } = renderSearch();
+
+      const editor = await addFilter(user, "Address");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Street(s)"),
+        "Bro",
+      );
+      const add = await within(editor).findByRole("button", {
+        name: "Add (enter)",
+      });
+      await user.tab();
+      expect(add).toHaveFocus();
+      await user.keyboard("{Enter}");
+      await user.click(within(editor).getByRole("button", { name: "Done" }));
+
+      await waitFor(noEditor);
+      expect(filterChips()[0]).toHaveTextContent(/Street: Broadway$/);
+    });
+
     it("reopens a chip's filter with its values and edits it in place", async () => {
       const { user } = renderSearch();
       await addFirstNameFilter(user, "John");

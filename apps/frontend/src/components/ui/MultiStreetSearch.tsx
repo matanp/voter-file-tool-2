@@ -100,9 +100,15 @@ export function MultiStreetSearch({
     }
   };
 
+  // Text left in the input is kept: as the street it names, or else as typed. Streets match
+  // exactly, so guessing the first suggestion could search a street the user didn't mean.
+  const resolveStreet = (typed: string) =>
+    streets.find((street) => street.toLowerCase() === typed.toLowerCase()) ??
+    typed;
+
   const handleBlur = () => {
-    // Don't auto-add on blur for street search
-    return;
+    setInputValue(""); // The base input clears itself; hide the suggestions too
+    setSelectedIndex(-1);
   };
 
   const handleMatchClick = (match: string) => {
@@ -169,7 +175,7 @@ export function MultiStreetSearch({
         onKeyDown={handleKeyDown}
         onBlur={handleBlur}
         onInputChange={handleInputChange}
-        autoAddOnBlur={false}
+        resolveOnBlur={resolveStreet}
       >
         {suggestionOverlay}
       </MultiValueInputBase>
