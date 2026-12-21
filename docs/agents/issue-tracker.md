@@ -46,6 +46,37 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
+## PRs, reviews and QA
+
+- **`PR:` line.** When you open a PR for a ticket, add `PR: #N` on its own line under `Status:`, and commit it in
+  `.scratch`. More PRs go on the same line: `PR: #206, #209`. `whois` and `/wrap-up` read it to link the ticket
+  to its PRs.
+- **`## Reviews and QA`.** Every review or QA event adds one line to this section of the ticket, newest last.
+  The session that ran the review or QA writes the line when it finishes, and commits it:
+
+  ```
+  ## Reviews and QA
+  - 2026-12-18 · code-review high · PR #206 @ 4a884baa · session 35e4d8d3 · fix(build) · 3 findings, 2 fixed, 1 → ticket 44
+  - 2026-12-19 · chrome QA (preview) · @ 9c1e02f1 · session cc513cf1 · pass · notes: <link to results file>
+  - 2026-12-20 · prod QA · after merge · session cc513cf1 · pass
+  ```
+
+  Fields are separated by ` · `: date, what ran, the PR and the commit SHA reviewed (`@ <sha>`), `session <id>`
+  (the first 8 characters of `$CLAUDE_CODE_SESSION_ID`), the outcome, then free text.
+  - **Outcome** is exactly one of `pass`, `fix(build)` (the code needs changes), `fix(spec)` (the ticket itself is
+    wrong or ambiguous) or `escalate` (needs the user's decision). Scripts read the newest one
+    (`whois --outcome <effort>/NN`), so put nothing else in that field.
+  - **Always include the SHA**, so a reader can tell whether the review still covers the PR's head.
+  - **Use the session id, not the pane**: `claude -r <id>` can reopen a session; a pane id means nothing later.
+  - **One line per event.** Put full findings in a results file or the ticket's `## Comments`, and link to them.
+  - Put the section above `## Comments`. Older tickets log reviews under other headings; leave those alone and use
+    this section from now on.
+- **PR with no ticket:** post the same line as a PR comment, `gh pr comment <n> --body '<line>'`.
+- **Built-in `/code-review` can't write the line itself**, so whoever runs it does. Our own review and QA skills
+  write it themselves.
+- **Find a ticket's or PR's sessions** with `whois <effort>/NN`, `whois <PR>` or `whois <branch>` (herdr-tooling).
+  `whois --audit --session <id>` lists a session's reviews that have no line yet.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed), then commit it in `.scratch`.
