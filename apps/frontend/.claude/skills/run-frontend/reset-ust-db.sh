@@ -2,8 +2,8 @@
 # Reset the persona-run database `vft_ust` to a pristine copy, in about a second.
 # Usage: reset-ust-db.sh [--rebuild-base] [--url URL] [--no-warm] [--db vft_ust] [--container vft-postgres-1]
 #   (no option)     drop vft_ust and copy it from vft_ust_base (CREATE DATABASE ... TEMPLATE), then seed fixtures:
-#                   a fake Admin `ust-admin`, no sessions and no reports, so sign in again after each reset with
-#                   `session.sh --db vft_ust --user ust-admin Admin` (always name the user: a plain `Admin`
+#                   the fake Admin `local-admin`, no sessions and no reports, so sign in again after each reset with
+#                   `session.sh --db vft_ust --user local-admin Admin` (always name the user: a plain `Admin`
 #                   picks the first Admin by id, which can be a real one copied from postgres1)
 #   --rebuild-base  first rebuild vft_ust_base from $POSTGRES_DB (postgres1) with pg_dump | pg_restore (~12 s)
 #   --url URL       server to warm afterwards (default http://127.0.0.1:3003); skipped if nothing listens there.
@@ -49,7 +49,9 @@ psql_in() { local db=$1; shift; docker exec -i -e PGOPTIONS="-c client_min_messa
 psql_c() { local db=$1; shift; docker exec -e PGOPTIONS="-c client_min_messages=warning" "$C" "${PSQL[@]}" -U "$U" -d "$db" "$@"; }
 admin() { psql_c postgres -c "$1"; }
 
-# A fixed, obviously fake Admin, so session.sh --db vft_ust --user ust-admin Admin has someone to sign in as. Fixed timestamps keep
+# The fixed, obviously fake Admin that `SEED_LOCAL_ADMIN=1 prisma db seed` creates (apps/frontend/prisma/seedLocalAdmin.ts;
+# keep the two rows the same), so session.sh --db vft_ust --user local-admin Admin has someone to sign in as. It is
+# written here in SQL rather than by running the seed, which would add seconds to a one-second reset. Fixed timestamps keep
 # every reset identical. Sessions copied from postgres1 are deleted, so a persona server never accepts the
 # developer's real localhost cookie; persona sign-ins come from session.sh after each reset. Reports copied from
 # postgres1 are deleted too, so no persona starts with old reports in its list.
@@ -58,10 +60,10 @@ seed_fixtures() {
 delete from "Session";
 delete from "Report";
 insert into "User" (id, name, email, "privilegeLevel", "createdAt", "updatedAt")
-values ('ust-admin', 'UST Admin', 'ust-admin@example.invalid', 'Admin', '2026-11-29', '2026-11-29')
+values ('local-admin', 'Local Admin', 'local-admin@example.invalid', 'Admin', '2026-11-29', '2026-11-29')
 on conflict (id) do update set name = excluded.name, email = excluded.email,
   "privilegeLevel" = excluded."privilegeLevel", "createdAt" = excluded."createdAt", "updatedAt" = excluded."updatedAt";
-delete from "UserJurisdiction" where "userId" = 'ust-admin';
+delete from "UserJurisdiction" where "userId" = 'local-admin';
 SQL
 }
 
@@ -105,7 +107,7 @@ echo "reset-ust-db.sh: $TARGET reset in $(($(date +%s) - start)) s: voters=$vote
 # session.sh --db vft_ust --cleanup also removes it if this script is interrupted.
 tok="run-frontend-reset-warm-$(date +%s)"
 psql_c "$TARGET" -c "insert into \"Session\" (\"sessionToken\", \"userId\", expires, \"updatedAt\")
-  values ('$tok', 'ust-admin', now() + interval '10 minutes', now())" >/dev/null
+  values ('$tok', 'local-admin', now() + interval '10 minutes', now())" >/dev/null
 trap 'psql_c "$TARGET" -c "delete from \"Session\" where \"sessionToken\" = '"'"'$tok'"'"'" >/dev/null || true' EXIT
 # Each pooled connection that FORCE ended fails one query ("Server has closed the connection"), and Prisma then
 # replaces it. Absorb those failures here, before the persona arrives: allow one failed try per ended connection,
@@ -117,7 +119,7 @@ for ((i = 1; i <= n + 2; i++)); do
   if [[ $rc == 7 && $i == 1 ]]; then echo "reset-ust-db.sh: nothing listening at $URL; warm-up skipped"; exit 0; fi
   [[ $rc == 0 ]] || die "warm-up: curl $URL/api/auth/session failed (curl exit $rc; 28 = no answer in 120 s). Restart the server."
   code=${body##*$'\n'}
-  if [[ $code == 200 && $body == *ust-admin@example.invalid* && $body == *'"privilegeLevel":"Admin"'* ]]; then
+  if [[ $code == 200 && $body == *local-admin@example.invalid* && $body == *'"privilegeLevel":"Admin"'* ]]; then
     ok=$((ok + 1)); [[ $ok == 2 ]] && break
   else
     ok=0 fails=$((fails + 1))

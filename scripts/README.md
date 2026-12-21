@@ -235,6 +235,19 @@ The setup script automatically seeds the database with initial privileged users 
 
 - **mpresberg@gmail.com** - Developer privileges
 
+### Local Admin (`SEED_LOCAL_ADMIN=1`)
+
+With `SEED_LOCAL_ADMIN=1` set, the seed also upserts a fake Admin for machines without Google sign-in: user id
+`local-admin`, email `local-admin@example.invalid`, no jurisdictions and no `PrivilegedUser` row. Sign in as it with
+`apps/frontend/.claude/skills/run-frontend/session.sh --db <name> --user local-admin Admin`, where `<name>` is the
+local database you seeded (`--user` needs `--db`). Unset, the seed doesn't create it. Never set the flag in a deployed
+environment.
+
+```bash
+cd apps/frontend
+SEED_LOCAL_ADMIN=1 pnpm db:seed
+```
+
 ### How Seeding Works
 
 1. When you run `pnpm db_migrate` or the setup script, Prisma automatically executes `prisma/seed.ts`
