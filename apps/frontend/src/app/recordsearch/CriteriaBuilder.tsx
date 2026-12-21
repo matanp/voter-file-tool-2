@@ -50,7 +50,7 @@ export interface CriteriaBuilderProps {
   ) => void;
   dropdownList: DropdownLists;
   addButtonRef: React.RefObject<HTMLButtonElement | null>;
-  /** The search form. Its controls close or switch the editor themselves, on click. */
+  /** The search form. Its buttons close or switch the editor themselves, on click. */
   formRef: React.RefObject<HTMLFormElement | null>;
   /** Phones edit in a bottom sheet instead of a popover. */
   asSheet: boolean;
@@ -118,14 +118,16 @@ export function CriteriaBuilder({
     }
   }, [editingId]);
 
-  // A click outside moves focus where it lands; anything else returns it to the chip.
+  // A click outside, or on one of the form's buttons, moves focus where it lands; anything else
+  // returns it to the chip.
   const interactedOutside = React.useRef(false);
   const onInteractOutside = (event: Event) => {
     const { target } = event;
     // On touch this arrives after the click, which may have removed the chip it was on.
     if (
-      target instanceof Node &&
-      (!target.isConnected || formRef.current?.contains(target))
+      target instanceof Element &&
+      (!target.isConnected ||
+        (target.closest("button") && formRef.current?.contains(target)))
     ) {
       event.preventDefault();
       return;
@@ -138,6 +140,7 @@ export function CriteriaBuilder({
       interactedOutside.current = false;
       return;
     }
+    if (formRef.current?.contains(document.activeElement)) return;
     const chip = lastEditedId.current
       ? document.getElementById(filterChipId(lastEditedId.current))
       : null;

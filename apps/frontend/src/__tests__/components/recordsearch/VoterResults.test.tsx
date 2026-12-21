@@ -517,6 +517,20 @@ describe("advanced builder with results (ui-makeover/12)", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("puts focus on the first filter when Edit reopens the form on a phone", async () => {
+    mockDesktop = false;
+    const { user } = await search([voter(1)]);
+    await user.click(screen.getByRole("button", { name: "Edit search" }));
+    await user.click(screen.getByRole("button", { name: /Advanced search/ }));
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(form()).toHaveClass("hidden"));
+
+    await user.click(screen.getByRole("button", { name: "Edit search" }));
+    expect(
+      screen.getByRole("button", { name: "Edit filter Last name: Sample" }),
+    ).toHaveFocus();
+  });
+
   it("dims the results while the criteria differ from the searched ones", async () => {
     const { user } = await search([voter(1)]);
     // Switching modes with the same name is not a change.
