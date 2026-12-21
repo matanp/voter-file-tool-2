@@ -15,7 +15,9 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import VoterRecordSearch from "~/app/recordsearch/VoterRecordSearch";
 import {
+  addFilter,
   createMockVoterRecordSearchProps,
+  filterChips,
   renderWithVoterSearchProvider,
   cleanupMocks,
 } from "~/__tests__/utils/searchTestUtils";
@@ -69,7 +71,7 @@ describe("Record search simple/advanced toggle", () => {
     expect(screen.getByLabelText("Last name")).toBeInTheDocument();
     expect(builder()).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Add another search criteria/i }),
+      screen.queryByRole("button", { name: "Add filter" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Search$/ })).toHaveTextContent(
       "Search",
@@ -110,9 +112,9 @@ describe("Record search simple/advanced toggle", () => {
     await user.type(screen.getByLabelText("Last name"), "Smith");
     await user.click(screen.getByRole("button", { name: "Advanced search →" }));
 
-    const rows = builder()!;
-    expect(within(rows).getByText("John")).toBeInTheDocument();
-    expect(within(rows).getByText("Smith")).toBeInTheDocument();
+    expect(filterChips().map((chip) => chip.textContent)).toEqual([
+      "Edit filter First name: John, Last name: Smith",
+    ]);
 
     await user.click(screen.getByRole("button", { name: "← Simple search" }));
     expect(screen.getByLabelText("First name")).toHaveValue("John");
@@ -122,28 +124,36 @@ describe("Record search simple/advanced toggle", () => {
   it("clears a builder name that was emptied in simple mode", async () => {
     const { user } = renderWithMode("advanced");
 
+    const editor = await addFilter(user, "Name");
     await user.type(
-      within(builder()!).getByPlaceholderText("Enter First Name(s)"),
+      within(editor).getByPlaceholderText("Enter First Name(s)"),
       "Jane{Enter}",
     );
     await user.click(screen.getByRole("button", { name: "← Simple search" }));
-    expect(screen.getByLabelText("First name")).toHaveValue("Jane");
+    await waitFor(() =>
+      expect(screen.getByLabelText("First name")).toHaveValue("Jane"),
+    );
 
     await user.clear(screen.getByLabelText("First name"));
     await user.click(screen.getByRole("button", { name: "Advanced search →" }));
-    expect(within(builder()!).queryByText("Jane")).not.toBeInTheDocument();
+    expect(builder()).toBeInTheDocument();
+    expect(filterChips()).toEqual([]);
   });
 
   it("searches by the box alone in simple mode, keeping hidden builder criteria for advanced", async () => {
     const { user, handleSubmit, submittedRows } = renderWithMode("advanced");
 
     // Two first names in the builder: too many for the simple box to show.
-    const firstNames = within(builder()!).getByPlaceholderText(
+    const editor = await addFilter(user, "Name");
+    const firstNames = within(editor).getByPlaceholderText(
       "Enter First Name(s)",
     );
     await user.type(firstNames, "Jane{Enter}");
     await user.type(firstNames, "Ann{Enter}");
     await user.click(screen.getByRole("button", { name: "← Simple search" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Last name")).toBeInTheDocument(),
+    );
     expect(screen.getByLabelText("First name")).toHaveValue("");
 
     await user.type(screen.getByLabelText("Last name"), "Smith");
@@ -154,17 +164,17 @@ describe("Record search simple/advanced toggle", () => {
     expect(nameValues(submittedRows())).toEqual({ lastName: ["Smith"] });
 
     await user.click(screen.getByRole("button", { name: "Advanced search →" }));
-    const rows = builder()!;
-    expect(within(rows).getByText("Jane")).toBeInTheDocument();
-    expect(within(rows).getByText("Ann")).toBeInTheDocument();
-    expect(within(rows).getByText("Smith")).toBeInTheDocument();
+    expect(filterChips().map((chip) => chip.textContent)).toEqual([
+      "Edit filter First name: Jane, Ann, Last name: Smith",
+    ]);
   });
 
   it("carries a builder name that was typed but not yet a chip", async () => {
     const { user } = renderWithMode("advanced");
 
+    const editor = await addFilter(user, "Name");
     await user.type(
-      within(builder()!).getByPlaceholderText("Enter First Name(s)"),
+      within(editor).getByPlaceholderText("Enter First Name(s)"),
       "John",
     );
     await user.click(screen.getByRole("button", { name: "← Simple search" }));
@@ -174,7 +184,7 @@ describe("Record search simple/advanced toggle", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Advanced search →" }));
-    expect(within(builder()!).getByText("John")).toBeInTheDocument();
+    expect(filterChips()[0]).toHaveTextContent("First name: John");
   });
 });
 
