@@ -109,6 +109,18 @@ class WaitForDeployTests(unittest.TestCase):
         self.set_build(fourth, "failure")
         self.assertEqual(self.wait(self.second, "--timeout", "0").returncode, 3)
 
+    def test_later_commit_that_lacks_the_target_cannot_bring_it_live(self):
+        self.set_live(self.first)
+        self.git(self.origin, "checkout", "-q", "-b", "feature")
+        target = self.commit()
+        self.git(self.origin, "checkout", "-q", "main")
+        unrelated = self.commit()
+        self.git(self.origin, "merge", "-q", "--no-ff", "-m", "merge", "feature")
+        merge = self.git(self.origin, "rev-parse", "HEAD")
+        for sha, state in ((target, "failure"), (unrelated, "success"), (merge, "failure")):
+            self.set_build(sha, state)
+        self.assertEqual(self.wait(target, "--timeout", "0").returncode, 3)
+
     def test_failed_last_read_is_still_a_timeout(self):
         self.set_live(self.first)
         (self.stub / "live-once").touch()
