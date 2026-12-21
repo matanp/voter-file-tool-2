@@ -12,12 +12,17 @@ import unittest
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/wait-for-deploy.sh"
 
 # Prints the page for the commit named in $STUB/live; fails like an outage when that file is missing.
+# With $STUB/live-once present, only the first read works.
 CURL = """#!/bin/sh
 [ -f "$STUB/live" ] || exit 22
+[ -f "$STUB/live-once" ] && [ -f "$STUB/was-read" ] && exit 22
+touch "$STUB/was-read"
 echo "<meta name=\\"baggage\\" content=\\"sentry-environment=vercel-production,sentry-release=$(cat "$STUB/live"),x=1\\"/>"
 """
 # gh api repos/<owner>/<repo>/commits/<sha>/status: prints the state in $STUB/<sha>, "none" by default.
+# With $STUB/gh-down present, prints an error body and fails, as gh does on an HTTP error.
 GH = """#!/bin/sh
+[ -f "$STUB/gh-down" ] && { echo '{"message":"rate limited"}'; exit 1; }
 sha=${2%/status}; sha=${sha##*/}
 cat "$STUB/$sha" 2>/dev/null || echo none
 """
@@ -96,6 +101,25 @@ class WaitForDeployTests(unittest.TestCase):
             self.assertEqual(self.wait(self.second, "--timeout", "0").returncode, 4, tip_state)
         self.set_build(self.third, "error")
         self.assertEqual(self.wait(self.second, "--timeout", "0").returncode, 3)
+
+    def test_later_commit_without_a_status_counts_only_at_the_tip(self):
+        self.set_live(self.first)
+        fourth = self.commit()
+        self.set_build(self.second, "failure")
+        self.set_build(fourth, "failure")
+        self.assertEqual(self.wait(self.second, "--timeout", "0").returncode, 3)
+
+    def test_failed_last_read_is_still_a_timeout(self):
+        self.set_live(self.first)
+        (self.stub / "live-once").touch()
+        self.assert_result(self.wait(self.second, "--timeout", "1", "--interval", "1"), 4, "timed-out", self.first)
+
+    def test_github_error_is_not_a_failed_build(self):
+        self.set_live(self.first)
+        (self.stub / "gh-down").touch()
+        result = self.wait(self.second, "--timeout", "0")
+        self.assert_result(result, 4, "timed-out", self.first)
+        self.assertIn("Vercel status of that commit: unknown.", result.stdout)
 
     def test_unreadable_live_commit(self):
         self.assert_result(self.wait(self.first, "--interval", "1"), 5, "unreadable", "unknown")
