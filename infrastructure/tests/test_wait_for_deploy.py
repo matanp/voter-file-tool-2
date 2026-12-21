@@ -55,8 +55,8 @@ class WaitForDeployTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 
-    def commit(self):
-        self.git(self.origin, "commit", "-q", "--allow-empty", "-m", "change")
+    def commit(self, message="change"):
+        self.git(self.origin, "commit", "-q", "--allow-empty", "-m", message)
         return self.git(self.origin, "rev-parse", "HEAD")
 
     def set_live(self, sha):
@@ -114,7 +114,7 @@ class WaitForDeployTests(unittest.TestCase):
         self.git(self.origin, "checkout", "-q", "-b", "feature")
         target = self.commit()
         self.git(self.origin, "checkout", "-q", "main")
-        unrelated = self.commit()
+        unrelated = self.commit("unrelated")  # same parent as target, so the same message could give the same SHA
         self.git(self.origin, "merge", "-q", "--no-ff", "-m", "merge", "feature")
         merge = self.git(self.origin, "rev-parse", "HEAD")
         for sha, state in ((target, "failure"), (unrelated, "success"), (merge, "failure")):
