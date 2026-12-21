@@ -20,7 +20,10 @@ import {
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { focusedInputWithPendingChip } from "~/lib/pendingChip";
+import {
+  focusedInputWithPendingChip,
+  keepPendingChipFocus,
+} from "~/lib/pendingChip";
 import {
   mergeQuickNameIntoRows,
   moveQuickNameIntoRows,
@@ -98,7 +101,16 @@ function useChipSettling(rows: SearchField[]) {
     [flush],
   );
 
-  return { whenRowsSettled, settleThen };
+  /** Runs `run` with typed text in the rows: at once if there is none. For click handlers. */
+  const commitThen = useCallback(
+    (run: () => void) => {
+      if (focusedInputWithPendingChip()) settleThen(run);
+      else whenRowsSettled(run);
+    },
+    [settleThen, whenRowsSettled],
+  );
+
+  return { whenRowsSettled, settleThen, commitThen };
 }
 
 const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
@@ -132,7 +144,8 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   const formRef = useRef<HTMLFormElement>(null);
   const asSheet = !useIsDesktop();
   const { addRowReplacingEmpty, dropEmptyRows, removeSearchRow } = searchState;
-  const { whenRowsSettled, settleThen } = useChipSettling(searchRows);
+  const { whenRowsSettled, settleThen, commitThen } =
+    useChipSettling(searchRows);
 
   const openNewFilter = useCallback(() => {
     settleThen(() => {
@@ -154,13 +167,31 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     });
   }, [dropEmptyRows, settleThen]);
 
+  const editFilter = useCallback(
+    (rowId: string) => {
+      if (rowId === editingIdRef.current) {
+        closeEditor();
+        return;
+      }
+      commitThen(() => {
+        setEditingId(rowId);
+        dropEmptyRows(rowId);
+      });
+    },
+    [closeEditor, commitThen, dropEmptyRows],
+  );
+
   const removeFilter = useCallback(
     (index: number) => {
-      removeSearchRow(index);
-      // The chip and its buttons are gone; keep focus in the builder.
-      addButtonRef.current?.focus();
+      commitThen(() => {
+        setEditingId(null);
+        removeSearchRow(index);
+        dropEmptyRows();
+        // The chip and its buttons are gone; keep focus in the builder.
+        addButtonRef.current?.focus();
+      });
     },
-    [removeSearchRow],
+    [commitThen, dropEmptyRows, removeSearchRow],
   );
 
   // A row removed from inside the editor closes it.
@@ -249,11 +280,9 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // Carry the name across the switch, including one typed in the editor this click closed.
   const handleModeChange = useCallback(
     (next: SearchMode) => {
-      whenRowsSettled(() =>
-        applyModeChangeRef.current(next, searchRowsRef.current),
-      );
+      commitThen(() => applyModeChangeRef.current(next, searchRowsRef.current));
     },
-    [whenRowsSettled],
+    [commitThen],
   );
 
   const keyboardHandlers = useKeyboardHandlers(
@@ -293,9 +322,8 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
       <form
         ref={formRef}
         onSubmit={handleFormSubmit}
+        onMouseDown={keepPendingChipFocus}
         // Both modes fit on one line from sm up: the inputs or chips, Search, then the mode link.
-        // Clicking Search or the link while the filter editor has typed text adds a chip mid-click.
-        // The chips' area has a fixed width, so that chip can't move the button out of the click.
         className={
           isSimple
             ? "flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end sm:gap-4"
@@ -359,7 +387,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
               <CriteriaBuilder
                 rows={searchRows}
                 editingId={editingId}
-                onEdit={setEditingId}
+                onEdit={editFilter}
                 onAdd={openNewFilter}
                 onRemove={removeFilter}
                 onClose={closeEditor}
@@ -368,6 +396,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
                 onValueChange={fieldHandlers.handleValueChange}
                 dropdownList={props.dropdownList}
                 addButtonRef={addButtonRef}
+                formRef={formRef}
                 asSheet={asSheet}
               />
             </fieldset>

@@ -121,13 +121,18 @@ export function MultiStreetSearch({
     <>
       {/* Show matches dropdown */}
       {matches.length > 0 && inputValue !== "" && debouncedSearch !== "" && (
-        <div className="absolute top-full left-0 w-full z-10 mt-1 bg-white border border-gray-200 rounded-md shadow-lg max-h-48 overflow-y-auto">
+        <div
+          onMouseDown={(e) => e.preventDefault()} // Keep the input focused; a blur adds its text
+          className="absolute top-full left-0 w-full z-10 mt-1 bg-white border border-gray-200 rounded-md shadow-lg max-h-48 overflow-y-auto"
+        >
           <div className="space-y-1 p-2">
             {matches.map((match, index) => (
               <div
                 key={index}
+                // Also handles its button's clicks, which bubble here.
+                onClick={() => handleMatchClick(match)}
                 className={cn(
-                  "flex items-center justify-between rounded px-2 py-1",
+                  "cursor-pointer flex items-center justify-between rounded px-2 py-1",
                   selectedIndex === index &&
                     "bg-blue-50 border border-blue-200",
                 )}
@@ -136,13 +141,7 @@ export function MultiStreetSearch({
                 <Button
                   size="sm"
                   variant="outline"
-                  onMouseDown={(e) => {
-                    e.preventDefault(); // Prevent input blur
-                  }}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleMatchClick(match);
-                  }}
+                  type="button"
                   className="text-xs px-2 py-1 h-6"
                 >
                   {index === 0 ? "Add (enter)" : "Add"}

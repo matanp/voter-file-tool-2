@@ -204,6 +204,116 @@ describe("VoterRecordSearch criteria builder", () => {
       expect(filterChips()[0]).toHaveTextContent(/Street: Broadway$/);
     });
 
+    it("adds a street clicked by its name in the suggestions", async () => {
+      const { user } = renderSearch();
+
+      const editor = await addFilter(user, "Address");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Street(s)"),
+        "Bro",
+      );
+      await user.click(await within(editor).findByText("Broadway"));
+      await user.click(within(editor).getByRole("button", { name: "Done" }));
+
+      await waitFor(noEditor);
+      expect(filterChips()[0]).toHaveTextContent(/Street: Broadway$/);
+    });
+
+    it("reopens a date of birth filter after another filter was edited", async () => {
+      const { user } = renderSearch();
+      const editor = await addFilter(user, "Date of Birth");
+      await user.click(
+        within(editor).getByRole("button", { name: "Select date of birth" }),
+      );
+      await user.click(screen.getAllByRole("gridcell", { name: "15" })[0]!);
+      await user.click(screen.getByRole("button", { name: "Done" }));
+      await waitFor(noEditor);
+      await addFirstNameFilter(user, "John");
+
+      await user.click(
+        screen.getByRole("button", { name: /^Edit filter Date of birth/ }),
+      );
+
+      expect(
+        within(filterEditor()).getByRole("button", {
+          name: "Select date of birth",
+        }),
+      ).toHaveTextContent(/15/);
+    });
+
+    it("drops a date of birth filter that has a mode but no date", async () => {
+      const { user } = renderSearch();
+      const editor = await addFilter(user, "Date of Birth");
+      await user.click(
+        within(editor).getByRole("button", { name: "Select search type" }),
+      );
+      await user.click(screen.getByRole("option", { name: "Date Range" }));
+      await user.click(screen.getByRole("button", { name: "Done" }));
+
+      await waitFor(noEditor);
+      expect(filterChips()).toHaveLength(0);
+    });
+
+    // A chip added on mousedown would move the control, or reach the rows after a tap's click.
+    it.each(["Done", "Add filter", "Search", "← Simple search"])(
+      "keeps typed text pending until the click when %s is pressed",
+      async (name) => {
+        const { user } = renderSearch();
+        const editor = await addFilter(user, "Name");
+        const input = within(editor).getByPlaceholderText(
+          "Enter First Name(s)",
+        );
+        await user.type(input, "Jane");
+
+        await user.pointer({
+          keys: "[MouseLeft>]",
+          target: screen.getByRole("button", { name }),
+        });
+
+        expect(input).toHaveFocus();
+        expect(input).toHaveValue("Jane");
+      },
+    );
+
+    it("keeps typed text and opens the filter whose chip is pressed", async () => {
+      const { user } = renderSearch();
+      await addFirstNameFilter(user, "John");
+      const editor = await addFilter(user, "Voter ID");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Voter ID(s)"),
+        "12",
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: "Edit filter First name: John" }),
+      );
+
+      await waitFor(() =>
+        expect(
+          screen.getByPlaceholderText("Enter First Name(s)"),
+        ).toBeVisible(),
+      );
+      expect(filterChips()[1]).toHaveTextContent("Voter ID: 12");
+    });
+
+    it("removes another filter while text is typed in the editor", async () => {
+      const { user } = renderSearch();
+      await addFirstNameFilter(user, "John");
+      const editor = await addFilter(user, "Voter ID");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Voter ID(s)"),
+        "12",
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: "Remove filter First name: John" }),
+      );
+
+      await waitFor(noEditor);
+      expect(filterChips()).toHaveLength(1);
+      expect(filterChips()[0]).toHaveTextContent("Voter ID: 12");
+    });
+
     it("reopens a chip's filter with its values and edits it in place", async () => {
       const { user } = renderSearch();
       await addFirstNameFilter(user, "John");

@@ -227,8 +227,10 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   React.useLayoutEffect(() => {
     const form = formRef.current;
     if (formVisible) {
-      if (focusFormOnOpen.current) form?.querySelector("input")?.focus();
-      else if (
+      if (focusFormOnOpen.current) {
+        // The name box, or the builder's first chip or "Add filter".
+        form?.querySelector<HTMLElement>("input, fieldset button")?.focus();
+      } else if (
         foldMovedFocus.current &&
         !hasResults &&
         document.activeElement === document.body
