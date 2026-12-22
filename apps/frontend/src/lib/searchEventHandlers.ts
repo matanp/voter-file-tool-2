@@ -16,17 +16,23 @@ import { SearchFieldProcessor } from "./searchFieldProcessor";
 import type { SearchState } from "./useSearchState";
 import { focusedInputWithPendingChip } from "~/lib/pendingChip";
 
+const runNow = (run: () => void) => run();
+
 /**
  * Hook for creating submit handlers for search functionality.
  *
  * Text typed in a criteria builder input only joins the rows as a chip when the input loses focus.
  * If a submit arrives while such text is pending, the input is blurred first and the search runs
- * once the chip is in the rows, so one Submit (or Ctrl/Cmd+Enter) searches what's typed.
+ * once the chip is in the rows, so one Search (or Ctrl/Cmd+Enter) searches what's typed.
+ *
+ * `whenRowsSettled` delays a submit while an input that was already blurred (the filter editor
+ * closing on the same click) still has a chip on its way to the rows.
  */
 export const useSubmitHandler = (
   searchState: SearchState,
   onSubmit: (filteredRows: SearchField[]) => Promise<void>,
   isAuthenticated: boolean,
+  whenRowsSettled: (run: () => void) => void = runNow,
 ) => {
   const submitNow = useCallback(() => {
     const filteredRows = searchState.submitSearch(searchState.searchRows);
@@ -66,9 +72,9 @@ export const useSubmitHandler = (
         window.setTimeout(submitIfWaiting, 100);
         return;
       }
-      submitNow();
+      whenRowsSettled(() => latestSubmit.current());
     },
-    [isAuthenticated, submitNow, submitIfWaiting],
+    [isAuthenticated, whenRowsSettled, submitIfWaiting],
   );
 };
 
@@ -79,9 +85,21 @@ export const useKeyboardHandlers = (
   searchState: SearchState,
   onSubmit: (filteredRows: SearchField[]) => Promise<void>,
   isAuthenticated: boolean,
-  { allowAddCriteria = true }: { allowAddCriteria?: boolean } = {},
+  {
+    onAddCriteria,
+    whenRowsSettled,
+  }: {
+    /** What the add-criteria shortcut does; without it the shortcut does nothing. */
+    onAddCriteria?: () => void;
+    whenRowsSettled?: (run: () => void) => void;
+  } = {},
 ) => {
-  const handleSubmit = useSubmitHandler(searchState, onSubmit, isAuthenticated);
+  const handleSubmit = useSubmitHandler(
+    searchState,
+    onSubmit,
+    isAuthenticated,
+    whenRowsSettled,
+  );
 
   return useCallback(
     (event: KeyboardEvent) => {
@@ -99,17 +117,17 @@ export const useKeyboardHandlers = (
 
       // Add criteria shortcut (Ctrl+Shift+Plus or Cmd+Shift+Plus)
       if (
-        allowAddCriteria &&
+        onAddCriteria &&
         (event.ctrlKey || event.metaKey) === addCriteria.ctrl &&
         event.shiftKey === addCriteria.shift &&
         (event.key === addCriteria.key || event.key === "=")
       ) {
         event.preventDefault();
-        searchState.addSearchRow();
+        onAddCriteria();
         return;
       }
     },
-    [handleSubmit, searchState, allowAddCriteria],
+    [handleSubmit, onAddCriteria],
   );
 };
 
@@ -258,16 +276,10 @@ export const useInputHandlers = (
  */
 export const useAnnouncementHandlers = (): {
   announcement: string;
-  announceCriteriaAdded: (totalCount: number) => void;
   announceCriteriaRemoved: (index: number, remainingCount: number) => void;
   announceCriteriaCleared: () => void;
 } => {
   const [announcement, setAnnouncement] = useState<string>("");
-
-  const announceCriteriaAdded = useCallback((totalCount: number) => {
-    const message = SEARCH_CONFIG.announcements.criteriaAdded(totalCount);
-    setAnnouncement(message);
-  }, []);
 
   const announceCriteriaRemoved = useCallback(
     (index: number, remainingCount: number) => {
@@ -287,7 +299,6 @@ export const useAnnouncementHandlers = (): {
 
   return {
     announcement,
-    announceCriteriaAdded,
     announceCriteriaRemoved,
     announceCriteriaCleared,
   };
@@ -322,8 +333,14 @@ export const useFormSubmission = (
   onSubmit: (filteredRows: SearchField[]) => Promise<void>,
   searchState: SearchState,
   isAuthenticated: boolean,
+  whenRowsSettled?: (run: () => void) => void,
 ) => {
-  const handleSubmit = useSubmitHandler(searchState, onSubmit, isAuthenticated);
+  const handleSubmit = useSubmitHandler(
+    searchState,
+    onSubmit,
+    isAuthenticated,
+    whenRowsSettled,
+  );
 
   const handleFormSubmit = useCallback(
     (event: React.FormEvent<HTMLFormElement>) => {
@@ -344,7 +361,6 @@ export const useFormSubmission = (
 export const createAccessibilityProps = (
   type: "addCriteria" | "submitSearch" | "removeCriteria",
   isAuthenticated?: boolean,
-  index?: number,
 ) => {
   switch (type) {
     case "addCriteria":
@@ -361,7 +377,7 @@ export const createAccessibilityProps = (
       };
     case "removeCriteria":
       return {
-        "aria-label": SEARCH_CONFIG.ariaLabels.removeCriteria(index ?? 0),
+        "aria-label": SEARCH_CONFIG.ariaLabels.removeCriteria,
         title: SEARCH_CONFIG.titles.removeCriteria,
       };
     default:

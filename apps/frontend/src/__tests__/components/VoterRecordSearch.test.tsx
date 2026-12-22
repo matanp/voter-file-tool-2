@@ -1,604 +1,714 @@
+/**
+ * The advanced criteria builder (ui-makeover/12): criteria as removable chips, "Add filter"
+ * opening an editor (a popover, a bottom sheet on phones), and one Search button.
+ */
 import React from "react";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  createEvent,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import VoterRecordSearch from "~/app/recordsearch/VoterRecordSearch";
+import type { SearchField } from "~/types/searchFields";
 import {
+  addFilter,
   createMockVoterRecordSearchProps,
   createMockDropdownLists,
+  filterChips,
+  filterEditor,
   renderWithVoterSearchProvider,
   cleanupMocks,
 } from "~/__tests__/utils/searchTestUtils";
+import { firstCallArg } from "~/__tests__/utils/testUtils";
 
-describe("VoterRecordSearch", () => {
+let mockDesktop = true;
+jest.mock("~/hooks/useIsDesktop", () => ({
+  useIsDesktop: () => mockDesktop,
+}));
+
+const renderSearch = (
+  overrides: Parameters<typeof createMockVoterRecordSearchProps>[0] = {},
+) => {
+  const user = userEvent.setup();
+  const handleSubmit = jest
+    .fn<Promise<void>, [SearchField[]]>()
+    .mockResolvedValue(undefined);
+  const props = createMockVoterRecordSearchProps({
+    handleSubmit,
+    ...overrides,
+  });
+  const view = renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
+  const submittedRows = () => firstCallArg<SearchField[]>(handleSubmit);
+  return { user, handleSubmit, submittedRows, props, ...view };
+};
+
+const searchButton = () => screen.getByRole("button", { name: "Search" });
+const noEditor = () =>
+  expect(
+    screen.queryByRole("dialog", { name: "Filter" }),
+  ).not.toBeInTheDocument();
+
+/** The editor hands focus back on a timer after it closes. */
+const afterCloseFocus = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+/** A tap: a browser sends the mouse events, focus change included, only after the finger lifts. */
+const tap = (target: HTMLElement) => {
+  for (const name of ["pointerDown", "pointerUp"] as const) {
+    const event = createEvent[name](target);
+    // jsdom drops it from the event's init, which would make this a mouse press.
+    Object.defineProperty(event, "pointerType", { value: "touch" });
+    fireEvent(target, event);
+  }
+  if (fireEvent.mouseDown(target)) act(() => target.focus());
+  fireEvent.mouseUp(target);
+  fireEvent.click(target);
+};
+
+/** Adds a Name filter with a first name, closed with Done. */
+const addFirstNameFilter = async (
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) => {
+  const editor = await addFilter(user, "Name");
+  await user.type(
+    within(editor).getByPlaceholderText("Enter First Name(s)"),
+    `${name}{Enter}`,
+  );
+  await user.click(within(editor).getByRole("button", { name: "Done" }));
+  await waitFor(noEditor);
+};
+
+describe("VoterRecordSearch criteria builder", () => {
   beforeEach(() => {
     cleanupMocks();
+    mockDesktop = true;
   });
 
-  describe("Complete User Search Journey", () => {
-    it("allows user to enter first name and add street criteria", async () => {
-      const user = userEvent.setup();
-      const mockHandleSubmit = jest.fn().mockResolvedValue(Promise.resolve());
-      const props = createMockVoterRecordSearchProps({
-        handleSubmit: mockHandleSubmit,
-      });
+  describe("layout", () => {
+    it("starts with no criteria: Add filter and one Search button", () => {
+      renderSearch();
 
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      // User starts with initial search criteria
-      const initialRows = screen.getAllByRole("group", {
-        name: /Search criteria \d+/,
-      });
-      expect(initialRows).toHaveLength(2);
-
-      // Keep the default name field and enter search data
-      const firstNameInput = screen.getByPlaceholderText("Enter First Name(s)");
-      await user.type(firstNameInput, "John");
-
-      // User wants to add address criteria
-      const addButton = screen.getByRole("button", {
-        name: /Add another search criteria/i,
-      });
-      await user.click(addButton);
-
-      // Enter street address in the new criteria row (uses default empty field)
-      const streetInput = screen.getByPlaceholderText("Enter Street(s)");
-      await user.type(streetInput, "Main St");
-
-      // Submit the search
-      const submitButton = screen.getByRole("button", { name: /Submit/i });
-      await user.click(submitButton);
-
-      // Verify the search was submitted with correct data
-      expect(mockHandleSubmit).toHaveBeenCalledWith([
-        expect.objectContaining({
-          name: "name",
-          compoundType: true,
-          fields: expect.arrayContaining([
-            expect.objectContaining({
-              name: "firstName",
-              value: ["John"],
-            }),
-          ]) as unknown[],
-        }),
-      ]);
-    });
-
-    it("allows user to enter multiple criteria and remove one before submission", async () => {
-      const user = userEvent.setup();
-      const mockHandleSubmit = jest.fn().mockResolvedValue(Promise.resolve());
-      const props = createMockVoterRecordSearchProps({
-        handleSubmit: mockHandleSubmit,
-      });
-
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      // Enter data in first criteria
-      const firstNameInput = screen.getByPlaceholderText("Enter First Name(s)");
-      await user.type(firstNameInput, "John");
-
-      // Add another criteria
-      const addButton = screen.getByRole("button", {
-        name: /Add another search criteria/i,
-      });
-      await user.click(addButton);
-
-      // Enter data in the new criteria (uses default empty field)
-      const lastNameInput = screen.getByPlaceholderText("Enter Last Name(s)");
-      await user.type(lastNameInput, "Doe");
-
-      // Remove the middle criteria to test modification
-      const removeButtons = screen.getAllByRole("button", {
-        name: /Remove search criteria \d+/i,
-      });
-      expect(removeButtons).toHaveLength(3); // Should have 3 remove buttons now
-      const secondButton = removeButtons[1];
-      expect(secondButton).toBeDefined();
-      if (secondButton) {
-        await user.click(secondButton); // Remove second criteria
-      }
-
-      // Submit search
-      const submitButton = screen.getByRole("button", { name: /Submit/i });
-      await user.click(submitButton);
-
-      // Verify final search structure
-      expect(mockHandleSubmit).toHaveBeenCalledWith([
-        expect.objectContaining({
-          name: "name",
-          compoundType: true,
-          fields: expect.arrayContaining([
-            expect.objectContaining({
-              name: "firstName",
-              value: ["John"],
-            }),
-            expect.objectContaining({
-              name: "lastName",
-              value: ["Doe"],
-            }),
-          ]) as unknown[],
-        }),
-      ]);
-    });
-  });
-
-  describe("Basic Rendering", () => {
-    it("renders without crashing", () => {
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      expect(screen.getByRole("search")).toBeInTheDocument();
-      expect(
-        screen.getByRole("group", { name: "Search criteria" }),
-      ).toBeInTheDocument();
-    });
-
-    it("renders with correct initial state", () => {
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      // Should have initial fields: name and address
-      expect(
-        screen.getByRole("group", { name: "Search criteria 1" }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("group", { name: "Search criteria 2" }),
-      ).toBeInTheDocument();
-
-      // Check initial field names by looking at the dropdown buttons
-      const firstFieldDropdown = screen.getByRole("combobox", {
-        name: /select search field for criteria 1/i,
-      });
-      const secondFieldDropdown = screen.getByRole("combobox", {
-        name: /select search field for criteria 2/i,
-      });
-
-      expect(firstFieldDropdown).toBeInTheDocument();
-      expect(secondFieldDropdown).toBeInTheDocument();
-    });
-
-    it("renders form with correct accessibility attributes", () => {
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      const form = screen.getByRole("search");
-      expect(form).toHaveAttribute("aria-label", "Voter record search form");
-
-      const fieldset = screen.getByRole("group", { name: "Search criteria" });
-      expect(fieldset).toBeInTheDocument();
-
-      const legend = screen.getByText("Search criteria");
-      expect(legend).toHaveClass("sr-only");
-    });
-
-    it("renders action buttons with correct labels", () => {
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      const addButton = screen.getByRole("button", {
-        name: "Add another search criteria",
-      });
-      expect(addButton).toBeInTheDocument();
-      expect(addButton).toHaveAttribute(
+      expect(screen.getByRole("search")).toHaveAttribute(
         "aria-label",
-        "Add another search criteria",
+        "Voter record search form",
       );
-      expect(addButton).toHaveAttribute(
-        "title",
-        "Add another search criteria (Ctrl+Shift+Plus)",
-      );
-
-      const submitButton = screen.getByRole("button", {
-        name: "Submit voter record search",
-      });
-      expect(submitButton).toBeInTheDocument();
-      expect(submitButton).toHaveAttribute(
-        "aria-label",
-        "Submit voter record search",
-      );
-      expect(submitButton).toHaveAttribute(
-        "title",
-        "Submit search (Ctrl+Enter)",
-      );
-    });
-
-    it("renders screen reader announcements area", () => {
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      const announcements = screen.getByRole("status");
-      expect(announcements).toHaveAttribute("aria-live", "polite");
-      expect(announcements).toHaveAttribute("aria-atomic", "true");
-      expect(announcements).toHaveClass("sr-only");
-    });
-  });
-
-  describe("User Interactions", () => {
-    it("adds new search criteria when Add button is clicked", async () => {
-      const user = userEvent.setup();
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      const addButton = screen.getByRole("button", {
-        name: "Add another search criteria",
-      });
-      await user.click(addButton);
-
-      // Should now have 3 search rows (initial 2 + 1 new)
+      expect(screen.getByText("Search criteria")).toHaveClass("sr-only");
+      expect(filterChips()).toHaveLength(0);
       expect(
-        screen.getByRole("group", { name: "Search criteria 3" }),
-      ).toBeInTheDocument();
-
-      // Check announcement
-      await waitFor(() => {
-        expect(screen.getByRole("status")).toHaveTextContent(
-          "New search criteria added. Total: 3 criteria.",
-        );
-      });
-    });
-
-    it("removes search criteria when remove button is clicked", async () => {
-      const user = userEvent.setup();
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      const removeButton = screen.getByRole("button", {
-        name: /remove search criteria 1/i,
-      });
-      await user.click(removeButton);
-
-      // Should now have 1 search row (removed one)
-      // The remaining row should be re-indexed to 0
+        screen.getByRole("button", { name: "Add filter" }),
+      ).toHaveAttribute("title", "Add filter (Ctrl+Shift+Plus)");
+      expect(searchButton()).toHaveAttribute("type", "submit");
+      expect(searchButton()).toHaveAttribute("title", "Search (Ctrl+Enter)");
       expect(
-        screen.getByRole("group", { name: "Search criteria 1" }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("group", { name: "Search criteria 2" }),
+        screen.queryByRole("button", { name: /Submit/ }),
       ).not.toBeInTheDocument();
-
-      // Check announcement
-      await waitFor(() => {
-        expect(screen.getByRole("status")).toHaveTextContent(
-          "Search criteria 1 removed. 1 criteria remaining.",
-        );
-      });
+      noEditor();
     });
 
-    it("clears search criteria when removing the last meaningful row", async () => {
-      const user = userEvent.setup();
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
+    it("has no destructive-styled controls", async () => {
+      const { user, container } = renderSearch();
+      await addFirstNameFilter(user, "John");
+      await user.click(filterChips()[0]!);
 
-      // Remove the first row
-      const removeButton = screen.getByRole("button", {
-        name: /remove search criteria 1/i,
-      });
-      await user.click(removeButton);
-
-      // Remove the second row (now indexed as 0)
-      const removeButton2 = screen.getByRole("button", {
-        name: /remove search criteria 1/i,
-      });
-      await user.click(removeButton2);
-
-      // Check announcement
-      await waitFor(() => {
-        expect(screen.getByRole("status")).toHaveTextContent(
-          "Search criteria cleared. Ready for new search.",
+      // At rest; the shared value chips' × still turns red on hover.
+      const restingRed = (root: HTMLElement) =>
+        [...root.querySelectorAll("*")].flatMap((el) =>
+          [...el.classList].filter((c) =>
+            /^(bg|text)-(red|destructive)/.test(c),
+          ),
         );
-      });
+      expect(restingRed(container)).toEqual([]);
+      expect(restingRed(filterEditor())).toEqual([]);
     });
 
-    it("renders field selector dropdown with proper accessibility", async () => {
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      // Find the first field dropdown
-      const fieldDropdown = screen.getByRole("combobox", {
-        name: /select search field for criteria 1/i,
+    it("disables Search and says why when signed out", () => {
+      renderSearch({ isAuthenticated: false });
+      const button = screen.getByRole("button", {
+        name: "Please log in to search voter records",
       });
-
-      expect(fieldDropdown).toBeInTheDocument();
-      expect(fieldDropdown).toHaveAttribute(
-        "aria-label",
-        "Select search field for criteria 1",
-      );
+      expect(button).toBeDisabled();
+      expect(button).toHaveTextContent("Search");
     });
   });
 
-  describe("Form Submission", () => {
-    it("submits empty form when no meaningful data is present", async () => {
-      const user = userEvent.setup();
-      const mockHandleSubmit = jest.fn().mockResolvedValue(undefined);
-      const props = createMockVoterRecordSearchProps({
-        handleSubmit: mockHandleSubmit,
-      });
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
+  describe("adding and editing filters", () => {
+    it("adds a filter as a chip and returns focus to it", async () => {
+      const { user } = renderSearch();
 
-      const submitButton = screen.getByRole("button", {
-        name: "Submit voter record search",
-      });
-      await user.click(submitButton);
+      const editor = await addFilter(user, "Name");
+      expect(
+        within(editor).getByRole("group", { name: "Search criteria 1" }),
+      ).toBeInTheDocument();
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Last Name(s)"),
+        "Doe{Enter}",
+      );
+      await user.click(within(editor).getByRole("button", { name: "Done" }));
 
-      expect(mockHandleSubmit).toHaveBeenCalledTimes(1);
-      // The initial fields (name and address) are compound fields without values, so they get filtered out
-      expect(mockHandleSubmit).toHaveBeenCalledWith([]);
+      await waitFor(noEditor);
+      expect(filterChips()).toHaveLength(1);
+      expect(filterChips()[0]).toHaveTextContent("Last name: Doe");
+      expect(filterChips()[0]).toHaveFocus();
+      expect(filterChips()[0]).toHaveAttribute("aria-expanded", "false");
     });
 
-    it("validates structure of empty form submission", async () => {
-      const user = userEvent.setup();
-      const mockHandleSubmit = jest.fn().mockResolvedValue(undefined);
-      const props = createMockVoterRecordSearchProps({
-        handleSubmit: mockHandleSubmit,
-      });
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
+    it("drops a filter that was closed without a value", async () => {
+      const { user } = renderSearch();
 
-      const submitButton = screen.getByRole("button", {
-        name: "Submit voter record search",
-      });
-      await user.click(submitButton);
+      await addFilter(user, "Name");
+      expect(filterChips()).toHaveLength(1);
+      expect(filterChips()[0]).toHaveTextContent("Name");
+      await user.keyboard("{Escape}");
 
-      expect(mockHandleSubmit).toHaveBeenCalledTimes(1);
-      const submittedData = (
-        mockHandleSubmit.mock.calls[0] as unknown[]
-      )?.[0] as unknown[];
-
-      // Validate structure - empty because initial fields have no values
-      expect(Array.isArray(submittedData)).toBe(true);
-      expect(submittedData).toHaveLength(0);
+      await waitFor(noEditor);
+      expect(filterChips()).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Add filter" })).toHaveFocus();
     });
 
-    it("prevents default form submission behavior", async () => {
-      const mockHandleSubmit = jest.fn().mockResolvedValue(undefined);
-      const props = createMockVoterRecordSearchProps({
-        handleSubmit: mockHandleSubmit,
-      });
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
+    it("keeps typed text that wasn't a chip yet when the editor closes", async () => {
+      const { user } = renderSearch();
 
-      const form = screen.getByRole("search");
+      const editor = await addFilter(user, "Name");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter First Name(s)"),
+        "Jane",
+      );
+      await user.keyboard("{Escape}");
+
+      await waitFor(noEditor);
+      expect(filterChips()[0]).toHaveTextContent("First name: Jane");
+    });
+
+    it.each([
+      ["main st", "Street: Main St"],
+      ["Main", "Street: Main"],
+    ])("keeps the typed street %j as %j", async (typed, chip) => {
+      const { user } = renderSearch();
+
+      const editor = await addFilter(user, "Address");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Street(s)"),
+        typed,
+      );
+      await user.click(within(editor).getByRole("button", { name: "Done" }));
+
+      await waitFor(noEditor);
+      expect(filterChips()[0]).toHaveTextContent(chip);
+    });
+
+    it("lets the keyboard reach a street suggestion without adding the typed text", async () => {
+      const { user } = renderSearch();
+
+      const editor = await addFilter(user, "Address");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Street(s)"),
+        "Bro",
+      );
+      const add = await within(editor).findByRole("button", {
+        name: "Add (enter)",
+      });
+      await user.tab();
+      expect(add).toHaveFocus();
+      await user.keyboard("{Enter}");
+      await user.click(within(editor).getByRole("button", { name: "Done" }));
+
+      await waitFor(noEditor);
+      expect(filterChips()[0]).toHaveTextContent(/Street: Broadway$/);
+    });
+
+    it("adds a street clicked by its name in the suggestions", async () => {
+      const { user } = renderSearch();
+
+      const editor = await addFilter(user, "Address");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Street(s)"),
+        "Bro",
+      );
+      await user.click(await within(editor).findByText("Broadway"));
+      await user.click(within(editor).getByRole("button", { name: "Done" }));
+
+      await waitFor(noEditor);
+      expect(filterChips()[0]).toHaveTextContent(/Street: Broadway$/);
+    });
+
+    it("reopens a date of birth filter after another filter was edited", async () => {
+      const { user } = renderSearch();
+      const editor = await addFilter(user, "Date of Birth");
+      await user.click(
+        within(editor).getByRole("button", { name: "Select date of birth" }),
+      );
+      await user.click(screen.getAllByRole("gridcell", { name: "15" })[0]!);
+      await user.click(screen.getByRole("button", { name: "Done" }));
+      await waitFor(noEditor);
+      await addFirstNameFilter(user, "John");
+
+      await user.click(
+        screen.getByRole("button", { name: /^Edit filter Date of birth/ }),
+      );
+
+      expect(
+        within(filterEditor()).getByRole("button", {
+          name: "Select date of birth",
+        }),
+      ).toHaveTextContent(/15/);
+    });
+
+    it("drops a date of birth filter that has a mode but no date", async () => {
+      const { user } = renderSearch();
+      const editor = await addFilter(user, "Date of Birth");
+      await user.click(
+        within(editor).getByRole("button", { name: "Select search type" }),
+      );
+      await user.click(screen.getByRole("option", { name: "Date Range" }));
+      await user.click(screen.getByRole("button", { name: "Done" }));
+
+      await waitFor(noEditor);
+      expect(filterChips()).toHaveLength(0);
+    });
+
+    // A chip added on mousedown would move the control, or reach the rows after a tap's click.
+    it.each(["Done", "Add filter", "Search", "← Simple search"])(
+      "keeps typed text pending until the click when %s is pressed",
+      async (name) => {
+        const { user } = renderSearch();
+        const editor = await addFilter(user, "Name");
+        const input = within(editor).getByPlaceholderText(
+          "Enter First Name(s)",
+        );
+        await user.type(input, "Jane");
+
+        await user.pointer({
+          keys: "[MouseLeft>]",
+          target: screen.getByRole("button", { name }),
+        });
+
+        expect(input).toHaveFocus();
+        expect(input).toHaveValue("Jane");
+      },
+    );
+
+    it("closes the editor on a click on the form's blank space", async () => {
+      const { user } = renderSearch();
+      const editor = await addFilter(user, "Name");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter First Name(s)"),
+        "Jane",
+      );
+
+      await user.click(screen.getByRole("search"));
+
+      await waitFor(noEditor);
+      expect(filterChips()[0]).toHaveTextContent("First name: Jane");
+    });
+
+    it.each(["mouse", "touch"])(
+      "switches filters on one %s press, keeping typed text",
+      async (pointer) => {
+        const { user } = renderSearch();
+        await addFirstNameFilter(user, "John");
+        const editor = await addFilter(user, "Voter ID");
+        const input = within(editor).getByPlaceholderText("Enter Voter ID(s)");
+        await user.type(input, "12");
+
+        const chip = screen.getByRole("button", {
+          name: "Edit filter First name: John",
+        });
+        if (pointer === "touch") tap(chip);
+        else {
+          await user.pointer({ keys: "[MouseLeft>]", target: chip });
+          expect(input).toHaveFocus();
+          await user.pointer({ keys: "[/MouseLeft]", target: chip });
+        }
+
+        const firstName = await screen.findByPlaceholderText(
+          "Enter First Name(s)",
+        );
+        expect(filterEditor()).toContainElement(firstName);
+        await waitFor(() =>
+          expect(filterEditor()).toContainElement(
+            document.activeElement as HTMLElement,
+          ),
+        );
+        expect(filterChips()[1]).toHaveTextContent("Voter ID: 12");
+      },
+    );
+
+    it("removes another filter while text is typed in the editor", async () => {
+      const { user } = renderSearch();
+      await addFirstNameFilter(user, "John");
+      const editor = await addFilter(user, "Voter ID");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Voter ID(s)"),
+        "12",
+      );
+
+      const remove = screen.getByRole("button", {
+        name: "Remove filter First name: John",
+      });
+      await user.pointer({ keys: "[MouseLeft>]", target: remove });
+      // Not added on mousedown, which could move the × from under the pointer.
+      expect(filterChips()[1]).not.toHaveTextContent("12");
+      await user.pointer({ keys: "[/MouseLeft]", target: remove });
+
+      await waitFor(noEditor);
+      expect(filterChips()).toHaveLength(1);
+      expect(filterChips()[0]).toHaveTextContent("Voter ID: 12");
+    });
+
+    it("reopens a chip's filter with its values and edits it in place", async () => {
+      const { user } = renderSearch();
+      await addFirstNameFilter(user, "John");
+
+      await user.click(filterChips()[0]!);
+      const editor = filterEditor();
+      expect(filterChips()[0]).toHaveAttribute("aria-expanded", "true");
+      expect(within(editor).getByText("John")).toBeInTheDocument();
+      await user.type(
+        within(editor).getByPlaceholderText("Enter Last Name(s)"),
+        "Smith{Enter}",
+      );
+      await user.click(within(editor).getByRole("button", { name: "Done" }));
+
+      await waitFor(noEditor);
+      expect(filterChips()).toHaveLength(1);
+      expect(filterChips()[0]).toHaveTextContent(
+        "First name: John, Last name: Smith",
+      );
+    });
+
+    it("doesn't offer a field that already has a filter", async () => {
+      const { user } = renderSearch();
+      await addFirstNameFilter(user, "John");
+
+      await user.click(screen.getByRole("button", { name: "Add filter" }));
+      await user.click(
+        within(filterEditor()).getByRole("combobox", {
+          name: /Select search field/,
+        }),
+      );
+      expect(screen.getByRole("option", { name: "Party" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("option", { name: "Name" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("removes a filter with its chip's ×, keeping focus in the builder", async () => {
+      const { user } = renderSearch();
+      await addFirstNameFilter(user, "John");
+
+      await user.click(
+        screen.getByRole("button", {
+          name: "Remove filter First name: John",
+        }),
+      );
+
+      expect(filterChips()).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Add filter" })).toHaveFocus();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Search criteria cleared. Ready for new search.",
+      );
+    });
+
+    it("removes a filter from inside its editor", async () => {
+      const { user } = renderSearch();
+      await addFirstNameFilter(user, "John");
+
+      await user.click(filterChips()[0]!);
+      await user.click(
+        within(filterEditor()).getByRole("button", {
+          name: "Remove this filter",
+        }),
+      );
+
+      await waitFor(noEditor);
+      expect(filterChips()).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Add filter" })).toHaveFocus();
+    });
+
+    it("opens a new filter with Ctrl+Shift+Plus but not Ctrl+Plus (browser zoom)", async () => {
+      renderSearch();
+
+      act(() => {
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "+",
+            ctrlKey: true,
+            bubbles: true,
+          }),
+        );
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      noEditor();
+
+      act(() => {
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "=",
+            ctrlKey: true,
+            shiftKey: true,
+            bubbles: true,
+          }),
+        );
+      });
+      expect(
+        await screen.findByRole("dialog", { name: "Filter" }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe("searching", () => {
+    it("searches the chips' criteria", async () => {
+      const { user, handleSubmit, submittedRows } = renderSearch();
+      await addFirstNameFilter(user, "John");
+
+      await user.click(searchButton());
+
+      expect(handleSubmit).toHaveBeenCalledTimes(1);
+      expect(submittedRows()).toEqual([
+        expect.objectContaining({
+          name: "name",
+          fields: [
+            expect.objectContaining({ name: "firstName", value: ["John"] }),
+          ],
+        }),
+      ]);
+    });
+
+    it("searches text still typed in the open editor when Search is clicked", async () => {
+      const { user, handleSubmit, submittedRows } = renderSearch();
+      const editor = await addFilter(user, "Name");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter First Name(s)"),
+        "Jane",
+      );
+
+      await user.click(searchButton());
+
+      await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+      expect(submittedRows()).toEqual([
+        expect.objectContaining({
+          fields: [
+            expect.objectContaining({ name: "firstName", value: ["Jane"] }),
+          ],
+        }),
+      ]);
+      await waitFor(noEditor);
+      expect(filterChips()[0]).toHaveTextContent("First name: Jane");
+    });
+
+    it.each(["Search", "← Simple search"])(
+      "keeps typed text when one fast click closes the editor and presses %s",
+      async (name) => {
+        const onModeChange = jest.fn();
+        const { user, handleSubmit, submittedRows, props, rerender } =
+          renderSearch({ onModeChange });
+        const editor = await addFilter(user, "Name");
+        await user.type(
+          within(editor).getByPlaceholderText("Enter First Name(s)"),
+          "Jane",
+        );
+
+        // One act(): the click arrives before the closing editor's chip is in the rows.
+        const button = screen.getByRole("button", { name });
+        act(() => {
+          fireEvent.pointerDown(button);
+          fireEvent.click(button);
+        });
+
+        if (name === "Search") {
+          await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+          expect(submittedRows()).toHaveLength(1);
+        } else {
+          await waitFor(() =>
+            expect(onModeChange).toHaveBeenCalledWith("simple"),
+          );
+          rerender(<VoterRecordSearch {...props} mode="simple" />);
+          expect(screen.getByLabelText("First name")).toHaveValue("Jane");
+        }
+      },
+    );
+
+    it.each([
+      ["typed", "Jane"],
+      ["added", "Jane{Enter}"],
+    ])(
+      "leaves focus on Search when it is clicked with %s text in the editor",
+      async (_, keys) => {
+        const { user, handleSubmit } = renderSearch();
+        const editor = await addFilter(user, "Name");
+        await user.type(
+          within(editor).getByPlaceholderText("Enter First Name(s)"),
+          keys,
+        );
+
+        await user.click(searchButton());
+
+        await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+        await waitFor(noEditor);
+        await afterCloseFocus();
+        expect(searchButton()).toHaveFocus();
+      },
+    );
+
+    it("leaves focus on the mode link when it is clicked with typed text", async () => {
+      const onModeChange = jest.fn();
+      const { user, props, rerender } = renderSearch({ onModeChange });
+      const editor = await addFilter(user, "Name");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter First Name(s)"),
+        "Jane",
+      );
+
+      await user.click(screen.getByRole("button", { name: "← Simple search" }));
+
+      await waitFor(() => expect(onModeChange).toHaveBeenCalledWith("simple"));
+      rerender(<VoterRecordSearch {...props} mode="simple" />);
+      await afterCloseFocus();
+      expect(
+        screen.getByRole("button", { name: "Advanced search →" }),
+      ).toHaveFocus();
+    });
+
+    it("searches typed text when Search is tapped", async () => {
+      const { user, handleSubmit, submittedRows } = renderSearch();
+      const editor = await addFilter(user, "Name");
+      await user.type(
+        within(editor).getByPlaceholderText("Enter First Name(s)"),
+        "Jane",
+      );
+
+      tap(searchButton());
+
+      await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+      expect(submittedRows()).toHaveLength(1);
+    });
+
+    it("searches on Enter in a single-value input of the editor", async () => {
+      const { user, handleSubmit, submittedRows } = renderSearch();
+      const editor = await addFilter(user, "District");
+
+      await user.type(
+        within(editor).getByPlaceholderText(/Election District/),
+        "7{Enter}",
+      );
+
+      await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+      expect(submittedRows()).toEqual([
+        expect.objectContaining({
+          name: "district",
+          fields: [
+            expect.objectContaining({ name: "electionDistrict", value: 7 }),
+          ],
+        }),
+      ]);
+    });
+
+    it("searches with Ctrl+Enter or Cmd+Enter", async () => {
+      const { handleSubmit } = renderSearch();
+
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+        handleSubmit.mockClear();
+        act(() => {
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              bubbles: true,
+              ...modifier,
+            }),
+          );
+        });
+        await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+      }
+    });
+
+    it("searches nothing when there are no filters", async () => {
+      const { user, handleSubmit } = renderSearch();
+      await user.click(searchButton());
+      expect(handleSubmit).toHaveBeenCalledWith([]);
+    });
+
+    it("prevents the browser's form submission", () => {
+      renderSearch();
       const submitEvent = new Event("submit", {
         bubbles: true,
         cancelable: true,
       });
-      const preventDefaultSpy = jest.spyOn(submitEvent, "preventDefault");
-
-      fireEvent(form, submitEvent);
-
-      expect(preventDefaultSpy).toHaveBeenCalled();
+      const preventDefault = jest.spyOn(submitEvent, "preventDefault");
+      fireEvent(screen.getByRole("search"), submitEvent);
+      expect(preventDefault).toHaveBeenCalled();
     });
 
-    it("handles submission errors gracefully", async () => {
-      const user = userEvent.setup();
+    it("logs a failed search", async () => {
       const consoleErrorSpy = jest
         .spyOn(console, "error")
-        .mockImplementation(() => {
-          /* no-op */
-        });
-      const mockHandleSubmit = jest
-        .fn()
-        .mockRejectedValue(new Error("Submission failed"));
-      const props = createMockVoterRecordSearchProps({
-        handleSubmit: mockHandleSubmit,
-      });
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
+        .mockImplementation(() => undefined);
+      const { user, handleSubmit } = renderSearch();
+      handleSubmit.mockRejectedValue(new Error("Submission failed"));
 
-      const submitButton = screen.getByRole("button", {
-        name: "Submit voter record search",
-      });
-      await user.click(submitButton);
+      await user.click(searchButton());
 
-      await waitFor(() => {
+      await waitFor(() =>
         expect(consoleErrorSpy).toHaveBeenCalledWith(
           "Error submitting search:",
           expect.any(Error),
-        );
-      });
-
+        ),
+      );
       consoleErrorSpy.mockRestore();
     });
-  });
 
-  describe("Keyboard Shortcuts", () => {
-    it("submits form with Ctrl+Enter or Cmd+Enter", async () => {
-      const mockHandleSubmit = jest.fn().mockResolvedValue(undefined);
-      const props = createMockVoterRecordSearchProps({
-        handleSubmit: mockHandleSubmit,
-      });
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
+    it("reports the criteria a search would use as they change", async () => {
+      const onCriteriaChange = jest.fn();
+      const { user } = renderSearch({ onCriteriaChange });
+      expect(onCriteriaChange).toHaveBeenLastCalledWith([]);
 
-      // Test Ctrl+Enter
-      const ctrlEnterEvent = new KeyboardEvent("keydown", {
-        key: "Enter",
-        ctrlKey: true,
-        bubbles: true,
-      });
-      document.dispatchEvent(ctrlEnterEvent);
-
-      await waitFor(() => {
-        expect(mockHandleSubmit).toHaveBeenCalledTimes(1);
-      });
-
-      // Reset mock and test Cmd+Enter (Mac)
-      mockHandleSubmit.mockClear();
-      const cmdEnterEvent = new KeyboardEvent("keydown", {
-        key: "Enter",
-        metaKey: true,
-        bubbles: true,
-      });
-      document.dispatchEvent(cmdEnterEvent);
-
-      await waitFor(() => {
-        expect(mockHandleSubmit).toHaveBeenCalledTimes(1);
-      });
-    });
-
-    it("adds new criteria with Ctrl+Shift+Plus, Ctrl+Shift+Equals, or Cmd+Shift+Plus", async () => {
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      // Test Ctrl+Shift+Plus
-      const ctrlShiftPlusEvent = new KeyboardEvent("keydown", {
-        key: "+",
-        ctrlKey: true,
-        shiftKey: true,
-        bubbles: true,
-      });
-      document.dispatchEvent(ctrlShiftPlusEvent);
-
-      await waitFor(() => {
-        expect(
-          screen.getByRole("group", { name: "Search criteria 3" }),
-        ).toBeInTheDocument();
-        expect(screen.getByRole("status")).toHaveTextContent(
-          "New search criteria added. Total: 3 criteria.",
-        );
-      });
-
-      // Test Ctrl+Shift+Equals
-      const ctrlShiftEqualsEvent = new KeyboardEvent("keydown", {
-        key: "=",
-        ctrlKey: true,
-        shiftKey: true,
-        bubbles: true,
-      });
-      document.dispatchEvent(ctrlShiftEqualsEvent);
-
-      await waitFor(() => {
-        expect(
-          screen.getByRole("group", { name: "Search criteria 4" }),
-        ).toBeInTheDocument();
-        expect(screen.getByRole("status")).toHaveTextContent(
-          "New search criteria added. Total: 4 criteria.",
-        );
-      });
-
-      // Test Cmd+Shift+Plus (Mac)
-      const cmdShiftPlusEvent = new KeyboardEvent("keydown", {
-        key: "+",
-        metaKey: true,
-        shiftKey: true,
-        bubbles: true,
-      });
-      document.dispatchEvent(cmdShiftPlusEvent);
-
-      await waitFor(() => {
-        expect(
-          screen.getByRole("group", { name: "Search criteria 5" }),
-        ).toBeInTheDocument();
-        expect(screen.getByRole("status")).toHaveTextContent(
-          "New search criteria added. Total: 5 criteria.",
-        );
-      });
-    });
-
-    it("does not add criteria with old Ctrl+Plus shortcut (preserves browser zoom)", async () => {
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      // Test that old Ctrl+Plus does NOT add criteria (should allow browser zoom)
-      const ctrlPlusEvent = new KeyboardEvent("keydown", {
-        key: "+",
-        ctrlKey: true,
-        bubbles: true,
-      });
-      document.dispatchEvent(ctrlPlusEvent);
-
-      // Wait a bit to ensure no state change occurs
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
-      // Should still have only 2 initial criteria
-      expect(
-        screen.getByRole("group", { name: "Search criteria 1" }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("group", { name: "Search criteria 2" }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("group", { name: "Search criteria 3" }),
-      ).not.toBeInTheDocument();
-    });
-
-    it("cleans up keyboard event listeners on unmount", () => {
-      const props = createMockVoterRecordSearchProps();
-      const { unmount } = renderWithVoterSearchProvider(
-        <VoterRecordSearch {...props} />,
-      );
-
-      const removeEventListenerSpy = jest.spyOn(
-        document,
-        "removeEventListener",
-      );
-
-      unmount();
-
-      expect(removeEventListenerSpy).toHaveBeenCalledWith(
-        "keydown",
-        expect.any(Function),
-      );
-
-      removeEventListenerSpy.mockRestore();
+      await addFirstNameFilter(user, "John");
+      expect(onCriteriaChange).toHaveBeenLastCalledWith(["First name: John"]);
     });
   });
 
-  describe("Props Handling", () => {
-    it("accepts and uses dropdownList prop", () => {
-      const customDropdownList = createMockDropdownLists({
-        city: ["Custom City 1", "Custom City 2"],
-        party: ["Custom Party"],
-      });
-      const props = createMockVoterRecordSearchProps({
-        dropdownList: customDropdownList,
-      });
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      // Component should render without errors with custom dropdown list
-      expect(screen.getByRole("search")).toBeInTheDocument();
+  describe("on a phone", () => {
+    beforeEach(() => {
+      mockDesktop = false;
     });
 
-    it("handles handleSubmit prop correctly", async () => {
-      const user = userEvent.setup();
-      const mockHandleSubmit = jest.fn().mockResolvedValue(undefined);
-      const props = createMockVoterRecordSearchProps({
-        handleSubmit: mockHandleSubmit,
-      });
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
+    it("edits in a titled bottom sheet that a click outside closes", async () => {
+      const { user } = renderSearch();
 
-      const submitButton = screen.getByRole("button", {
-        name: "Submit voter record search",
-      });
-      await user.click(submitButton);
+      await user.click(screen.getByRole("button", { name: "Add filter" }));
+      const sheet = filterEditor();
+      expect(
+        within(sheet).getByRole("heading", { name: "Filter" }),
+      ).toBeInTheDocument();
+      expect(sheet).toHaveClass("bottom-0");
 
-      expect(mockHandleSubmit).toHaveBeenCalledTimes(1);
+      // The backdrop: a click on it closes the sheet instead of reaching the page.
+      const backdrop = document.querySelector<HTMLElement>(
+        'div[aria-hidden="true"].fixed.inset-0',
+      );
+      expect(backdrop).not.toBeNull();
+      await user.click(backdrop!);
+      await waitFor(noEditor);
     });
   });
 
-  describe("Edge Cases", () => {
-    it("allows adding multiple search criteria through repeated button clicks", async () => {
-      const user = userEvent.setup();
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      const addButton = screen.getByRole("button", {
-        name: "Add another search criteria",
-      });
-
-      // Click rapidly multiple times
-      await user.click(addButton);
-      await user.click(addButton);
-      await user.click(addButton);
-
-      // Should handle gracefully without errors
-      expect(
-        screen.getByRole("group", { name: "Search criteria 5" }),
-      ).toBeInTheDocument();
+  it("accepts a custom dropdown list", () => {
+    renderSearch({
+      dropdownList: createMockDropdownLists({ party: ["Custom Party"] }),
     });
+    expect(screen.getByRole("search")).toBeInTheDocument();
+  });
 
-    it("handles empty search rows gracefully", () => {
-      const props = createMockVoterRecordSearchProps();
-      renderWithVoterSearchProvider(<VoterRecordSearch {...props} />);
-
-      // Component should render without errors even with empty initial state
-      expect(screen.getByRole("search")).toBeInTheDocument();
-    });
+  it("removes its keyboard listener on unmount", () => {
+    const { unmount } = renderSearch();
+    const spy = jest.spyOn(document, "removeEventListener");
+    unmount();
+    expect(spy).toHaveBeenCalledWith("keydown", expect.any(Function));
+    spy.mockRestore();
   });
 });
