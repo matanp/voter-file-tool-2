@@ -43,7 +43,7 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
                 <header>
                   <Header dbBadge={<DbConnectionBadge />} />
                 </header>
-                <main className="min-h-screen bg-background max-sm:pb-[var(--toast-inset,0px)] font-sans antialiased">
+                <main className="min-h-screen bg-background pb-[var(--toast-inset,0px)] font-sans antialiased">
                   {/* Works around a React bug. `children` isn't ready until
                       the script for app/error.tsx loads. React then retries the
                       element around it, and a retried <main> loses its place
