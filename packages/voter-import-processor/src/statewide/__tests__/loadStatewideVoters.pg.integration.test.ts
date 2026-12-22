@@ -6,7 +6,7 @@
  * Run with `pnpm --filter @voter-file-tool/voter-import-processor test:pg`.
  */
 import { spawn } from "node:child_process";
-import { createWriteStream, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createWriteStream, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,27 +83,36 @@ function fileBytes(rows: Row[]): Buffer {
 }
 
 /** Writes the file's bytes to a zip named like the state's, and returns its path. */
-async function writeZip(dir: string, bytes: Buffer): Promise<string> {
+async function writeZip(dir: string, bytes: Buffer, compress = true): Promise<string> {
   const zipPath = join(dir, "AllNYSVoters_20250630.zip");
   const zip = new ZipFile();
-  zip.addBuffer(bytes, "AllNYSVoters_20250630.txt");
+  zip.addBuffer(bytes, "AllNYSVoters_20250630.txt", { compress });
   zip.end();
   await pipeline(zip.outputStream, createWriteStream(zipPath));
   return zipPath;
 }
 
-/** Starts the real CLI against the test schema. `port` sends it through a proxy. */
-function startCli(zipPath: string, port?: number) {
-  const url = new URL(TEST_URL!);
-  url.searchParams.set("options", `-csearch_path=${SCHEMA}`);
+/**
+ * Starts the real CLI against the test schema. `port` sends it through a proxy; `databaseUrl`
+ * replaces the test database altogether.
+ */
+function startCli(
+  zipPath: string,
+  { port, databaseUrl, args = [] }: { port?: number; databaseUrl?: string; args?: string[] } = {},
+) {
+  const url = new URL(databaseUrl ?? TEST_URL!);
+  if (databaseUrl === undefined) url.searchParams.set("options", `-csearch_path=${SCHEMA}`);
   if (port !== undefined) url.host = `127.0.0.1:${port}`;
   const child = spawn(
     process.execPath,
-    ["--import", "tsx", join(__dirname, "../cli.ts"), "--zip", zipPath],
+    ["--import", "tsx", join(__dirname, "../cli.ts"), "--zip", zipPath, ...args],
     {
       cwd: join(__dirname, "../../.."),
       env: { ...process.env, STATEWIDE_DATABASE_URL: url.toString() },
       stdio: ["ignore", "pipe", "pipe"],
+      // If the CLI hangs, its test fails and Jest can still exit.
+      timeout: 20_000,
+      killSignal: "SIGKILL",
     },
   );
   let output = "";
@@ -432,6 +441,40 @@ describePg("loadStatewideVoters", () => {
     expect(await stagingExists()).toBe(false);
   });
 
+  it("refuses a bad maintenance_work_mem before reading the file", async () => {
+    const source = Readable.from([fileBytes([voter()])]);
+    await expect(
+      loadStatewideVoters(client, {
+        source,
+        snapshotDate: "2025-06-30",
+        sourceFile: "synthetic.zip",
+        maintenanceWorkMem: "lots",
+      }),
+    ).rejects.toThrow(/maintenance_work_mem/);
+    expect(source.readableDidRead).toBe(false);
+  });
+
+  it("records loadedAt in UTC whatever the session's time zone", async () => {
+    const secondsOff = async () => {
+      const { rows } = await client.query<{ off: string }>(
+        `SELECT abs(extract(epoch FROM "loadedAt" - (now() AT TIME ZONE 'UTC'))) AS off
+           FROM "StatewideVoterImport"`,
+      );
+      return Number(rows[0].off);
+    };
+    await client.query(`SET TIME ZONE 'Pacific/Kiritimati'`);
+    try {
+      await load([voter()]);
+      expect(await secondsOff()).toBeLessThan(60);
+      // The re-run takes the ON CONFLICT path.
+      await client.query(`UPDATE "StatewideVoterImport" SET "loadedAt" = '2000-01-01'`);
+      await load([voter()]);
+      expect(await secondsOff()).toBeLessThan(60);
+    } finally {
+      await client.query(`RESET TIME ZONE`);
+    }
+  });
+
   it("doesn't warn about staging when the connection is lost after it was dropped", async () => {
     const victim = new Client({ connectionString: TEST_URL });
     victim.on("error", () => {});
@@ -462,6 +505,58 @@ describePg("loadStatewideVoters", () => {
       await victim.end().catch(() => {});
     }
   });
+
+  // The .invalid hosts never resolve, so a missing guard can't connect anywhere.
+  it.each([
+    ["a remote host without --allow-remote", "db.invalid", [], "Refusing non-local target"],
+    ["a pooled host", "ep-x-1-pooler.db.invalid", ["--allow-remote"], "Refusing pooled target"],
+  ])("CLI: refuses %s", async (_name, host, args, message) => {
+    const run = startCli("AllNYSVoters_20250630.zip", {
+      databaseUrl: `postgresql://user:hunter2@${host}/db`,
+      args,
+    });
+    expect(await run.exited).toBe(1);
+    expect(run.output()).toContain(`[statewide] failed: ${message} ${host}/db`);
+    expect(run.output()).not.toContain("hunter2");
+  }, 30_000);
+
+  it("CLI: leaves a failing row's values out of the printed error", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "statewide-cli-"));
+    try {
+      // The blank key fails NOT NULL, and Postgres quotes the whole row in the error's detail.
+      const row = voter({ lastname: "SYNTHLASTNAME", countyvrnumber: "" });
+      const detail = await load([row]).catch((e: { detail?: string }) => e.detail);
+      expect(detail).toContain("SYNTHLASTNAME");
+
+      const run = startCli(await writeZip(dir, fileBytes([row])));
+      expect(await run.exited).toBe(1);
+      expect(run.output()).toContain("[statewide] failed: 23502 ");
+      expect(run.output()).not.toContain("SYNTHLASTNAME");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("CLI: a damaged zip whose rows still parse replaces nothing", async () => {
+    await load([voter({ countyvrnumber: "KEEP" })]);
+    const dir = mkdtempSync(join(tmpdir(), "statewide-cli-"));
+    try {
+      // Stored, not deflated, so one changed byte still gives a complete, valid row.
+      const zipPath = await writeZip(dir, fileBytes([voter()]), false);
+      const zip = readFileSync(zipPath);
+      zip[zip.indexOf("TESTER")] = "F".charCodeAt(0);
+      writeFileSync(zipPath, zip);
+
+      const run = startCli(zipPath);
+      expect(await run.exited).toBe(1);
+      expect(run.output()).toContain("[statewide] failed: The zip is damaged");
+      const { rows } = await client.query(`SELECT "VRCNUM" FROM "StatewideVoter"`);
+      expect(rows).toEqual([{ VRCNUM: "KEEP" }]);
+      expect(await stagingExists()).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("CLI: reports a lost connection and the leftover staging table", async () => {
     await load([voter({ countyvrnumber: "KEEP" })]);
@@ -544,7 +639,7 @@ describePg("loadStatewideVoters", () => {
     try {
       const zipPath = await writeZip(dir, fileBytes(rows));
       await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
-      const run = startCli(zipPath, (proxy.address() as AddressInfo).port);
+      const run = startCli(zipPath, { port: (proxy.address() as AddressInfo).port });
       cli = run.child;
       expect(await run.exited).toBe(1);
       expect(run.output()).toContain("[statewide] failed: ");

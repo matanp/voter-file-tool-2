@@ -1,10 +1,10 @@
-import { createWriteStream, mkdtempSync, rmSync } from "node:fs";
+import { createWriteStream, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { finished } from "node:stream/promises";
 import yazl from "yazl";
 import { connectionTarget, snapshotFromFileName } from "../cli";
-import { openZipTextEntry } from "../zipEntry";
+import { DamagedZipError, openZipTextEntry } from "../zipEntry";
 
 describe("openZipTextEntry", () => {
   let dir: string;
@@ -13,9 +13,11 @@ describe("openZipTextEntry", () => {
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  const writeZip = async (name: string, entries: Record<string, Buffer>) => {
+  const writeZip = async (name: string, entries: Record<string, Buffer>, compress = true) => {
     const zip = new yazl.ZipFile();
-    for (const [entryName, data] of Object.entries(entries)) zip.addBuffer(data, entryName);
+    for (const [entryName, data] of Object.entries(entries)) {
+      zip.addBuffer(data, entryName, { compress });
+    }
     zip.end();
     const path = join(dir, name);
     await finished(zip.outputStream.pipe(createWriteStream(path)));
@@ -36,6 +38,31 @@ describe("openZipTextEntry", () => {
     expect(entry.name).toBe("AllNYSVoters_20250630.txt");
     expect(entry.size).toBe(bytes.length);
     expect(Buffer.concat(chunks).equals(bytes)).toBe(true);
+  });
+
+  it("fails at the end when the bytes don't match the zip's checksum", async () => {
+    // Stored, not deflated, so one changed byte keeps the size right and inflates without error.
+    const path = await writeZip("damaged.zip", { "a.txt": Buffer.from('"SAMPLE"\r\n') }, false);
+    const zip = readFileSync(path);
+    zip[zip.indexOf("SAMPLE")] = "T".charCodeAt(0);
+    writeFileSync(path, zip);
+
+    const entry = await openZipTextEntry(path);
+    await expect(entry.stream.toArray()).rejects.toBeInstanceOf(DamagedZipError);
+    entry.close();
+  });
+
+  it("keeps an error from before the stream is read for whoever reads it", async () => {
+    const path = await writeZip("bad-start.zip", { "a.txt": Buffer.from('"SAMPLE"\r\n') });
+    const zip = readFileSync(path);
+    // The entry's data follows its 30-byte header and its name; 0xff is no valid deflate block.
+    zip[30 + "a.txt".length] = 0xff;
+    writeFileSync(path, zip);
+
+    const entry = await openZipTextEntry(path);
+    await new Promise((resolve) => entry.stream.once("close", resolve));
+    await expect(entry.stream.toArray()).rejects.toThrow(/invalid block type/);
+    entry.close();
   });
 
   it("refuses a zip without exactly one .txt entry", async () => {
