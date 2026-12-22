@@ -1,6 +1,8 @@
 /**
- * PostgreSQL test helper: proves a mutation writes its domain rows and its audit row in one
- * transaction, so a failed audit insert leaves the domain rows unchanged (fail-closed).
+ * PostgreSQL test helper: proves a failed audit insert leaves a mutation's domain rows unchanged
+ * (fail-closed). It doesn't prove the audit row is in the same transaction: a mutation that calls
+ * `logAuditEventOrThrow(prisma, …)` inside a `$transaction` passes, although its audit row would
+ * survive a later rollback.
  *
  * For `*.pg.integration.test.ts` files only: it installs a real trigger on "AuditLog".
  */
