@@ -9,6 +9,7 @@ import {
   validateReportType,
   getScopeReportJurisdictionLabel,
   isScopedReportData,
+  checkImportVersion,
 } from "@voter-file-tool/shared-validators";
 import { withPrivilege } from "../lib/withPrivilege";
 import prisma from "~/lib/prisma";
@@ -19,7 +20,9 @@ import { createWebhookSignature } from "~/lib/webhookUtils";
 import { getUserDisplayName } from "@voter-file-tool/shared-validators";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { validateReportJurisdictionAccess } from "~/app/api/lib/committeeValidation";
-import { readJson } from "~/app/api/lib/routeErrors";
+import { HttpError, readJson } from "~/app/api/lib/routeErrors";
+import { instantYear } from "~/lib/dateUtils";
+import { getMostRecentImportVersion } from "@voter-file-tool/shared-prisma";
 
 const PDF_API_BASE = process.env.PDF_SERVER_URL
   ? process.env.PDF_SERVER_URL
@@ -44,6 +47,33 @@ const MIN_PRIVILEGE: Record<GenerateReportData["type"], PrivilegeLevel> = {
   vacancyReport: PrivilegeLevel.RequestAccess,
   changesReport: PrivilegeLevel.RequestAccess,
 };
+
+/**
+ * Throws a 409 if a voter import's version is older than the latest one, or
+ * has a warning the user didn't confirm. `unconfirmedWarnings` lists what to
+ * send back in `confirmedWarnings` to go ahead.
+ */
+async function assertImportVersionAllowed(
+  data: Extract<GenerateReportData, { type: "voterImport" }>,
+): Promise<void> {
+  const { refusal, warnings } = checkImportVersion(
+    data,
+    await getMostRecentImportVersion(prisma),
+    instantYear(new Date()),
+  );
+  if (refusal) throw new HttpError(409, refusal);
+
+  const unconfirmed = warnings.filter(
+    ({ code }) => !data.confirmedWarnings?.includes(code),
+  );
+  if (unconfirmed.length > 0) {
+    throw new HttpError(
+      409,
+      `${unconfirmed.map(({ message }) => message).join(" ")} Confirm to import it anyway.`,
+      { unconfirmedWarnings: unconfirmed.map(({ code }) => code) },
+    );
+  }
+}
 
 export const POST = withPrivilege(
   PrivilegeLevel.RequestAccess,
@@ -83,6 +113,10 @@ export const POST = withPrivilege(
       if (validationError) {
         return NextResponse.json(validationError, { status: 403 });
       }
+    }
+
+    if (reportData.type === "voterImport") {
+      await assertImportVersionAllowed(reportData);
     }
 
     const reportType = getPrismaReportType(validateReportType(reportData.type));
