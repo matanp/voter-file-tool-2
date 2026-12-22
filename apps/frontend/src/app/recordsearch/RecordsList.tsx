@@ -269,7 +269,9 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   const selected =
     records.find((record) => record.VRCNUM === selectedId) ?? records[0];
   const { committeeAction, drawer: committeeDrawer } = useVoterCommitteeAction({
-    selectedId: isDesktop || sheetOpen ? selected?.VRCNUM : undefined,
+    // Nobody is on screen while a search runs, even if it brings back the same voter.
+    selectedId:
+      !searching && (isDesktop || sheetOpen) ? selected?.VRCNUM : undefined,
     onPlaced: (voterId, outcome) =>
       setRecords((prev) => withVoterPlaced(prev, voterId, outcome)),
   });
