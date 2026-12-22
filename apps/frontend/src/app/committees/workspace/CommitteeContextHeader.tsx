@@ -34,6 +34,7 @@ export function CommitteeContextHeader({
         <>
           <h2
             ref={headingRef}
+            data-committee-heading
             tabIndex={-1}
             className="truncate text-xl font-semibold leading-tight focus:outline-none"
           >

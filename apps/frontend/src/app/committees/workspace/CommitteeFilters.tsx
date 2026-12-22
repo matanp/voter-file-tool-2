@@ -33,6 +33,11 @@ export type CommitteeFiltersProps = {
   ) => void;
   /** Desktop only: the list pane's hide toggle (renders when given). */
   collapseButton?: ListPaneControls["collapseButtonProps"];
+  /**
+   * `row`: one wrapping row, to leave room for the map. `memberSearchOnly`: for
+   * a view the other filters don't change. Default `stacked`.
+   */
+  layout?: "stacked" | "row" | "memberSearchOnly";
   /** Member name search (Leader and up); the input renders when given. */
   memberSearch?: {
     value: string;
@@ -56,21 +61,42 @@ export function CommitteeFilters({
   onLocalChange,
   collapseButton,
   memberSearch,
+  layout = "stacked",
 }: CommitteeFiltersProps) {
   const id = useId();
   const selectClass =
     "h-9 min-w-0 rounded-md border bg-white px-2 text-sm";
+  const inRow = layout === "row";
+
+  if (layout === "memberSearchOnly") {
+    return memberSearch ? (
+      <div className="border-b p-3" role="search">
+        <MemberSearchInput {...memberSearch} />
+      </div>
+    ) : null;
+  }
 
   return (
-    <div className="space-y-2 border-b p-3" role="search">
-      {memberSearch && <MemberSearchInput {...memberSearch} />}
+    <div
+      className={
+        inRow
+          ? "flex flex-wrap items-center gap-2 border-b p-3"
+          : "space-y-2 border-b p-3"
+      }
+      role="search"
+    >
+      {memberSearch && (
+        <div className={inRow ? "min-w-[180px] flex-1" : undefined}>
+          <MemberSearchInput {...memberSearch} />
+        </div>
+      )}
       <div className="flex gap-2">
         <label htmlFor={`${id}-town`} className="sr-only">
           Town
         </label>
         <select
           id={`${id}-town`}
-          className={`${selectClass} flex-1`}
+          className={`${selectClass} ${inRow ? "w-32" : "flex-1"}`}
           value={value.town ?? ""}
           onChange={(e) => onTownChange(e.target.value || null)}
         >
@@ -101,7 +127,7 @@ export function CommitteeFilters({
         </select>
         {collapseButton && <ListCollapseButton {...collapseButton} />}
       </div>
-      <div className="relative">
+      <div className={inRow ? "relative w-48" : "relative"}>
         <Search
           className="absolute left-2 top-2.5 h-4 w-4 text-slate-400"
           aria-hidden

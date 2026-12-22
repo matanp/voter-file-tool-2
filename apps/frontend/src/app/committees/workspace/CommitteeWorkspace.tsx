@@ -4,7 +4,7 @@
  * Owns only: filters, the selected committee id, the selected tab, the open
  * action (the action drawer, plan §8), and loading/error coordination.
  *
- * URL is the source of truth for `committee`, `tab`, `town`, and `ld`:
+ * URL is the source of truth for `committee`, `tab`, `town`, `ld`, and `view`:
  * - committee selection pushes a history entry (back/forward moves between
  *   committees); filter and tab changes replace it. Both go through
  *   `window.history`, which Next syncs with `useSearchParams`, not the router:
@@ -16,6 +16,14 @@
  * - a town/LD outside the caller's scope is cleared once scope is known.
  * - when the caller's whole scope is one (town, LD), as for most Leaders, it
  *   starts applied. It hides nothing, so this needs no role check.
+ *
+ * Map view (`view=map`): for Admins, by acting privilege, when the term has a
+ * boundary file; anyone else gets the List. It differs from the List:
+ * - town and LD set the zoom and hide nothing, so any committee in scope stays
+ *   open, and nothing opens unless the user picks it.
+ * - zooming, closing a committee and switching view each push a history entry,
+ *   so Back undoes one step.
+ * - below `md` no map is drawn: the summary takes the list's place.
  *
  * First view: the grid and the first committee's detail come with the page
  * (`seed`, built by `loadWorkspaceSeed`), so it makes no API call.
@@ -40,6 +48,7 @@ import { PrivilegeLevel } from "@prisma/client";
 import { singleCommitteeScope } from "../committeeScope";
 import type {
   CommitteeDetailResponse,
+  EdRollup,
   MemberSearchHit,
 } from "~/lib/validations/committee";
 import { ListDetailLayout } from "~/components/layout/ListDetailLayout";
@@ -53,6 +62,7 @@ import { CommitteeEmptyScope } from "./CommitteeEmptyScope";
 import { CommitteeGridPane } from "./CommitteeGridPane";
 import { CommitteeWorkspaceHeader } from "./CommitteeWorkspaceHeader";
 import {
+  committeeToOpen,
   EMPTY_GRID_FILTERS,
   filterRollups,
   filtersToReveal,
@@ -63,6 +73,12 @@ import {
   scopedUrlFilters,
   type CommitteeGridFilters,
 } from "./gridModel";
+import { CommitteeMap, type MapZoom } from "./map/CommitteeMap";
+import { MapSummary } from "./map/MapSummary";
+import { OpenCommitteeBar } from "./map/OpenCommitteeBar";
+import { TOWN_TABLE_HEADING_ID } from "./map/TownTable";
+import { useLeaderCoverage } from "./map/useLeaderCoverage";
+import { VIEW_SWITCH_ID, ViewSwitch } from "./map/ViewSwitch";
 import { useCommitteeDetail } from "./useCommitteeDetail";
 import { useCommitteeGridData } from "./useCommitteeGridData";
 import { useGridRefresh } from "./useGridRefresh";
@@ -74,11 +90,14 @@ import {
   parseWorkspaceUrlState,
   type WorkspaceTab,
   type WorkspaceUrlPatch,
+  type WorkspaceView,
 } from "./workspaceUrlState";
 
 export type CommitteeWorkspaceProps = {
   /** Active term label for the header. */
   termLabel: string;
+  /** `CommitteeTerm.boundaryFile`. Without one there is no map view, and no switch. */
+  boundaryFile?: string | null;
   /**
    * The first view's data. Null when the server couldn't load it: the grid and
    * detail then load from the API. Later values are ignored.
@@ -94,12 +113,33 @@ export type CommitteeWorkspaceProps = {
 const usedSeeds = new WeakSet<CommitteeWorkspaceSeed>();
 
 const DETAIL_PANE_ID = "committee-detail-pane";
+const LIST_PANE_PREFIX = "committee-list";
 /** How long a completed action waits for the refreshed detail before closing anyway. */
 export const COMPLETION_REFRESH_WAIT_MS = 12_000;
 
 /** The committee's `h2` (script-focusable): where focus goes when its row is gone. */
 const focusDetailHeading = () =>
-  document.querySelector<HTMLElement>(`#${DETAIL_PANE_ID} h2`);
+  document.querySelector<HTMLElement>(
+    `#${DETAIL_PANE_ID} [data-committee-heading]`,
+  );
+
+const focusViewSwitch = () =>
+  document
+    .querySelector<HTMLElement>(`#${VIEW_SWITCH_ID} [aria-pressed="true"]`)
+    ?.focus();
+
+const focusedElement = () =>
+  document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+/** Scrolls only the list: `scrollIntoView` could move the page too. */
+function scrollListTo(row: HTMLElement) {
+  const list = row.closest<HTMLElement>(".overflow-y-auto");
+  if (!list) return;
+  list.scrollTop +=
+    row.getBoundingClientRect().top -
+    list.getBoundingClientRect().top -
+    list.clientHeight / 2;
+}
 
 type LocalFilters = Pick<
   CommitteeGridFilters,
@@ -108,6 +148,7 @@ type LocalFilters = Pick<
 
 export function CommitteeWorkspace({
   termLabel,
+  boundaryFile = null,
   seed = null,
 }: CommitteeWorkspaceProps) {
   const pathname = usePathname() ?? "/committees";
@@ -127,6 +168,13 @@ export function CommitteeWorkspace({
   const rawGrid = useCommitteeGridData(firstView.grid);
 
   const url = parseWorkspaceUrlState(searchParams);
+  const { actingPrivilege } = useContext(GlobalContext);
+  const mapFile =
+    boundaryFile && hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin)
+      ? boundaryFile
+      : null;
+  const onMap = mapFile !== null && url.view === "map";
+  const { coverage, retry: retryCoverage } = useLeaderCoverage(onMap);
 
   // --- URL writes ----------------------------------------------------------
   // Writes build on the latest params we know of — including writes whose
@@ -187,51 +235,202 @@ export function CommitteeWorkspace({
   );
   const groups = useMemo(() => groupRollupsByTown(visible), [visible]);
 
+  const matching = useMemo(
+    () =>
+      new Set(
+        filterRollups(grid.rollups, {
+          ...localFilters,
+          town: null,
+          ld: null,
+        }).map((r) => r.committeeListId),
+      ),
+    [grid.rollups, localFilters],
+  );
+
   // --- Selection -----------------------------------------------------------
   const gridComplete = grid.status === "ready";
-  const urlCommittee =
-    url.committeeId === null
-      ? null
-      : (visible.find((r) => r.committeeListId === url.committeeId) ?? null);
+  const selectable = onMap ? grid.rollups : visible;
+  const { chosen: urlCommittee, byDefault } = committeeToOpen({
+    committeeId: url.committeeId,
+    onMap,
+    rollups: grid.rollups,
+    visible,
+  });
   // A URL committee is kept while the grid is still loading (it may be on a
-  // later page); once complete, only a visible one counts.
+  // later page); once complete, only a selectable one counts.
   const urlSelectionHolds =
     url.committeeId !== null && (urlCommittee !== null || !gridComplete);
   const selectedCommitteeId = urlSelectionHolds
     ? url.committeeId
     : isDesktop
-      ? (visible[0]?.committeeListId ?? null)
+      ? (byDefault?.committeeListId ?? null)
       : null;
   const selectedCommittee =
-    visible.find((r) => r.committeeListId === selectedCommitteeId) ?? null;
+    selectable.find((r) => r.committeeListId === selectedCommitteeId) ?? null;
   const showingDetailOnMobile = url.committeeId !== null;
+
+  /** Loosens the local filters if they hide `row`; returns the town and LD to drop. */
+  const revealInList = useCallback(
+    (row: EdRollup) => {
+      const { resetLocal, ...urlPatch } = filtersToReveal(row, row, {
+        ...localFilters,
+        town,
+        ld,
+      });
+      if (resetLocal) setLocalFilters(EMPTY_GRID_FILTERS);
+      return urlPatch;
+    },
+    [localFilters, town, ld],
+  );
+
+  // Leaving the map for the List, by the switch or by Back, keeps the open
+  // committee: it is revealed if the List's filters hide it, then scrolled to.
+  // Runs before the recovery below, which would otherwise close it.
+  const wasOnMap = useRef(onMap);
+  const showInList = useRef<number | null>(null);
+  useEffect(() => {
+    if (wasOnMap.current && !onMap) showInList.current = url.committeeId;
+    wasOnMap.current = onMap;
+    if (onMap || showInList.current !== url.committeeId) {
+      showInList.current = null;
+    }
+    const id = showInList.current;
+    if (id === null) return;
+    const row = grid.rollups.find((r) => r.committeeListId === id);
+    if (row && !visible.includes(row)) {
+      const urlPatch = revealInList(row);
+      if (Object.keys(urlPatch).length > 0) writeUrl(urlPatch, "replace");
+      return;
+    }
+    showInList.current = null;
+    const element = document.querySelector<HTMLElement>(
+      `[data-committee-id="${id}"]`,
+    );
+    if (element) scrollListTo(element);
+  }, [onMap, url.committeeId, grid.rollups, visible, revealInList, writeUrl]);
 
   // Invalid-selection recovery: decide against the full scope only.
   useEffect(() => {
-    if (!gridComplete || !scope) return;
+    if (!gridComplete || !scope || showInList.current !== null) return;
     const patch = reconcileUrlState(
       { committeeId: url.committeeId, town: url.town, ld: url.ld },
       scope,
-      visible,
+      selectable,
     );
     if (patch) writeUrl(patch, "replace");
-  }, [gridComplete, scope, url.committeeId, url.town, url.ld, visible, writeUrl]);
+  }, [
+    gridComplete,
+    scope,
+    url.committeeId,
+    url.town,
+    url.ld,
+    selectable,
+    writeUrl,
+  ]);
+
+  const [memberQuery, setMemberQuery] = useState("");
+
+  // --- Focus on the map --------------------------------------------------------
+  // Opening a committee hides the summary, and the search results if it came
+  // from there. Focus on either moves to the committee; focus on the map stays.
+  const openedFrom = useRef<HTMLElement | null>(null);
+  const focusOnceOpen = useRef<number | null>(null);
+  const noteOpening = useCallback(
+    (committeeListId: number, opener: HTMLElement | null) => {
+      openedFrom.current = opener;
+      focusOnceOpen.current = committeeListId;
+    },
+    [],
+  );
+  useEffect(() => {
+    if (focusOnceOpen.current === null) return;
+    if (focusOnceOpen.current !== selectedCommitteeId) return;
+    focusOnceOpen.current = null;
+    const listPane = document.getElementById(`${LIST_PANE_PREFIX}-pane`);
+    if (!listPane?.contains(document.activeElement)) {
+      focusDetailHeading()?.focus();
+    }
+  }, [selectedCommitteeId, memberQuery]);
 
   const selectCommittee = useCallback(
     (committeeListId: number) => {
       if (committeeListId === url.committeeId) return;
+      if (onMap) {
+        noteOpening(committeeListId, focusedElement());
+        setMemberQuery("");
+      }
       writeUrl({ committee: committeeListId }, "push");
     },
-    [url.committeeId, writeUrl],
+    [onMap, noteOpening, url.committeeId, writeUrl],
   );
+
+  const focusOnceClosed = useRef(false);
+  const closeOnMap = useCallback(() => {
+    focusOnceClosed.current = true;
+    writeUrl({ committee: null }, "push");
+  }, [writeUrl]);
+  useEffect(() => {
+    if (!focusOnceClosed.current || selectedCommitteeId !== null) return;
+    focusOnceClosed.current = false;
+    if (openedFrom.current?.isConnected) openedFrom.current.focus();
+    else document.getElementById(TOWN_TABLE_HEADING_ID)?.focus();
+  }, [selectedCommitteeId]);
+
+  // --- Zoom and view -----------------------------------------------------------
+  // Choosing a town or LD replaces a chosen empty area.
+  const zoomTo = useCallback(
+    (next: MapZoom) => {
+      if (
+        next.town === url.town &&
+        next.ld === url.ld &&
+        url.emptyArea === null
+      ) {
+        return;
+      }
+      writeUrl({ ...next, emptyArea: null }, onMap ? "push" : "replace");
+    },
+    [onMap, url.town, url.ld, url.emptyArea, writeUrl],
+  );
+
+  const setView = useCallback(
+    (view: WorkspaceView) => {
+      // Search results would otherwise go on covering the view just asked for.
+      setMemberQuery("");
+      if (view === (onMap ? "map" : "list")) return;
+      if (view === "map") {
+        writeUrl({ view: "map" }, "push");
+        return;
+      }
+      writeUrl(
+        { view: null, ...(urlCommittee ? revealInList(urlCommittee) : {}) },
+        "push",
+      );
+    },
+    [onMap, urlCommittee, revealInList, writeUrl],
+  );
+
+  // Without a map there is nothing to zoom, so picking a place opens the List
+  // there. The pressed button goes away, so focus moves to the switch.
+  const focusSwitchOnList = useRef(false);
+  const openListAt = useCallback(
+    (area: MapZoom) => {
+      focusSwitchOnList.current = true;
+      writeUrl({ ...area, view: null, emptyArea: null }, "push");
+    },
+    [writeUrl],
+  );
+  useEffect(() => {
+    if (onMap || !focusSwitchOnList.current) return;
+    focusSwitchOnList.current = false;
+    focusViewSwitch();
+  }, [onMap]);
+
   // --- Member name search (Leader and up, by acting privilege; the
   // endpoint enforces the real role and scope) --------------------------------
-  const { actingPrivilege } = useContext(GlobalContext);
   const canSearchMembers = hasPrivilegeFor(
     actingPrivilege,
     PrivilegeLevel.Leader,
   );
-  const [memberQuery, setMemberQuery] = useState("");
   const { state: memberSearch, reload: reloadMemberSearch } = useMemberSearch(
     canSearchMembers ? memberQuery : "",
   );
@@ -239,6 +438,34 @@ export function CommitteeWorkspace({
   // (the invalid-selection recovery would otherwise drop it).
   const openSearchHit = useCallback(
     (hit: MemberSearchHit) => {
+      if (onMap) {
+        // The results cover the map, so close them, and zoom out if the
+        // committee is outside the zoom. Filters hide nothing here.
+        noteOpening(
+          hit.committeeListId,
+          document.querySelector<HTMLElement>(
+            `#${LIST_PANE_PREFIX}-pane input[type="search"]`,
+          ),
+        );
+        setMemberQuery("");
+        const { resetLocal: _keepLocal, ...zoomOut } = filtersToReveal(
+          hit,
+          undefined,
+          { ...EMPTY_GRID_FILTERS, town, ld },
+        );
+        if (
+          hit.committeeListId === url.committeeId &&
+          Object.keys(zoomOut).length === 0 &&
+          url.emptyArea === null
+        ) {
+          return;
+        }
+        writeUrl(
+          { committee: hit.committeeListId, emptyArea: null, ...zoomOut },
+          "push",
+        );
+        return;
+      }
       const reveal = filtersToReveal(
         hit,
         grid.rollups.find((r) => r.committeeListId === hit.committeeListId),
@@ -254,7 +481,17 @@ export function CommitteeWorkspace({
       }
       writeUrl({ committee: hit.committeeListId, ...urlPatch }, "push");
     },
-    [grid.rollups, localFilters, town, ld, url.committeeId, writeUrl],
+    [
+      onMap,
+      noteOpening,
+      grid.rollups,
+      localFilters,
+      town,
+      ld,
+      url.committeeId,
+      url.emptyArea,
+      writeUrl,
+    ],
   );
 
   const setTab = useCallback(
@@ -391,7 +628,8 @@ export function CommitteeWorkspace({
     }
   }, [detailSettled, loadedDetail, openAction, selectedCommitteeId]);
 
-  // Mobile Back: return to the list and put focus back on the row it came from.
+  // Mobile Back: return to the list and put focus back on the row it came from,
+  // or in the map view's summary, on whatever opened the committee.
   const returnFocusTo = useRef<number | null>(null);
   const backToList = useCallback(() => {
     returnFocusTo.current = url.committeeId;
@@ -401,10 +639,34 @@ export function CommitteeWorkspace({
     if (showingDetailOnMobile || returnFocusTo.current === null) return;
     const id = returnFocusTo.current;
     returnFocusTo.current = null;
+    if (onMap) {
+      if (openedFrom.current?.isConnected) openedFrom.current.focus();
+      else focusViewSwitch();
+      return;
+    }
     document
       .querySelector<HTMLElement>(`[data-committee-id="${id}"]`)
       ?.focus();
-  }, [showingDetailOnMobile]);
+  }, [showingDetailOnMobile, onMap]);
+
+  const mapSummary = onMap && (
+    <MapSummary
+      committees={
+        gridComplete || grid.summary?.edCount === grid.rollups.length
+          ? "complete"
+          : grid.status === "error"
+            ? "failed"
+            : "partial"
+      }
+      rollups={grid.rollups}
+      coverage={coverage}
+      onRetryCoverage={retryCoverage}
+      zoom={{ town, ld }}
+      onPick={isDesktop ? zoomTo : openListAt}
+      pickOpens={isDesktop ? "zoom" : "list"}
+    />
+  );
+  const mapLabel = isDesktop ? "Map" : "Summary";
 
   if (gridComplete && grid.rollups.length === 0) {
     return (
@@ -429,26 +691,34 @@ export function CommitteeWorkspace({
           chosen: urlCommittee !== null,
           town,
           ld,
-          visible,
+          visible: onMap
+            ? filterRollups(grid.rollups, { ...EMPTY_GRID_FILTERS, town, ld })
+            : visible,
         })}
       />
       <ListDetailLayout
-        idPrefix="committee-list"
-        listLabel="Committee list"
-        detailLabel="Committee detail"
+        idPrefix={LIST_PANE_PREFIX}
+        listSize={onMap ? "wide" : "narrow"}
+        listLabel={onMap ? `Committee ${mapLabel.toLowerCase()}` : "Committee list"}
+        detailLabel={
+          onMap && selectedCommitteeId === null
+            ? "Committees by town"
+            : "Committee detail"
+        }
         detailId={DETAIL_PANE_ID}
-        collapseLabel="Hide committee list"
-        expandLabel="Show committee list"
+        collapseLabel={onMap ? "Hide committee map" : "Hide committee list"}
+        expandLabel={onMap ? "Show committee map" : "Show committee list"}
         showDetail={showingDetailOnMobile}
         list={({ collapseButtonProps }) => (
           <CommitteeGridPane
             filters={{
               collapseButton: collapseButtonProps,
+              layout: !onMap ? "stacked" : isDesktop ? "row" : "memberSearchOnly",
               towns: scope?.towns ?? [],
               legDistricts: ldOptions,
               value: { ...localFilters, town, ld },
-              onTownChange: (next) => writeUrl({ town: next, ld: null }, "replace"),
-              onLegDistrictChange: (next) => writeUrl({ ld: next }, "replace"),
+              onTownChange: (next) => zoomTo({ town: next, ld: null }),
+              onLegDistrictChange: (next) => zoomTo({ town, ld: next }),
               onLocalChange: (patch) =>
                 setLocalFilters((prev) => ({ ...prev, ...patch })),
             }}
@@ -467,20 +737,69 @@ export function CommitteeWorkspace({
             onSelectCommittee={selectCommittee}
             status={grid.status}
             onRetry={grid.reload}
+            viewSwitch={
+              mapFile !== null && (
+                <ViewSwitch
+                  view={onMap ? "map" : "list"}
+                  mapLabel={mapLabel}
+                  onChange={setView}
+                />
+              )
+            }
+            {...(onMap
+              ? {
+                  replaceRows: isDesktop ? (
+                    <CommitteeMap
+                      boundaryFile={mapFile}
+                      rollups={grid.rollups}
+                      matching={matching}
+                      coverage={coverage}
+                      zoom={{ town, ld }}
+                      selectedCommitteeId={selectedCommitteeId}
+                      onSelectCommittee={selectCommittee}
+                      onZoom={zoomTo}
+                    />
+                  ) : (
+                    mapSummary
+                  ),
+                }
+              : {})}
           />
         )}
         detail={
-          <CommitteeDetailPane
-            key={selectedCommitteeId ?? "none"}
-            committeeId={selectedCommitteeId}
-            committee={selectedCommittee}
-            detail={detail}
-            tab={url.tab}
-            onTabChange={setTab}
-            onBack={backToList}
-            onAction={handleAction}
-            focusHeadingOnMount={!isDesktop}
-          />
+          <>
+            {onMap && isDesktop && (
+              // Hidden rather than removed, to keep its sorting, expanded towns
+              // and scroll position.
+              <div
+                hidden={selectedCommitteeId !== null}
+                className="min-h-0 flex-1 overflow-y-auto"
+              >
+                {mapSummary}
+              </div>
+            )}
+            {onMap && selectedCommitteeId !== null && (
+              <OpenCommitteeBar
+                area={selectedCommittee}
+                coverage={coverage}
+                onRetryCoverage={retryCoverage}
+                onClose={closeOnMap}
+              />
+            )}
+            {(!onMap || selectedCommitteeId !== null) && (
+              <CommitteeDetailPane
+                key={selectedCommitteeId ?? "none"}
+                committeeId={selectedCommitteeId}
+                committee={selectedCommittee}
+                detail={detail}
+                tab={url.tab}
+                onTabChange={setTab}
+                onBack={backToList}
+                onAction={handleAction}
+                focusHeadingOnMount={!isDesktop}
+              />
+            )}
+          </>
         }
       />
       {drawerDetail && (

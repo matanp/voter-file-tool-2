@@ -45,6 +45,8 @@ export interface ListDetailLayoutProps {
    * `useIsDesktop("lg")`.
    */
   splitAt?: "md" | "lg";
+  /** `wide` gives the list pane most of the width, e.g. for a map. Default `narrow`. */
+  listSize?: "narrow" | "wide";
 }
 
 /** Whole class names, so Tailwind finds them. */
@@ -53,14 +55,20 @@ const SPLIT_CLASSES = {
     strip: "md:flex",
     listHidden: "md:hidden",
     listShown: "md:flex",
-    listSize: "md:w-[38%] md:min-w-[320px] md:max-w-[460px]",
+    listSize: {
+      narrow: "md:w-[38%] md:min-w-[320px] md:max-w-[460px]",
+      wide: "md:w-[62%]",
+    },
     detailHidden: "hidden md:flex",
   },
   lg: {
     strip: "lg:flex",
     listHidden: "lg:hidden",
     listShown: "lg:flex",
-    listSize: "lg:w-[38%] lg:min-w-[320px] lg:max-w-[460px]",
+    listSize: {
+      narrow: "lg:w-[38%] lg:min-w-[320px] lg:max-w-[460px]",
+      wide: "lg:w-[62%]",
+    },
     detailHidden: "hidden lg:flex",
   },
 } as const;
@@ -88,6 +96,7 @@ export function ListDetailLayout({
   collapseLabel = "Hide list",
   expandLabel = "Show list",
   splitAt = "md",
+  listSize = "narrow",
 }: ListDetailLayoutProps) {
   const split = SPLIT_CLASSES[splitAt];
   const paneId = `${idPrefix}-pane`;
@@ -143,7 +152,7 @@ export function ListDetailLayout({
           showDetail ? "hidden" : "flex",
           collapsed ? split.listHidden : split.listShown,
           "min-h-0 w-full min-w-0 flex-col border-r",
-          split.listSize,
+          split.listSize[listSize],
         )}
       >
         {typeof list === "function" ? list(controls) : list}
