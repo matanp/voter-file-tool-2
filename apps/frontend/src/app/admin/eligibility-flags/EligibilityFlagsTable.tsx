@@ -26,6 +26,11 @@ import {
   type EligibilityFlagListItem,
 } from "./EligibilityFlagReviewDialog";
 import { summarizeEligibilityFlag } from "./eligibilityFlagSummary";
+import {
+  fetchApi,
+  parseApiResponse,
+  readableErrorMessage,
+} from "~/lib/apiError";
 
 type FlagsResponse = {
   flags: EligibilityFlagListItemWithContext[];
@@ -113,7 +118,7 @@ export function EligibilityFlagsTable({
       onError: (error: Error) => {
         toast({
           title: "Couldn't run the eligibility check",
-          description: error.message,
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },
@@ -128,20 +133,15 @@ export function EligibilityFlagsTable({
       if (reasonFilter !== "ALL") searchParams.set("reason", reasonFilter);
       if (activeTermId) searchParams.set("termId", activeTermId);
 
-      const response = await fetch(
+      const response = await fetchApi(
         `/api/admin/eligibility-flags?${searchParams.toString()}`,
       );
-      if (!response.ok) {
-        throw new Error(`Failed to fetch flags (${response.status})`);
-      }
-      const data = (await response.json()) as FlagsResponse;
+      const data = (await parseApiResponse(response)) as FlagsResponse;
       setFlags(data.flags ?? []);
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Failed to fetch flags";
       toast({
         title: "Couldn't load eligibility flags",
-        description: message,
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     } finally {

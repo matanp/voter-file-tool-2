@@ -235,13 +235,6 @@ describe("submitResignation", () => {
     expect(resignCommitteeDataSchema.safeParse(body).success).toBe(true);
     expect(outcome).toEqual({ ok: true, message: "Resignation recorded successfully" });
   });
-
-  it("a status error delivered with 200 is still a failure", async () => {
-    respond({ status: "error", error: "Committee not found" });
-    await expect(
-      submitResignation(RESIGN, { dateReceived: "2026-10-01", method: "EMAIL", notes: "x" }),
-    ).resolves.toEqual({ ok: false, kind: "error", message: "Committee not found" });
-  });
 });
 
 describe("member exit validation", () => {

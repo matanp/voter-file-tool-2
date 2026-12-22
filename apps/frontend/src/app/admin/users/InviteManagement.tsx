@@ -32,6 +32,7 @@ import {
   type SerializedInviteJurisdiction,
 } from "~/lib/invites/display";
 import type { JurisdictionMeta, TermOption } from "./page";
+import { readableErrorMessage } from "~/lib/apiError";
 
 // A jurisdiction captured for a Leader invite (no userId yet — applied on signup).
 type PendingJurisdiction = {
@@ -146,7 +147,7 @@ export function InviteManagement({
     onError: (error) => {
       toast({
         title: "Couldn't create the invite",
-        description: error.message || "Please try again.",
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },
@@ -165,7 +166,7 @@ export function InviteManagement({
       onError: (error) => {
         toast({
           title: "Couldn't delete the invite",
-          description: error.message || "Please try again.",
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },

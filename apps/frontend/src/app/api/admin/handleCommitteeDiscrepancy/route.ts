@@ -10,7 +10,7 @@ import {
   withPrivilege,
   type SessionWithUser,
 } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
   ALREADY_IN_ANOTHER_COMMITTEE_ERROR,
@@ -61,13 +61,10 @@ async function handleCommitteeDiscrepancyHandler(
   session: SessionWithUser,
 ) {
   try {
-    const body = (await req.json()) as unknown;
-    const validation = validateRequest(body, handleCommitteeDiscrepancySchema);
-    if (!validation.success) {
-      return validation.response;
-    }
-
-    const { VRCNUM, accept, takeAddress } = validation.data;
+    const { VRCNUM, accept, takeAddress } = await readJson(
+      req,
+      handleCommitteeDiscrepancySchema,
+    );
     const takeAddressValue = takeAddress ?? "";
 
     const initialDiscrepancy =
@@ -446,11 +443,7 @@ async function handleCommitteeDiscrepancyHandler(
         { status: 400 },
       );
     }
-    console.error(error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+    throw error;
   }
 }
 

@@ -26,6 +26,11 @@ import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { EligibilityWarningsAlert } from "~/app/committees/workspace/tabs/pending/EligibilityWarningsAlert";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
+import {
+  fetchApi,
+  parseApiResponse,
+  readableErrorMessage,
+} from "~/lib/apiError";
 import { personName } from "~/lib/personName";
 import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 import type { MeetingSubmission } from "~/lib/validations/committee";
@@ -140,9 +145,10 @@ export function PendingSubmissionsTable({
     const load = ++latestLoad.current;
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/meetings/${meetingId}/submissions`);
-      if (!res.ok) throw new Error("Failed to fetch submissions");
-      const data = (await res.json()) as { submissions: MeetingSubmission[] };
+      const res = await fetchApi(`/api/admin/meetings/${meetingId}/submissions`);
+      const data = (await parseApiResponse(res)) as {
+        submissions: MeetingSubmission[];
+      };
       if (load !== latestLoad.current) return;
       const ids = new Set(data.submissions.map((s) => s.id));
       setSubmissions(data.submissions);
@@ -203,7 +209,7 @@ export function PendingSubmissionsTable({
           : "Couldn't process the decisions",
         description: timedOut
           ? "Some decisions may have gone through. Check the list before trying again."
-          : err.message,
+          : readableErrorMessage(err),
         variant: "destructive",
       });
       if (timedOut) setSelected(new Set());

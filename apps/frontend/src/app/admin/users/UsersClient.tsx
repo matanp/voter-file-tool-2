@@ -21,6 +21,7 @@ import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import type { UserWithJurisdictions, JurisdictionMeta } from "./page";
+import { readableErrorMessage } from "~/lib/apiError";
 
 type JurisdictionRow = UserWithJurisdictions["jurisdictions"][number];
 
@@ -114,7 +115,7 @@ export function UsersClient({
     onError: (err: Error) => {
       toast({
         title: "Couldn't assign the jurisdiction",
-        description: err.message,
+        description: readableErrorMessage(err),
         variant: "destructive",
       });
     },
@@ -144,7 +145,7 @@ export function UsersClient({
       onError: (err: Error) => {
         toast({
           title: "Couldn't remove the jurisdiction",
-          description: err.message,
+          description: readableErrorMessage(err),
           variant: "destructive",
         });
         setRemoveConfirm(null);

@@ -3,6 +3,7 @@ import type { PrivilegeLevel } from "@prisma/client";
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "~/auth";
 import { hasPrivilegeFor } from "~/lib/utils";
+import { routeErrorResponse } from "~/app/api/lib/routeErrors";
 
 /** Privilege level or "Authenticated" (any valid session, no privilege check). */
 export type AuthLevel = PrivilegeLevel | "Authenticated";
@@ -16,6 +17,7 @@ export type SessionWithUser = Session & {
  * Wraps API route handlers with session and optional privilege checks.
  * Use "Authenticated" for any logged-in user; use a PrivilegeLevel for role gating.
  * Handlers receive SessionWithUser (user is defined after the guard).
+ * Anything the handler throws becomes a reply through `routeErrorResponse`.
  */
 export function withPrivilege<T extends NextRequest = NextRequest>(
   requiredLevel: AuthLevel,
@@ -26,6 +28,14 @@ export function withPrivilege<T extends NextRequest = NextRequest>(
   ) => Promise<NextResponse>,
 ) {
   return async (req: T, ...contextArgs: unknown[]) => {
+    try {
+      return await checkAndRun(req, contextArgs);
+    } catch (error) {
+      return routeErrorResponse(error, req);
+    }
+  };
+
+  async function checkAndRun(req: T, contextArgs: unknown[]) {
     const session = await auth();
 
     if (!session?.user?.id) {
@@ -58,7 +68,7 @@ export function withPrivilege<T extends NextRequest = NextRequest>(
     }
 
     return handler(req, sessionWithUser, ...contextArgs);
-  };
+  }
 }
 
 /** Thrown by verifiers to indicate an expected auth failure (converted to 401). */
@@ -78,6 +88,7 @@ function isExpectedAuthError(err: unknown): boolean {
  * Wraps API route handlers with a custom verifier (e.g. webhook HMAC).
  * Verifier can return a result to pass to the handler (e.g. raw body); throws or rejects on failure.
  * Throw BackendAuthError in verify for expected auth failures (401); other errors are logged and surfaced as 5xx.
+ * Anything the handler throws becomes a reply through `routeErrorResponse`.
  */
 export function withBackendCheck<
   T extends NextRequest = NextRequest,
@@ -115,19 +126,7 @@ export function withBackendCheck<
     try {
       return await handler(req, result, ...contextArgs);
     } catch (handlerError) {
-      const err =
-        handlerError instanceof Error
-          ? handlerError
-          : new Error(String(handlerError));
-      console.error(
-        "[withBackendCheck] handler failed:",
-        err.message,
-        err.stack ?? "",
-      );
-      return NextResponse.json(
-        { error: "Internal server error" },
-        { status: 500 },
-      );
+      return routeErrorResponse(handlerError, req);
     }
   };
 }
@@ -136,12 +135,17 @@ export function withBackendCheck<
  * Wraps API route handlers that are intentionally public (no auth).
  * Makes "no auth required" explicit at the call site.
  * Handlers can type the optional route context via the second generic (e.g. RouteContext).
+ * Anything the handler throws becomes a reply through `routeErrorResponse`.
  */
 export function withPublic<T extends NextRequest = NextRequest, C = unknown>(
   handler: (req: T, context?: C) => Promise<NextResponse>,
 ) {
   return async (req: T, ...contextArgs: unknown[]) => {
     const context = contextArgs[0] as C | undefined;
-    return handler(req, context);
+    try {
+      return await handler(req, context);
+    } catch (error) {
+      return routeErrorResponse(error, req);
+    }
   };
 }

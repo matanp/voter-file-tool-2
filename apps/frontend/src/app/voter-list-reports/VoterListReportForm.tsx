@@ -40,6 +40,7 @@ import { ZodError } from "zod";
 import { parseCalendarDate } from "~/lib/dateUtils";
 import { SearchQueryDisplay } from "~/components/search/SearchQueryDisplay";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
+import { readableErrorMessage } from "~/lib/apiError";
 
 // Utility function to convert API records back to Prisma format for display
 const convertAPIToPrismaRecord = (apiRecord: VoterRecordAPI): VoterRecord => {
@@ -217,7 +218,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
       console.error("Failed to generate report:", error);
       toast({
         title: "Couldn't generate the report",
-        description: error.message || "Failed to generate report",
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },
