@@ -36,6 +36,21 @@ describe("parseApiResponse", () => {
       body: { error: "Already exists", reason: "dup" },
     });
   });
+
+  it.each([
+    { error: { code: "413", message: "Request Entity Too Large" } }, // Vercel's shape
+    { message: 5 },
+  ])("drops an error that isn't text: %j", async (body) => {
+    const error: unknown = await parseApiResponse(jsonResponse(413, body)).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({
+      status: 413,
+      message: "Request failed with status 413",
+      body: {},
+    });
+    expect(readableErrorMessage(error, "X")).toBe("X");
+  });
 });
 
 describe("fetchApi", () => {
