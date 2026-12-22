@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { PrivilegeLevel } from "@prisma/client";
 import { RecordsList } from "~/app/recordsearch/RecordsList";
+import { clearSavedRecordSearch } from "~/lib/savedRecordSearch";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import type { RecordSearchResult } from "~/lib/recordSearch";
 import {
@@ -92,6 +93,7 @@ async function searchActingAs(actingPrivilege: PrivilegeLevel) {
 }
 
 beforeEach(() => {
+  clearSavedRecordSearch();
   mockRealRole = PrivilegeLevel.Developer;
   mockRealPrivilegeHierarchy();
   window.localStorage.clear();
