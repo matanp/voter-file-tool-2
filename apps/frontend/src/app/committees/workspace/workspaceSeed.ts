@@ -26,7 +26,7 @@ export type SeededDetail = {
 
 export type CommitteeWorkspaceSeed = {
   grid: SeededGrid;
-  /** The committee the first view selects; null when no committee is visible. */
+  /** The committee the first view selects; null when it opens none. */
   detail: SeededDetail | null;
 };
 

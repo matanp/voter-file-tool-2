@@ -28,6 +28,7 @@ const SeededCommitteeWorkspace = async ({
   const seed = await loadWorkspaceSeed({
     user: session?.user,
     termId: activeTerm.id,
+    hasMap: Boolean(activeTerm.boundaryFile),
     url: parseWorkspaceUrlState({
       get: (name) => [params[name]].flat()[0] ?? null,
     }),
@@ -35,6 +36,7 @@ const SeededCommitteeWorkspace = async ({
   return (
     <CommitteeWorkspace
       termLabel={activeTerm.label}
+      boundaryFile={activeTerm.boundaryFile}
       seed={seed}
     />
   );

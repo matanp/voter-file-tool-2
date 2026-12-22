@@ -1,7 +1,7 @@
 /**
  * URL state for the committees workspace (plan §6 "URL State"):
  *
- *   /committees?committee=123&tab=roster&town=WHEATLAND&ld=3
+ *   /committees?committee=123&tab=roster&town=WHEATLAND&ld=3&view=map
  *
  * Pure helpers only: parsing tolerates junk (an invalid value reads as absent),
  * and `buildWorkspaceHref` applies a patch on top of the current params so
@@ -12,12 +12,21 @@ export const WORKSPACE_TABS = ["roster", "pending", "seats", "history"] as const
 export type WorkspaceTab = (typeof WORKSPACE_TABS)[number];
 export const DEFAULT_WORKSPACE_TAB: WorkspaceTab = "roster";
 
+export type WorkspaceView = "list" | "map";
+
 export type WorkspaceUrlState = {
   /** `committeeListId`, or null when absent or not a positive integer. */
   committeeId: number | null;
   tab: WorkspaceTab;
   town: string | null;
   ld: number | null;
+  /** What the URL asks for. Not everyone who opens it can see the map. */
+  view: WorkspaceView;
+  /**
+   * LTED code of any one ED in the chosen connected empty area. Areas split and merge as seats
+   * fill, so they have no lasting id of their own.
+   */
+  emptyArea: number | null;
 };
 
 /** Patch for `buildWorkspaceHref`: null removes a param, undefined leaves it alone. */
@@ -26,6 +35,9 @@ export type WorkspaceUrlPatch = {
   tab?: WorkspaceTab | null;
   town?: string | null;
   ld?: number | null;
+  /** Null for the List, which has no param. */
+  view?: "map" | null;
+  emptyArea?: number | null;
 };
 
 type ReadableParams = Pick<URLSearchParams, "get">;
@@ -50,10 +62,19 @@ export function parseWorkspaceUrlState(
     tab: isWorkspaceTab(tab) ? tab : DEFAULT_WORKSPACE_TAB,
     town: town === "" ? null : town,
     ld: positiveInt(params?.get("ld") ?? null),
+    view: params?.get("view") === "map" ? "map" : "list",
+    emptyArea: positiveInt(params?.get("emptyArea") ?? null),
   };
 }
 
-const PATCH_KEYS = ["committee", "tab", "town", "ld"] as const;
+const PATCH_KEYS = [
+  "committee",
+  "tab",
+  "town",
+  "ld",
+  "view",
+  "emptyArea",
+] as const;
 
 export function buildWorkspaceHref(
   pathname: string,
