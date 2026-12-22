@@ -2,6 +2,7 @@ import {
   type AuditAction,
   type CommitteeMembership,
   type DiscrepancyResolution,
+  type MembershipStatus,
   type Prisma,
 } from "@prisma/client";
 import type { MembershipExit } from "~/app/api/lib/membershipExit";
@@ -187,7 +188,9 @@ export type MembershipRestore =
   | { kind: "exit"; exit: MembershipExit }
   | {
       kind: "other";
-      data: Prisma.CommitteeMembershipUncheckedUpdateInput;
+      data: Prisma.CommitteeMembershipUncheckedUpdateInput & {
+        status: MembershipStatus;
+      };
     };
 
 /** Converts a stored membershipBefore snapshot back to the write that restores it. */
