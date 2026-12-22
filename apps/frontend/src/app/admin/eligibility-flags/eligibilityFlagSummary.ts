@@ -1,4 +1,4 @@
-import type { EligibilityFlagListItem } from "./EligibilityFlagReviewDialog";
+import type { EligibilityFlagListItem } from "./eligibilityFlagModel";
 
 // `details` shapes are written by detectFlagsForMembership in
 // packages/shared-prisma/src/boeEligibilityFlagging.ts. Older flags may have
@@ -25,6 +25,21 @@ function formatImportVersion(value: unknown): string | null {
   const recordEntryNumber = readText(version.recordEntryNumber);
   if (!year) return null;
   return recordEntryNumber ? `${year} #${recordEntryNumber}` : year;
+}
+
+/** The committee had no assembly district to compare with (no crosswalk row). */
+export function isMissingCommitteeDistrict(
+  flag: Pick<EligibilityFlagListItem, "reason" | "details">,
+): boolean {
+  return (
+    flag.reason === "ASSEMBLY_DISTRICT_MISMATCH" &&
+    asObject(flag.details)?.expectedAssemblyDistrict === null
+  );
+}
+
+/** The reviewer's note, which the review route adds to `details`. */
+export function flagReviewNotes(flag: EligibilityFlagListItem): string | null {
+  return readText(asObject(flag.details)?.reviewNotes);
 }
 
 /** One-line description of what the flag found, e.g. "Committee AD: 136 · Voter's AD: 135". */

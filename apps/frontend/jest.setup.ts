@@ -376,6 +376,8 @@ beforeEach(() => {
   (
     prismaMock as unknown as {
       eligibilityFlag: {
+        count: jest.Mock;
+        groupBy: jest.Mock;
         findUnique: jest.Mock;
         findMany: jest.Mock;
         createMany: jest.Mock;
@@ -384,6 +386,8 @@ beforeEach(() => {
       };
     }
   ).eligibilityFlag = {
+    count: jest.fn().mockResolvedValue(0),
+    groupBy: jest.fn().mockResolvedValue([]),
     findUnique: jest.fn(),
     findMany: jest.fn().mockResolvedValue([]),
     createMany: jest.fn().mockResolvedValue({ count: 0 }),

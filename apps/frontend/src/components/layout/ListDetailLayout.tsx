@@ -39,7 +39,31 @@ export interface ListDetailLayoutProps {
   /** Collapse and expand button text. Defaults to "Hide list" / "Show list". */
   collapseLabel?: string;
   expandLabel?: string;
+  /**
+   * Where the two panes sit side by side. `lg` suits pages beside a sidebar,
+   * such as Admin, whose `md` width is too narrow for both. Pair it with
+   * `useIsDesktop("lg")`.
+   */
+  splitAt?: "md" | "lg";
 }
+
+/** Whole class names, so Tailwind finds them. */
+const SPLIT_CLASSES = {
+  md: {
+    strip: "md:flex",
+    listHidden: "md:hidden",
+    listShown: "md:flex",
+    listSize: "md:w-[38%] md:min-w-[320px] md:max-w-[460px]",
+    detailHidden: "hidden md:flex",
+  },
+  lg: {
+    strip: "lg:flex",
+    listHidden: "lg:hidden",
+    listShown: "lg:flex",
+    listSize: "lg:w-[38%] lg:min-w-[320px] lg:max-w-[460px]",
+    detailHidden: "hidden lg:flex",
+  },
+} as const;
 
 /**
  * List on the left and detail on the right from `md` up; below `md`, list or
@@ -63,7 +87,9 @@ export function ListDetailLayout({
   showDetail,
   collapseLabel = "Hide list",
   expandLabel = "Show list",
+  splitAt = "md",
 }: ListDetailLayoutProps) {
+  const split = SPLIT_CLASSES[splitAt];
   const paneId = `${idPrefix}-pane`;
   const collapseId = `${idPrefix}-collapse`;
   const expandId = `${idPrefix}-expand`;
@@ -95,7 +121,7 @@ export function ListDetailLayout({
   return (
     <div className="flex min-h-0 flex-1">
       {collapsed && (
-        <div className="hidden shrink-0 border-r md:flex">
+        <div className={cn("hidden shrink-0 border-r", split.strip)}>
           <button
             id={expandId}
             type="button"
@@ -115,8 +141,9 @@ export function ListDetailLayout({
         aria-label={listLabel}
         className={cn(
           showDetail ? "hidden" : "flex",
-          collapsed ? "md:hidden" : "md:flex",
-          "min-h-0 w-full min-w-0 flex-col border-r md:w-[38%] md:min-w-[320px] md:max-w-[460px]",
+          collapsed ? split.listHidden : split.listShown,
+          "min-h-0 w-full min-w-0 flex-col border-r",
+          split.listSize,
         )}
       >
         {typeof list === "function" ? list(controls) : list}
@@ -125,7 +152,7 @@ export function ListDetailLayout({
         id={detailId}
         aria-label={detailLabel}
         className={cn(
-          showDetail ? "flex" : "hidden md:flex",
+          showDetail ? "flex" : split.detailHidden,
           "min-h-0 min-w-0 flex-1 flex-col",
         )}
       >
