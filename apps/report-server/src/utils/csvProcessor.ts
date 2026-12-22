@@ -146,20 +146,3 @@ export class CsvProcessor<T extends CsvRow> {
     });
   }
 }
-
-/**
- * Convenience function to create a CSV processor for a specific type
- * @param csvContent - CSV content string
- * @param headers - Required CSV headers
- * @param createEmptyRow - Function to create empty row instance
- * @param config - Optional configuration
- * @returns Configured CSV processor instance
- */
-export function createCsvProcessor<T extends CsvRow>(
-  csvContent: string,
-  headers: readonly string[],
-  createEmptyRow: () => T,
-  config?: CsvProcessorConfig
-): CsvProcessor<T> {
-  return new CsvProcessor(csvContent, headers, createEmptyRow, config);
-}
