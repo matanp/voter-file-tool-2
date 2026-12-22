@@ -62,3 +62,13 @@ describe("useLocalSearchState changeValue", () => {
     expect(fieldValues(before[1])?.[1]).not.toEqual(["SMITH"]);
   });
 });
+
+it("leaves no rows after the last one is removed", () => {
+  const { result } = renderHook(() =>
+    useLocalSearchState([
+      { ...findBaseSearchFieldByName("party")!, id: "party" },
+    ]),
+  );
+  act(() => result.current.removeSearchRow(0));
+  expect(result.current.searchRows).toEqual([]);
+});

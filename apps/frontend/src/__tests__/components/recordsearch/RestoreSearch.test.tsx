@@ -339,7 +339,7 @@ describe("restoring on Back", () => {
     expect(chips()).toEqual(before);
     expect(requests.at(-1)!.searchQuery).toEqual(requests[0]!.searchQuery);
     await app.user.click(
-      screen.getByRole("button", { name: /^Edit filter Date of birth/ }),
+      screen.getByRole("button", { name: /^Edit filter Date of Birth/ }),
     );
     expect(
       within(filterEditor()).getByRole("button", {
