@@ -88,6 +88,12 @@ variable "node_env" {
   default     = "production"
 }
 
+variable "sentry_dsn" {
+  type        = string
+  description = "Sentry DSN for the report server. Empty turns Sentry off."
+  default     = ""
+}
+
 # Create an AWS Lightsail instance for the Node.js server
 resource "aws_lightsail_instance" "nodejs_server" {
   name              = "nodejs-report-server"
@@ -152,6 +158,7 @@ ${templatefile("${path.module}/infrastructure/templates/report-server.env.tpl", 
   r2_bucket_name = var.r2_bucket_name
   database_url = var.database_url
   node_env = var.node_env
+  sentry_dsn = var.sentry_dsn
 })}
 ENVEOF
               chmod 600 "$PROJECT_DIR/apps/report-server/.env"

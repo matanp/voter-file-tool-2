@@ -119,6 +119,10 @@ function RowList({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * For a Leader's rows only: everything `pendingItemsWhere` counts is decided by
+ * an Admin, so the chip says whose move it is. A phone row fits only the short form.
+ */
 function PendingChip({ count }: { count: number }) {
   return (
     <StatusBadge
@@ -126,7 +130,9 @@ function PendingChip({ count }: { count: number }) {
       icon={<Clock className="h-3 w-3" aria-hidden />}
       count={count}
     >
-      pending
+      <span>
+        waiting<span className="max-sm:sr-only"> on an Admin</span>
+      </span>
     </StatusBadge>
   );
 }
@@ -206,7 +212,7 @@ function StatLine({
           })}
           className="whitespace-nowrap rounded font-medium text-warning-fg underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {summary.pendingCount.toLocaleString()} pending
+          {summary.pendingCount.toLocaleString()} waiting on an Admin
         </Link>
       </>
     );

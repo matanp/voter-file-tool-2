@@ -24,7 +24,8 @@ Weight does **not** come from the BOE voter/committee export. It comes from a **
 
 The importer reads only the **first sheet**, and only two columns from it, matched by header name:
 `LTED` and `Weighted Vote` (fallback headers: `Weight`). Every other column is ignored, so the
-file's layout can change between deliveries as long as those two headers are present.
+file's layout can change between deliveries as long as those two headers are present in the first
+row. If either is missing, or there are no data rows, the import is refused and changes nothing.
 
 ### 2.0 Current file (2026)
 
@@ -45,11 +46,10 @@ Things to know about this file:
 
 - **Subtotal rows.** 31 rows have `LT = Total` with an LTED of `{LD}199` (e.g. `4199`, `52199`) and
   a blank Weighted Vote. The importer doesn't detect them: each parses as ED 199, finds no
-  committee, and counts as `skippedNoCommittee`. If a committee with ED 199 ever exists, it
-  would get a null weight.
-- **A blank weight.** LTED `52019` (Henrietta) has a blank Weighted Vote. If a row with a blank
-  weight matches a committee, the importer sets that committee's weight to null. On 2026-10-25,
-  no active committee had a null weight after the import.
+  committee, and is reported as skipped for having no committee.
+- **A blank weight.** LTED `52019` (Henrietta) has a blank Weighted Vote. A blank or unreadable
+  weight never changes a committee's weight: the row is skipped, and the import card lists it. To
+  clear a weight on purpose, use the weight editor on the committee.
 - **Rows vs committees.** Of the 690 rows, 437 matched an active-term committee. The rest are
   subtotals, or LTEDs with no committee this term.
 - **Duplicate copy.** `data/Base Committee Weight by LTED 20260109 (1).xlsx` is the same file

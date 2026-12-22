@@ -1,3 +1,4 @@
+import * as xlsx from "xlsx";
 import { PrivilegeLevel } from "@prisma/client";
 import { GET as listAudit } from "~/app/api/admin/audit/route";
 import { GET as getAuditDetail } from "~/app/api/admin/audit/[id]/route";
@@ -199,6 +200,31 @@ describe("/api/admin/audit", () => {
       expect(text).not.toContain("Entity Type");
       expect(text).toContain("Committee membership");
       expect(text).toContain("Summary");
+    });
+
+    it("cuts values too long for an xlsx cell instead of failing the export", async () => {
+      getAuditLogMock(prismaMock).count.mockResolvedValue(1);
+      getAuditLogMock(prismaMock).findMany.mockResolvedValue([
+        {
+          ...mockAuditEntry,
+          timestamp: new Date("2026-02-20T12:00:00.000Z"),
+          beforeValue: { weights: "9".repeat(40_000) },
+          afterValue: { matched: 1 },
+          user: { name: "Admin User", email: "admin@test.org" },
+        },
+      ]);
+
+      const res = await exportAudit(createListRequest({ format: "xlsx" }));
+
+      expect(res.status).toBe(200);
+      // jest.setup's NextResponse keeps the body it was given, here the file's bytes.
+      const workbook = xlsx.read(res.body as unknown as Uint8Array);
+      const [row] = xlsx.utils.sheet_to_json<Record<string, string>>(
+        workbook.Sheets["Audit Log"]!,
+      );
+      expect(row?.["Before Value"]).toHaveLength(32_767);
+      expect(row?.["Before Value"]).toContain("cut to fit");
+      expect(row?.["After Value"]).toBe('{"matched":1}');
     });
 
     it("returns 400 when more than 10,000 records match", async () => {

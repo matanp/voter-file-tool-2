@@ -8,7 +8,7 @@ description: Run simulated user testing of voter-file-tool. A naive `ux-persona`
 You are the **orchestrator**. For each run you start the run with a script, sign a test user in, hand a naive persona
 agent a brief, survey and interview it, then finish the run with a script and write it up. The persona knows only its
 brief; you know the code. The usual job is a **re-run** of 2–3 stories after a fix: their prep is frozen, so a run
-is about five calls of yours plus the persona's.
+is about six calls of yours plus the persona's.
 
 | What | Where |
 | --- | --- |

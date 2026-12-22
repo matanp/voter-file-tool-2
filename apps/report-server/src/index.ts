@@ -1,8 +1,7 @@
 // src/index.ts
-import express, { Request, Response } from 'express';
+import './instrument'; // Loads .env and starts Sentry, so it stays the first import.
+import express, { NextFunction, Request, Response } from 'express';
 import { gunzipSync } from 'node:zlib';
-import { config } from 'dotenv';
-import { expand } from 'dotenv-expand';
 import async from 'async';
 
 import path from 'path';
@@ -62,8 +61,11 @@ import {
   resolveRecurringBoeFlaggingSchedule,
   startRecurringBoeFlaggingSchedule,
 } from './jobOrchestration';
-
-expand(config());
+import {
+  captureFailure,
+  invalidStartJobBody,
+  startScanCheckIn,
+} from './errorReporting';
 
 const QUEUE_CONCURRENCY = 2;
 
@@ -75,10 +77,15 @@ const q = async.queue(async (requestData: EnrichedReportData) => {
   }
 }, QUEUE_CONCURRENCY);
 
+// Jobs the daily schedule queued. Only these check in with Sentry's cron monitor: a scan that
+// follows a voter import says nothing about whether the schedule is running.
+const scheduledScans = new WeakSet<EnrichedReportData>();
+
 const recurringBoeSchedule = resolveRecurringBoeFlaggingSchedule();
 const stopRecurringBoeScheduler = startRecurringBoeFlaggingSchedule({
   schedule: recurringBoeSchedule,
   enqueueJob: (job) => {
+    scheduledScans.add(job);
     q.push(job);
   },
 });
@@ -106,7 +113,8 @@ const callbackUrlResult = callbackUrlSchema.safeParse(
 
 if (!callbackUrlResult.success) {
   console.error('Invalid CALLBACK_URL:', callbackUrlResult.error);
-  process.exit(1);
+  // Thrown rather than exiting here, so Sentry hears about it before the process ends.
+  throw new Error('Invalid CALLBACK_URL');
 }
 
 const CALLBACK_URL: CallbackUrl = callbackUrlResult.data;
@@ -140,6 +148,11 @@ app.post(
 
       if (!validationResult.success) {
         console.error('Invalid request data:', validationResult.error);
+        const { error, job } = invalidStartJobBody(
+          rawRequestData,
+          validationResult.error.issues
+        );
+        captureFailure(error, { failure: 'start_job', job });
         return res.status(400).json({
           error: 'Invalid request data',
           details: validationResult.error.errors,
@@ -159,8 +172,18 @@ app.post(
       });
     } catch (error) {
       console.error('Error handling /start-job request:', error);
+      captureFailure(error, { failure: 'start_job' });
       res.status(500).json({ error: 'Failed to start job' });
     }
+  }
+);
+
+// A body express.raw rejects (over the size limit, for example) never reaches the handler above.
+app.use(
+  '/start-job',
+  (error: unknown, _req: Request, _res: Response, next: NextFunction) => {
+    captureFailure(error, { failure: 'start_job' });
+    next(error);
   }
 );
 
@@ -179,6 +202,19 @@ function extractXLSXConfig(jobData: XLSXReportData) {
 }
 
 async function processJob(jobData: EnrichedReportData) {
+  const finishScanCheckIn = scheduledScans.has(jobData)
+    ? startScanCheckIn(recurringBoeSchedule.intervalHours)
+    : undefined;
+
+  // When the success callback can't be sent, the catch below tries an error callback, which
+  // usually fails the same way. That is one failure, so only the first is reported.
+  let callbackFailed = false;
+  const onCallbackFailure = (error: unknown) => {
+    if (callbackFailed) return;
+    callbackFailed = true;
+    captureFailure(error, { failure: 'callback', job: jobData });
+  };
+
   try {
     let fileName = '';
     let metadata: ReportCompleteWebhookPayload['metadata'];
@@ -413,6 +449,7 @@ async function processJob(jobData: EnrichedReportData) {
         termId: jobData.termId,
         sourceReportId: jobData.sourceReportId,
       });
+      finishScanCheckIn?.('ok');
     } else {
       throw new Error('Unknown job type');
     }
@@ -442,11 +479,20 @@ async function processJob(jobData: EnrichedReportData) {
       }
       console.log('calling callback url for report complete');
 
-      await postReportCallback(CALLBACK_URL, callbackHeaders, callbackPayload);
+      await postReportCallback(
+        CALLBACK_URL,
+        callbackHeaders,
+        callbackPayload,
+        onCallbackFailure
+      );
       console.log('done');
     }
   } catch (error) {
     console.error('Error processing job:', error);
+    if (!callbackFailed) {
+      captureFailure(error, { failure: 'job', job: jobData });
+    }
+    finishScanCheckIn?.('error');
     const shouldSendCallback = jobData.type !== 'boeEligibilityFlagging';
     if (!shouldSendCallback) {
       return;
@@ -477,7 +523,8 @@ async function processJob(jobData: EnrichedReportData) {
     await postReportCallback(
       CALLBACK_URL,
       errorCallbackHeaders,
-      errorCallbackPayload
+      errorCallbackPayload,
+      onCallbackFailure
     );
     console.log('done');
   }

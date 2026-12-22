@@ -11,6 +11,7 @@ import {
 import { reportsHubQuerySchema } from "~/lib/validations/reports";
 import { prismaMock } from "../utils/mocks";
 import * as s3Utils from "~/lib/s3Utils";
+import type * as LostReports from "~/lib/lostReports";
 
 jest.mock("~/lib/s3Utils", () => ({
   getPresignedReadUrl: jest.fn(() =>
@@ -19,6 +20,12 @@ jest.mock("~/lib/s3Utils", () => ({
   getFileMetadata: jest.fn(() =>
     Promise.resolve({ size: 2048, contentType: "application/pdf" }),
   ),
+}));
+
+// Which reports count as lost is tested in lostReports.pg.integration.test.ts.
+jest.mock("~/lib/lostReports", () => ({
+  ...jest.requireActual<typeof LostReports>("~/lib/lostReports"),
+  failLostReports: jest.fn(() => Promise.resolve()),
 }));
 
 const USER = "user-1";
@@ -214,6 +221,27 @@ describe("loadReportsHub", () => {
         take: 25,
       }),
     );
+  });
+
+  it("marks only a report whose job was lost as lost", async () => {
+    mockCounts({ failed: 2 });
+    mockRows({
+      failed: [
+        row({
+          id: "lost",
+          status: JobStatus.FAILED,
+          metadata: { failureReason: "job_lost" },
+        }),
+        row({ id: "errored", status: JobStatus.FAILED }),
+      ],
+    });
+
+    const data = await loadReportsHub(USER, { filter: "all", page: 1 });
+
+    expect(data.pinned.map((r) => [r.id, r.lost])).toEqual([
+      ["lost", true],
+      ["errored", false],
+    ]);
   });
 
   it("pins nothing past the first page", async () => {

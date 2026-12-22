@@ -36,7 +36,8 @@ export async function fetchVoterRecords(searchQuery: SearchQueryField[]) {
   } catch (error) {
     console.error('Error fetching voter records:', error);
     throw new Error(
-      `Failed to fetch voter records: ${error instanceof Error ? error.message : 'Unknown error'}`
+      `Failed to fetch voter records: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      { cause: error }
     );
   }
 }
