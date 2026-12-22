@@ -1,5 +1,6 @@
 import { JobStatus, type Prisma } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
+import * as Sentry from "@sentry/nextjs";
 import {
   reportCompleteWebhookPayloadSchema,
   type ReportCompleteWebhookPayload,
@@ -10,6 +11,7 @@ import prisma from "~/lib/prisma";
 import * as Ably from "ably";
 import { getPresignedReadUrl } from "~/lib/s3Utils";
 import { withBackendCheck } from "~/app/api/lib/withPrivilege";
+import { HttpError, routeLabel } from "~/app/api/lib/routeErrors";
 import { reportCompleteVerifier } from "./reportCompleteVerifier";
 
 async function reportCompleteHandler(
@@ -28,9 +30,19 @@ async function reportCompleteHandler(
     return NextResponse.json(errorResponse, { status: 400 });
   }
 
-  // A payload that fails the schema throws; the wrapper answers 422.
+  // The caller is our own report server and doesn't retry, so a payload that
+  // fails the schema leaves the report in PROCESSING. Record exactly what failed:
+  // the wrapper's plain 422 is unlogged and flattens errors inside `metadata`.
+  const parsed = reportCompleteWebhookPayloadSchema.safeParse(body);
+  if (!parsed.success) {
+    console.error("Report callback failed validation:", parsed.error);
+    Sentry.captureException(parsed.error, { tags: { route: routeLabel(req) } });
+    throw new HttpError(422, "Invalid request data", {
+      details: parsed.error.issues,
+    });
+  }
   const { success, jobId, url, error, metadata }: ReportCompleteWebhookPayload =
-    reportCompleteWebhookPayloadSchema.parse(body);
+    parsed.data;
 
   const existingReport = await prisma.report.findUnique({
     where: { id: jobId },
