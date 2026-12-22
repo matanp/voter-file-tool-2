@@ -22,6 +22,7 @@ import {
   createMockDropdownLists,
   filterChips,
   filterEditor,
+  queryFilterEditor,
   renderWithVoterSearchProvider,
   cleanupMocks,
 } from "~/__tests__/utils/searchTestUtils";
@@ -49,10 +50,7 @@ const renderSearch = (
 };
 
 const searchButton = () => screen.getByRole("button", { name: "Search" });
-const noEditor = () =>
-  expect(
-    screen.queryByRole("dialog", { name: "Filter" }),
-  ).not.toBeInTheDocument();
+const noEditor = () => expect(queryFilterEditor()).not.toBeInTheDocument();
 
 /** The editor hands focus back on a timer after it closes. */
 const afterCloseFocus = () =>
@@ -69,6 +67,17 @@ const tap = (target: HTMLElement) => {
   if (fireEvent.mouseDown(target)) act(() => target.focus());
   fireEvent.mouseUp(target);
   fireEvent.click(target);
+};
+
+type User = ReturnType<typeof userEvent.setup>;
+const button = (name: string) => screen.getByRole("button", { name });
+
+/** Adds a filter whether or not the field list is already open. */
+const addFilterFromAnywhere = async (user: User, field: string) => {
+  if (!screen.queryByRole("dialog", { name: "Add filter" })) {
+    await user.click(button("Add filter"));
+  }
+  await user.click(screen.getByRole("option", { name: field }));
 };
 
 /** Adds a Name filter with a first name, closed with Done. */
@@ -154,22 +163,203 @@ describe("VoterRecordSearch criteria builder", () => {
 
       await waitFor(noEditor);
       expect(filterChips()).toHaveLength(1);
-      expect(filterChips()[0]).toHaveTextContent("Last name: Doe");
+      expect(filterChips()[0]).toHaveAccessibleName(
+        expect.stringContaining("Last name: Doe"),
+      );
       expect(filterChips()[0]).toHaveFocus();
       expect(filterChips()[0]).toHaveAttribute("aria-expanded", "false");
     });
 
-    it("drops a filter that was closed without a value", async () => {
+    it("lists the fields at once from Add filter; Escape adds nothing", async () => {
       const { user } = renderSearch();
+      const add = screen.getByRole("button", { name: "Add filter" });
 
-      await addFilter(user, "Name");
-      expect(filterChips()).toHaveLength(1);
-      expect(filterChips()[0]).toHaveTextContent("Name");
+      await user.click(add);
+      expect(
+        within(filterEditor())
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ).toEqual([
+        "Voter ID",
+        "Name",
+        "Address",
+        "City / Town",
+        "Zip Code",
+        "Date of Birth",
+        "District",
+        "Party",
+        "Additional Criteria",
+      ]);
+      expect(filterEditor()).toContainElement(
+        document.activeElement as HTMLElement,
+      );
+      expect(add).toHaveAttribute("aria-expanded", "true");
       await user.keyboard("{Escape}");
 
       await waitFor(noEditor);
       expect(filterChips()).toHaveLength(0);
-      expect(screen.getByRole("button", { name: "Add filter" })).toHaveFocus();
+      expect(add).toHaveFocus();
+    });
+
+    it("closes the field list on a second click of Add filter", async () => {
+      const { user } = renderSearch();
+      const add = screen.getByRole("button", { name: "Add filter" });
+      await user.click(add);
+      await user.click(add);
+      await waitFor(noEditor);
+      expect(filterChips()).toHaveLength(0);
+    });
+
+    it("picks a field with the keyboard and moves focus into its editor", async () => {
+      const { user } = renderSearch();
+      await user.click(screen.getByRole("button", { name: "Add filter" }));
+      await user.keyboard("addr{Enter}");
+
+      expect(
+        screen.getByRole("dialog", { name: "Address filter" }),
+      ).toContainElement(document.activeElement as HTMLElement);
+      expect(filterChips()).toHaveLength(1);
+    });
+
+    it.each([
+      ["Done", (user: User) => user.click(button("Done"))],
+      ["Escape", (user: User) => user.keyboard("{Escape}")],
+      ["a click outside", (user: User) => user.click(document.body)],
+      ["Add filter", (user: User) => user.click(button("Add filter"))],
+      ["another chip", (user: User) => user.click(filterChips()[0]!)],
+    ])("keeps a blank filter in place when left with %s", async (_, leave) => {
+      const { user } = renderSearch();
+      await addFirstNameFilter(user, "John");
+      await addFilter(user, "Address");
+      expect(filterChips()[1]).toHaveAccessibleName(
+        /^Editing filter Address: blank/,
+      );
+
+      await leave(user);
+
+      await waitFor(() =>
+        expect(filterChips()[1]).toHaveAccessibleName(
+          "Edit filter Address: blank, enter an address",
+        ),
+      );
+      expect(filterChips()).toHaveLength(2);
+      await addFilterFromAnywhere(user, "District");
+      expect(filterChips()[1]).toHaveAccessibleName(
+        expect.stringContaining("Address"),
+      );
+    });
+
+    it("shows blank, filled and edited chips differently, each with a ×", async () => {
+      const { user } = renderSearch();
+      await addFirstNameFilter(user, "John");
+      await addFilter(user, "Date of Birth");
+      await user.click(button("Done"));
+      await waitFor(noEditor);
+      await addFilter(user, "Address");
+
+      const [filled, blank, editing] = filterChips();
+      expect(filled).toHaveAccessibleName("Edit filter Name: First name: John");
+      expect(within(filled!).getByText("First name: John")).toHaveClass(
+        "font-semibold",
+      );
+      expect(blank).toHaveAccessibleName(
+        "Edit filter Date of Birth: blank, pick a date",
+      );
+      expect(within(blank!).getByText("pick a date")).toHaveClass(
+        "border-dashed",
+      );
+      expect(editing).toHaveAccessibleName(
+        "Editing filter Address: blank, enter an address",
+      );
+      expect(within(editing!).getByText("enter an address")).not.toHaveClass(
+        "border-dashed",
+      );
+      for (const field of ["Name", "Date of Birth", "Address"]) {
+        expect(button(`Remove ${field} filter`)).toBeInTheDocument();
+      }
+    });
+
+    it("removes a blank filter with its ×, making its field available again", async () => {
+      const { user } = renderSearch();
+      await addFilter(user, "Address");
+      await user.click(button("Remove Address filter"));
+
+      await waitFor(noEditor);
+      expect(filterChips()).toHaveLength(0);
+      await addFilter(user, "Address");
+      expect(filterChips()).toHaveLength(1);
+    });
+
+    describe("lists that open by themselves", () => {
+      const openLists = () =>
+        screen.queryAllByRole("listbox", { name: / options$/ });
+
+      it.each([
+        ["Zip Code", "10002"],
+        ["Party", "REP"],
+      ])("opens the %s list while it is blank", async (field, value) => {
+        const { user } = renderSearch();
+
+        await addFilter(user, field);
+        await waitFor(() => expect(openLists()).toHaveLength(1));
+        await afterCloseFocus();
+        expect(openLists()[0]).toContainElement(
+          document.activeElement as HTMLElement,
+        );
+        // Closes the list, then the editor.
+        await user.keyboard("{Escape}");
+        expect(openLists()).toHaveLength(0);
+        await user.keyboard("{Escape}");
+        await waitFor(noEditor);
+
+        await user.click(filterChips()[0]!);
+        await waitFor(() => expect(openLists()).toHaveLength(1));
+        await afterCloseFocus();
+        await user.click(screen.getByRole("option", { name: value }));
+        expect(filterChips()[0]).toHaveAccessibleName(
+          `Editing filter ${field}: ${value}`,
+        );
+        await user.click(button("Done"));
+        await waitFor(noEditor);
+
+        await user.click(filterChips()[0]!);
+        await afterCloseFocus();
+        expect(filterEditor()).toBeInTheDocument();
+        expect(openLists()).toHaveLength(0);
+      });
+
+      it("opens the list when switching from another filter's editor", async () => {
+        const { user } = renderSearch();
+        await addFilter(user, "Party");
+        await user.keyboard("{Escape}{Escape}");
+        await waitFor(noEditor);
+        await addFilter(user, "Name");
+
+        await user.click(filterChips()[0]!);
+
+        await waitFor(() => expect(openLists()).toHaveLength(1));
+        await afterCloseFocus();
+        expect(openLists()).toHaveLength(1);
+      });
+
+      it.each([
+        "Voter ID",
+        "Address",
+        "Name",
+        "District",
+        "Date of Birth",
+        "Additional Criteria",
+        "City / Town",
+      ])("opens nothing for %s", async (field) => {
+        const { user } = renderSearch();
+        await addFilter(user, field);
+        await afterCloseFocus();
+        expect(openLists()).toHaveLength(0);
+        expect(screen.queryByRole("grid")).not.toBeInTheDocument();
+        expect(filterEditor()).toContainElement(
+          document.activeElement as HTMLElement,
+        );
+      });
     });
 
     it("keeps typed text that wasn't a chip yet when the editor closes", async () => {
@@ -183,7 +373,9 @@ describe("VoterRecordSearch criteria builder", () => {
       await user.keyboard("{Escape}");
 
       await waitFor(noEditor);
-      expect(filterChips()[0]).toHaveTextContent("First name: Jane");
+      expect(filterChips()[0]).toHaveAccessibleName(
+        expect.stringContaining("First name: Jane"),
+      );
     });
 
     it.each([
@@ -200,7 +392,9 @@ describe("VoterRecordSearch criteria builder", () => {
       await user.click(within(editor).getByRole("button", { name: "Done" }));
 
       await waitFor(noEditor);
-      expect(filterChips()[0]).toHaveTextContent(chip);
+      expect(filterChips()[0]).toHaveAccessibleName(
+        expect.stringContaining(chip),
+      );
     });
 
     it("lets the keyboard reach a street suggestion without adding the typed text", async () => {
@@ -220,7 +414,7 @@ describe("VoterRecordSearch criteria builder", () => {
       await user.click(within(editor).getByRole("button", { name: "Done" }));
 
       await waitFor(noEditor);
-      expect(filterChips()[0]).toHaveTextContent(/Street: Broadway$/);
+      expect(filterChips()[0]).toHaveAccessibleName(/Street: Broadway$/);
     });
 
     it("adds a street clicked by its name in the suggestions", async () => {
@@ -235,7 +429,7 @@ describe("VoterRecordSearch criteria builder", () => {
       await user.click(within(editor).getByRole("button", { name: "Done" }));
 
       await waitFor(noEditor);
-      expect(filterChips()[0]).toHaveTextContent(/Street: Broadway$/);
+      expect(filterChips()[0]).toHaveAccessibleName(/Street: Broadway$/);
     });
 
     it("reopens a date of birth filter after another filter was edited", async () => {
@@ -250,7 +444,7 @@ describe("VoterRecordSearch criteria builder", () => {
       await addFirstNameFilter(user, "John");
 
       await user.click(
-        screen.getByRole("button", { name: /^Edit filter Date of birth/ }),
+        screen.getByRole("button", { name: /^Edit filter Date of Birth/ }),
       );
 
       expect(
@@ -260,8 +454,8 @@ describe("VoterRecordSearch criteria builder", () => {
       ).toHaveTextContent(/15/);
     });
 
-    it("drops a date of birth filter that has a mode but no date", async () => {
-      const { user } = renderSearch();
+    it("shows a date of birth filter with a mode but no date as blank", async () => {
+      const { user, handleSubmit } = renderSearch();
       const editor = await addFilter(user, "Date of Birth");
       await user.click(
         within(editor).getByRole("button", { name: "Select search type" }),
@@ -270,7 +464,9 @@ describe("VoterRecordSearch criteria builder", () => {
       await user.click(screen.getByRole("button", { name: "Done" }));
 
       await waitFor(noEditor);
-      expect(filterChips()).toHaveLength(0);
+      expect(filterChips()[0]).toHaveAccessibleName(/Date of Birth: blank/);
+      await user.click(searchButton());
+      expect(handleSubmit).not.toHaveBeenCalled();
     });
 
     // A chip added on mousedown would move the control, or reach the rows after a tap's click.
@@ -305,7 +501,9 @@ describe("VoterRecordSearch criteria builder", () => {
       await user.click(screen.getByRole("search"));
 
       await waitFor(noEditor);
-      expect(filterChips()[0]).toHaveTextContent("First name: Jane");
+      expect(filterChips()[0]).toHaveAccessibleName(
+        expect.stringContaining("First name: Jane"),
+      );
     });
 
     it.each(["mouse", "touch"])(
@@ -318,7 +516,7 @@ describe("VoterRecordSearch criteria builder", () => {
         await user.type(input, "12");
 
         const chip = screen.getByRole("button", {
-          name: "Edit filter First name: John",
+          name: "Edit filter Name: First name: John",
         });
         if (pointer === "touch") tap(chip);
         else {
@@ -336,7 +534,9 @@ describe("VoterRecordSearch criteria builder", () => {
             document.activeElement as HTMLElement,
           ),
         );
-        expect(filterChips()[1]).toHaveTextContent("Voter ID: 12");
+        expect(filterChips()[1]).toHaveAccessibleName(
+          expect.stringContaining("Voter ID: 12"),
+        );
       },
     );
 
@@ -350,16 +550,20 @@ describe("VoterRecordSearch criteria builder", () => {
       );
 
       const remove = screen.getByRole("button", {
-        name: "Remove filter First name: John",
+        name: "Remove Name filter",
       });
       await user.pointer({ keys: "[MouseLeft>]", target: remove });
       // Not added on mousedown, which could move the × from under the pointer.
-      expect(filterChips()[1]).not.toHaveTextContent("12");
+      expect(filterChips()[1]).not.toHaveAccessibleName(
+        expect.stringContaining("12"),
+      );
       await user.pointer({ keys: "[/MouseLeft]", target: remove });
 
       await waitFor(noEditor);
       expect(filterChips()).toHaveLength(1);
-      expect(filterChips()[0]).toHaveTextContent("Voter ID: 12");
+      expect(filterChips()[0]).toHaveAccessibleName(
+        expect.stringContaining("Voter ID: 12"),
+      );
     });
 
     it("reopens a chip's filter with its values and edits it in place", async () => {
@@ -378,8 +582,8 @@ describe("VoterRecordSearch criteria builder", () => {
 
       await waitFor(noEditor);
       expect(filterChips()).toHaveLength(1);
-      expect(filterChips()[0]).toHaveTextContent(
-        "First name: John, Last name: Smith",
+      expect(filterChips()[0]).toHaveAccessibleName(
+        expect.stringContaining("First name: John, Last name: Smith"),
       );
     });
 
@@ -388,11 +592,6 @@ describe("VoterRecordSearch criteria builder", () => {
       await addFirstNameFilter(user, "John");
 
       await user.click(screen.getByRole("button", { name: "Add filter" }));
-      await user.click(
-        within(filterEditor()).getByRole("combobox", {
-          name: /Select search field/,
-        }),
-      );
       expect(screen.getByRole("option", { name: "Party" })).toBeInTheDocument();
       expect(
         screen.queryByRole("option", { name: "Name" }),
@@ -405,7 +604,7 @@ describe("VoterRecordSearch criteria builder", () => {
 
       await user.click(
         screen.getByRole("button", {
-          name: "Remove filter First name: John",
+          name: "Remove Name filter",
         }),
       );
 
@@ -414,22 +613,6 @@ describe("VoterRecordSearch criteria builder", () => {
       expect(screen.getByRole("status")).toHaveTextContent(
         "Search criteria cleared. Ready for new search.",
       );
-    });
-
-    it("removes a filter from inside its editor", async () => {
-      const { user } = renderSearch();
-      await addFirstNameFilter(user, "John");
-
-      await user.click(filterChips()[0]!);
-      await user.click(
-        within(filterEditor()).getByRole("button", {
-          name: "Remove this filter",
-        }),
-      );
-
-      await waitFor(noEditor);
-      expect(filterChips()).toHaveLength(0);
-      expect(screen.getByRole("button", { name: "Add filter" })).toHaveFocus();
     });
 
     it("opens a new filter with Ctrl+Shift+Plus but not Ctrl+Plus (browser zoom)", async () => {
@@ -458,7 +641,7 @@ describe("VoterRecordSearch criteria builder", () => {
         );
       });
       expect(
-        await screen.findByRole("dialog", { name: "Filter" }),
+        await screen.findByRole("dialog", { name: "Add filter" }),
       ).toBeInTheDocument();
     });
   });
@@ -500,7 +683,9 @@ describe("VoterRecordSearch criteria builder", () => {
         }),
       ]);
       await waitFor(noEditor);
-      expect(filterChips()[0]).toHaveTextContent("First name: Jane");
+      expect(filterChips()[0]).toHaveAccessibleName(
+        expect.stringContaining("First name: Jane"),
+      );
     });
 
     it.each(["Search", "← Simple search"])(
@@ -722,7 +907,11 @@ describe("VoterRecordSearch criteria builder", () => {
 
         await user.keyboard("{Enter}");
 
-        await waitFor(() => expect(filterChips()[0]).toHaveTextContent(chip));
+        await waitFor(() =>
+          expect(filterChips()[0]).toHaveAccessibleName(
+            expect.stringContaining(chip),
+          ),
+        );
         expect(input).toHaveValue("");
         expect(handleSubmit).not.toHaveBeenCalled();
       },
@@ -732,6 +921,59 @@ describe("VoterRecordSearch criteria builder", () => {
       const { user, handleSubmit } = renderSearch();
       await user.click(searchButton());
       expect(handleSubmit).toHaveBeenCalledWith([]);
+    });
+
+    it("searches the filled filters and names the blanks it left out", async () => {
+      const onBlankNoteChange = jest.fn();
+      const onCriteriaChange = jest.fn();
+      const { user, submittedRows } = renderSearch({
+        onBlankNoteChange,
+        onCriteriaChange,
+      });
+      await addFirstNameFilter(user, "John");
+      await addFilter(user, "Address");
+      await addFilter(user, "Date of Birth");
+      // Adding blank filters doesn't change what would be searched.
+      expect(onCriteriaChange).toHaveBeenLastCalledWith(["First name: John"]);
+      expect(onBlankNoteChange).toHaveBeenLastCalledWith("");
+
+      await user.click(searchButton());
+
+      expect(submittedRows().map((row) => row.name)).toEqual(["name"]);
+      expect(onBlankNoteChange).toHaveBeenLastCalledWith(
+        "Left out address and date of birth, still blank.",
+      );
+      expect(filterChips()).toHaveLength(3);
+
+      await user.click(button("Remove Address filter"));
+      expect(onBlankNoteChange).toHaveBeenLastCalledWith(
+        "Left out date of birth, still blank.",
+      );
+      await user.click(button("Remove Name filter"));
+      expect(onBlankNoteChange).toHaveBeenLastCalledWith("");
+    });
+
+    it("runs nothing with only blank filters, says so, and opens no editor", async () => {
+      const onBlankNoteChange = jest.fn();
+      const { user, handleSubmit } = renderSearch({ onBlankNoteChange });
+      await addFilter(user, "Address");
+      await addFilter(user, "Name");
+
+      await user.click(searchButton());
+
+      expect(onBlankNoteChange).toHaveBeenLastCalledWith(
+        "Nothing was searched: address and name are still blank.",
+      );
+      expect(handleSubmit).not.toHaveBeenCalled();
+      await waitFor(noEditor);
+      expect(searchButton()).toHaveFocus();
+
+      await user.click(filterChips()[1]!);
+      await user.type(
+        screen.getByPlaceholderText("Enter First Name(s)"),
+        "John{Enter}",
+      );
+      expect(onBlankNoteChange).toHaveBeenLastCalledWith("");
     });
 
     it("prevents the browser's form submission", () => {
@@ -784,7 +1026,7 @@ describe("VoterRecordSearch criteria builder", () => {
       await user.click(screen.getByRole("button", { name: "Add filter" }));
       const sheet = filterEditor();
       expect(
-        within(sheet).getByRole("heading", { name: "Filter" }),
+        within(sheet).getByRole("heading", { name: "Add filter" }),
       ).toBeInTheDocument();
       expect(sheet).toHaveClass("bottom-0");
 

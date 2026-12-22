@@ -2,18 +2,18 @@ import type { DropdownLists } from "@prisma/client";
 import type { SearchField } from "~/types/searchFields";
 import {
   addIdsIfMissing,
-  EMPTY_FIELD,
   filterMeaningfulRows,
   isSearchableRow,
 } from "~/lib/searchHelpers";
+import { leftOutNote, nothingSearchedNote } from "~/lib/blankFilters";
+import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
 import { restoreEmptySubFields } from "~/lib/savedRecordSearch";
 import { searchCriteria } from "~/lib/searchCriteria";
 import { useIsDesktop } from "~/hooks/useIsDesktop";
-import { CriteriaBuilder } from "./CriteriaBuilder";
+import { ADDING_FILTER, CriteriaBuilder } from "./CriteriaBuilder";
 import { SEARCH_CONFIG } from "~/lib/searchConfiguration";
 import { useSearchState } from "~/lib/useSearchState";
 import {
-  useFieldChangeHandlers,
   useKeyboardHandlers,
   useKeyboardShortcuts,
   useFormSubmission,
@@ -57,6 +57,11 @@ interface VoterRecordSearchProps {
    * results page compares them with the searched ones to show that results are out of date.
    */
   onCriteriaChange?: (criteria: string[]) => void;
+  /**
+   * What the last Search said about blank filters, or "". The results page shows it, because on
+   * phones this form folds away after a search.
+   */
+  onBlankNoteChange?: (note: string) => void;
 }
 
 /**
@@ -124,6 +129,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     onModeChange,
     restoredRows,
     onCriteriaChange,
+    onBlankNoteChange,
   } = props;
   const initialQuickName = restoredRows ? null : props.initialQuickName;
   // A simple search is only the name box, so the builder starts empty.
@@ -146,9 +152,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   const quickNameRef = useRef(quickName);
   quickNameRef.current = quickName;
 
-  const fieldHandlers = useFieldChangeHandlers(searchState);
-
-  // The builder row open in the filter editor.
+  // The builder row open in the filter editor, or `ADDING_FILTER`.
   const [editingId, setEditingId] = useState<string | null>(null);
   const editingIdRef = useRef(editingId);
   editingIdRef.current = editingId;
@@ -159,42 +163,40 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // typed text as a chip before the submit handler sees it.
   const focusOnSearch = useRef<HTMLElement | null>(null);
   const asSheet = !useIsDesktop();
-  const { addRowReplacingEmpty, dropEmptyRows, removeSearchRow } = searchState;
+  const { addSearchRow, changeValue, removeSearchRow } = searchState;
   const { whenRowsSettled, settleThen, commitThen } =
     useChipSettling(searchRows);
-
-  const openNewFilter = useCallback(() => {
-    settleThen(() => {
-      const row = addIdsIfMissing(EMPTY_FIELD);
-      addRowReplacingEmpty(row);
-      setEditingId(row.id ?? null);
-    });
-  }, [addRowReplacingEmpty, settleThen]);
 
   const closeEditor = useCallback(() => {
     const closingId = editingIdRef.current;
     settleThen(() => {
-      const stillOpen = editingIdRef.current === closingId;
-      if (stillOpen) setEditingId(null);
-      // A filter left without a value goes, unless another one was opened meanwhile.
-      dropEmptyRows(
-        stillOpen ? undefined : (editingIdRef.current ?? undefined),
-      );
+      // Another filter may have been opened meanwhile.
+      if (editingIdRef.current === closingId) setEditingId(null);
     });
-  }, [dropEmptyRows, settleThen]);
+  }, [settleThen]);
+
+  const openNewFilter = useCallback(() => {
+    if (editingIdRef.current === ADDING_FILTER) closeEditor();
+    else settleThen(() => setEditingId(ADDING_FILTER));
+  }, [closeEditor, settleThen]);
+
+  const addFilter = useCallback(
+    (fieldName: string) => {
+      const template = SEARCH_FIELDS.find((field) => field.name === fieldName);
+      if (!template) return;
+      const row = addIdsIfMissing(template);
+      addSearchRow(row);
+      setEditingId(row.id ?? null);
+    },
+    [addSearchRow],
+  );
 
   const editFilter = useCallback(
     (rowId: string) => {
-      if (rowId === editingIdRef.current) {
-        closeEditor();
-        return;
-      }
-      commitThen(() => {
-        setEditingId(rowId);
-        dropEmptyRows(rowId);
-      });
+      if (rowId === editingIdRef.current) closeEditor();
+      else commitThen(() => setEditingId(rowId));
     },
-    [closeEditor, commitThen, dropEmptyRows],
+    [closeEditor, commitThen],
   );
 
   const removeFilter = useCallback(
@@ -202,37 +204,11 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
       commitThen(() => {
         setEditingId(null);
         removeSearchRow(index);
-        dropEmptyRows();
         // The chip and its buttons are gone; keep focus in the builder.
         addButtonRef.current?.focus();
       });
     },
-    [commitThen, dropEmptyRows, removeSearchRow],
-  );
-
-  // A row removed from inside the editor closes it.
-  useEffect(() => {
-    if (editingId && !searchRows.some((row) => row.id === editingId)) {
-      setEditingId(null);
-    }
-  }, [editingId, searchRows]);
-
-  // Simple mode is the name box alone; advanced mode is the criteria builder alone. The name box
-  // is plain text inputs, so whatever is typed is used on the first Search, with no chip-on-blur
-  // step. The builder's rows stay in state while hidden, for when the user switches back to
-  // advanced, but never filter a simple search.
-  const submitRows = useCallback(
-    async (filteredRows: SearchField[]) => {
-      focusOnSearch.current?.focus();
-      focusOnSearch.current = null;
-      setEditingId(null);
-      await handleSubmit(
-        submitSearchWithContext(
-          isSimple ? mergeQuickNameIntoRows([], quickName) : filteredRows,
-        ),
-      );
-    },
-    [handleSubmit, submitSearchWithContext, quickName, isSimple],
+    [commitThen, removeSearchRow],
   );
 
   // What Search would search for now, in the form the results page shows.
@@ -246,6 +222,60 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     [isSimple, quickName, searchRows],
   );
   const draftKey = JSON.stringify(draftCriteria);
+
+  // The blank filters the last Search named, and what it searched for. The note goes once the
+  // form would search for something else, and stops naming a filter that was removed.
+  const [searchedBlanks, setSearchedBlanks] = useState<{
+    draftKey: string;
+    ids: Array<string | undefined>;
+  } | null>(null);
+  const blankNote = useMemo(() => {
+    if (searchedBlanks?.draftKey !== draftKey) return "";
+    const blanks = searchRows.filter(
+      (row) => !isSearchableRow(row) && searchedBlanks.ids.includes(row.id),
+    );
+    if (blanks.length === 0) return "";
+    return draftCriteria.length > 0
+      ? leftOutNote(blanks)
+      : nothingSearchedNote(blanks);
+  }, [draftCriteria, draftKey, searchRows, searchedBlanks]);
+  const onBlankNoteChangeRef = useRef(onBlankNoteChange);
+  onBlankNoteChangeRef.current = onBlankNoteChange;
+  useEffect(() => {
+    onBlankNoteChangeRef.current?.(blankNote);
+  }, [blankNote]);
+
+  // Simple mode is the name box alone; advanced mode is the criteria builder alone. The name box
+  // is plain text inputs, so whatever is typed is used on the first Search, with no chip-on-blur
+  // step. The builder's rows stay in state while hidden, for when the user switches back to
+  // advanced, but never filter a simple search.
+  const submitRows = useCallback(
+    async (filteredRows: SearchField[]) => {
+      focusOnSearch.current?.focus();
+      focusOnSearch.current = null;
+      setEditingId(null);
+      const blanks = isSimple
+        ? []
+        : searchRows.filter((row) => !isSearchableRow(row));
+      setSearchedBlanks({ draftKey, ids: blanks.map((row) => row.id) });
+      // Only blank filters, so there is nothing to search for.
+      if (blanks.length > 0 && filteredRows.length === 0) return;
+      await handleSubmit(
+        submitSearchWithContext(
+          isSimple ? mergeQuickNameIntoRows([], quickName) : filteredRows,
+        ),
+      );
+    },
+    [
+      draftKey,
+      handleSubmit,
+      submitSearchWithContext,
+      quickName,
+      isSimple,
+      searchRows,
+    ],
+  );
+
   const onCriteriaChangeRef = useRef(onCriteriaChange);
   onCriteriaChangeRef.current = onCriteriaChange;
   useEffect(() => {
@@ -279,12 +309,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     (next: SearchMode, rows: SearchField[]) => {
       setEditingId(null);
       if (next === "advanced") {
-        // Rows without a value would have no chip but would still take their field.
-        setSearchRowsDirect(
-          moveQuickNameIntoRows(rows, quickNameRef.current).filter(
-            isSearchableRow,
-          ),
-        );
+        setSearchRowsDirect(moveQuickNameIntoRows(rows, quickNameRef.current));
       } else {
         setQuickName(quickNameFromRows(rows));
       }
@@ -417,11 +442,11 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
                 editingId={editingId}
                 onEdit={editFilter}
                 onAdd={openNewFilter}
+                onPickField={addFilter}
                 onRemove={removeFilter}
                 onClose={closeEditor}
                 onSubmit={() => formRef.current?.requestSubmit()}
-                onFieldChange={fieldHandlers.handleFieldChange}
-                onValueChange={fieldHandlers.handleValueChange}
+                onValueChange={changeValue}
                 dropdownList={props.dropdownList}
                 addButtonRef={addButtonRef}
                 formRef={formRef}

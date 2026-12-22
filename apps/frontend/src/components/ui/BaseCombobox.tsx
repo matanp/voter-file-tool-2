@@ -45,6 +45,8 @@ interface BaseComboboxProps {
    * dialog's scroll lock would stop the wheel and touch from scrolling it.
    */
   modal?: boolean;
+  /** Show the list as soon as the combobox mounts. */
+  defaultOpen?: boolean;
 }
 
 /**
@@ -64,8 +66,9 @@ export function BaseCombobox({
   ariaDescribedBy,
   id,
   modal = false,
+  defaultOpen = false,
 }: BaseComboboxProps) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(defaultOpen);
 
   const filterFunction = React.useCallback(
     (value: string, search: string) => {

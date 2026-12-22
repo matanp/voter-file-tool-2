@@ -132,38 +132,6 @@ export const useKeyboardHandlers = (
 };
 
 /**
- * Hook for creating field change handlers for SearchRow components.
- */
-export const useFieldChangeHandlers = (searchState: SearchState) => {
-  const handleFieldChange = useCallback(
-    (index: number, fieldName: string) => {
-      searchState.changeField(index, fieldName);
-    },
-    [searchState],
-  );
-
-  const handleValueChange = useCallback(
-    (index: number, value: SearchFieldValue, compoundIndex?: number) => {
-      searchState.changeValue(index, value, compoundIndex);
-    },
-    [searchState],
-  );
-
-  const handleRemoveRow = useCallback(
-    (index: number) => {
-      searchState.removeSearchRow(index);
-    },
-    [searchState],
-  );
-
-  return {
-    handleFieldChange,
-    handleValueChange,
-    handleRemoveRow,
-  };
-};
-
-/**
  * Hook for creating input change handlers for different field types.
  */
 export const useInputHandlers = (
@@ -353,34 +321,4 @@ export const useFormSubmission = (
     handleSubmit,
     handleFormSubmit,
   };
-};
-
-/**
- * Utility function to create consistent aria labels and titles.
- */
-export const createAccessibilityProps = (
-  type: "addCriteria" | "submitSearch" | "removeCriteria",
-  isAuthenticated?: boolean,
-) => {
-  switch (type) {
-    case "addCriteria":
-      return {
-        "aria-label": SEARCH_CONFIG.ariaLabels.addCriteria,
-        title: SEARCH_CONFIG.titles.addCriteria,
-      };
-    case "submitSearch":
-      return {
-        "aria-label": SEARCH_CONFIG.ariaLabels.submitSearch(
-          isAuthenticated ?? false,
-        ),
-        title: SEARCH_CONFIG.titles.submitSearch(isAuthenticated ?? false),
-      };
-    case "removeCriteria":
-      return {
-        "aria-label": SEARCH_CONFIG.ariaLabels.removeCriteria,
-        title: SEARCH_CONFIG.titles.removeCriteria,
-      };
-    default:
-      return {};
-  }
 };

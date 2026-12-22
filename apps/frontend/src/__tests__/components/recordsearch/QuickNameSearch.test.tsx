@@ -82,7 +82,9 @@ describe("Record search criteria builder, one Search", () => {
     expect(nameValues(submittedRows())).toEqual({ firstName: ["Jane"] });
     // The typed text became the filter's chip.
     await waitFor(() =>
-      expect(filterChips()[0]).toHaveTextContent("First name: Jane"),
+      expect(filterChips()[0]).toHaveAccessibleName(
+        expect.stringContaining("First name: Jane"),
+      ),
     );
   });
 

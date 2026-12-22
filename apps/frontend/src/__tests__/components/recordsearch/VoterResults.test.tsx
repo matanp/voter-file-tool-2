@@ -15,6 +15,7 @@ import { GlobalContext } from "~/components/providers/GlobalContext";
 import type { RecordSearchResult } from "~/lib/recordSearch";
 import { SEARCH_MODE_STORAGE_KEY } from "~/lib/useSearchModePreference";
 import {
+  addFilter,
   createMockDropdownLists,
   renderWithVoterSearchProvider,
 } from "../../utils/searchTestUtils";
@@ -529,7 +530,9 @@ describe("advanced builder with results (ui-makeover/12)", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit search" }));
     expect(
-      screen.getByRole("button", { name: "Edit filter Last name: Sample" }),
+      screen.getByRole("button", {
+        name: "Edit filter Name: Last name: Sample",
+      }),
     ).toHaveFocus();
   });
 
@@ -540,7 +543,7 @@ describe("advanced builder with results (ui-makeover/12)", () => {
     expect(isStale()).toBe(false);
 
     await user.click(
-      screen.getByRole("button", { name: "Remove filter Last name: Sample" }),
+      screen.getByRole("button", { name: "Remove Name filter" }),
     );
     expect(isStale()).toBe(true);
     expect(resultsPane()).toHaveClass("opacity-50");
@@ -553,6 +556,30 @@ describe("advanced builder with results (ui-makeover/12)", () => {
     await waitFor(() => expect(isStale()).toBe(false));
     expect(screen.queryByText(/Search to update/)).not.toBeInTheDocument();
   });
+
+  it.each([true, false])(
+    "says which blank filters a search left out, without dimming (desktop: %s)",
+    async (desktop) => {
+      mockDesktop = desktop;
+      const { user } = await search([voter(1)]);
+      if (!desktop) {
+        await user.click(screen.getByRole("button", { name: "Edit search" }));
+      }
+      await user.click(screen.getByRole("button", { name: /Advanced search/ }));
+      await addFilter(user, "Address");
+      await user.click(screen.getByRole("button", { name: "Done" }));
+      expect(isStale()).toBe(false);
+
+      await user.click(screen.getByRole("button", { name: "Search" }));
+
+      const note = await screen.findByText("Left out address, still blank.");
+      await screen.findByText(/^1 voter/);
+      expect(form().classList.contains("hidden")).toBe(!desktop);
+      expect(note).toHaveAttribute("role", "status");
+      expect(form()).not.toContainElement(note);
+      expect(isStale()).toBe(false);
+    },
+  );
 
   it("dims the results when a simple-mode name is edited and not searched", async () => {
     const { user } = await search([voter(1)]);
