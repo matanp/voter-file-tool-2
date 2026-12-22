@@ -1,4 +1,4 @@
-import { JobStatus, type Prisma } from "@prisma/client";
+import { JobStatus, Prisma } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import {
@@ -8,6 +8,7 @@ import {
   type ErrorResponse,
 } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
+import { isLostReport } from "~/lib/lostReports";
 import * as Ably from "ably";
 import { getPresignedReadUrl } from "~/lib/s3Utils";
 import { withBackendCheck } from "~/app/api/lib/withPrivilege";
@@ -46,7 +47,7 @@ async function reportCompleteHandler(
 
   const existingReport = await prisma.report.findUnique({
     where: { id: jobId },
-    select: { status: true },
+    select: { status: true, metadata: true },
   });
 
   if (!existingReport) {
@@ -57,8 +58,10 @@ async function reportCompleteHandler(
   }
 
   // Only process updates if the report is in PROCESSING status
-  // This prevents regressing terminal statuses and makes the endpoint idempotent
-  if (existingReport.status !== JobStatus.PROCESSING) {
+  // This prevents regressing terminal statuses and makes the endpoint idempotent.
+  // The one exception: a job that was only slow, not lost, still counts when it succeeds.
+  const lateSuccess = success && isLostReport(existingReport);
+  if (existingReport.status !== JobStatus.PROCESSING && !lateSuccess) {
     console.warn(
       `Report ${jobId} is not in PROCESSING status (current: ${existingReport.status}), skipping update`,
     );
@@ -82,8 +85,11 @@ async function reportCompleteHandler(
         completedAt: new Date(),
         // Only set fileKey if URL is provided
         ...(url ? { fileKey: url } : {}),
-        // Store metadata if provided (e.g., voter import statistics)
-        ...(metadata ? { metadata: metadata as Prisma.InputJsonValue } : {}),
+        // Metadata if provided (e.g., voter import statistics). Otherwise cleared, so a
+        // finished report doesn't keep the reason `failLostReports` failed it.
+        metadata: metadata
+          ? (metadata as Prisma.InputJsonValue)
+          : Prisma.DbNull,
       },
     });
   } else {

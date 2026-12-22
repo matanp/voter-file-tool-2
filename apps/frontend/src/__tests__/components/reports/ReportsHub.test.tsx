@@ -60,6 +60,7 @@ function report(overrides: Partial<HubReport>): HubReport {
     author: null,
     requestedAt: "2026-11-18T15:00:00.000Z",
     importStats: null,
+    lost: false,
     ...overrides,
   };
 }
@@ -297,6 +298,45 @@ describe("ReportsHub rows", () => {
     expect(
       within(untitled!).queryByText("Vacancy Report"),
     ).not.toBeInTheDocument();
+  });
+
+  it("says what happened to a lost report, and differently for an import", () => {
+    const failed = {
+      status: "FAILED",
+      fileType: null,
+      hasFile: false,
+    } as const;
+    render(
+      withPrivilege(
+        PrivilegeLevel.Admin,
+        <Hub
+          initial={{
+            ...data,
+            pinned: [
+              report({ id: "lost", ...failed, lost: true }),
+              report({
+                id: "lost-import",
+                ...failed,
+                lost: true,
+                reportType: "VoterImport",
+              }),
+              report({ id: "errored", ...failed }),
+            ],
+            reports: [],
+          }}
+        />,
+      ),
+    );
+    const rows = within(
+      screen.getByRole("list", { name: "Reports" }),
+    ).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent(
+      "This report didn't finish. Please try again.",
+    );
+    expect(rows[1]).toHaveTextContent(
+      "part of the file may already be saved. Please import the file again.",
+    );
+    expect(rows[2]).not.toHaveTextContent("didn't finish");
   });
 
   it("offers Try again on a failed job, opening that report's form in the drawer", async () => {
