@@ -41,10 +41,10 @@ interface EligibilityFlagReviewProps {
   /** The list is refreshing, so the flag may be about to change. */
   busy?: boolean;
   /**
-   * A refresh came back without this flag, so its status here is out of date
-   * and it can't be decided from here.
+   * Set when a refresh came back without this flag: where it may have gone.
+   * Shown in place of the status and decisions, which are out of date.
    */
-  outdated?: boolean;
+  outdatedNote?: string;
   /** False in a sheet titled with the member's name. */
   showName?: boolean;
 }
@@ -59,7 +59,7 @@ export function EligibilityFlagReview({
   onReviewed,
   onReviewFailed,
   busy = false,
-  outdated = false,
+  outdatedNote,
   showName = true,
 }: EligibilityFlagReviewProps) {
   const id = useId();
@@ -117,7 +117,7 @@ export function EligibilityFlagReview({
               {flagMemberName(flag)}
             </h2>
           )}
-          {!outdated && (
+          {!outdatedNote && (
             <StatusBadge tone={STATUS_BADGE[flag.status].tone}>
               {STATUS_BADGE[flag.status].label}
             </StatusBadge>
@@ -149,11 +149,9 @@ export function EligibilityFlagReview({
         </p>
       </div>
 
-      {outdated ? (
+      {outdatedNote ? (
         <p role="status" className="text-sm text-slate-600">
-          This flag is no longer in the list shown. It may have been decided or
-          resolved already. Choose another flag, or search for this member under
-          “All”.
+          This flag is no longer in the list shown. {outdatedNote}
         </p>
       ) : flag.status === "PENDING" ? (
         <>

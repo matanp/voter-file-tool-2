@@ -118,7 +118,7 @@ export function EligibilityFlagsWorkspace({
         });
         // Pinned: a flag that now sorts first mustn't take the place of the one
         // under review, whose notes may be half typed.
-        setChosen(selected);
+        if (rowsMatchFilters) setChosen(selected);
         reload();
       },
       onError: (error: Error) => {
@@ -132,12 +132,21 @@ export function EligibilityFlagsWorkspace({
   );
 
   // The search box is ahead of `search` while the user types.
-  const updating = loading || filters.search.trim() !== search;
+  const typing = filters.search.trim() !== search;
+  const updating = loading || typing;
+  // False while the rows still answer earlier filters. Nothing is pinned from
+  // those: the flag may not belong in the list about to arrive.
+  const rowsMatchFilters = dataIsCurrent && !typing;
   const flags = data?.flags ?? [];
   const refreshed = flags.find((flag) => flag.id === chosen?.id);
   const selected = refreshed ?? chosen ?? flags[0] ?? null;
   // The pinned flag was decided, resolved or moved off the page by a refresh.
   const outdated = chosen !== null && !refreshed && !updating && !failed;
+  // A check moves a flag out of the shared-cause list, still pending, once its
+  // committee has a district and the member's is different.
+  const outdatedNote = showSharedCause
+    ? "If its committee has an assembly district now, look under “Back to other flags”. Otherwise it was decided or resolved."
+    : "It may have been decided or resolved already. Choose another flag, or search for this member under “All”.";
 
   const detailRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -150,6 +159,13 @@ export function EligibilityFlagsWorkspace({
     detailRef.current?.focus({ preventScroll: true });
     detailRef.current?.scrollTo?.(0, 0);
   };
+
+  useEffect(() => {
+    // The decision button that had focus has gone. (The sheet traps its own.)
+    if (outdated && document.activeElement === document.body) {
+      detailRef.current?.focus({ preventScroll: true });
+    }
+  }, [outdated]);
 
   const handleSelect = (flag: EligibilityFlagListItem) => {
     // Rendered before the focus moves, so the pane is announced with this name.
@@ -166,7 +182,7 @@ export function EligibilityFlagsWorkspace({
   ) => {
     reload();
     // The user moved to another flag while this one was being saved.
-    if (selected?.id !== reviewed.id) return;
+    if (selected?.id !== reviewed.id || !rowsMatchFilters) return;
     let next: EligibilityFlagListItem | null = reviewed;
     // Only the Pending list loses the flag; the All list keeps showing it.
     if (filters.status === "PENDING") {
@@ -180,7 +196,7 @@ export function EligibilityFlagsWorkspace({
   };
   const handleReviewFailed = (reviewed: EligibilityFlagListItem) => {
     // Pinned, so the refresh can't move the pane to someone else.
-    if (selected?.id === reviewed.id) setChosen(selected);
+    if (selected?.id === reviewed.id && rowsMatchFilters) setChosen(selected);
     reload();
   };
   // The answer can arrive after the review pane that asked has gone, so it needs
@@ -194,7 +210,7 @@ export function EligibilityFlagsWorkspace({
       flag={selected}
       showName={isWide}
       busy={updating}
-      outdated={outdated}
+      outdatedNote={outdated ? outdatedNote : undefined}
       onReviewed={(decision) =>
         latest.current.handleReviewed(selected, decision)
       }
@@ -431,7 +447,23 @@ function FlagListBody({
   children: React.ReactNode;
 }) {
   const hasRows = data !== null && data.flags.length > 0;
-  if (hasRows && (loading || !failed || dataIsCurrent)) return children;
+  if (hasRows && (loading || !failed)) return children;
+  const retry = (
+    <Button variant="outline" size="sm" onClick={onRetry}>
+      Try again
+    </Button>
+  );
+  if (hasRows && dataIsCurrent) {
+    return (
+      <>
+        <div className="flex items-center justify-between gap-2 border-b px-3 py-2 text-sm text-slate-600">
+          <p>These flags may be out of date.</p>
+          {retry}
+        </div>
+        {children}
+      </>
+    );
+  }
   if (loading) {
     return (
       <LoadingRegion label="Loading eligibility flags">
@@ -445,9 +477,7 @@ function FlagListBody({
     return (
       <div className="space-y-2 p-4 text-sm text-slate-600">
         <p>The flags didn&apos;t load.</p>
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          Try again
-        </Button>
+        {retry}
       </div>
     );
   }
