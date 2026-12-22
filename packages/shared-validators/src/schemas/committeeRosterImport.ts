@@ -90,7 +90,10 @@ export const importCountsSchema = z
   .object({
     entries: nonNegativeInt,
     matchedVoters: nonNegativeInt,
+    /** Memberships the import would create or reactivate. */
     activations: nonNegativeInt,
+    /** Listed members already active in that committee, which the import leaves as they are. */
+    unchanged: nonNegativeInt,
     removals: nonNegativeInt,
     discrepancies: nonNegativeInt,
     rejectedRows: nonNegativeInt,
@@ -172,13 +175,16 @@ export const appliedCountsSchema = z
     removals: nonNegativeInt,
     discrepancies: nonNegativeInt,
     skippedActivations: nonNegativeInt,
+    /** Listed members already active in that committee when the apply reached them: not written. */
+    unchanged: nonNegativeInt,
   })
   .strict();
 
 /**
  * What an apply actually did, accumulated from writes that committed. The plan's `counts`
- * stay what was planned so the two can be compared; when they differ, `skippedActivations`
- * says why.
+ * stay what was planned so the two can be compared: planned `activations + unchanged`
+ * equals applied `activations + skippedActivations + unchanged`, and `skippedActivations`
+ * says why an activation did not happen.
  */
 export const appliedSummarySchema = z
   .object({

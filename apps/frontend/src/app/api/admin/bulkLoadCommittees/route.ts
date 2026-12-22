@@ -82,6 +82,9 @@ function describeApplied(applied: AppliedSummary, plan: ImportPlan): string {
       `${applied.counts.skippedActivations} skipped as live conflicts`,
     );
   }
+  if (applied.counts.unchanged > 0) {
+    parts.push(`${applied.counts.unchanged} already active left unchanged`);
+  }
   parts.push(
     `${applied.counts.removals} of ${plan.counts.removals} planned removals written`,
   );

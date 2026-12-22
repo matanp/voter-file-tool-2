@@ -9,7 +9,9 @@ import {
   buildMembershipAuditSubject,
   mergeAuditMetadata,
 } from "~/lib/auditMembershipSubject";
+import { clearSeatPetitionedByUndoneAccept } from "~/app/api/lib/seatUtils";
 import {
+  acceptMarkedSeatPetitioned,
   buildDecisionMetadata,
   compensatingAuditActionForStatus,
   lockDiscrepancyForUpdate,
@@ -73,6 +75,8 @@ async function undoCommitteeDiscrepancyHandler(
     }
 
     let addressRestoreSkipped = false;
+    let seatPetitioned: boolean | undefined;
+    let seatPetitionedCleared: boolean | undefined;
 
     if (
       resolutionMetadata.membershipId != null &&
@@ -202,6 +206,24 @@ async function undoCommitteeDiscrepancyHandler(
           );
         }
       }
+
+      // The member is off the seat the accept activated them in: take back the
+      // petitioned mark if that accept set it.
+      const acceptSeatNumber = resolutionMetadata.membershipAfter.seatNumber;
+      if (acceptSeatNumber != null) {
+        seatPetitioned = await acceptMarkedSeatPetitioned(
+          tx,
+          VRCNUM,
+          resolutionMetadata,
+        );
+        seatPetitionedCleared =
+          seatPetitioned &&
+          (await clearSeatPetitionedByUndoneAccept(tx, {
+            committeeListId: discrepancy.committeeId,
+            termId: discrepancy.committee.termId,
+            seatNumber: acceptSeatNumber,
+          }));
+      }
     }
 
     if (
@@ -242,6 +264,9 @@ async function undoCommitteeDiscrepancyHandler(
     const undoMetadata: DiscrepancyDecisionMetadata = {
       ...priorDecisionMetadata,
       addressRestoreSkipped,
+      ...(seatPetitioned !== undefined
+        ? { seatPetitioned, seatPetitionedCleared }
+        : {}),
     };
 
     const resolvedSnapshot = {
