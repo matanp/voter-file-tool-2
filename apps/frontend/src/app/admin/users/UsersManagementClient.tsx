@@ -10,8 +10,8 @@ import { PrivilegeLevel } from "@prisma/client";
 import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
-import type { AreaLinkRequest } from "./areaLink";
-import { AreaLinkPanel, type SavedGrant } from "./AreaLinkPanel";
+import { coversArea, type AreaLinkRequest } from "./areaLink";
+import { AreaLinkPanel, SavedPanel, type SavedGrant } from "./AreaLinkPanel";
 import { UsersClient } from "./UsersClient";
 import { InviteManagement } from "./InviteManagement";
 import type {
@@ -40,10 +40,16 @@ export function UsersManagementClient({
   const [tab, setTab] = useState<UsersTab>(
     areaLink?.showOpenInvites ? "invite-new-users" : "users",
   );
-  const [saved, setSaved] = useState<SavedGrant | null>(null);
+  const [grants, setGrants] = useState<SavedGrant[]>([]);
   const area = areaLink?.area ?? null;
-  // Once the area is given to someone, the forms stop offering it.
-  const prefillArea = saved ? null : area;
+  const lastGrant = grants.at(-1);
+  // Once the link's area is given to someone, the forms stop offering it.
+  const areaGiven =
+    area !== null && grants.some((g) => coversArea(g.jurisdictions, area));
+  const prefillArea = areaGiven ? null : area;
+  const addGrant = (grant: SavedGrant) => setGrants((prev) => [...prev, grant]);
+  const dropGrant = (id: string) =>
+    setGrants((prev) => prev.filter((grant) => grant.id !== id));
 
   return (
     <Tabs
@@ -52,16 +58,20 @@ export function UsersManagementClient({
       className="w-full"
     >
       {areaLink && (
-        <div className="mb-6">
-          <AreaLinkPanel
-            request={areaLink}
-            saved={saved}
-            hasLeaders={users.some(
-              (user) => user.privilegeLevel === PrivilegeLevel.Leader,
-            )}
-            onChooseExisting={() => setTab("users")}
-            onChooseInvite={() => setTab("invite-new-users")}
-          />
+        <div className="mb-6 space-y-4">
+          {lastGrant && (
+            <SavedPanel saved={lastGrant} linkedTown={area?.cityTown} />
+          )}
+          {!areaGiven && (
+            <AreaLinkPanel
+              request={areaLink}
+              hasLeaders={users.some(
+                (user) => user.privilegeLevel === PrivilegeLevel.Leader,
+              )}
+              onChooseExisting={() => setTab("users")}
+              onChooseInvite={() => setTab("invite-new-users")}
+            />
+          )}
         </div>
       )}
       <TabsList className="grid w-full grid-cols-2">
@@ -75,7 +85,8 @@ export function UsersManagementClient({
             activeTermId={activeTermId}
             jurisdictionMeta={jurisdictionMeta}
             prefillArea={prefillArea}
-            onSaved={setSaved}
+            onSaved={addGrant}
+            onRemoved={dropGrant}
           />
         ) : (
           <Alert variant="warning">
@@ -96,12 +107,15 @@ export function UsersManagementClient({
       </TabsContent>
       <TabsContent value="invite-new-users">
         <InviteManagement
+          // Starts the form over when the area is given out, or free again after an undo.
+          key={String(areaGiven)}
           terms={terms}
           jurisdictionMeta={jurisdictionMeta}
           activeTermId={activeTermId}
           prefillArea={prefillArea}
           openInvitesFor={areaLink?.showOpenInvites ? area : null}
-          onSaved={setSaved}
+          onSaved={addGrant}
+          onRemoved={dropGrant}
         />
       </TabsContent>
     </Tabs>

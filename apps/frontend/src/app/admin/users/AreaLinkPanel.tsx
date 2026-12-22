@@ -11,6 +11,8 @@ import { mapHref, type AreaLinkRequest } from "./areaLink";
 
 /** A grant the Admin has just saved from either form. */
 export type SavedGrant = {
+  /** The assignment's or invite's id. */
+  id: string;
   /** A Leader's name or email, or the invited email. */
   recipient: string;
   kind: "assigned" | "invited";
@@ -19,7 +21,6 @@ export type SavedGrant = {
 
 interface AreaLinkPanelProps {
   request: AreaLinkRequest;
-  saved: SavedGrant | null;
   hasLeaders: boolean;
   onChooseExisting: () => void;
   onChooseInvite: () => void;
@@ -27,13 +28,10 @@ interface AreaLinkPanelProps {
 
 export function AreaLinkPanel({
   request: { area, problem, showOpenInvites },
-  saved,
   hasLeaders,
   onChooseExisting,
   onChooseInvite,
 }: AreaLinkPanelProps) {
-  if (saved) return <SavedPanel saved={saved} linkedTown={area?.cityTown} />;
-
   if (!area) {
     return (
       <Alert variant="warning">
@@ -88,16 +86,17 @@ export function AreaLinkPanel({
   );
 }
 
-function SavedPanel({
-  saved: { kind, recipient, jurisdictions },
+export function SavedPanel({
+  saved,
   linkedTown,
 }: {
   saved: SavedGrant;
   linkedTown: string | undefined;
 }) {
+  const { kind, recipient, jurisdictions } = saved;
   // The save button can be a screen below this panel, so bring the next step into view.
   const panelRef = useRef<HTMLDivElement>(null);
-  useEffect(() => panelRef.current?.focus(), []);
+  useEffect(() => panelRef.current?.focus(), [saved]);
 
   const town =
     jurisdictions.find((j) => j.cityTown === linkedTown)?.cityTown ??

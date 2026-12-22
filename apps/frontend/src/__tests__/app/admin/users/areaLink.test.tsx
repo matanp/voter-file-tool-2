@@ -53,7 +53,7 @@ beforeEach(() => {
                 createdAt: "2026-01-01T00:00:00.000Z",
               },
             }
-          : { success: true },
+          : { success: true, invite: { id: "invite-1" } },
       ),
     );
   });
@@ -88,6 +88,11 @@ const click = (name: string | RegExp) =>
 const cityPicker = () => screen.getByRole("combobox", { name: "City or town" });
 const districtPicker = () =>
   screen.getByRole("combobox", { name: "Legislative district" });
+
+async function pick(picker: HTMLElement, option: string) {
+  await userEvent.click(picker);
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+}
 
 async function openInviteForm() {
   await click("Invite a new Leader");
@@ -158,6 +163,51 @@ describe("the Users page opened for an area", () => {
     await click("Hide");
     await click("Manage");
     expect(cityPicker()).toHaveTextContent("Select city");
+  });
+
+  it("keeps offering the area after a different one is given out", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await click("Manage");
+    await pick(cityPicker(), "GREECE");
+    await pick(districtPicker(), "50");
+    await click("Add");
+    await screen.findByRole("region", { name: "Leader assigned" });
+    expect(
+      screen.getByText("Assign a Leader to ROCHESTER — LD 17"),
+    ).toBeInTheDocument();
+    expect(cityPicker()).toHaveTextContent("ROCHESTER");
+    expect(districtPicker()).toHaveTextContent("17");
+
+    await openInviteForm();
+    await click("Remove");
+    await pick(cityPicker(), "GREECE");
+    await pick(districtPicker(), "50");
+    await click("Add");
+    await click("Create Invite");
+    await screen.findByRole("region", { name: "Leader invited" });
+    expect(
+      screen.getByText("Assign a Leader to ROCHESTER — LD 17"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+  });
+
+  it("offers the area again when the assignment is removed", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await click("Manage");
+    await click("Add");
+    await screen.findByRole("region", { name: "Leader assigned" });
+    await click("Remove");
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Remove",
+      }),
+    );
+    expect(
+      await screen.findByText("Assign a Leader to ROCHESTER — LD 17"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Leader assigned" }),
+    ).not.toBeInTheDocument();
   });
 
   it("invites a new Leader without picking the area again", async () => {
@@ -284,6 +334,20 @@ describe("the open invites for an area", () => {
 
     await click("Show all invites");
     expect(screen.getByText("Invites (6)")).toBeInTheDocument();
+  });
+
+  it("doesn't claim there are none when they fail to load", async () => {
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(mockJsonResponse({ error: "down" }, { status: 500 })),
+    );
+    invites = [invite("lee@example.test", 17)];
+    openPage("town=ROCHESTER&ld=17&invites=open");
+    await screen.findByText("Couldn't load invites.");
+    expect(
+      screen.queryByText(/No open Leader invites/),
+    ).not.toBeInTheDocument();
+    await click("Try again");
+    expect(await screen.findByText("lee@example.test")).toBeInTheDocument();
   });
 
   it("says so when none is open any more", async () => {
