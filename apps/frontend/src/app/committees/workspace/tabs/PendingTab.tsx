@@ -128,7 +128,11 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
         </p>
       )}
       {pendingExitReports.length === 0 ? (
-        <p className="text-slate-500">No reported exits for this committee.</p>
+        <p className="text-slate-500">
+          {pairedReportIds.size > 0
+            ? "No other reported exits for this committee."
+            : "No reported exits for this committee."}
+        </p>
       ) : (
         <ul className="space-y-2" aria-label="Reported exits">
           {pendingExitReports.map((report) => (
