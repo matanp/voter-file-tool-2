@@ -189,6 +189,9 @@ importers:
       '@typescript-eslint/parser':
         specifier: ^7.1.1
         version: 7.18.0(eslint@8.57.1)(typescript@5.9.2)
+      '@voter-file-tool/voter-import-processor':
+        specifier: workspace:^
+        version: link:../../packages/voter-import-processor
       dotenv:
         specifier: ^17.2.1
         version: 17.2.2
