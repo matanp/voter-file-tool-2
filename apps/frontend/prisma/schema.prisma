@@ -748,3 +748,75 @@ model LtedDistrictCrosswalk {
 
   @@unique([cityTown, legDistrict, electionDistrict])
 }
+
+// Statewide voter data (tracker: statewide-data ticket 08). A read-only copy of the NYS BOE
+// statewide voter file, all 62 counties, next to VoterRecord and not linked to it. Loaded by
+// the script in packages/voter-import-processor (src/statewide) with raw SQL. The app never
+// writes it, and no UI or API reads it yet.
+//
+// One row per voter, keyed by (countyCode, VRCNUM) per ADR 0003. Keys are stored exactly as the
+// file gives them (VRCNUM is never zero-stripped). Other fields are trimmed, with blank or
+// whitespace-only stored as NULL; district codes stay text.
+// Vote history is left out until its shape is decided. Mailing address, VRSOURCE, IDREQUIRED,
+// IDMET, PREVYEARVOTED and PURGE_DATE are also left out; adding any of them is a column here,
+// one more line in the loader's transform, and a re-run.
+model StatewideVoter {
+  countyCode            String // COUNTYCODE: two-digit NYS BOE code, Monroe = "28"
+  VRCNUM                String // COUNTYVRNUMBER, raw
+  sboeid                String // SBOEID: not unique, 68 values repeat in the 2025-06-30 file
+  lastName              String?
+  firstName             String?
+  middleName            String?
+  nameSuffix            String?
+  houseNumber           String? // RADDNUMBER
+  halfCode              String? // RHALFCODE
+  preDirection          String? // RPREDIRECTION
+  streetName            String? // RSTREETNAME
+  postDirection         String? // RPOSTDIRECTION
+  apartmentType         String? // RAPARTMENTTYPE
+  apartment             String? // RAPARTMENT
+  addressNonStandard    String? // RADDRNONSTD: the whole address when it isn't in standard form
+  city                  String? // RCITY
+  zip5                  String?
+  zip4                  String?
+  dob                   DateTime? @db.Date
+  gender                String?
+  enrollment            String? // DEM, REP, CON, WOR, OTH, BLK...
+  otherParty            String? // OTHERPARTY, upper-cased (the file mixes "Gre" and "GRE")
+  electionDistrict      String? // ED
+  legDistrict           String? // LD
+  townCity              String? // TOWNCITY: a name, not a code
+  ward                  String?
+  congressionalDistrict String? // CD
+  senateDistrict        String? // SD
+  assemblyDistrict      String? // AD
+  status                String? // A, AM, AF, AP, AU, I, P, 17
+  reasonCode            String?
+  inactiveDate          DateTime? @db.Date // INACT_DATE
+  prevCounty            String?
+  prevName              String?
+  prevAddress           String?
+  regDate               DateTime? @db.Date
+  lastVoterDate         DateTime? @db.Date
+
+  // Re-import bookkeeping. Only the first load is built: a refresh would merge on
+  // (countyCode, VRCNUM), move lastSeenImportId forward and flag rows the new file lacks.
+  importedFrom            DateTime             @db.Date // snapshot date of the file this row came from
+  lastSeenImport          StatewideVoterImport @relation(fields: [lastSeenImportId], references: [id])
+  lastSeenImportId        Int
+  missingFromLatestImport Boolean              @default(false)
+
+  @@id([countyCode, VRCNUM])
+  @@index([sboeid])
+  @@index([lastName, firstName, dob]) // cross-county mover matching
+}
+
+// One row per statewide file loaded into StatewideVoter.
+model StatewideVoterImport {
+  id           Int              @id @default(autoincrement())
+  snapshotDate DateTime         @unique @db.Date
+  sourceFile   String // file name only, no path
+  rowCount     Int
+  loadedAt     DateTime         @default(now())
+  voters       StatewideVoter[]
+}
