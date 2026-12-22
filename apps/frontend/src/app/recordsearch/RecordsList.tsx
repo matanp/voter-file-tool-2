@@ -24,6 +24,19 @@ import { useIsDesktop } from "~/hooks/useIsDesktop";
 import { track } from "~/lib/analytics";
 import { withVoterPlaced, type RecordSearchResult } from "~/lib/recordSearch";
 import { quickNameFromUrl } from "~/lib/recordSearchUrl";
+import {
+  fetchLoadedPages,
+  SearchAccessLostError,
+  withFreshCommittees,
+} from "~/lib/refreshCommittees";
+import {
+  clearSavedRecordSearch,
+  savedSearchForHistoryEntry,
+  saveRecordSearch,
+  tagHistoryEntry,
+  updateSavedRecordSearch,
+  type SavedRecordSearch,
+} from "~/lib/savedRecordSearch";
 import { searchCriteria } from "~/lib/searchCriteria";
 import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 import { useSearchModePreference } from "~/lib/useSearchModePreference";
@@ -57,12 +70,77 @@ const sameCriteria = (a: string[], b: string[]) =>
   JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
 /**
- * The Voters page: the search form, then the results as a list with a detail
+ * The Voters page. On Back or Forward to the history entry the last search was run on, it opens
+ * with that search; any other visit starts blank.
+ */
+export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
+  const { setSearchQuery: setContextSearchQuery, clearSearchQuery } =
+    useVoterSearch();
+  const [{ visit, restored }, setView] = React.useState<{
+    visit: number;
+    restored: SavedRecordSearch | null;
+  }>({ visit: 0, restored: null });
+  const openWith = React.useCallback(
+    (search: SavedRecordSearch | null) => {
+      // Export and the rows' searched fields read the context.
+      if (search) setContextSearchQuery(search.rows, search.query);
+      setView((prev) => ({ visit: prev.visit + 1, restored: search }));
+    },
+    [setContextSearchQuery],
+  );
+  // Before paint, so the blank form never shows. Not during render: see
+  // `savedSearchForHistoryEntry`.
+  React.useLayoutEffect(() => {
+    const search = savedSearchForHistoryEntry();
+    if (search) openWith(search);
+  }, [openWith]);
+  // A jump between two Voters entries (long-press Back) keeps this component mounted.
+  React.useEffect(() => {
+    const { pathname } = window.location;
+    const onPopState = () => {
+      if (window.location.pathname === pathname) {
+        openWith(savedSearchForHistoryEntry());
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [openWith]);
+
+  const handleAccessLost = React.useCallback(() => {
+    clearSavedRecordSearch();
+    clearSearchQuery();
+    openWith(null);
+  }, [clearSearchQuery, openWith]);
+
+  return (
+    <RecordSearchPage
+      // A new instance, so everything restored is simply its initial state.
+      key={visit}
+      dropdownList={dropdownList}
+      restored={restored}
+      onAccessLost={handleAccessLost}
+    />
+  );
+};
+
+interface RecordSearchPageProps extends RecordsListProps {
+  /** The search to open with. Read once, on mount. */
+  restored: SavedRecordSearch | null;
+  /** Restoring found that the session has ended or may no longer search. */
+  onAccessLost: () => void;
+}
+
+/**
+ * The page itself: the search form, then the results as a list with a detail
  * pane from `md` up, or a list whose rows open a sheet on phones. Once there are
  * results, the form folds away behind "Edit search" on phones. While the form
  * holds criteria that haven't been searched, the results are dimmed.
  */
-export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
+const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
+  dropdownList,
+  restored,
+  onAccessLost,
+}) => {
   const router = useRouter();
   const { toast } = useToast();
   const { status, data: session } = useSession();
@@ -70,33 +148,55 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   const { setSearchQuery: setContextSearchQuery, fieldsList: searchedFields } =
     useVoterSearch();
   const isDesktop = useIsDesktop();
-  const [records, setRecords] = React.useState<RecordSearchResult[]>([]);
-  const [totalRecords, setTotalRecords] = React.useState(0);
-  const [criteria, setCriteria] = React.useState<string[]>([]);
+  const [records, setRecords] = React.useState<RecordSearchResult[]>(
+    restored?.results?.records ?? [],
+  );
+  const [totalRecords, setTotalRecords] = React.useState(
+    restored?.results?.totalRecords ?? 0,
+  );
+  const [criteria, setCriteria] = React.useState<string[]>(() =>
+    restored ? searchCriteria(restored.rows) : [],
+  );
   // What the form would search for now; null until it reports.
   const [draftCriteria, setDraftCriteria] = React.useState<string[] | null>(
     null,
   );
-  const [page, setPage] = React.useState(1);
-  const [hasSearched, setHasSearched] = React.useState(false);
+  const [page, setPage] = React.useState(restored?.results?.page ?? 1);
+  const [hasSearched, setHasSearched] = React.useState(
+    Boolean(restored?.results),
+  );
   const [searchFailed, setSearchFailed] = React.useState(false);
   const [editingSearch, setEditingSearch] = React.useState(false);
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [selectedId, setSelectedId] = React.useState<string | null>(
+    restored?.selectedId ?? null,
+  );
   const [sheetOpen, setSheetOpen] = React.useState(false);
   // The last submitted search. A response to any other one is out of date.
-  const latestQuery = React.useRef<SearchQueryField[]>([]);
+  const latestQuery = React.useRef<SearchQueryField[]>(restored?.query ?? []);
+  // The same search's id in `savedRecordSearch`.
+  const savedId = React.useRef<string | null>(restored?.id ?? null);
+  // Set while a restored search's committee details are being fetched again.
+  const committeeRefresh = React.useRef<AbortController | null>(null);
   // A name in the URL (the home page's "Find a voter") opens simple mode and runs once.
   const searchParams = useSearchParams();
-  const [urlQuickName] = React.useState(() => quickNameFromUrl(searchParams));
+  const [urlQuickName] = React.useState(() =>
+    restored ? null : quickNameFromUrl(searchParams),
+  );
   const {
     mode: searchMode,
     setMode: setSearchMode,
     ready: searchModeReady,
-  } = useSearchModePreference(urlQuickName ? "simple" : undefined);
+  } = useSearchModePreference(
+    restored?.mode ?? (urlQuickName ? "simple" : undefined),
+    { readyWithOverride: restored !== null },
+  );
 
   // Searches can overlap, and each mutation has one `loading` flag for all its
   // requests, so what is in flight for the latest search is tracked here.
-  const [searching, setSearching] = React.useState(false);
+  // A search restored before it had results is run again, below.
+  const [searching, setSearching] = React.useState(
+    restored !== null && !restored.results,
+  );
   const [loadingMore, setLoadingMore] = React.useState(false);
   const { mutate: fetchVoters } = useApiMutation<SearchResponse, SearchRequest>(
     "/api/fetchFilteredData",
@@ -119,12 +219,18 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
     PrivilegeLevel.Leader,
   );
 
-  const handleSubmit = React.useCallback(
-    async (searchQueryParam: SearchField[]) => {
+  const runSearch = React.useCallback(
+    (searchQueryParam: SearchField[], { tracked }: { tracked: boolean }) => {
       const searchQuery =
         SearchFieldProcessor.convertSearchFieldsToSearchQuery(searchQueryParam);
 
+      committeeRefresh.current?.abort();
       latestQuery.current = searchQuery;
+      savedId.current = saveRecordSearch({
+        rows: searchQueryParam,
+        query: searchQuery,
+        mode: searchMode,
+      });
       setPage(1);
       setCriteria(searchCriteria(searchQueryParam));
       setEditingSearch(false);
@@ -138,7 +244,8 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
       const trackSearch = (
         outcome: "success" | "error",
         resultCount: number | null,
-      ) =>
+      ) => {
+        if (!tracked) return;
         track("record_search_performed", {
           // The mode the search was sent in, even if the user switched since.
           mode: searchMode,
@@ -148,6 +255,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
           duration_ms: Date.now() - startedAt,
           outcome,
         });
+      };
 
       void fetchVoters({
         searchQuery,
@@ -181,8 +289,81 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
     },
     [fetchVoters, setContextSearchQuery, includeCommittee, searchMode],
   );
+  const handleSubmit = React.useCallback(
+    async (rows: SearchField[]) => runSearch(rows, { tracked: true }),
+    [runSearch],
+  );
+
+  // Once, on mount: finish restoring. Results show at once, and only their committee details are
+  // brought up to date. A search left before its response arrived (or that failed) runs again;
+  // its first run was already tracked.
+  const rerunStarted = React.useRef(false);
+  const finishRestoring = React.useRef(() => {
+    if (!restored) return;
+    if (!restored.results) {
+      if (rerunStarted.current) return;
+      rerunStarted.current = true;
+      runSearch(restored.rows, { tracked: false });
+      return;
+    }
+    const refresh = new AbortController();
+    committeeRefresh.current = refresh;
+    fetchLoadedPages({
+      searchQuery: restored.query,
+      pageSize: PAGE_SIZE,
+      // Without committee details there is nothing to update, and one page shows whether the
+      // session still has access.
+      pages: includeCommittee ? restored.results.page : 1,
+      includeCommittee,
+      signal: refresh.signal,
+    }).then(
+      (fresh) => {
+        if (refresh.signal.aborted) return;
+        setRecords((prev) => withFreshCommittees(prev, fresh));
+      },
+      (error) => {
+        if (refresh.signal.aborted) return;
+        if (error instanceof SearchAccessLostError) onAccessLost();
+        else console.error("Committee refresh failed:", error);
+      },
+    );
+  });
+  React.useEffect(() => {
+    finishRestoring.current();
+    return () => committeeRefresh.current?.abort();
+  }, []);
+
+  // The header's Voters link refreshes this page in place, which sends a new `dropdownList`. The
+  // search stays on screen, so Back should still find it.
+  React.useEffect(() => tagHistoryEntry(savedId.current), [dropdownList]);
+
+  // Keep the saved search in step with what is on screen.
+  React.useEffect(() => {
+    updateSavedRecordSearch(savedId.current, {
+      results:
+        hasSearched && !searching && !searchFailed
+          ? { records, totalRecords, page }
+          : null,
+      selectedId,
+    });
+  }, [
+    hasSearched,
+    page,
+    records,
+    searchFailed,
+    searching,
+    selectedId,
+    totalRecords,
+  ]);
+
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const [restoredScrollTop] = React.useState(restored?.scrollTop ?? 0);
+  React.useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = restoredScrollTop;
+  }, [restoredScrollTop]);
 
   const handleLoadMore = () => {
+    committeeRefresh.current?.abort();
     const searchQuery = latestQuery.current;
     setLoadingMore(true);
     void fetchVoters({
@@ -272,8 +453,11 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
     // Nobody is on screen while a search runs, even if it brings back the same voter.
     selectedId:
       !searching && (isDesktop || sheetOpen) ? selected?.VRCNUM : undefined,
-    onPlaced: (voterId, outcome) =>
-      setRecords((prev) => withVoterPlaced(prev, voterId, outcome)),
+    onPlaced: (voterId, outcome) => {
+      // A refresh still under way may have been read before this change, and would undo it.
+      committeeRefresh.current?.abort();
+      setRecords((prev) => withVoterPlaced(prev, voterId, outcome));
+    },
   });
   const showExport = canExport && totalRecords > 0 && !searching;
   const tooManyToExport = totalRecords > MAX_RECORDS_FOR_EXPORT;
@@ -381,6 +565,7 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
               setSearchMode(next);
             }}
             initialQuickName={urlQuickName}
+            restoredRows={restored?.rows}
             onCriteriaChange={setDraftCriteria}
           />
         )}
@@ -407,7 +592,15 @@ export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
             // Phones show the details in the sheet below instead.
             showDetail={false}
             list={
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div
+                ref={listRef}
+                onScroll={(event) =>
+                  updateSavedRecordSearch(savedId.current, {
+                    scrollTop: event.currentTarget.scrollTop,
+                  })
+                }
+                className="min-h-0 flex-1 overflow-y-auto"
+              >
                 <VoterResultList
                   records={records}
                   searchedFields={searchedFields}

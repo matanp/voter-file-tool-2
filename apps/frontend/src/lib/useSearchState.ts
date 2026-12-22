@@ -91,9 +91,9 @@ function isValueEqual(a: SearchFieldValue, b: SearchFieldValue): boolean {
  * Local search form state management hook.
  * Handles the internal state of search form rows and values.
  */
-export const useLocalSearchState = () => {
-  // The builder starts with no criteria; each one is added as a filter.
-  const [searchRows, setSearchRows] = useState<SearchField[]>([]);
+export const useLocalSearchState = (initialRows: SearchField[] = []) => {
+  // The builder starts with no criteria, unless a search is restored; each one is added as a filter.
+  const [searchRows, setSearchRows] = useState<SearchField[]>(initialRows);
 
   // Use announcement handlers hook
   const { announcement, ...announcementHandlers } = useAnnouncementHandlers();
@@ -404,8 +404,8 @@ export const useSearchStateWithContext = (
  * Main search state hook with context integration.
  * This is the primary hook to use in components.
  */
-export const useSearchState = () => {
-  const localState = useLocalSearchState();
+export const useSearchState = (initialRows?: SearchField[]) => {
+  const localState = useLocalSearchState(initialRows);
   return useSearchStateWithContext(localState);
 };
 

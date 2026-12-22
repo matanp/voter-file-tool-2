@@ -53,11 +53,20 @@ export function withVoterPlaced(
   voterId: string,
   outcome: "submitted" | "seated",
 ): RecordSearchResult[] {
-  const home = records.find((r) => r.VRCNUM === voterId)?.homeCommittee;
+  const voter = records.find((r) => r.VRCNUM === voterId);
+  const home = voter?.homeCommittee;
   if (!home) return records;
   const { openSeats: _openSeats, ...committee } = home;
   const isHome = (c: RecordSearchCommittee) =>
     c.committeeListId === home.committeeListId;
+  // Results read since the voter was seated already count their seat.
+  if (
+    outcome === "seated" &&
+    voter.activeCommittee &&
+    isHome(voter.activeCommittee)
+  ) {
+    return records;
+  }
 
   return records.map((record) => {
     const placed = record.VRCNUM === voterId;

@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { PrivilegeLevel } from "@prisma/client";
 import { RecordsList } from "~/app/recordsearch/RecordsList";
+import { clearSavedRecordSearch } from "~/lib/savedRecordSearch";
 import { VoterDetail } from "~/app/recordsearch/VoterDetail";
 import { VoterRecordTable } from "~/app/recordsearch/VoterRecordTable";
 import { GlobalContext } from "~/components/providers/GlobalContext";
@@ -115,6 +116,7 @@ const rows = () =>
 const form = () => document.getElementById("voter-search-form")!;
 
 beforeEach(() => {
+  clearSavedRecordSearch();
   mockDesktop = true;
   mockPush.mockClear();
   mockRealPrivilegeHierarchy();
