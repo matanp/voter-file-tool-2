@@ -274,6 +274,7 @@ describe("bulkLoadCommittees import from canonical roster entries", () => {
       removals: 0,
       discrepancies: 1,
       skippedActivations: 1,
+      unchanged: 0,
     });
     expect(applied.activations).toEqual([
       expect.objectContaining({ voterRecordId: "VRC_OK", seatNumber: 1 }),
@@ -370,6 +371,141 @@ describe("bulkLoadCommittees import from canonical roster entries", () => {
     expect(prismaMock.committeeList.deleteMany).not.toHaveBeenCalled();
   });
 
+  describe("a member the file lists in the committee they already have a row in", () => {
+    const OLD_ACTIVATED_AT = new Date("2025-01-15T12:00:00.000Z");
+
+    const entries = () => [
+      rosterEntry({
+        vrcnum: "VRC002",
+        cityTown: "TEST CITY",
+        name: "Jane Doe",
+      }),
+    ];
+
+    /** Jane's row in TEST CITY (id 102); `activeAtPlan` says whether planning sees it ACTIVE. */
+    const setupJane = (
+      existing: Parameters<typeof createMockMembership>[0],
+      { activeAtPlan }: { activeAtPlan: boolean },
+    ) => {
+      prismaMock.voterRecord.findUnique.mockResolvedValue(
+        createMockVoterRecord({
+          VRCNUM: "VRC002",
+          firstName: "Jane",
+          middleInitial: null,
+          lastName: "Doe",
+          houseNum: 123,
+          street: "Main St",
+          apartment: null,
+          city: "Testville",
+          state: "NY",
+          zipCode: "14604",
+        }),
+      );
+      prismaMock.committeeList.findUnique.mockResolvedValue(
+        selectedRow<{ id: number }>({ id: 102 }),
+      );
+      prismaMock.committeeList.upsert.mockResolvedValue(
+        createMockCommitteeListRow({
+          id: 102,
+          cityTown: "TEST CITY",
+          electionDistrict: 1,
+        }),
+      );
+      prismaMock.$queryRaw.mockResolvedValue([]);
+      getMembershipMock(prismaMock).findMany.mockImplementation(
+        (args?: Prisma.CommitteeMembershipFindManyArgs) => {
+          if (!activeAtPlan || args?.where?.status !== "ACTIVE") {
+            return resolvesTo([]);
+          }
+          // Planning asks by voter (active-elsewhere) and by committee (removals);
+          // the apply transaction asks by committee with the exit-report select.
+          return resolvesTo([
+            selectedRow<CommitteeMemberRow & { committeeListId: number }>({
+              id: "m-existing",
+              voterRecordId: "VRC002",
+              committeeListId: 102,
+            }),
+          ]);
+        },
+      );
+      getMembershipMock(prismaMock).findUnique.mockResolvedValue(
+        createMockMembership({
+          id: "m-existing",
+          voterRecordId: "VRC002",
+          committeeListId: 102,
+          termId: DEFAULT_ACTIVE_TERM_ID,
+          membershipType: "PETITIONED",
+          activatedAt: OLD_ACTIVATED_AT,
+          ...existing,
+        }),
+      );
+    };
+
+    it("gives a removed member the import re-seats a new start date", async () => {
+      setupJane(
+        { status: "REMOVED", seatNumber: null },
+        { activeAtPlan: false },
+      );
+      const before = Date.now();
+
+      const { applied } = await applyRosterImport({
+        entries: entries(),
+        rejected: [],
+      });
+
+      const { data } = firstCallArg<{ data: { activatedAt: Date } }>(
+        getMembershipMock(prismaMock).update,
+      );
+      expect(data).toMatchObject({ status: "ACTIVE" });
+      expect(data.activatedAt.getTime()).toBeGreaterThanOrEqual(before);
+      expect(applied.counts).toMatchObject({ activations: 1, unchanged: 0 });
+    });
+
+    it("leaves an already-ACTIVE member untouched: no write, no audit, counted as unchanged", async () => {
+      setupJane(
+        {
+          status: "ACTIVE",
+          seatNumber: 1,
+          confirmedAt: new Date("2025-02-01T12:00:00.000Z"),
+          petitionVoteCount: 42,
+          petitionPrimaryDate: new Date("2024-06-25T12:00:00.000Z"),
+        },
+        { activeAtPlan: true },
+      );
+
+      const { plan, applied } = await applyRosterImport({
+        entries: entries(),
+        rejected: [],
+      });
+
+      expect(getMembershipMock(prismaMock).update).not.toHaveBeenCalled();
+      expect(getMembershipMock(prismaMock).create).not.toHaveBeenCalled();
+      expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalled();
+      expect(plan.counts).toMatchObject({ activations: 0, unchanged: 1 });
+      expect(applied.activations).toEqual([]);
+      expect(applied.counts).toMatchObject({
+        activations: 0,
+        removals: 0,
+        skippedActivations: 0,
+        unchanged: 1,
+      });
+    });
+
+    it("leaves a member who became ACTIVE after planning untouched, counted as unchanged", async () => {
+      setupJane({ status: "ACTIVE", seatNumber: 1 }, { activeAtPlan: false });
+
+      const { plan, applied } = await applyRosterImport({
+        entries: entries(),
+        rejected: [],
+      });
+
+      expect(plan.counts).toMatchObject({ activations: 1, unchanged: 0 });
+      expect(getMembershipMock(prismaMock).update).not.toHaveBeenCalled();
+      expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalled();
+      expect(applied.counts).toMatchObject({ activations: 0, unchanged: 1 });
+    });
+  });
+
   describe("a pending Exit Report", () => {
     const REPORTED_AT = new Date("2026-10-30T15:04:05.678Z");
 
@@ -430,23 +566,11 @@ describe("bulkLoadCommittees import from canonical roster entries", () => {
         removalNotes: "Moving away",
       });
 
-      await applyRosterImport({ entries, rejected: [] });
+      const { applied } = await applyRosterImport({ entries, rejected: [] });
 
-      const { data } = firstCallArg<{ data: Record<string, unknown> }>(
-        prismaMock.committeeMembership.update,
-      );
-      expect(data).toMatchObject({ status: "ACTIVE", seatNumber: 1 });
-      for (const column of [
-        "exitReportedAt",
-        "exitReportedById",
-        "exitReportedKind",
-        "resignationDateReceived",
-        "resignationMethod",
-        "removalReason",
-        "removalNotes",
-      ]) {
-        expect(data).not.toHaveProperty(column);
-      }
+      // The row is not written at all, so the report and its exit fields stand.
+      expect(prismaMock.committeeMembership.update).not.toHaveBeenCalled();
+      expect(applied.counts).toMatchObject({ activations: 0, unchanged: 1 });
     });
 
     it("is not involved when a REMOVED member is reactivated, whose exit fields are cleared", async () => {
@@ -515,8 +639,8 @@ describe("bulkLoadCommittees import from canonical roster entries", () => {
         }),
       );
       prismaMock.$queryRaw.mockResolvedValue([]);
-      prismaMock.committeeMembership
-        .findMany.mockResolvedValueOnce([]) // initial cross-committee snapshot
+      prismaMock.committeeMembership.findMany
+        .mockResolvedValueOnce([]) // initial cross-committee snapshot
         .mockResolvedValueOnce(
           selectedRow<ActiveMembershipExitState[]>([
             {
@@ -822,6 +946,7 @@ describe("bulkLoadCommittees import from canonical roster entries", () => {
       removals: 1,
       discrepancies: applied.discrepancies.size,
       skippedActivations: 0,
+      unchanged: 0,
     });
     expect(plan.removals).toEqual([
       expect.objectContaining({
@@ -1272,9 +1397,9 @@ describe("bulkLoadCommittees import from canonical roster entries", () => {
       expectMembershipExitWrite("m-mover-old", { status: "REMOVED" }),
     );
     expect(applied.skippedActivations).toEqual([]);
-    // VRC_STAYS is re-activated in place and counted too; the import does not yet
-    // distinguish an unchanged active member from a new activation.
-    expect(applied.counts.activations).toBe(3);
+    // VRC_STAYS is already ACTIVE in OLD CITY: left as they are, not re-activated.
+    expect(applied.counts.activations).toBe(2);
+    expect(applied.counts.unchanged).toBe(1);
     expect(applied.counts.removals).toBe(1);
   });
 

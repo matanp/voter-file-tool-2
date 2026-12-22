@@ -21,12 +21,19 @@ import {
 import type { Session } from "next-auth";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import { CLEARED_LETTER_FIELDS } from "~/lib/resignationLetter";
-import { validateEligibility } from "~/lib/eligibility";
+import {
+  type IneligibilityReason,
+  validateEligibility,
+} from "~/lib/eligibility";
 import {
   buildMembershipAuditSubject,
   mergeAuditMetadata,
 } from "~/lib/auditMembershipSubject";
-import { prismaErrorCode, readJson } from "~/app/api/lib/routeErrors";
+import { HttpError, prismaErrorCode, readJson } from "~/app/api/lib/routeErrors";
+
+function ineligible(reasons: IneligibilityReason[]): HttpError {
+  return new HttpError(422, "INELIGIBLE", { reasons });
+}
 
 async function addCommitteeHandler(req: NextRequest, session: Session) {
   const {
@@ -96,82 +103,6 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
   const activeTermId = await getActiveTermId();
   const config = await getGovernanceConfig();
 
-  // Upsert committee first so we have committeeListId for eligibility validation (SRS §2.1).
-  const committee = await prisma.committeeList.upsert({
-    where: {
-      cityTown_legDistrict_electionDistrict_termId: {
-        cityTown,
-        legDistrict: legDistrictForDb,
-        electionDistrict,
-        termId: activeTermId,
-      },
-    },
-    update: {},
-    create: {
-      cityTown,
-      legDistrict: legDistrictForDb,
-      electionDistrict,
-      termId: activeTermId,
-    },
-    include: { term: { select: { id: true, label: true } } },
-  });
-
-  const eligibility = await validateEligibility(
-    memberId,
-    committee.id,
-    activeTermId,
-    null,
-    eligibilityOptions,
-  );
-
-  if (eligibility.validationError) {
-    return NextResponse.json(
-      { error: eligibility.validationError },
-      { status: 422 },
-    );
-  }
-
-  if (!eligibility.eligible) {
-    return NextResponse.json(
-      {
-        error: "INELIGIBLE",
-        reasons: eligibility.hardStops,
-      },
-      { status: 422 },
-    );
-  }
-
-  // SRS §2.2 — Persist warning snapshot and include in audit
-  const eligibilityWarnings = eligibility.warnings;
-  const metadataForDb: Prisma.InputJsonValue = {
-    ...submissionMetadata,
-    ...(eligibilityWarnings.length > 0
-      ? {
-          eligibilityWarnings:
-            eligibilityWarnings as unknown as Prisma.InputJsonValue,
-        }
-      : {}),
-  };
-  const metadataForDbOrUndefined =
-    Object.keys(metadataForDb as Record<string, unknown>).length > 0
-      ? metadataForDb
-      : undefined;
-
-  const auditMetadata =
-    eligibility.bypassedReasons?.length && eligibilityOptions?.overrideReason
-      ? {
-          bypassedReasons: eligibility.bypassedReasons,
-          overrideReason: eligibilityOptions.overrideReason,
-        }
-      : undefined;
-  const auditMetadataWithWarnings =
-    eligibilityWarnings.length > 0
-      ? { ...auditMetadata, eligibilityWarnings }
-      : auditMetadata;
-  const auditMetadataWithMeeting = meetingRecordId
-    ? { ...auditMetadataWithWarnings, meetingRecordId }
-    : auditMetadataWithWarnings;
-
   const voterRecord = await prisma.voterRecord.findUnique({
     where: { VRCNUM: memberId },
     select: {
@@ -182,19 +113,94 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
     },
   });
 
-  if (!voterRecord) {
-    return NextResponse.json({ error: "Member not found" }, { status: 404 });
-  }
-
   const outcome = await prisma
     .$transaction(async (tx) => {
+      // Create the committee in this transaction, so a refused add (any throw below)
+      // rolls it back. A concurrent add of the same new committee waits here for this
+      // one to commit, then finds the row: no duplicate-key error.
+      await tx.committeeList.createMany({
+        data: [
+          {
+            cityTown,
+            legDistrict: legDistrictForDb,
+            electionDistrict,
+            termId: activeTermId,
+          },
+        ],
+        skipDuplicates: true,
+      });
+      const committee = await tx.committeeList.findUniqueOrThrow({
+        where: {
+          cityTown_legDistrict_electionDistrict_termId: {
+            cityTown,
+            legDistrict: legDistrictForDb,
+            electionDistrict,
+            termId: activeTermId,
+          },
+        },
+        include: { term: { select: { id: true, label: true } } },
+      });
+
       // Lock committee row for atomic capacity+seat assignment (1.R.7).
       await tx.$queryRaw`
-      SELECT id
-      FROM "CommitteeList"
-      WHERE id = ${committee.id}
-      FOR UPDATE
-    `;
+        SELECT id
+        FROM "CommitteeList"
+        WHERE id = ${committee.id}
+        FOR UPDATE
+      `;
+
+      // Read through tx: a committee created above isn't committed yet.
+      const eligibility = await validateEligibility(
+        memberId,
+        committee.id,
+        activeTermId,
+        null,
+        { ...eligibilityOptions, prefetched: { config }, db: tx },
+      );
+
+      if (eligibility.validationError) {
+        throw new HttpError(422, eligibility.validationError);
+      }
+
+      if (!eligibility.eligible) {
+        throw ineligible(eligibility.hardStops);
+      }
+
+      if (!voterRecord) {
+        throw new HttpError(404, "Member not found");
+      }
+
+      // SRS §2.2 — Persist warning snapshot and include in audit
+      const eligibilityWarnings = eligibility.warnings;
+      const metadataForDb: Prisma.InputJsonValue = {
+        ...submissionMetadata,
+        ...(eligibilityWarnings.length > 0
+          ? {
+              eligibilityWarnings:
+                eligibilityWarnings as unknown as Prisma.InputJsonValue,
+            }
+          : {}),
+      };
+      const metadataForDbOrUndefined =
+        Object.keys(metadataForDb as Record<string, unknown>).length > 0
+          ? metadataForDb
+          : undefined;
+
+      const auditMetadata =
+        eligibility.bypassedReasons?.length &&
+        eligibilityOptions?.overrideReason
+          ? {
+              bypassedReasons: eligibility.bypassedReasons,
+              overrideReason: eligibilityOptions.overrideReason,
+            }
+          : undefined;
+      const auditMetadataWithWarnings =
+        eligibilityWarnings.length > 0
+          ? { ...auditMetadata, eligibilityWarnings }
+          : auditMetadata;
+      const auditMetadataWithMeeting = meetingRecordId
+        ? { ...auditMetadataWithWarnings, meetingRecordId }
+        : auditMetadataWithWarnings;
 
       await ensureSeatsExist(committee.id, activeTermId, {
         tx,
@@ -225,7 +231,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
           tx,
         )
       ) {
-        return { kind: "anotherCommittee" } as const;
+        throw ineligible(["ALREADY_IN_ANOTHER_COMMITTEE"]);
       }
 
       // SRS §7.1: Capacity check — count ACTIVE CommitteeMembership records for this committee+term
@@ -238,7 +244,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
           tx,
         )
       ) {
-        return { kind: "atCapacity" } as const;
+        throw ineligible(["CAPACITY"]);
       }
 
       // Write the membership ACTIVE (admin direct-add): reactivate a previously
@@ -312,27 +318,20 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
         tx,
       );
 
-      return { kind: "added" } as const;
+      return { kind: "added", warnings: eligibilityWarnings } as const;
     })
     .catch((error: unknown) => {
-      // A concurrent add can win the race to a unique index: the same voter
-      // active elsewhere this term is INELIGIBLE, the same row is idempotent.
       if (prismaErrorCode(error) !== "P2002") throw error;
-      return isActiveMembershipPerTermConflict(error)
-        ? ({ kind: "anotherCommittee" } as const)
-        : ({ kind: "raceIdempotent" } as const);
+      if (isActiveMembershipPerTermConflict(error)) {
+        throw ineligible(["ALREADY_IN_ANOTHER_COMMITTEE"]);
+      }
+      // Only the ACTIVE check inside the transaction may report "already added": any other
+      // duplicate means a concurrent write won, and this add didn't happen.
+      throw new HttpError(
+        409,
+        "The committee changed while this member was being added. Reload and try again.",
+      );
     });
-
-  if (outcome.kind === "raceIdempotent") {
-    return NextResponse.json(
-      {
-        success: true,
-        message: "Member already connected to committee (idempotent)",
-        idempotent: true,
-      },
-      { status: 200 },
-    );
-  }
 
   if (outcome.kind === "idempotent") {
     return NextResponse.json(
@@ -345,33 +344,11 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
     );
   }
 
-  if (outcome.kind === "anotherCommittee") {
-    return NextResponse.json(
-      {
-        error: "INELIGIBLE",
-        reasons: ["ALREADY_IN_ANOTHER_COMMITTEE"] as const,
-      },
-      { status: 422 },
-    );
-  }
-
-  if (outcome.kind === "atCapacity") {
-    return NextResponse.json(
-      {
-        error: "INELIGIBLE",
-        reasons: ["CAPACITY"] as const,
-      },
-      { status: 422 },
-    );
-  }
-
   return NextResponse.json(
     {
       success: true,
       message: "Member added to committee",
-      ...(eligibilityWarnings.length > 0
-        ? { warnings: eligibilityWarnings }
-        : {}),
+      ...(outcome.warnings.length > 0 ? { warnings: outcome.warnings } : {}),
     },
     { status: 200 },
   );

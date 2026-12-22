@@ -158,7 +158,9 @@ describe("membership type written by an import", () => {
       );
       // Only a PETITIONED member flags their seat, and the audit row says so.
       if (membershipType === "PETITIONED") {
-        expect(prismaMock.seat.updateMany).toHaveBeenCalledWith(seatFlagWrite());
+        expect(prismaMock.seat.updateMany).toHaveBeenCalledWith(
+          seatFlagWrite(),
+        );
       } else {
         expect(prismaMock.seat.updateMany).not.toHaveBeenCalled();
       }
@@ -230,7 +232,7 @@ describe("membership type written by an import", () => {
     expectActivationAudit(true);
   });
 
-  it("keeps the petition result on a member who is already ACTIVE and flags their seat", async () => {
+  it("leaves a member who is already ACTIVE as they are: petition result, seat flag and audit untouched", async () => {
     prismaMock.committeeMembership.findUnique.mockResolvedValue(
       createMockMembership({
         id: "m-active",
@@ -250,14 +252,9 @@ describe("membership type written by an import", () => {
       rejected: [],
     });
 
-    const update = firstCallArg<Prisma.CommitteeMembershipUpdateArgs>(
-      prismaMock.committeeMembership.update,
-    );
-    expect(update.data).toMatchObject({ status: "ACTIVE", seatNumber: 3 });
-    expect(update.data).not.toHaveProperty("petitionVoteCount");
-    expect(update.data).not.toHaveProperty("petitionPrimaryDate");
-    expect(prismaMock.seat.updateMany).toHaveBeenCalledWith(seatFlagWrite(3));
-    expectActivationAudit(true);
+    expect(prismaMock.committeeMembership.update).not.toHaveBeenCalled();
+    expect(prismaMock.seat.updateMany).not.toHaveBeenCalled();
+    expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalled();
   });
 
   it("does not record a seat flag the seat already had", async () => {

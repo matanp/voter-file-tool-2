@@ -128,6 +128,7 @@ const importPlan = (overrides: Partial<ImportPlan> = {}): ImportPlan => {
     maxSeatsPerLted: 4,
     committees: [],
     activations: [],
+    unchanged: [],
     capacityFailures: [],
     ...overrides,
     removals,
@@ -137,6 +138,7 @@ const importPlan = (overrides: Partial<ImportPlan> = {}): ImportPlan => {
       entries: 3,
       matchedVoters: 3,
       activations: 2,
+      unchanged: 0,
       removals: removals.length,
       discrepancies: discrepancies.size,
       rejectedRows: rejectedRows.length,
@@ -156,6 +158,7 @@ const appliedImport = (
   const activations = appliedOverrides.activations ?? [];
   const removals = appliedOverrides.removals ?? [];
   const skippedActivations = appliedOverrides.skippedActivations ?? [];
+  const unchanged = appliedOverrides.unchanged ?? [];
   const discrepancies = appliedOverrides.discrepancies ?? plan.discrepancies;
   return {
     plan,
@@ -163,12 +166,14 @@ const appliedImport = (
       activations,
       removals,
       skippedActivations,
+      unchanged,
       discrepancies,
       counts: {
         activations: activations.length,
         removals: removals.length,
         discrepancies: discrepancies.size,
         skippedActivations: skippedActivations.length,
+        unchanged: unchanged.length,
       },
     },
   };
@@ -435,6 +440,7 @@ describe("/api/admin/bulkLoadCommittees", () => {
           removals: 0,
           discrepancies: 2,
           skippedActivations: 0,
+          unchanged: 0,
         },
         activations: [],
         removals: [],
@@ -554,7 +560,8 @@ describe("/api/admin/bulkLoadCommittees", () => {
         prismaMock.committeeUploadDiscrepancy.update,
       ).not.toHaveBeenCalled();
       expect(prismaMock.$executeRaw).toHaveBeenCalledTimes(2);
-      const [reopenSql, ...reopenParams] = prismaMock.$executeRaw.mock.calls[1]!;
+      const [reopenSql, ...reopenParams] =
+        prismaMock.$executeRaw.mock.calls[1]!;
       // Tagged-template call: the first argument is the strings array.
       expect(Array.from(reopenSql as TemplateStringsArray).join("?")).toMatch(
         /UPDATE "CommitteeUploadDiscrepancy"[\s\S]*FROM unnest\(/,
@@ -636,6 +643,7 @@ describe("/api/admin/bulkLoadCommittees", () => {
           entries: 3,
           matchedVoters: 3,
           activations: 2,
+          unchanged: 0,
           removals: 1,
           discrepancies: 1,
           rejectedRows: 1,
@@ -675,12 +683,14 @@ describe("/api/admin/bulkLoadCommittees", () => {
           skippedActivations: [
             { ...activation("VRCNUM_RACED"), reason: "active-elsewhere" },
           ],
+          unchanged: [],
           discrepancies: appliedDiscrepancies,
           counts: {
             activations: 1,
             removals: 0,
             discrepancies: 1,
             skippedActivations: 1,
+            unchanged: 0,
           },
         },
       } satisfies ApplyRosterImportResult);
@@ -707,6 +717,7 @@ describe("/api/admin/bulkLoadCommittees", () => {
         removals: 0,
         discrepancies: 1,
         skippedActivations: 1,
+        unchanged: 0,
       });
       expect(json.applied?.activations.map((a) => a.voterRecordId)).toEqual([
         "VRCNUM_OK",
@@ -731,6 +742,59 @@ describe("/api/admin/bulkLoadCommittees", () => {
       });
       expect(json.message).toBe(
         "Applied: 1 of 2 planned activations written, 1 skipped as live conflicts, 0 of 0 planned removals written",
+      );
+    });
+
+    it("reports members a re-imported roster leaves as they are, planned and applied", async () => {
+      const committee = {
+        cityTown: "ROCHESTER",
+        legDistrict: 1,
+        electionDistrict: 1,
+        termId: DEFAULT_ACTIVE_TERM_ID,
+      };
+      const placement = (voterRecordId: string) => ({
+        voterRecordId,
+        committee,
+        membershipType: "PETITIONED" as const,
+      });
+      applyRosterImportMock.mockResolvedValue(
+        appliedImport(
+          {
+            unchanged: [placement("VRCNUM_A"), placement("VRCNUM_B")],
+            counts: {
+              entries: 2,
+              matchedVoters: 2,
+              activations: 0,
+              unchanged: 2,
+              removals: 0,
+              discrepancies: 0,
+              rejectedRows: 0,
+            },
+          },
+          {
+            unchanged: [
+              { voterRecordId: "VRCNUM_A", committee },
+              { voterRecordId: "VRCNUM_B", committee },
+            ],
+          },
+        ),
+      );
+      authenticateAdmin();
+
+      const response = await POST(importRequest({ dryRun: false }));
+
+      expect(response.status).toBe(200);
+      const json = await parseJsonResponseWith(
+        response,
+        bulkLoadCommitteesResponseSchema,
+      );
+      expect(json.counts).toMatchObject({ activations: 0, unchanged: 2 });
+      expect(json.applied?.counts).toMatchObject({
+        activations: 0,
+        unchanged: 2,
+      });
+      expect(json.message).toBe(
+        "Applied: 0 of 0 planned activations written, 2 already active left unchanged, 0 of 0 planned removals written",
       );
     });
 
