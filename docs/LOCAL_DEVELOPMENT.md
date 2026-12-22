@@ -44,7 +44,7 @@ docker exec -i vft-postgres-1 sh -c 'psql -q -U "$POSTGRES_USER" -d postgres' < 
 
 ### Synthetic data
 
-`pnpm db:synthetic` builds `vft_synthetic` in the same local Postgres: about 4,000 invented voters in four Monroe towns (ROCHESTER LD 17 and 25, PENFIELD, GREECE, PERINTON), two committee terms, committees with full, partial and empty rosters, users for every role, two invites and the eligibility flags a BOE re-scan raises. Use it for screenshots, QA and anything that leaves your machine. Nobody in it is real.
+`pnpm db:synthetic` builds `vft_synthetic` in the same local Postgres: about 6,000 invented voters in four Monroe towns (ROCHESTER LD 17 and 25, PENFIELD, GREECE, PERINTON), spread unevenly like the real county (EDs from 15 to 1,200 voters, a different party mix in each town), two committee terms, committees with full, partial and empty rosters, users for every role, two invites and the eligibility flags a BOE re-scan raises. Use it for screenshots, QA and anything that leaves your machine. Nobody in it is real.
 
 ```sh
 pnpm db:synthetic                       # vft_synthetic, seed 1, ~25 s

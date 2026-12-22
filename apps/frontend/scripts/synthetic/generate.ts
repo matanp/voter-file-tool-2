@@ -15,6 +15,7 @@ import {
   type ElectionDistrict,
   type LegDistrict,
   type LtedRef,
+  type PartyShares,
 } from "./geography";
 import { createRng, type Rng } from "./rng";
 import {
@@ -27,7 +28,7 @@ import {
   SURNAMES,
 } from "./vocab";
 
-export const GENERATOR_VERSION = 1;
+export const GENERATOR_VERSION = 2;
 
 export type VoterColumn = keyof typeof exampleVoterRecord;
 /** One row of the 39-column BOE file, every value a string, in VOTER_COLUMNS order. */
@@ -100,10 +101,8 @@ export type Dataset = {
  * Voters
  * ------------------------------------------------------------------ */
 
-const PARTY_WEIGHTS = {
-  DEM: 41,
-  BLK: 31,
-  REP: 25,
+/** The minor parties, about the same everywhere. The big three vary by LD (see geography.ts). */
+const MINOR_PARTY_WEIGHTS = {
   CON: 1.7,
   WOR: 0.5,
   OTH: 0.4,
@@ -112,9 +111,13 @@ const PARTY_WEIGHTS = {
   WEP: 0.05,
   GRE: 0.05,
 } as const;
-const ALL_PARTIES = Object.keys(
-  PARTY_WEIGHTS,
-) as (keyof typeof PARTY_WEIGHTS)[];
+type Party = keyof PartyShares | keyof typeof MINOR_PARTY_WEIGHTS;
+const ALL_PARTIES: Party[] = [
+  "DEM",
+  "BLK",
+  "REP",
+  ...(Object.keys(MINOR_PARTY_WEIGHTS) as (keyof typeof MINOR_PARTY_WEIGHTS)[]),
+];
 
 const GENDER_WEIGHTS = { F: 53, M: 46, U: 0.4, X: 0.4, I: 0.1 } as const;
 const ALL_GENDERS = Object.keys(
@@ -246,7 +249,10 @@ class VoterFactory {
       mailingState: hasMailing ? "NY" : "",
       mailingZip: hasMailing ? h.postal.zip : "",
       mailingZipSuffix: "",
-      party: rng.weighted(PARTY_WEIGHTS),
+      party: rng.weighted<Party>({
+        ...place.ld.partyShares,
+        ...MINOR_PARTY_WEIGHTS,
+      }),
       gender,
       DOB: boeDate(dob.y, dob.m, dob.d),
       ...placeColumns(place),
@@ -262,6 +268,11 @@ function streetsFor(rng: Rng, count: number): string[] {
     .shuffle(STREET_STEMS)
     .slice(0, count)
     .map((stem) => `${stem} ${rng.pick(STREET_SUFFIXES)}`);
+}
+
+/** Bigger EDs have more streets. */
+function streetCount(voters: number): number {
+  return Math.min(20, Math.max(3, Math.round(voters / 12)));
 }
 
 function allPlaces(): Place[] {
@@ -327,12 +338,24 @@ function generateVoters(rng: Rng): {
 
   for (const place of allPlaces()) {
     const here: VoterRow[] = [];
-    const streets = streetsFor(people, 6);
+    const streets = streetsFor(people, streetCount(place.ed.voters));
+    const buildingVoters = place.ed.apartmentBuildingVoters ?? 0;
+    const building = makeHousehold(people, place.ed, streets);
+    let unit = 0;
     while (here.length < place.ed.voters) {
       const household = makeHousehold(people, place.ed, streets);
+      // The building's voters come first, one household to an apartment.
+      const inBuilding = here.length < buildingVoters;
+      if (inBuilding) {
+        household.houseNum = building.houseNum;
+        household.street = building.street;
+        household.postal = building.postal;
+        household.zipSuffix = building.zipSuffix;
+        household.apartment = `APT ${++unit}`;
+      }
       const size = Math.min(
         Number(people.weighted({ "1": 45, "2": 40, "3": 12, "4": 3 })),
-        place.ed.voters - here.length,
+        (inBuilding ? buildingVoters : place.ed.voters) - here.length,
       );
       for (let i = 0; i < size; i++) {
         // Most households share a surname; some don't.
@@ -385,12 +408,20 @@ function eligibleCandidates(voters: VoterRow[] | undefined): VoterRow[] {
   );
 }
 
+/** How many members a committee has. Last term was nearly full; this term many are still empty. */
+const FILL_WEIGHTS = {
+  past: { "4": 55, "3": 20, "2": 14, "1": 11, "0": 0 },
+  active: { "4": 40, "3": 12, "2": 8, "1": 6, "0": 34 },
+} as const;
+
 /** How many seats each active-term committee fills; a few are pinned so the scenarios always exist. */
 const PINNED_FILL: Record<string, number> = {
   "ROCHESTER/17/1": 4, // full (CAPACITY)
   "ROCHESTER/17/2": 3, // three from ED 2, plus one from ED 3 below: full
   "ROCHESTER/17/4": 0, // empty
   "ROCHESTER/17/6": 2, // two, plus one from ED 1 below (different AD)
+  "ROCHESTER/25/6": 2, // members on a committee with an empty AD
+  "GREECE/50/7": 1, // a member on a committee with no crosswalk row
   "PENFIELD/57/1": 4,
   "PENFIELD/57/3": 0,
   "PENFIELD/57/9": 0, // no voters to draw from
@@ -456,9 +487,7 @@ function generateCommitteesAndMembers(
       committees.push(committee);
 
       const pinned = term === "active" ? PINNED_FILL[key] : undefined;
-      const target =
-        pinned ??
-        Number(fill.weighted({ "4": 35, "3": 25, "2": 20, "1": 10, "0": 10 }));
+      const target = pinned ?? Number(fill.weighted(FILL_WEIGHTS[term]));
       const candidates = eligibleCandidates(byPlace.get(key)).filter(
         (v) => !usedThisTerm.has(v.VRCNUM),
       );
