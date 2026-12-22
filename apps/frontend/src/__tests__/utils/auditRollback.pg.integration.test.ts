@@ -121,7 +121,9 @@ describePg("expectRollsBackWhenAuditFails (PostgreSQL)", () => {
         },
         snapshot,
       }),
-    ).rejects.toThrow();
+      // The snapshot comparison fails, showing the row that stayed.
+    ).rejects.toThrow(/Rollback term/);
+    expect(await prisma.committeeTerm.count()).toBe(1);
   });
 
   it("fails a mutation that never writes an audit row", async () => {

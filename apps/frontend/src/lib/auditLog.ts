@@ -86,7 +86,9 @@ async function writeAuditEvent(
 
 /**
  * Best-effort audit for non-compliance-critical events (reference/config data, diagnostics).
- * Pass the transaction client when the change runs in one, or `prisma` when it doesn't.
+ * Call it with `prisma`, after the change has committed. Never pass a transaction client: a failed
+ * insert aborts the transaction, and this function hides the error, so the caller would report
+ * success for a change that was rolled back. Inside a transaction, use `logAuditEventOrThrow`.
  */
 export async function logAuditEvent(
   client: AuditLogClient,

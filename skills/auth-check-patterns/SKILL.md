@@ -28,9 +28,9 @@ export const POST = withPrivilege(PrivilegeLevel.Admin, handler);
 
 ## Write audit rows in the mutation's transaction
 
-- Every mutation writes its domain rows and its audit row in one `$transaction`; no external call (R2, Ably) before the commit.
-- Call `logAuditEventOrThrow(tx, { actor, action, entity, before, after, metadata })` with that transaction's client. `actor` is `{ userId, userRole }` from the actual session. Use best-effort `logAuditEvent(prisma, …)` only for reference or config data, not for membership, petition or seat state.
-- Cover each mutating route in its `*.pg.integration.test.ts` with `expectRollsBackWhenAuditFails(prisma, { run, snapshot })` from `src/__tests__/utils/auditRollback.ts`. It blocks AuditLog inserts and checks that the route didn't report success and that the rows `snapshot` reads didn't change.
+- A mutation of membership, petition, seat or other compliance-critical state writes its domain rows and its audit row in one `$transaction`. Make no external call (R2, Ably) before the commit, unless the route undoes it when the write fails, as `committee/exitReport` does with the copied resignation letter.
+- Call `logAuditEventOrThrow(tx, { actor, action, entity, before, after, metadata })` with that transaction's client. `actor` is `{ userId, userRole }` from the actual session. Use best-effort `logAuditEvent(prisma, …)` only for reference data such as election dates and office names, after the change has committed; never pass it a transaction client.
+- Cover each route that uses `logAuditEventOrThrow` in its `*.pg.integration.test.ts` with `expectRollsBackWhenAuditFails(prisma, { run, snapshot })` from `src/__tests__/utils/auditRollback.ts`. It blocks AuditLog inserts and checks that the route didn't report success and that the rows `snapshot` reads didn't change.
 
 ## Simulate roles only in client UI
 
