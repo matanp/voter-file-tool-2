@@ -22,6 +22,8 @@ import { useApiMutation } from "~/hooks/useApiMutation";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import type { UserWithJurisdictions, JurisdictionMeta } from "./page";
 import { readableErrorMessage } from "~/lib/apiError";
+import { areaDistrictChoice, type AreaLink } from "./areaLink";
+import type { SavedGrant } from "./AreaLinkPanel";
 import {
   DISTRICT_NEEDED_MESSAGE,
   districtItems,
@@ -34,6 +36,9 @@ interface UsersClientProps {
   users: UserWithJurisdictions[];
   activeTermId: string;
   jurisdictionMeta: JurisdictionMeta;
+  /** Fills in the form each time a Leader is opened. */
+  prefillArea?: AreaLink | null;
+  onSaved?: (grant: SavedGrant) => void;
 }
 
 type AssignJurisdictionPayload = {
@@ -72,6 +77,8 @@ export function UsersClient({
   users: initialUsers,
   activeTermId,
   jurisdictionMeta: { cityTowns, legDistrictsByCity },
+  prefillArea = null,
+  onSaved,
 }: UsersClientProps) {
   const { toast } = useToast();
   const [users, setUsers] = useState<UserWithJurisdictions[]>(initialUsers);
@@ -116,6 +123,16 @@ export function UsersClient({
       setAddCity("");
       setAddLegDistrict("");
       setAddForUserId(null);
+      const recipient = users.find((u) => u.id === targetUserId);
+      if (recipient) {
+        onSaved?.({
+          recipient: recipient.name ?? recipient.email,
+          kind: "assigned",
+          jurisdictions: [
+            { cityTown: j.cityTown, legDistrict: j.legDistrict },
+          ],
+        });
+      }
     },
     onError: (err: Error) => {
       toast({
@@ -238,8 +255,10 @@ export function UsersClient({
                             } else {
                               setExpandedUserId(user.id);
                               setAddForUserId(user.id);
-                              setAddCity("");
-                              setAddLegDistrict("");
+                              setAddCity(prefillArea?.cityTown ?? "");
+                              setAddLegDistrict(
+                                areaDistrictChoice(prefillArea),
+                              );
                             }
                           }}
                         >
