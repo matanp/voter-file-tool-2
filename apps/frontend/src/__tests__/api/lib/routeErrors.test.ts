@@ -2,14 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { z } from "zod";
-import { DataIntegrityError } from "@voter-file-tool/shared-prisma";
+import {
+  DataIntegrityError,
+  NoActiveTermError,
+} from "@voter-file-tool/shared-prisma";
 import {
   HttpError,
   readJson,
   routeLabel,
   routeErrorResponse,
 } from "~/app/api/lib/routeErrors";
-import { NoActiveTermError } from "~/app/api/lib/committeeValidation";
 import { withPublic } from "~/app/api/lib/withPrivilege";
 
 const req = new NextRequest("http://localhost/api/example", { method: "POST" });

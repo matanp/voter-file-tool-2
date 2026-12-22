@@ -445,7 +445,7 @@ describe("/api/admin/governance-config", () => {
       fieldErrors?: { requiredPartyCode?: string[] };
     }>(response);
     expect(data.fieldErrors?.requiredPartyCode?.[0]).toContain(
-      "requiredPartyCode is required",
+      "Choose a required party",
     );
   });
 

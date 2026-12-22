@@ -183,9 +183,9 @@ describe("GovernanceConfigClient", () => {
         if (method === "PATCH" && url === "/api/admin/governance-config") {
           return mockJsonResponse(
             {
-              error: "Validation failed",
+              error: "Invalid request data",
               fieldErrors: {
-                maxSeatsPerLted: ["maxSeatsPerLted must be at least 1"],
+                maxSeatsPerLted: ["Max seats must be at least 1"],
               },
             },
             { status: 422 },
@@ -207,9 +207,13 @@ describe("GovernanceConfigClient", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("maxSeatsPerLted must be at least 1"),
+        screen.getByText("Max seats must be at least 1"),
       ).toBeInTheDocument();
     });
+    expect(
+      screen.getByText("Nothing was saved. Fix the fields marked above, then save again."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Invalid request data")).not.toBeInTheDocument();
   });
   it("treats a successful save with an unreadable body as saved and reloads the settings", async () => {
     const saved = {

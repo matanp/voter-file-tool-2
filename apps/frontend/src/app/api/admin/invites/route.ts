@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { PrivilegeLevel } from "@prisma/client";
+import { NoActiveTermError } from "@voter-file-tool/shared-prisma";
 import { canonicalEmailSchema } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import { randomBytes } from "crypto";
@@ -11,7 +12,6 @@ import {
   formatJurisdictionNotFoundMessage,
   getActiveTermId,
   jurisdictionExistsInCommitteeList,
-  NoActiveTermError,
 } from "~/app/api/lib/committeeValidation";
 import {
   HttpError,

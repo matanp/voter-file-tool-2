@@ -4,6 +4,7 @@
 
 import prisma from "~/lib/prisma";
 import { PrivilegeLevel, Prisma, MembershipStatus } from "@prisma/client";
+import { NoActiveTermError } from "@voter-file-tool/shared-prisma";
 import type { ErrorResponse } from "@voter-file-tool/shared-validators";
 import type {
   CommitteeGovernanceConfig,
@@ -55,14 +56,6 @@ export async function findActiveTerm(
   client: CommitteeTermClient = prisma,
 ): Promise<CommitteeTerm | null> {
   return client.committeeTerm.findFirst({ where: { isActive: true } });
-}
-
-/** No CommitteeTerm is marked active. Routes answer it with a 409. */
-export class NoActiveTermError extends Error {
-  constructor() {
-    super("No active committee term. Create one in Admin > Terms first.");
-    this.name = "NoActiveTermError";
-  }
 }
 
 /**

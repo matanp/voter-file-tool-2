@@ -35,7 +35,11 @@ import { AuditDetailDrawer } from "./AuditDetailDrawer";
 import { toAuditAction } from "./auditFilterState";
 import { useAuditFilters } from "./useAuditFilters";
 import type { AuditAction } from "@prisma/client";
-import { parseApiResponse, readableErrorMessage } from "~/lib/apiError";
+import {
+  fetchApi,
+  parseApiResponse,
+  readableErrorMessage,
+} from "~/lib/apiError";
 
 type AuditLogItem = {
   id: string;
@@ -122,7 +126,7 @@ export function AuditTrailClient() {
       setExportLoading(true);
       try {
         const url = `/api/admin/audit/export?${params.toString()}`;
-        const res = await fetch(url);
+        const res = await fetchApi(url);
         // Throws an ApiError for a failed export; a success is a file, not JSON.
         if (!res.ok) await parseApiResponse(res);
         const blob = await res.blob();

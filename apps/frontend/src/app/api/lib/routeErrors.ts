@@ -2,12 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { ZodError, type z } from "zod";
-import { DataIntegrityError } from "@voter-file-tool/shared-prisma";
+import {
+  DataIntegrityError,
+  NoActiveTermError,
+} from "@voter-file-tool/shared-prisma";
 import {
   zodFieldErrors,
   type FieldErrors,
 } from "@voter-file-tool/shared-validators";
-import { NoActiveTermError } from "~/app/api/lib/committeeValidation";
 
 /**
  * Every API error reply has this shape. `error` is a sentence a person can

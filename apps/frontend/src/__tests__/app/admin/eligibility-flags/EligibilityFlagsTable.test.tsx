@@ -86,9 +86,7 @@ describe("EligibilityFlagsTable", () => {
       screen.getByText("Required party: DEM · Voter's party: REP"),
     ).toBeInTheDocument();
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/admin/eligibility-flags?"),
-    );
+    expect(fetchMock.mock.calls[0]?.[0]).toContain("/api/admin/eligibility-flags?");
     expect(fetchMock.mock.calls[0]?.[0]).toContain("status=PENDING");
     expect(fetchMock.mock.calls[0]?.[0]).toContain("termId=term-1");
 
