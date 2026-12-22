@@ -23,6 +23,8 @@ export interface FieldRendererProps {
   onValueChange: (value: SearchFieldValue) => void;
   index?: number;
   subIndex?: number;
+  /** Show a multi-select dropdown field's list as soon as it mounts. */
+  listStartsOpen?: boolean;
 }
 
 // Helper function to get input value for multi-string inputs
@@ -43,6 +45,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
   onValueChange,
   index,
   subIndex,
+  listStartsOpen,
 }) => {
   const isCompoundField = index !== undefined && subIndex !== undefined;
   const fieldId = `${field.name}-${index ?? 0}-${subIndex ?? 0}`;
@@ -118,6 +121,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
             initialValues={Array.isArray(field.value) ? field.value : []}
             onSelect={inputHandlers.handleDropdownChange}
             ariaLabel={`Select multiple ${fieldLabel}`}
+            defaultOpen={listStartsOpen}
           />
         );
       } else {
