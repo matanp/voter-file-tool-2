@@ -43,9 +43,10 @@ const DURATION_MS: Record<Variant, number> = {
  * would cover stays reachable. Errors stay up until dismissed, so without this they could
  * hide the button needed to retry.
  *
- * - The root `main` reserves it at every width: some pages end in a button at the bottom
- *   left, under the toast.
+ * - The root `main` reserves it at every width: some pages, and the workspaces' lists, end
+ *   in a button at the bottom left, under the toast. The page then scrolls past it.
  * - `ActionDrawerFooter` reserves it below `lg`, where a toast can overlap the drawer.
+ * - The eligibility flag review sheet reserves it whenever it's open.
  * - The full-height workspaces and `DialogContent` reserve it on phones (`max-sm:`), where
  *   toasts span the full width.
  */
