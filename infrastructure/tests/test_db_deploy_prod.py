@@ -48,6 +48,12 @@ class DbDeployProdTests(unittest.TestCase):
             if subprocess.run(["docker", "exec", cls.container, "pg_isready", "-q", "-h", "127.0.0.1"]).returncode == 0:
                 port = subprocess.run(["docker", "port", cls.container, "5432/tcp"], text=True, capture_output=True)
                 if port.stdout:
+                    # Refuse connections without TLS.
+                    subprocess.run(["docker", "exec", cls.container, "sh", "-c",
+                                    "sed -i 's/^host all all all/hostssl all all all/' $PGDATA/pg_hba.conf && "
+                                    "grep -q '^hostssl all all all' $PGDATA/pg_hba.conf && "
+                                    "psql -qU neondb_owner -d neondb -c 'SELECT pg_reload_conf()'"],
+                                   check=True, capture_output=True)
                     cls.host = "localhost:" + port.stdout.splitlines()[0].rsplit(":", 1)[1]
                     return
             time.sleep(0.5)
@@ -153,14 +159,14 @@ class DbDeployProdTests(unittest.TestCase):
     def test_applies_pending_after_confirmation_then_has_nothing_to_do(self):
         code, output = self.run_script("prod")
         self.assertEqual(code, 0, output)
-        for expected in (self.host, "Branch: main", "CREATE TABLE first (id int);", "Database schema is up to date!"):
+        for expected in (self.host, "Branch: main", "CREATE TABLE first (id int);", "Pending (1):\n20260101000000_first"):
             self.assertIn(expected, output)
         self.assertRegex(output, r"Neon restore point: \d{4}-\d\d-\d\dT[\d:.]+Z")
         self.assertTrue(self.table_exists("first"))
 
         code, output = self.run_script("prod")
         self.assertEqual(code, 0, output)
-        self.assertIn("Nothing to apply.", output)
+        self.assertIn("Nothing to do.", output)
         self.assertNotIn(PROMPT, output)
 
     def test_anything_but_prod_applies_nothing(self):
@@ -209,7 +215,7 @@ class DbDeployProdTests(unittest.TestCase):
 
     def test_pending_folder_that_git_status_does_not_show(self):
         (self.migrations / "20260102000000_empty").mkdir()
-        self.assert_stopped(self.run_script("prod"), "Not committed, so remove or commit them first:\n20260102000000_empty")
+        self.assert_stopped(self.run_script("prod"), "Remove or commit them:\n20260102000000_empty")
 
     def test_migration_written_while_the_prompt_was_open(self):
         def write():
@@ -244,7 +250,7 @@ class DbDeployProdTests(unittest.TestCase):
         (self.stub / "vft-prod-db").write_text("wrong\n")
         code, output = self.run_script("prod")
         self.assertEqual(code, 1)
-        self.assertIn("P1000", output)
+        self.assertIn("Authentication failed", output)
         self.assertNotIn(PROMPT, output)
 
     def test_failed_migration_stops_even_with_another_pending(self):
@@ -256,6 +262,44 @@ class DbDeployProdTests(unittest.TestCase):
         self.assert_stopped(self.run_script("prod"), "Failed migration in the database: 20260102000000_broken")
         self.add_migration("20260103000000_next", "SELECT 1;")
         self.assert_stopped(self.run_script("prod"), "Failed migration in the database: 20260102000000_broken")
+
+    def roll_back_failed_migration(self):
+        """Fail 20260102000000_retry, then mark it as rolled back the way docs/LOCAL_DEVELOPMENT.md says."""
+        self.add_migration("20260102000000_retry", "SELECT no_such_column;")
+        self.assertEqual(self.run_script("prod")[0], 1)
+        self.psql("UPDATE _prisma_migrations SET rolled_back_at = now() "
+                  "WHERE migration_name = '20260102000000_retry' AND finished_at IS NULL AND rolled_back_at IS NULL")
+
+    def test_rolled_back_migration_is_pending_again(self):
+        self.roll_back_failed_migration()
+        (self.migrations / "20260102000000_retry/migration.sql").write_text("CREATE TABLE retry (id int);\n")
+        self.git("commit", "-qam", "fix")
+        self.add_migration("20260103000000_next", "CREATE TABLE next (id int);")
+        code, output = self.run_script("prod")
+        self.assertEqual(code, 0, output)
+        for expected in ("Pending (2)", "CREATE TABLE retry (id int);", "CREATE TABLE next (id int);"):
+            self.assertIn(expected, output)
+        self.assertTrue(self.table_exists("retry"))
+        self.assertIn("Nothing to do.", self.run_script("prod")[1])
+
+    def test_rolled_back_migration_can_be_replaced(self):
+        self.roll_back_failed_migration()
+        self.git("rm", "-qr", "apps/frontend/prisma/migrations/20260102000000_retry")
+        self.add_migration("20260103000000_replacement", "CREATE TABLE replacement (id int);")
+        code, output = self.run_script("prod")
+        self.assertEqual(code, 0, output)
+        self.assertTrue(self.table_exists("replacement"))
+
+    def test_password_is_not_in_process_arguments_before_the_deploy(self):
+        engine = next((ROOT / "node_modules/.pnpm").glob("@prisma+engines@*/node_modules/@prisma/engines/schema-engine-*"))
+        wrapper = self.stub / "engine"
+        wrapper.write_text(f'#!/bin/sh\necho "args: $*" >> "$STUB/engine-args"\nexec "{engine}" "$@"\n')
+        wrapper.chmod(0o755)
+        self.env["PRISMA_SCHEMA_ENGINE_BINARY"] = str(wrapper)
+        self.assert_stopped(self.run_script("no"), "Cancelled")
+        arguments = (self.stub / "engine-args").read_text()
+        self.assertIn("args:", arguments)
+        self.assertNotIn(ENCODED_PASSWORD, arguments)
 
     def test_database_has_a_migration_this_checkout_lacks(self):
         self.git("checkout", "-q", "-b", "other")
