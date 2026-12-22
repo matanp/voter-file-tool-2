@@ -193,6 +193,9 @@ async function main() {
   // Another session can switch branches in this checkout while the prompt is open.
   if (git("rev-parse", "HEAD") !== commit) throw new Stop("The checkout changed since the SQL was shown. Run it again.");
   requireCommittedMigrations();
+  if (readPendingMigrations(url).join() !== pending.join()) {
+    throw new Stop("The pending migrations changed since the SQL was shown. Run it again.");
+  }
 
   console.log(`\nNeon restore point: ${new Date().toISOString()} (UTC)\n`);
   if (prisma(url, ["migrate", "deploy"], { stdio: "inherit" }).status !== 0) {
