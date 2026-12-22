@@ -195,6 +195,7 @@ describe("planRosterImport", () => {
       entries: 2,
       matchedVoters: 2,
       activations: 2,
+      unchanged: 0,
       removals: 0,
       discrepancies: 0,
       rejectedRows: 0,
@@ -261,6 +262,41 @@ describe("planRosterImport", () => {
         existing: "Voter is already active in another committee for this term",
       }),
     );
+    expectNoWrites();
+  });
+
+  it("plans no activation for a member already active in the committee the file lists, and counts them as unchanged", async () => {
+    committeeExists([{ cityTown: "TEST CITY", electionDistrict: 1, id: 101 }]);
+    getMembershipMock(prismaMock).findMany.mockImplementation(
+      (args: Prisma.CommitteeMembershipFindManyArgs) => {
+        if (voterRecordIdInFilter(args.where).length > 0) {
+          return Promise.resolve([
+            { voterRecordId: "VRC_SEATED", committeeListId: 101 },
+          ] satisfies ActiveMembershipRow[]);
+        }
+        return Promise.resolve([
+          { id: "m-seated", voterRecordId: "VRC_SEATED" },
+        ] satisfies CommitteeMemberRow[]);
+      },
+    );
+
+    const plan = await planRosterImport({
+      entries: [
+        rosterEntry("VRC_SEATED", "TEST CITY"),
+        rosterEntry("VRC_NEW", "TEST CITY"),
+      ],
+      rejected: [],
+    });
+
+    expect(plan.activations.map((a) => a.voterRecordId)).toEqual(["VRC_NEW"]);
+    expect(plan.committees[0]).toMatchObject({
+      members: ["VRC_SEATED", "VRC_NEW"],
+      importedMembers: ["VRC_NEW"],
+      unchangedMembers: ["VRC_SEATED"],
+    });
+    expect(plan.removals).toEqual([]);
+    expect(plan.discrepancies.size).toBe(0);
+    expect(plan.counts).toMatchObject({ activations: 1, unchanged: 1 });
     expectNoWrites();
   });
 
