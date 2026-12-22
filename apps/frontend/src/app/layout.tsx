@@ -40,12 +40,6 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
             <GlobalContextProvider>
               <SavedRecordSearchGuard />
               <VoterSearchProvider>
-                {/* <ThemeProvider
-              attribute="class"
-              defaultTheme="system"
-              enableSystem
-              disableTransitionOnChange
-            > */}
                 <header>
                   <Header dbBadge={<DbConnectionBadge />} />
                 </header>

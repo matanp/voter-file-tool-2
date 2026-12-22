@@ -2,7 +2,6 @@
 // Purpose: Generic statistics processor to eliminate repetitive grouping and calculation patterns
 
 import { AbsenteeStandardBallotRequestRow } from '../reportTypes/absenteeStandardBallotRequest';
-import { PartyType } from '../utils/absenteeDataUtils';
 
 /**
  * Configuration for different grouping types
@@ -99,23 +98,4 @@ export function createGroupingConfig<
     displayName,
     parseIdentifier,
   };
-}
-
-/**
- * Utility type for statistics that include party breakdowns
- */
-export interface StatisticsWithParties {
-  requested: number;
-  ballotsSent: number;
-  returned: number;
-  returnPercentage: number;
-  partyStats: Record<
-    PartyType,
-    {
-      requested: number;
-      ballotsSent: number;
-      returned: number;
-      percentage: number;
-    }
-  >;
 }

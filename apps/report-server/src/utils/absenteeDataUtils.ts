@@ -323,31 +323,6 @@ export const getWardTownDetailedStats = (
 };
 
 /**
- * Gets summary statistics for Ward/Town groups (simplified version)
- */
-export const getWardTownSummary = (
-  groupedRows: Record<string, AbsenteeStandardBallotRequestRow[]>
-): Array<{
-  wardTownId: string;
-  count: number;
-  town: string;
-  ward: string;
-}> => {
-  return Object.entries(groupedRows)
-    .map(([wardTownId, rows]) => {
-      const { town, ward } = parseWardTownId(wardTownId);
-
-      return {
-        wardTownId,
-        count: rows.length,
-        town,
-        ward,
-      };
-    })
-    .sort((a, b) => parseInt(a.ward) - parseInt(b.ward));
-};
-
-/**
  * Generic function to group rows by a field
  */
 const groupRowsByField = (
