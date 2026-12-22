@@ -39,7 +39,31 @@ export interface ListDetailLayoutProps {
   /** Collapse and expand button text. Defaults to "Hide list" / "Show list". */
   collapseLabel?: string;
   expandLabel?: string;
+  /**
+   * Where the two panes sit side by side. `lg` suits pages beside a sidebar,
+   * such as Admin, whose `md` width is too narrow for both. Pair it with
+   * `useIsDesktop("lg")`.
+   */
+  splitAt?: "md" | "lg";
 }
+
+/** Whole class names, so Tailwind finds them. */
+const SPLIT_CLASSES = {
+  md: {
+    strip: "md:flex",
+    listHidden: "md:hidden",
+    listShown: "md:flex",
+    listSize: "md:w-[38%] md:min-w-[320px] md:max-w-[460px]",
+    detailHidden: "hidden md:flex",
+  },
+  lg: {
+    strip: "lg:flex",
+    listHidden: "lg:hidden",
+    listShown: "lg:flex",
+    listSize: "lg:w-[38%] lg:min-w-[320px] lg:max-w-[460px]",
+    detailHidden: "hidden lg:flex",
+  },
+} as const;
 
 /**
  * List on the left and detail on the right from `md` up; below `md`, list or
@@ -63,7 +87,9 @@ export function ListDetailLayout({
   showDetail,
   collapseLabel = "Hide list",
   expandLabel = "Show list",
+  splitAt = "md",
 }: ListDetailLayoutProps) {
+  const split = SPLIT_CLASSES[splitAt];
   const paneId = `${idPrefix}-pane`;
   const collapseId = `${idPrefix}-collapse`;
   const expandId = `${idPrefix}-expand`;
@@ -95,7 +121,7 @@ export function ListDetailLayout({
   return (
     <div className="flex min-h-0 flex-1">
       {collapsed && (
-        <div className="hidden shrink-0 border-r md:flex">
+        <div className={cn("hidden shrink-0 border-r", split.strip)}>
           <button
             id={expandId}
             type="button"
@@ -115,8 +141,9 @@ export function ListDetailLayout({
         aria-label={listLabel}
         className={cn(
           showDetail ? "hidden" : "flex",
-          collapsed ? "md:hidden" : "md:flex",
-          "min-h-0 w-full min-w-0 flex-col border-r md:w-[38%] md:min-w-[320px] md:max-w-[460px]",
+          collapsed ? split.listHidden : split.listShown,
+          "min-h-0 w-full min-w-0 flex-col border-r",
+          split.listSize,
         )}
       >
         {typeof list === "function" ? list(controls) : list}
@@ -125,7 +152,7 @@ export function ListDetailLayout({
         id={detailId}
         aria-label={detailLabel}
         className={cn(
-          showDetail ? "flex" : "hidden md:flex",
+          showDetail ? "flex" : split.detailHidden,
           "min-h-0 min-w-0 flex-1 flex-col",
         )}
       >
@@ -137,15 +164,20 @@ export function ListDetailLayout({
 
 /**
  * The list pane's collapse toggle, for a filter row: give it
- * `controls.collapseButtonProps`. Desktop only.
+ * `controls.collapseButtonProps`. Desktop only. Give it the layout's `splitAt`.
  */
-export function ListCollapseButton(
-  props: ListPaneControls["collapseButtonProps"],
-) {
+export function ListCollapseButton({
+  splitAt = "md",
+  ...props
+}: ListPaneControls["collapseButtonProps"] &
+  Pick<ListDetailLayoutProps, "splitAt">) {
   return (
     <button
       {...props}
-      className="hidden shrink-0 rounded-md border px-2 text-slate-500 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 md:block"
+      className={cn(
+        "hidden shrink-0 rounded-md border px-2 text-slate-500 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600",
+        splitAt === "lg" ? "lg:block" : "md:block",
+      )}
     >
       <PanelLeftClose className="h-4 w-4" aria-hidden />
     </button>
@@ -155,12 +187,14 @@ export function ListCollapseButton(
 /**
  * The detail pane's way back to the list below `md` (hidden from `md` up,
  * where both panes show). Put it at the top of the detail; `onClick` should
- * set `showDetail` false and return focus to the row the user came from.
+ * set `showDetail` false and return focus to the row the user came from. Give it
+ * the layout's `splitAt`.
  */
 export function ListDetailBackButton({
   onClick,
+  splitAt = "md",
   children,
-}: {
+}: Pick<ListDetailLayoutProps, "splitAt"> & {
   onClick: () => void;
   /** e.g. "Back to committees". */
   children: React.ReactNode;
@@ -169,7 +203,10 @@ export function ListDetailBackButton({
     <button
       type="button"
       onClick={onClick}
-      className="-ml-1 mb-1 flex items-center rounded text-sm text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 md:hidden dark:text-slate-300"
+      className={cn(
+        "-ml-1 mb-1 flex items-center rounded text-sm text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:text-slate-300",
+        splitAt === "lg" ? "lg:hidden" : "md:hidden",
+      )}
     >
       <ChevronLeft className="h-4 w-4" aria-hidden /> {children}
     </button>

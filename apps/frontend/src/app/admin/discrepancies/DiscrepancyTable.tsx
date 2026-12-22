@@ -1,64 +1,52 @@
 import React from "react";
+
+import { formatTownName } from "~/app/committees/workspace/gridModel";
 import {
   Table,
   TableBody,
   TableCell,
-  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
+import type { UnmatchedRow } from "./discrepancyModel";
 
-export type CommitteeUploadRecords = {
-  VRCNUM: string;
-  fullRow: {
-    ED: string;
-    LT: string;
-    Add1: string;
-    Zip: string;
-    name: string;
-    [key: string]: string; // Additional fields not directly used here
-  };
-};
-
-type DiscrepancyRecordsTableProps = {
-  records: CommitteeUploadRecords[];
-};
-
-const DiscrepancyRecordsTable: React.FC<DiscrepancyRecordsTableProps> = ({
-  records,
-}) => {
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>VRCNUM</TableHead>
-          <TableHead>Name</TableHead>
-          <TableHead>ED</TableHead>
-          <TableHead>LT</TableHead>
-          <TableHead>Add1</TableHead>
-          <TableHead>Zip</TableHead>
+/**
+ * Three columns, so it fits a phone without scrolling sideways: who (with Voter ID),
+ * where they were uploaded to, and the uploaded address.
+ */
+const DiscrepancyRecordsTable: React.FC<{ rows: readonly UnmatchedRow[] }> = ({
+  rows,
+}) => (
+  <Table>
+    <TableHeader>
+      <TableRow>
+        <TableHead className="max-md:px-2">Voter</TableHead>
+        <TableHead className="max-md:px-2">Committee</TableHead>
+        <TableHead className="max-md:px-2">Address</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {rows.map(({ VRCNUM, committee, fullRow }) => (
+        <TableRow key={VRCNUM} className="align-top">
+          <TableCell className="max-md:px-2">
+            <span className="font-medium">{fullRow.name}</span>
+            <span className="block text-xs text-slate-500">ID {VRCNUM}</span>
+          </TableCell>
+          <TableCell className="max-md:px-2">
+            {formatTownName(committee.cityTown)}
+            <span className="block text-xs text-slate-500">
+              LD {committee.legDistrict} · ED {committee.electionDistrict}
+            </span>
+          </TableCell>
+          <TableCell className="max-md:px-2">
+            {fullRow.Add1}
+            <span className="block text-xs text-slate-500">{fullRow.Zip}</span>
+          </TableCell>
         </TableRow>
-      </TableHeader>
-      <TableBody>
-        {records.map((record) => (
-          <TableRow key={record.VRCNUM}>
-            <TableCell>{record.VRCNUM}</TableCell>
-            <TableCell>{record.fullRow.name}</TableCell>
-            <TableCell>{record.fullRow.ED}</TableCell>
-            <TableCell>{record.fullRow.LT}</TableCell>
-            <TableCell>{record.fullRow.Add1}</TableCell>
-            <TableCell>{record.fullRow.Zip}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-      <TableFooter>
-        <TableRow>
-          <TableCell colSpan={5}>Total Records: {records.length}</TableCell>
-        </TableRow>
-      </TableFooter>
-    </Table>
-  );
-};
+      ))}
+    </TableBody>
+  </Table>
+);
 
 export default DiscrepancyRecordsTable;
