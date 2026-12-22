@@ -181,7 +181,7 @@ Use when the report does **not** use jurisdiction scope (search-based, file uplo
 
 Key files same as scoped for schema/mapping/API, but **no** `scopeReportRegistry` / `SCOPE_REPORT_UI` entry.
 
-API route: [apps/frontend/src/app/api/generateReport/route.ts](../../apps/frontend/src/app/api/generateReport/route.ts) — wrap with `withPrivilege`, validate via `generateReportSchema`, add any type-specific auth guards (see `ldCommittees` admin-only pattern).
+API route: [apps/frontend/src/app/api/generateReport/route.ts](../../apps/frontend/src/app/api/generateReport/route.ts) — wrap with `withPrivilege`, validate via `generateReportSchema`, and add the type to `MIN_PRIVILEGE` (a missing entry doesn't compile).
 
 ---
 

@@ -7,6 +7,11 @@ import {
   DATE_FIELDS,
   STRING_FIELDS,
 } from '../constants';
+import {
+  CSV_UPLOAD_PREFIX,
+  VOTER_FILE_UPLOAD_PREFIX,
+  isUploadKey,
+} from '../uploadKeys';
 import { voterImportJobDataSchema } from '../voterImport';
 
 // Discriminated union schemas for each field type
@@ -231,20 +236,30 @@ const absenteeReportSchema = z.object({
   type: z.literal('absenteeReport'),
   format: z.literal('xlsx'),
   ...baseApiSchema.shape,
-  csvFileKey: z.string().min(1, 'CSV file key is required'),
+  csvFileKey: z
+    .string()
+    .refine((key) => isUploadKey(key, CSV_UPLOAD_PREFIX), 'Not an uploaded CSV file'),
 });
 
 const voterImportReportSchema = z.object({
   type: z.literal('voterImport'),
   format: z.literal('txt'),
   ...baseApiSchema.shape,
-  fileKey: z.string().min(1, 'File key is required'),
+  fileKey: z
+    .string()
+    .refine(
+      (key) => isUploadKey(key, VOTER_FILE_UPLOAD_PREFIX),
+      'Not an uploaded voter file',
+    ),
   fileName: z.string().min(1, 'File name is required'),
   year: z
     .number()
     .int()
-    .min(2000)
-    .max(2100, 'Year must be between 2000 and 2100'),
+    // A far-off year would make every later import look older than this one.
+    .refine(
+      (year) => Math.abs(year - new Date().getFullYear()) <= 1,
+      'Year must be last year, this year or next year',
+    ),
   recordEntryNumber: z
     .number()
     .int()
