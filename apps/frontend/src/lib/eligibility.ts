@@ -5,7 +5,12 @@
  * see docs/SRS/tickets/2.2-warning-system.md and SRS_IMPLEMENTATION_INACTIVE_VOTER_WARNING.md.
  */
 
-import type { CommitteeGovernanceConfig, IneligibilityReason } from "@prisma/client";
+import type {
+  CommitteeGovernanceConfig,
+  IneligibilityReason,
+  Prisma,
+  PrismaClient,
+} from "@prisma/client";
 import prisma from "~/lib/prisma";
 import {
   getGovernanceConfig,
@@ -41,6 +46,11 @@ export type ValidateEligibilityOptions = {
   forceAdd?: boolean;
   overrideReason?: string;
   prefetched?: ValidateEligibilityPrefetched;
+  /**
+   * The client to read through. Pass the transaction when the committee was created in it and
+   * isn't committed yet, so the checks can see it.
+   */
+  db?: PrismaClient | Prisma.TransactionClient;
 };
 
 export type ValidateEligibilityResult = {
@@ -74,11 +84,12 @@ export async function validateEligibility(
 ): Promise<ValidateEligibilityResult> {
   const config =
     options?.prefetched?.config ?? (await getGovernanceConfig());
+  const db = options?.db ?? prisma;
   const hardStops: IneligibilityReason[] = [];
   const warnings: EligibilityWarning[] = [];
 
   // 1. NOT_REGISTERED — voter record exists (select includes fields needed for POSSIBLY_INACTIVE)
-  const voter = await prisma.voterRecord.findUnique({
+  const voter = await db.voterRecord.findUnique({
     where: { VRCNUM: voterRecordId },
     select: {
       VRCNUM: true,
@@ -100,7 +111,7 @@ export async function validateEligibility(
   }
 
   // SRS §2.2 — Warning derivation. Most-recent-import query runs once per request (see 2.2 Implementation Notes).
-  const mostRecentImport = await getMostRecentImportVersion(prisma);
+  const mostRecentImport = await getMostRecentImportVersion(db);
   if (
     mostRecentImport &&
     isVoterPossiblyInactive(
@@ -121,7 +132,7 @@ export async function validateEligibility(
   // RECENT_RESIGNATION — voter has RESIGNED membership with resignedAt within rolling window
   const resignationCutoff = new Date();
   resignationCutoff.setDate(resignationCutoff.getDate() - RECENT_RESIGNATION_DAYS);
-  const recentResignation = await prisma.committeeMembership.findFirst({
+  const recentResignation = await db.committeeMembership.findFirst({
     where: {
       voterRecordId,
       status: "RESIGNED",
@@ -137,7 +148,7 @@ export async function validateEligibility(
   }
 
   // PENDING_IN_ANOTHER_COMMITTEE — voter has SUBMITTED membership in another committee for same term
-  const pendingInOther = await prisma.committeeMembership.findFirst({
+  const pendingInOther = await db.committeeMembership.findFirst({
     where: {
       voterRecordId,
       termId,
@@ -163,7 +174,7 @@ export async function validateEligibility(
   // A missing committee or crosswalk row (e.g. crosswalk not yet loaded) is a mismatch (hard stop).
   // See ticket 2.1 implementation notes.
   if (
-    await findResidencyMismatch(prisma, {
+    await findResidencyMismatch(db, {
       committeeListId,
       voterAssemblyDistrict: voter.stateAssmblyDistrict,
       requireAssemblyDistrictMatch: config.requireAssemblyDistrictMatch,
@@ -179,6 +190,7 @@ export async function validateEligibility(
       termId,
       config.maxSeatsPerLted,
       replacing,
+      db,
     )
   ) {
     hardStops.push("CAPACITY");
@@ -190,6 +202,7 @@ export async function validateEligibility(
       voterRecordId,
       committeeListId,
       termId,
+      db,
     )
   ) {
     hardStops.push("ALREADY_IN_ANOTHER_COMMITTEE");
