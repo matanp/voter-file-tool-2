@@ -93,7 +93,13 @@
       "Bash(docker exec vft-postgres-1 *dropdb*' _ * *)",
       "Bash(docker exec vft-postgres-1 *dropdb*' _ *\t*)",
       "Bash(docker exec vft-postgres-1 *dropdb*' _ postgres)",
-      "Bash(docker exec vft-postgres-1 *dropdb*template*)"
+      "Bash(docker exec vft-postgres-1 *dropdb*template*)",
+
+      "Bash(pnpm *db:deploy:prod*)",
+      "Bash(npm *db:deploy:prod*)",
+      "Bash(node *db-deploy-prod*)",
+      "Bash(security find-generic-password*)",
+      "Bash(/usr/bin/security find-generic-password*)"
     ]
   }
 }
