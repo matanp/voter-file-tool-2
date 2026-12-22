@@ -43,13 +43,13 @@ class DbDeployProdTests(unittest.TestCase):
              "-c", "ssl_key_file=/etc/ssl/private/ssl-cert-snakeoil.key"],
             check=True, text=True, stdout=subprocess.PIPE).stdout.strip()
         cls.addClassCleanup(subprocess.run, ["docker", "rm", "-f", "-v", cls.container], capture_output=True)
-        port = subprocess.run(["docker", "port", cls.container, "5432/tcp"], check=True, text=True,
-                              capture_output=True).stdout.splitlines()[0].rsplit(":", 1)[1]
-        cls.host = f"localhost:{port}"
         # -h: during initialization the server listens only on its Unix socket.
         for _ in range(120):
             if subprocess.run(["docker", "exec", cls.container, "pg_isready", "-q", "-h", "127.0.0.1"]).returncode == 0:
-                return
+                port = subprocess.run(["docker", "port", cls.container, "5432/tcp"], text=True, capture_output=True)
+                if port.stdout:
+                    cls.host = "localhost:" + port.stdout.splitlines()[0].rsplit(":", 1)[1]
+                    return
             time.sleep(0.5)
         raise RuntimeError("Postgres did not start")
 
@@ -223,6 +223,16 @@ class DbDeployProdTests(unittest.TestCase):
         self.add_migration("20260102000000_hidden", "SELECT 1; -- \x1b[8mhidden")
         output = self.run_script("no")[1]
         self.assertIn("SELECT 1; -- \ufffd[8mhidden", output)
+
+    def test_database_migrated_while_the_prompt_was_open(self):
+        self.add_migration("20260102000000_second", "CREATE TABLE second (id int);")
+        self.assertEqual(self.run_script("prod")[0], 0)
+        self.add_migration("20260103000000_third", "CREATE TABLE third (id int);")
+
+        def undo_second():
+            self.psql("DROP TABLE second; DELETE FROM _prisma_migrations WHERE migration_name LIKE '%second'")
+        self.assert_stopped(self.run_script("prod", before_answer=undo_second), "pending migrations changed")
+        self.assertFalse(self.table_exists("third"))
 
     def test_checkout_changed_while_the_prompt_was_open(self):
         def switch():
