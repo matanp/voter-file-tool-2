@@ -2,7 +2,7 @@
 // For the maintainer only, at a terminal. Setup and when to run it: docs/LOCAL_DEVELOPMENT.md.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -44,6 +44,14 @@ function migrationFolders(ref) {
 function requireCommittedMigrations() {
   const changes = git("status", "--porcelain", "--untracked-files=all", "--", MIGRATIONS);
   if (changes) throw new Stop(`Uncommitted changes in ${MIGRATIONS}:\n${changes}`);
+  // Prisma also reads folders `git status` doesn't show: empty ones, and ones hidden by an ignore rule.
+  const committed = new Set(migrationFolders("HEAD"));
+  const hidden = readdirSync(join(ROOT, MIGRATIONS), { withFileTypes: true })
+    .filter((entry) => !entry.isFile() && !committed.has(entry.name))
+    .map((entry) => entry.name);
+  if (hidden.length > 0) {
+    throw new Stop(`Uncommitted folders in ${MIGRATIONS}. Remove or commit them:\n${hidden.join("\n")}`);
+  }
 }
 
 function requireMigrationsFromMain() {
@@ -102,56 +110,44 @@ function prisma(url, args, options) {
 }
 
 /**
- * `migrate status` hides a failed migration when another is pending, and reports "up to date" when the
- * database has a migration this checkout lacks. This reads the migrations table and stops on either.
+ * Names of the migrations `migrate deploy` would apply: those without a row, or with only rolled-back rows.
+ * `migrate status` can't be used for this: it counts a rolled-back migration as applied, and hides a failed one
+ * when another is pending. It also puts the URL in a process's arguments, which `db execute` doesn't.
  */
-function requireMatchingHistory(url) {
+function readPendingMigrations(url) {
   const local = migrationFolders("HEAD").map((name) => `'${name.replaceAll("'", "''")}'`);
+  // `db execute` returns no rows, so the result comes back as an error message.
   const sql = `
     DO $check$
-    DECLARE failed text; missing text;
+    DECLARE failed text[]; missing text[]; pending text[] := ARRAY[${local.join(", ")}]::text[];
     BEGIN
-      IF to_regclass('public._prisma_migrations') IS NULL THEN RETURN; END IF;
-      SELECT string_agg(migration_name, ', ') INTO failed FROM public._prisma_migrations
-        WHERE finished_at IS NULL AND rolled_back_at IS NULL;
-      IF failed IS NOT NULL THEN RAISE EXCEPTION 'Failed migration in the database: %', failed; END IF;
-      SELECT string_agg(migration_name, ', ') INTO missing FROM public._prisma_migrations
-        WHERE rolled_back_at IS NULL AND migration_name <> ALL (ARRAY[${local.join(", ")}]::text[]);
-      IF missing IS NOT NULL THEN
-        RAISE EXCEPTION 'The database has migrations this checkout lacks: %', missing;
+      IF to_regclass('public._prisma_migrations') IS NOT NULL THEN
+        SELECT array_agg(migration_name) INTO failed FROM public._prisma_migrations
+          WHERE finished_at IS NULL AND rolled_back_at IS NULL;
+        SELECT array_agg(migration_name) INTO missing FROM public._prisma_migrations
+          WHERE rolled_back_at IS NULL AND migration_name <> ALL (pending);
+        pending := ARRAY(SELECT name FROM unnest(pending) AS name WHERE NOT EXISTS (
+          SELECT FROM public._prisma_migrations WHERE migration_name = name AND rolled_back_at IS NULL));
       END IF;
+      RAISE EXCEPTION 'db-deploy-prod:%', json_build_object('failed', failed, 'missing', missing, 'pending', pending);
     END $check$;`;
   const result = prisma(url, ["db", "execute", "--stdin", "--schema", "prisma/schema.prisma"], { input: sql });
-  if (result.status !== 0) {
-    throw new Stop(`The migration history check failed:\n${result.stderr || result.error}`);
-  }
+  const report = result.stderr?.match(/db-deploy-prod:(\{.*\})/);
+  if (!report) throw new Stop(`Couldn't read the migration history:\n${result.stderr || result.error}`);
+  const { failed, missing, pending } = JSON.parse(report[1]);
+  if (failed) throw new Stop(`Failed migration in the database: ${failed.join(", ")}`);
+  if (missing) throw new Stop(`The database has migrations this checkout lacks: ${missing.join(", ")}`);
+  return pending.sort();
 }
 
-/** Names of the pending migrations. Stops on any status other than "up to date" or "only pending". */
-function readPendingMigrations(url) {
-  const { status, stdout, stderr, error } = prisma(url, ["migrate", "status"]);
-  console.log(stdout ?? "");
-  if (status === 0) return [];
-  // Exit code 1 also covers connection errors, failed migrations and diverged histories.
-  const list = stdout?.match(/^Following migrations? have not yet been applied:\n((?:.+\n)+)/m);
-  if (status !== 1 || stderr.trim() || !list) {
-    throw new Stop(`prisma migrate status failed:\n${stderr || error || ""}`);
-  }
-  const pending = list[1].trim().split("\n");
-  // Prisma also counts folders `git status` doesn't show: empty ones, and ones hidden by an ignore rule.
-  const committed = new Set(migrationFolders("HEAD"));
-  const uncommitted = pending.filter((name) => !committed.has(name));
-  if (uncommitted.length > 0) {
-    throw new Stop(`Not committed, so remove or commit them first:\n${uncommitted.join("\n")}`);
-  }
-  return pending;
+/** Escape sequences could hide text from the person approving the migration. */
+function withoutControlCharacters(text) {
+  return text.replace(/[^\P{C}\n\t]/gu, "\uFFFD");
 }
 
 function printMigrationSql(name) {
   const sql = readFileSync(join(ROOT, MIGRATIONS, name, "migration.sql"), "utf8");
-  // Escape sequences in a file could hide some of the SQL from the person approving it.
-  const visible = sql.replace(/[^\P{C}\n\t]/gu, "\uFFFD");
-  console.log(`--- ${name}\n${visible.trimEnd()}\n`);
+  console.log(`--- ${name}\n${withoutControlCharacters(sql).trimEnd()}\n`);
 }
 
 function ask(question) {
@@ -177,14 +173,15 @@ async function main() {
   const branch = git("branch", "--show-current") || "(detached)";
 
   const { host, url } = readProductionDatabase();
-  console.log(`Host:   ${host}\nBranch: ${branch}\nCommit: ${git("log", "-1", "--format=%h %s")}\n`);
+  const subject = withoutControlCharacters(git("log", "-1", "--format=%h %s"));
+  console.log(`Host:   ${host}\nBranch: ${branch}\nCommit: ${subject}\n`);
 
-  requireMatchingHistory(url);
   const pending = readPendingMigrations(url);
   if (pending.length === 0) {
-    console.log("Nothing to apply.");
+    console.log("Every migration in this checkout is already applied. Nothing to do.");
     return;
   }
+  console.log(`Pending (${pending.length}):\n${pending.join("\n")}\n`);
   pending.forEach(printMigrationSql);
 
   if ((await ask(`Type "prod" to apply ${pending.length} migration(s) to production: `)) !== "prod") {
@@ -198,12 +195,13 @@ async function main() {
   }
 
   console.log(`\nNeon restore point: ${new Date().toISOString()} (UTC)\n`);
+  // Prisma's own connection check puts the URL in a process's arguments for a moment here.
   if (prisma(url, ["migrate", "deploy"], { stdio: "inherit" }).status !== 0) {
-    throw new Stop("prisma migrate deploy failed. Some migrations may have been applied; check before retrying.");
+    throw new Stop('prisma migrate deploy failed. See "If a deploy fails" in docs/LOCAL_DEVELOPMENT.md.');
   }
-  if (prisma(url, ["migrate", "status"], { stdio: "inherit" }).status !== 0) {
-    throw new Stop("The migrations ran, but prisma migrate status still reports a problem.");
-  }
+  const left = readPendingMigrations(url);
+  if (left.length > 0) throw new Stop(`Still pending after the deploy:\n${left.join("\n")}`);
+  console.log("\nEvery migration in this checkout is applied.");
 }
 
 main().catch((error) => {

@@ -74,16 +74,34 @@ When to run it:
 - **Additive migrations** (new table, nullable column, enum value): from the PR branch, up to date with `main`, just before merging.
 - **Drops and renames:** first ship code that no longer uses the old column, then migrate.
 
-It reads the credentials from two macOS Keychain items. Create each once; the command prompts for the value:
+It reads the credentials from two macOS Keychain items. Create each once; the command prompts for the value.
+
+The direct Neon host, without `-pooler`:
 
 ```sh
-security add-generic-password -a "$USER" -s vft-prod-db-host -w           # direct Neon host, without "-pooler"
-security add-generic-password -a neondb_owner -s vft-prod-db -T "" -w     # password for neondb_owner
+security add-generic-password -a "$USER" -s vft-prod-db-host -w
+```
+
+The password for `neondb_owner`:
+
+```sh
+security add-generic-password -a neondb_owner -s vft-prod-db -T "" -w
 ```
 
 `-T ""` makes macOS ask before every read of the password. Choose **Allow**, never **Always Allow**, which would let any process running as you read it. To replace a value, run `security delete-generic-password -s <name>`, then create it again.
 
 It stops without changing anything if the checkout lacks a migration that is on `main`, has uncommitted migrations, or the database has a failed migration or one the checkout lacks.
+
+While it applies migrations, Prisma briefly puts the database URL, password included, in a process's arguments, where any user on the Mac can read it with `ps`.
+
+**If a deploy fails,** Prisma refuses to run again until the failed migration is resolved. In Neon's SQL editor, check whether any of its changes were applied and undo them. Then mark it as rolled back, which is what `prisma migrate resolve --rolled-back` does:
+
+```sql
+UPDATE _prisma_migrations SET rolled_back_at = now()
+WHERE migration_name = '<name>' AND finished_at IS NULL AND rolled_back_at IS NULL;
+```
+
+Fix the migration, commit it, and run `pnpm db:deploy:prod` again.
 
 ## R2 (object storage)
 
