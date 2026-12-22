@@ -71,3 +71,71 @@ export async function parseXlsxUpload(
   const buf = Buffer.from(await file.arrayBuffer());
   return parseXlsxBuffer(buf, options);
 }
+
+export type XlsxTableRow<K extends string> = {
+  /** Row number as the spreadsheet shows it. */
+  rowNumber: number;
+  cells: Record<K, unknown>;
+};
+
+export type ParseXlsxTableResult<K extends string> =
+  | { ok: true; rows: XlsxTableRow<K>[] }
+  | { ok: false; error: string };
+
+/**
+ * Parse an uploaded xlsx file that must have certain columns and at least one data row.
+ * `columns` maps each key to its accepted headers, the expected one first. A column is
+ * settled once from the header row, so a blank cell never falls back to another column.
+ */
+export async function parseXlsxTableUpload<K extends string>(
+  file: UploadFile,
+  options: {
+    sheetPreference: SheetPreference;
+    columns: Record<K, readonly [string, ...string[]]>;
+  },
+): Promise<ParseXlsxTableResult<K>> {
+  const buf = Buffer.from(await file.arrayBuffer());
+  let sheet: xlsx.WorkSheet | undefined;
+  try {
+    sheet = selectSheet(xlsx.read(buf), options.sheetPreference);
+  } catch {
+    return { ok: false, error: "This file can't be read as an Excel spreadsheet." };
+  }
+  if (!sheet) {
+    return { ok: false, error: "No sheet found in workbook" };
+  }
+
+  const [headerRow = []] = xlsx.utils.sheet_to_json<unknown[]>(sheet, { header: 1 });
+  const headers = new Set(Array.from(headerRow, (cell) => String(cell ?? "")));
+  const columns = Object.entries(options.columns) as [K, readonly [string, ...string[]]][];
+  const found = columns.map(
+    ([key, accepted]) => [key, accepted.find((name) => headers.has(name))] as const,
+  );
+  if (found.some(([, header]) => header === undefined)) {
+    const quoted = (names: string[]) => names.map((name) => `"${name}"`).join(" and ");
+    const missing = columns.filter((_, i) => found[i]![1] === undefined);
+    return {
+      ok: false,
+      error:
+        `The first row must have the columns ${quoted(columns.map(([, names]) => names[0]))}. ` +
+        `Missing: ${quoted(missing.map(([, names]) => names[0]))}. Nothing was imported.`,
+    };
+  }
+
+  // sheet_to_json drops blank rows, and tags each row with its 0-based sheet row.
+  const rows = xlsx.utils
+    .sheet_to_json<Record<string, unknown> & { __rowNum__: number }>(sheet)
+    .map((row) => ({
+      rowNumber: row.__rowNum__ + 1,
+      cells: Object.fromEntries(
+        found.map(([key, header]) => [key, row[header!]]),
+      ) as Record<K, unknown>,
+    }));
+  if (rows.length === 0) {
+    return {
+      ok: false,
+      error: "The file has no rows under its header row. Nothing was imported.",
+    };
+  }
+  return { ok: true, rows };
+}
