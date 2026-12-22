@@ -38,7 +38,6 @@ export const SEARCH_CONFIG = {
       isAuthenticated
         ? "Submit voter record search"
         : "Please log in to search voter records",
-    removeCriteria: "Remove this filter",
   },
 
   titles: {

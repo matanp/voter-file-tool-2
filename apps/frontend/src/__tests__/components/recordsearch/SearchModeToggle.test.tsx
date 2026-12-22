@@ -112,9 +112,9 @@ describe("Record search simple/advanced toggle", () => {
     await user.type(screen.getByLabelText("Last name"), "Smith");
     await user.click(screen.getByRole("button", { name: "Advanced search →" }));
 
-    expect(filterChips().map((chip) => chip.textContent)).toEqual([
-      "Edit filter First name: John, Last name: Smith",
-    ]);
+    expect(
+      filterChips().map((chip) => chip.getAttribute("aria-label")),
+    ).toEqual(["Edit filter Name: First name: John, Last name: Smith"]);
 
     await user.click(screen.getByRole("button", { name: "← Simple search" }));
     expect(screen.getByLabelText("First name")).toHaveValue("John");
@@ -137,7 +137,9 @@ describe("Record search simple/advanced toggle", () => {
     await user.clear(screen.getByLabelText("First name"));
     await user.click(screen.getByRole("button", { name: "Advanced search →" }));
     expect(builder()).toBeInTheDocument();
-    expect(filterChips()).toEqual([]);
+    expect(
+      filterChips().map((chip) => chip.getAttribute("aria-label")),
+    ).toEqual(["Edit filter Name: blank, enter a name"]);
   });
 
   it("searches by the box alone in simple mode, keeping hidden builder criteria for advanced", async () => {
@@ -164,9 +166,23 @@ describe("Record search simple/advanced toggle", () => {
     expect(nameValues(submittedRows())).toEqual({ lastName: ["Smith"] });
 
     await user.click(screen.getByRole("button", { name: "Advanced search →" }));
-    expect(filterChips().map((chip) => chip.textContent)).toEqual([
-      "Edit filter First name: Jane, Ann, Last name: Smith",
-    ]);
+    expect(
+      filterChips().map((chip) => chip.getAttribute("aria-label")),
+    ).toEqual(["Edit filter Name: First name: Jane, Ann, Last name: Smith"]);
+  });
+
+  it("keeps a blank filter across a switch to simple search and back", async () => {
+    const { user } = renderWithMode("advanced");
+    await addFilter(user, "Date of Birth");
+
+    await user.click(screen.getByRole("button", { name: "← Simple search" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Advanced search →" }),
+    );
+
+    expect(
+      filterChips().map((chip) => chip.getAttribute("aria-label")),
+    ).toEqual(["Edit filter Date of Birth: blank, pick a date"]);
   });
 
   it("carries a builder name that was typed but not yet a chip", async () => {
@@ -184,7 +200,9 @@ describe("Record search simple/advanced toggle", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Advanced search →" }));
-    expect(filterChips()[0]).toHaveTextContent("First name: John");
+    expect(filterChips()[0]).toHaveAccessibleName(
+      expect.stringContaining("First name: John"),
+    );
   });
 });
 

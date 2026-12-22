@@ -22,6 +22,8 @@ export interface MultiSelectComboboxProps {
   maxDisplayItems?: number;
   ariaLabel?: string;
   ariaDescribedBy?: string;
+  /** Show the list as soon as the combobox mounts. */
+  defaultOpen?: boolean;
 }
 
 /**
@@ -36,6 +38,7 @@ export function MultiSelectCombobox({
   maxDisplayItems = 3,
   ariaLabel,
   ariaDescribedBy,
+  defaultOpen,
 }: MultiSelectComboboxProps) {
   const { values, setValues } = useComboboxInitialValues(initialValues, items);
 
@@ -90,6 +93,7 @@ export function MultiSelectCombobox({
         isItemSelected={(itemValue) => values.includes(itemValue)}
         ariaLabel={ariaLabel}
         ariaDescribedBy={ariaDescribedBy}
+        defaultOpen={defaultOpen}
       >
         <span className="truncate text-left">{getDisplayText()}</span>
       </BaseCombobox>
