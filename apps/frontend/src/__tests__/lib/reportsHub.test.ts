@@ -2,6 +2,7 @@
  * Tests for loadReportsHub, the /reports list loader: which rows each filter
  * asks for, the pinned order, the header counts and the row shape.
  */
+import { refusalMetadata } from "~/lib/reportRefusal";
 import { JobStatus, ReportType } from "@prisma/client";
 import {
   PINNED_FAILED_LIMIT,
@@ -223,8 +224,8 @@ describe("loadReportsHub", () => {
     );
   });
 
-  it("marks only a report whose job was lost as lost", async () => {
-    mockCounts({ failed: 2 });
+  it("tells lost, refused and other failed reports apart", async () => {
+    mockCounts({ failed: 3 });
     mockRows({
       failed: [
         row({
@@ -233,14 +234,20 @@ describe("loadReportsHub", () => {
           metadata: { failureReason: "job_lost" },
         }),
         row({ id: "errored", status: JobStatus.FAILED }),
+        row({
+          id: "refused",
+          status: JobStatus.FAILED,
+          metadata: refusalMetadata("Too old."),
+        }),
       ],
     });
 
     const data = await loadReportsHub(USER, { filter: "all", page: 1 });
 
-    expect(data.pinned.map((r) => [r.id, r.lost])).toEqual([
-      ["lost", true],
-      ["errored", false],
+    expect(data.pinned.map((r) => [r.id, r.lost, r.refusal])).toEqual([
+      ["lost", true, null],
+      ["errored", false, null],
+      ["refused", false, "Too old."],
     ]);
   });
 

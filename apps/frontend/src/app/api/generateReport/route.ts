@@ -9,6 +9,7 @@ import {
   validateReportType,
   getScopeReportJurisdictionLabel,
   isScopedReportData,
+  checkImportVersion,
 } from "@voter-file-tool/shared-validators";
 import { withPrivilege } from "../lib/withPrivilege";
 import prisma from "~/lib/prisma";
@@ -19,7 +20,9 @@ import { createWebhookSignature } from "~/lib/webhookUtils";
 import { getUserDisplayName } from "@voter-file-tool/shared-validators";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { validateReportJurisdictionAccess } from "~/app/api/lib/committeeValidation";
-import { readJson } from "~/app/api/lib/routeErrors";
+import { HttpError, readJson } from "~/app/api/lib/routeErrors";
+import { instantYear } from "~/lib/dateUtils";
+import { getMostRecentImportVersion } from "@voter-file-tool/shared-prisma";
 
 const PDF_API_BASE = process.env.PDF_SERVER_URL
   ? process.env.PDF_SERVER_URL
@@ -27,13 +30,50 @@ const PDF_API_BASE = process.env.PDF_SERVER_URL
 
 const PDF_API_URL = PDF_API_BASE + "/start-job";
 
-/** Report types that generate or expose petition data; Admin-only. */
-const ADMIN_ONLY_PETITION_REPORT_TYPES: ReadonlySet<
-  GenerateReportData["type"]
-> = new Set<GenerateReportData["type"]>([
-  "designatedPetition",
-  "petitionOutcomesReport",
-]);
+/**
+ * The least privilege that may request each report type. Scoped types open to
+ * RequestAccess are limited further by `validateReportJurisdictionAccess`.
+ */
+const MIN_PRIVILEGE: Record<GenerateReportData["type"], PrivilegeLevel> = {
+  voterImport: PrivilegeLevel.Admin,
+  absenteeReport: PrivilegeLevel.Admin,
+  voterList: PrivilegeLevel.Admin,
+  ldCommittees: PrivilegeLevel.Admin,
+  designatedPetition: PrivilegeLevel.Admin,
+  petitionOutcomesReport: PrivilegeLevel.Admin,
+  committeeRoster: PrivilegeLevel.RequestAccess,
+  signInSheet: PrivilegeLevel.RequestAccess,
+  designationWeightSummary: PrivilegeLevel.RequestAccess,
+  vacancyReport: PrivilegeLevel.RequestAccess,
+  changesReport: PrivilegeLevel.RequestAccess,
+};
+
+/**
+ * Throws a 409 if a voter import's version is older than the latest one, or
+ * has a warning the user didn't confirm. `unconfirmedWarnings` lists what to
+ * send back in `confirmedWarnings` to go ahead.
+ */
+async function assertImportVersionAllowed(
+  data: Extract<GenerateReportData, { type: "voterImport" }>,
+): Promise<void> {
+  const { refusal, warnings } = checkImportVersion(
+    data,
+    await getMostRecentImportVersion(prisma),
+    instantYear(new Date()),
+  );
+  if (refusal) throw new HttpError(409, refusal);
+
+  const unconfirmed = warnings.filter(
+    ({ code }) => !data.confirmedWarnings?.includes(code),
+  );
+  if (unconfirmed.length > 0) {
+    throw new HttpError(
+      409,
+      `${unconfirmed.map(({ message }) => message).join(" ")} Confirm to import it anyway.`,
+      { unconfirmedWarnings: unconfirmed.map(({ code }) => code) },
+    );
+  }
+}
 
 export const POST = withPrivilege(
   PrivilegeLevel.RequestAccess,
@@ -53,29 +93,9 @@ export const POST = withPrivilege(
     const userPrivilege =
       session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess;
 
-    // 4.7 hardening: legacy ldCommittees is admin-only.
-    if (
-      reportData.type === "ldCommittees" &&
-      !hasPrivilegeFor(userPrivilege, PrivilegeLevel.Admin)
-    ) {
+    if (!hasPrivilegeFor(userPrivilege, MIN_PRIVILEGE[reportData.type])) {
       return NextResponse.json(
-        {
-          error:
-            "Only admins can generate countywide ldCommittees reports. Use committeeRoster for leader-scoped rosters.",
-        },
-        { status: 403 },
-      );
-    }
-
-    // Petition reports are Admin-only (leader-petition-visibility/01).
-    if (
-      ADMIN_ONLY_PETITION_REPORT_TYPES.has(reportData.type) &&
-      !hasPrivilegeFor(userPrivilege, PrivilegeLevel.Admin)
-    ) {
-      return NextResponse.json(
-        {
-          error: `Only admins can generate ${reportData.type} reports.`,
-        },
+        { error: `Only admins can generate ${reportData.type} reports.` },
         { status: 403 },
       );
     }
@@ -93,6 +113,10 @@ export const POST = withPrivilege(
       if (validationError) {
         return NextResponse.json(validationError, { status: 403 });
       }
+    }
+
+    if (reportData.type === "voterImport") {
+      await assertImportVersionAllowed(reportData);
     }
 
     const reportType = getPrismaReportType(validateReportType(reportData.type));

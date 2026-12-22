@@ -61,6 +61,7 @@ function report(overrides: Partial<HubReport>): HubReport {
     requestedAt: "2026-11-18T15:00:00.000Z",
     importStats: null,
     lost: false,
+    refusal: null,
     ...overrides,
   };
 }
@@ -254,6 +255,36 @@ describe("ReportsHub rows", () => {
     );
   });
 
+  it.each([
+    ["repeats voters we have and updates none", 5, 0, true],
+    ["updates some", 5, 1, false],
+    ["creates every voter in the file", 10, 0, false],
+  ])(
+    "marks an import that %s",
+    (_name, recordsCreated, recordsUpdated, marked) => {
+      const imports = hubData({
+        reports: [
+          report({
+            reportType: "VoterImport",
+            fileType: null,
+            hasFile: false,
+            importStats: {
+              recordsProcessed: 10,
+              recordsCreated,
+              recordsUpdated,
+              dropdownsUpdated: true,
+            },
+          }),
+        ],
+      });
+      render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={imports} />));
+
+      expect(screen.queryAllByText("No voters updated")).toHaveLength(
+        marked ? 1 : 0,
+      );
+    },
+  );
+
   it("marks PDFs blue, spreadsheets green and other files gray", () => {
     render(
       withPrivilege(
@@ -298,6 +329,23 @@ describe("ReportsHub rows", () => {
     expect(
       within(untitled!).queryByText("Vacancy Report"),
     ).not.toBeInTheDocument();
+  });
+
+  it("says why the report server refused a job", () => {
+    const data = hubData({
+      pinned: [
+        report({
+          reportType: "VoterImport",
+          status: "FAILED",
+          refusal: "2026 entry 1 is older than the latest import.",
+        }),
+      ],
+    });
+    render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={data} />));
+
+    expect(
+      screen.getByText("2026 entry 1 is older than the latest import."),
+    ).toBeInTheDocument();
   });
 
   it("says what happened to a lost report, and differently for an import", () => {

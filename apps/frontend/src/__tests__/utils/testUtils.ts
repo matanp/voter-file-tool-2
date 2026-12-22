@@ -623,6 +623,7 @@ export const createMockCommitteeTerm = (
   endDate: new Date("2026-12-31"),
   isActive: true,
   createdAt: new Date("2024-01-01"),
+  boundaryFile: null,
   ...overrides,
 });
 

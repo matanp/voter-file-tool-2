@@ -4,7 +4,10 @@ import { getPresignedUploadUrl } from "~/lib/s3Utils";
 import { withPrivilege } from "../lib/withPrivilege";
 import { PrivilegeLevel } from "@prisma/client";
 import type { Session } from "next-auth";
-import { sanitizeForS3Key } from "@voter-file-tool/shared-validators";
+import {
+  CSV_UPLOAD_PREFIX,
+  sanitizeForS3Key,
+} from "@voter-file-tool/shared-validators";
 import { z } from "zod";
 import { readJson } from "~/app/api/lib/routeErrors";
 
@@ -84,7 +87,7 @@ async function getCsvUploadUrlHandler(req: NextRequest, _session: Session) {
   // Generate unique key to avoid conflicts
   const timestamp = Date.now();
   const sanitizedFileName = sanitizeForS3Key(fileName);
-  const fileKey = `csv-uploads/${timestamp}-${sanitizedFileName}`;
+  const fileKey = `${CSV_UPLOAD_PREFIX}${timestamp}-${sanitizedFileName}`;
 
   // Get presigned URL with validated content type
   const uploadUrl = await getPresignedUploadUrl(fileKey, contentType);
