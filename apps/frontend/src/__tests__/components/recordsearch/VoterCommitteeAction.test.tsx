@@ -348,6 +348,24 @@ describe("Leader", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("doesn't open over the results of a new search", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { user } = await search([voter(1)], PrivilegeLevel.Leader, {
+      [DETAIL_PATH]: [{ body: DETAIL, gate }],
+    });
+    await user.click(action()!);
+    // Finds the same voter, so the selection alone doesn't change.
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(action()).toBeInTheDocument());
+    await act(async () => {
+      release();
+      await gate;
+    });
+    expect(action()).not.toHaveAttribute("aria-busy");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("on a phone, opens over the voter's sheet and survives turning it sideways", async () => {
     mockDesktop = false;
     const { user } = await search([voter(1)]);
@@ -365,6 +383,22 @@ describe("Leader", () => {
 });
 
 describe("Admin", () => {
+  it("can't override a committee that filled up since the search", async () => {
+    const { user } = await search([voter(1)], PrivilegeLevel.Admin, {
+      [DETAIL_PATH]: [
+        { body: { ...DETAIL, rollup: { ...DETAIL.rollup, filled: 4 } } },
+      ],
+      "/api/committee/eligibility": [
+        { body: { ...PREFLIGHT, eligible: false, hardStops: ["CAPACITY"] } },
+      ],
+    });
+    await user.click(action()!);
+    const dialog = await drawer("Add member");
+    expect(await within(dialog).findByText(/full|capacity/i)).toBeVisible();
+    expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Continue" })).toBeDisabled();
+  });
+
   it("adds the voter with the meeting picker, then shows them as a member", async () => {
     const { user, sent } = await search([voter(1), voter(2)], PrivilegeLevel.Admin);
     await user.click(action()!);

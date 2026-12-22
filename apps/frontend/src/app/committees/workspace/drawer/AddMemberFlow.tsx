@@ -364,10 +364,13 @@ export function AddMemberFlow({
     const pendingSince = pendingSubmittedAt.get(candidate.VRCNUM);
     // Submitting a pending voter again would only be refused.
     const blockedAsPending = pendingSince !== undefined && !isAdd;
-    // Step 1 never offers a member; a candidate chosen elsewhere may be one by now.
+    // Step 1 stops at a member; a candidate chosen elsewhere may be one by now.
     const alreadyMember = existingMemberIds.has(candidate.VRCNUM);
+    // So does a full committee, which no override gets past.
+    const blockedAsFull = fixedCandidate !== null && committeeFull;
     const canContinue =
       !alreadyMember &&
+      !blockedAsFull &&
       !blockedAsPending &&
       eligibility.status === "ready" &&
       (hardStops.length === 0 || overriding);
@@ -410,7 +413,7 @@ export function AddMemberFlow({
             Retry eligibility check
           </Button>
         )}
-        {isAdd && hardStops.length > 0 && (
+        {isAdd && !blockedAsFull && hardStops.length > 0 && (
           <div className="flex items-start gap-2 rounded-md border p-3 text-sm">
             <Checkbox
               id={`${id}-override`}
