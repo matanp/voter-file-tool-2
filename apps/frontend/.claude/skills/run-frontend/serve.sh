@@ -108,6 +108,8 @@ if [[ -n $PROD ]]; then
     echo "serve.sh: building $want into $NEXT_DIST_DIR (was ${have:-none}); log=$LOG" | tee -a "$LOG"
     rm -f "$NEXT_DIST_DIR/ust-build.txt"
     build_start=$(date +%s)
+    # next build bundles packages/*/dist, which is gitignored, while the stamp covers packages/*/src.
+    (cd ../.. && pnpm run build:packages) >>"$LOG" 2>&1 || die "building packages/ failed (see $LOG)"
     NODE_ENV=production npx next build --no-lint >>"$LOG" 2>&1 || die "next build failed (see $LOG)"
     echo "$want" >"$NEXT_DIST_DIR/ust-build.txt"
     echo "serve.sh: built in $(($(date +%s) - build_start)) s" | tee -a "$LOG"

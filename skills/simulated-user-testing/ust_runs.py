@@ -50,9 +50,9 @@ def allowlist():
 
 
 def is_followup(row):
-    """A user text message after the brief: the survey or an interview question (SendMessage)."""
+    """The brief, the survey or an interview question. Harness notices ("<system-reminder>", "[handback-...]") aren't."""
     c = row.get("message", {}).get("content")
-    return row.get("type") == "user" and isinstance(c, str) and not c.lstrip().startswith("<system-reminder>")
+    return row.get("type") == "user" and isinstance(c, str) and not c.lstrip().startswith(("<system-reminder>", "["))
 
 
 def metrics(path):
@@ -60,13 +60,18 @@ def metrics(path):
     # Split at the first follow-up after the brief: everything before it is the run.
     user_texts = [i for i, r in enumerate(rows) if is_followup(r)]
     split = user_texts[1] if len(user_texts) > 1 else len(rows)
+    brief = user_texts[0] if user_texts else 0
+    # The harness copies the user's messages to the orchestrator in ahead of the brief: the persona saw them, and their
+    # timestamps are older than the run.
+    forwarded = [str(a.get("prompt", "")) for r in rows[:brief]
+                 for a in [r.get("attachment") or {}] if a.get("type") == "queued_command"]
 
     calls = []  # (row_index, name, input) in order
     models = Counter()
     usage = {}  # message id -> (row_index, usage), each message once
     stamps = []
     for i, r in enumerate(rows):
-        if r.get("timestamp"):
+        if r.get("timestamp") and i >= brief:
             stamps.append((i, r["timestamp"]))
         if r.get("type") != "assistant":
             continue
@@ -164,6 +169,7 @@ def metrics(path):
         "duration_total_s": seconds(stamps[0][1], stamps[-1][1]) if len(stamps) > 1 else None,
         "tool_calls_after_survey": len(after_calls),
         "outside_allowlist": outside,
+        "forwarded_messages": forwarded,
         "flags": {
             "blind_text_reads": blind_reads,
             "repeat_coordinates": {c: n for c, n in coord_counts.items() if n >= 3},
@@ -190,6 +196,9 @@ def print_metrics(m):
     print(f"text reads with no fresh screenshot: {len(f['blind_text_reads'])}")
     for r in f["blind_text_reads"]:
         print(f"  - {r}")
+    print(f"your user's messages the persona could read: {len(m['forwarded_messages'])}")
+    for t in m["forwarded_messages"]:
+        print(f"  - {t[:200]!r}")
     print(f"coordinates clicked 3+ times: {f['repeat_coordinates'] or 'none'}")
 
 
@@ -216,10 +225,12 @@ def clarity(fm):
     if fm.get("workaround"):
         return 2, "needed a workaround", False
     wt, clicks, expert = fm.get("wrong_turns"), fm.get("clicks"), fm.get("expert_clicks")
-    if wt is None or clicks is None or not expert:
-        return None, "missing wrong_turns, clicks or expert_clicks", False
+    if not all(isinstance(x, int) and not isinstance(x, bool) for x in (wt, clicks, expert)) or expert < 1:
+        return None, "missing or invalid wrong_turns, clicks or expert_clicks", False
     if wt >= 2 or clicks > 1.5 * expert:
         return 3, f"{wt} wrong turns, {clicks}/{expert} clicks", False
+    if goal == "partly":
+        return 3, "partly done, so few clicks don't count for it", False
     if wt == 0 and clicks <= expert:
         return 5, "expert clicks, no wrong turn", False
     return 4, f"{wt} wrong turn(s), {clicks}/{expert} clicks", False
@@ -283,6 +294,9 @@ def cmd_tables(set_dir):
         errs = validate(fm)
         if errs:
             invalid.append((p.name, errs))
+        for k, t in (("survey", list), ("tickets", list), ("method", dict)):
+            if not isinstance(fm.get(k), t):
+                fm[k] = t()  # reported above; the rest of the run still counts
         fm["_file"] = p.name
         runs.append(fm)
 

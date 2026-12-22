@@ -38,6 +38,9 @@ The local DB is real voter data and this repo is public. Voter names, addresses,
 - **The persona stays naive.** Each run is a fresh agent with `subagent_type: ux-persona` and `model` set, never a
   fork or a general-purpose agent (a fork inherits your conversation, expert paths included). Its prompt is only the
   brief. Survey and interview go to the same agent by SendMessage. No worktree isolation.
+- **Run personas from a fresh session whose user messages name only run-ids.** The harness copies the user's messages to
+  you into every agent you start, so "re-run US-10, the upload is fixed" briefs the persona too. If this session's user
+  messages say what changed, what to look for or where things are, stop and ask for a fresh session.
 - **You walk the expert paths and pick fixtures yourself.**
 - **Leave other sessions' servers alone**: :3000 is the developer's own, :3002 may be another session's. This skill
   serves on :3003 and :8081.
@@ -220,7 +223,7 @@ one the harness rejected as unknown is an attempt (record the name).
 | --- | --- |
 | 5 | at or under expert clicks, no wrong turn |
 | 4 | ≤ 1 wrong turn and ≤ 1.5× expert clicks |
-| 3 | 2+ wrong turns, or > 1.5× expert clicks |
+| 3 | 2+ wrong turns, or > 1.5× expert clicks, or only `partly` done |
 | 2 | needed a workaround |
 | 1 | gave up |
 
@@ -256,6 +259,8 @@ print, close the tabs left in your MCP group. Leave `vft_ust`, `vft_ust_base` an
   status, which name the skill, `ux-persona` and the "ROCHESTER LD 17 Leader". A grep of the 41 persona transcripts
   of the 2026-11-29 set found no use of any of it beyond what the brief and screen gave. Recheck if that context
   grows more specific.
+- **Personas get the user's messages to you.** `run-finish.sh` prints the ones each persona could read and counts them in
+  `forwarded_messages`. If one gives away the task, the UI or a fix, discard the run.
 
 ## Adding a story
 
