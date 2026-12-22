@@ -20,19 +20,22 @@ describe("EligibilityFlagsWorkspace", () => {
   const originalMatchMedia = window.matchMedia;
   let onList: ListHandler;
   let onReview: () => Promise<MockResponse>;
+  let onRun: () => Promise<MockResponse>;
   let listRequests: URLSearchParams[];
 
   beforeEach(() => {
     jest.clearAllMocks();
     listRequests = [];
     onReview = () => Promise.resolve(mockJsonResponse({ status: "CONFIRMED" }));
+    onRun = () =>
+      Promise.resolve(
+        mockJsonResponse({ scanned: 9, newFlags: 1, autoResolved: 0 }),
+      );
     global.fetch = jest.fn((input: RequestInfo | URL) => {
       const url = new URL(input as string, "http://test.local");
       if (url.pathname.endsWith("/review")) return onReview();
       if (url.pathname.endsWith("/run")) {
-        return Promise.resolve(
-          mockJsonResponse({ scanned: 9, newFlags: 1, autoResolved: 0 }),
-        );
+        return onRun();
       }
       listRequests.push(url.searchParams);
       const answer = onList(url.searchParams);
@@ -281,23 +284,22 @@ describe("EligibilityFlagsWorkspace", () => {
     ).toBeInTheDocument();
   });
 
-  it.each([
-    ["saved", 200],
-    ["refused", 409],
-  ])("pins nobody from the old list when a review is %s while a filter loads", async (_label, status) => {
-    let answerReview: (response: MockResponse) => void = () => undefined;
+  /** Jane first, a town filter still loading, then the action's answer lands. */
+  const whileTownFilterLoads = async (
+    start: (user: ReturnType<typeof userEvent.setup>) => Promise<void>,
+    finish: () => void,
+  ) => {
     let answerList: (response: MockResponse) => void = () => undefined;
-    onReview = () => new Promise((resolve) => (answerReview = resolve));
     onList = (params) =>
-      params.get("status") === "DISMISSED"
+      params.get("town")
         ? new Promise((resolve) => (answerList = resolve))
         : buildResponse([jane, amy]);
     const user = renderWorkspace();
     await screen.findByText(/2 pending/);
 
-    await user.click(pane().getByRole("button", { name: "Dismiss flag" }));
-    await user.click(screen.getByRole("button", { name: /^Dismissed/ }));
-    act(() => answerReview(mockJsonResponse({ error: "No" }, { status })));
+    await start(user);
+    await user.selectOptions(screen.getByLabelText("Town"), "Rochester");
+    act(finish);
     await waitFor(() => expect(mockToast).toHaveBeenCalled());
     act(() => answerList(mockJsonResponse(buildResponse([bob]))));
 
@@ -307,6 +309,72 @@ describe("EligibilityFlagsWorkspace", () => {
     expect(
       pane().queryByText(/no longer in the list shown/),
     ).not.toBeInTheDocument();
+  };
+
+  it.each([
+    ["saved", 200],
+    ["refused", 409],
+  ])(
+    "pins nobody from the old list when a review is %s while a filter loads",
+    async (_label, status) => {
+      let answer: (response: MockResponse) => void = () => undefined;
+      onReview = () => new Promise((resolve) => (answer = resolve));
+      await whileTownFilterLoads(
+        (user) =>
+          user.click(pane().getByRole("button", { name: "Dismiss flag" })),
+        () => answer(mockJsonResponse({ error: "No" }, { status })),
+      );
+    },
+  );
+
+  it("pins nobody from the old list when a check finishes while a filter loads", async () => {
+    let answer: (response: MockResponse) => void = () => undefined;
+    onRun = () => new Promise((resolve) => (answer = resolve));
+    await whileTownFilterLoads(
+      (user) =>
+        user.click(
+          screen.getByRole("button", { name: "Run eligibility check" }),
+        ),
+      () =>
+        answer(mockJsonResponse({ scanned: 9, newFlags: 1, autoResolved: 0 })),
+    );
+  });
+
+  it("offers no decision on a leftover flag when the new filter fails to load", async () => {
+    onList = (params) =>
+      params.get("town")
+        ? Promise.resolve(mockJsonResponse({}, { status: 500 }))
+        : buildResponse([jane]);
+    const user = renderWorkspace();
+    await screen.findByText(/1 pending/);
+
+    await user.selectOptions(screen.getByLabelText("Town"), "Rochester");
+    await screen.findByText("The flags didn't load.");
+
+    expect(
+      pane().getByRole("button", { name: "Confirm removal" }),
+    ).toBeDisabled();
+  });
+
+  it("keeps a town collapsed when a refresh fails", async () => {
+    let fail = false;
+    onList = () =>
+      fail
+        ? Promise.resolve(mockJsonResponse({}, { status: 500 }))
+        : buildResponse([jane]);
+    const user = renderWorkspace();
+    const town = await screen.findByRole("button", { name: /^Rochester/ });
+    await user.click(town);
+
+    fail = true;
+    await user.click(
+      screen.getByRole("button", { name: "Run eligibility check" }),
+    );
+    await screen.findByText("These flags may be out of date.");
+
+    expect(
+      screen.getByRole("button", { name: /^Rochester/ }),
+    ).toHaveAttribute("aria-expanded", "false");
   });
 
   it("doesn't bring back a member the user left when their review fails late", async () => {
@@ -412,6 +480,7 @@ describe("EligibilityFlagsWorkspace", () => {
     expect(
       screen.getByText("These flags may be out of date."),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load 1 more" })).toHaveFocus();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(

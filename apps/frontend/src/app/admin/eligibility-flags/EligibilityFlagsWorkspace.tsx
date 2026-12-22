@@ -145,8 +145,8 @@ export function EligibilityFlagsWorkspace({
   // A check moves a flag out of the shared-cause list, still pending, once its
   // committee has a district and the member's is different.
   const outdatedNote = showSharedCause
-    ? "If its committee has an assembly district now, look under “Back to other flags”. Otherwise it was decided or resolved."
-    : "It may have been decided or resolved already. Choose another flag, or search for this member under “All”.";
+    ? "If its committee has an assembly district now, look under “Back to other flags”. Otherwise it may have been decided or resolved."
+    : "It may have been decided or resolved already. Search for this member under “All”, and under “List these flags” if that is shown.";
 
   const detailRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -209,7 +209,9 @@ export function EligibilityFlagsWorkspace({
       key={selected.id}
       flag={selected}
       showName={isWide}
-      busy={updating}
+      // Also after a filter failed to load, when the pane is all that is left of
+      // the earlier rows.
+      busy={updating || !rowsMatchFilters}
       outdatedNote={outdated ? outdatedNote : undefined}
       onReviewed={(decision) =>
         latest.current.handleReviewed(selected, decision)
@@ -447,19 +449,22 @@ function FlagListBody({
   children: React.ReactNode;
 }) {
   const hasRows = data !== null && data.flags.length > 0;
-  if (hasRows && (loading || !failed)) return children;
   const retry = (
     <Button variant="outline" size="sm" onClick={onRetry}>
       Try again
     </Button>
   );
-  if (hasRows && dataIsCurrent) {
+  if (hasRows && (loading || !failed || dataIsCurrent)) {
+    // One shape with or without the notice, so the list isn't remounted: it
+    // holds the collapsed towns and where focus goes after "Load more".
     return (
       <>
-        <div className="flex items-center justify-between gap-2 border-b px-3 py-2 text-sm text-slate-600">
-          <p>These flags may be out of date.</p>
-          {retry}
-        </div>
+        {failed && !loading && (
+          <div className="flex items-center justify-between gap-2 border-b px-3 py-2 text-sm text-slate-600">
+            <p>These flags may be out of date.</p>
+            {retry}
+          </div>
+        )}
         {children}
       </>
     );
