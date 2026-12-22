@@ -7,7 +7,6 @@ import {
   type CommitteeMembership,
   type CommitteeTerm,
   type VoterRecord,
-  type CommitteeRequest,
   type CommitteeGovernanceConfig,
   type EligibilityFlag,
   type MembershipStatus,
@@ -348,19 +347,6 @@ export const getEligibilityFlagMock = (
 ): MockEligibilityFlagModel =>
   (mock as { eligibilityFlag: MockEligibilityFlagModel }).eligibilityFlag;
 
-/** Typed mock model accessor for committeeUploadDiscrepancy. */
-type MockDiscrepancyModel = {
-  findUnique: jest.Mock;
-  findMany: jest.Mock;
-  upsert: jest.Mock;
-  update: jest.Mock;
-  deleteMany: jest.Mock;
-};
-
-export const getDiscrepancyMock = (mock: unknown): MockDiscrepancyModel =>
-  (mock as { committeeUploadDiscrepancy: MockDiscrepancyModel })
-    .committeeUploadDiscrepancy;
-
 /** Signs the current test in as an Admin whose privilege checks all pass. */
 export const authenticateAsAdmin = (userId = "test-user-id"): void => {
   mockAuthSession(
@@ -592,18 +578,6 @@ export const createMockVoterRecord = (
     electionDistrict: 1,
     ...overrides,
   }) as VoterRecord;
-
-export const createMockCommitteeRequest = (
-  overrides: Partial<CommitteeRequest> = {},
-): CommitteeRequest =>
-  ({
-    id: 1,
-    committeeListId: 1,
-    addVoterRecordId: "TEST123456",
-    removeVoterRecordId: null,
-    requestNotes: "Test request",
-    ...overrides,
-  }) as CommitteeRequest;
 
 export const createMockGovernanceConfig = (
   overrides: Partial<CommitteeGovernanceConfig> = {},
@@ -896,73 +870,6 @@ export const createCommitteeFindUniqueWhereArgs = (
   include: { term: { select: { id: true, label: true } } },
 });
 
-/**
- * Expected args for `prisma.committeeList.upsert` in the add route (SRS 1.2).
- * The member connection is now handled separately via CommitteeMembership.create,
- * so the upsert only creates/finds the CommitteeList record.
- */
-export const createCommitteeUpsertArgs = (
-  overrides: {
-    cityTown?: string;
-    legDistrict?: number;
-    electionDistrict?: number;
-    termId?: string;
-  } = {},
-) => ({
-  where: {
-    cityTown_legDistrict_electionDistrict_termId: {
-      cityTown: overrides.cityTown ?? "Test City",
-      legDistrict: overrides.legDistrict ?? 1,
-      electionDistrict: overrides.electionDistrict ?? 1,
-      termId: overrides.termId ?? DEFAULT_ACTIVE_TERM_ID,
-    },
-  },
-  update: {},
-  create: {
-    cityTown: overrides.cityTown ?? "Test City",
-    legDistrict: overrides.legDistrict ?? 1,
-    electionDistrict: overrides.electionDistrict ?? 1,
-    termId: overrides.termId ?? DEFAULT_ACTIVE_TERM_ID,
-  },
-  include: { term: { select: { id: true, label: true } } },
-});
-
-export const createVoterRecordUpdateArgs = (
-  overrides: {
-    memberId?: string;
-    committeeId?: number | null;
-  } = {},
-) => ({
-  where: { VRCNUM: overrides.memberId ?? "TEST123456" },
-  data: {
-    committeeId: overrides.committeeId ?? null,
-  },
-});
-
-export const createCommitteeRequestCreateArgs = (
-  overrides: {
-    committeeListId?: number;
-    addVoterRecordId?: string | null | undefined;
-    removeVoterRecordId?: string | null | undefined;
-    requestNotes?: string | undefined;
-  } = {},
-) => {
-  return {
-    data: {
-      committeeListId: overrides.committeeListId ?? 1,
-      ...(overrides.addVoterRecordId !== undefined && {
-        addVoterRecordId: overrides.addVoterRecordId,
-      }),
-      ...(overrides.removeVoterRecordId !== undefined && {
-        removeVoterRecordId: overrides.removeVoterRecordId,
-      }),
-      ...(overrides.requestNotes !== undefined && {
-        requestNotes: overrides.requestNotes,
-      }),
-    },
-  };
-};
-
 // Shared validation test data
 export const validationTestCases: {
   missingFields: CommitteeValidationTestCase[];
@@ -1028,27 +935,6 @@ export const validationTestCases: {
       field: "requestNotes",
       value: "a".repeat(1001),
       expectedError: "Invalid request data",
-    },
-  ],
-};
-
-// Shared authentication test data
-export const authTestCases = {
-  unauthenticated: {
-    session: null,
-    expectedStatus: 401,
-    expectedError: "Please log in",
-  },
-  insufficientPrivileges: [
-    {
-      privilegeLevel: PrivilegeLevel.ReadAccess,
-      expectedStatus: 403,
-      expectedError: "User does not have sufficient privilege",
-    },
-    {
-      privilegeLevel: PrivilegeLevel.RequestAccess,
-      expectedStatus: 403,
-      expectedError: "User does not have sufficient privilege",
     },
   ],
 };
@@ -1185,29 +1071,4 @@ export const createAuthTestSuite = (
         setupMocks,
       ),
   }));
-};
-
-// Helper function to create parameterized validation tests
-export const createValidationTestSuite = (
-  testCases: CommitteeValidationTestCase[],
-  createInvalidData: (
-    field: keyof CommitteeData,
-    value: string,
-  ) => Partial<CommitteeData>,
-  expectedStatus = 422,
-) => {
-  return testCases.map(({ field, value, expectedError }) => ({
-    description: `missing or invalid ${field}`,
-    requestData: createInvalidData(field, value),
-    expectedStatus,
-    expectedError,
-  }));
-};
-
-// Helper function to parse numeric values consistently in tests
-export const parseNumericValue = (value: string | number): number => {
-  if (typeof value === "number") {
-    return value;
-  }
-  return parseInt(value, 10);
 };
