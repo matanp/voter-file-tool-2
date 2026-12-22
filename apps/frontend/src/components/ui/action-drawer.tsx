@@ -69,6 +69,8 @@ export function ActionDrawer({
     >
       <SheetContent
         side="right"
+        // `ToastViewport` looks for this to keep toasts off the drawer's buttons.
+        data-action-drawer=""
         // A form people fill in on phones: 40px controls (at every width) instead of the compact 36px default.
         data-density="comfortable"
         className="flex w-full flex-col gap-0 p-0 sm:max-w-none md:w-[34rem] md:max-w-[34rem]"
@@ -100,14 +102,17 @@ export function ActionDrawerBody({
   return <div className={cn(actionDrawerBodyClass, className)} {...props} />;
 }
 
-/** Sticky footer: secondary actions on the left, the primary on the right. */
+/**
+ * Sticky footer: secondary actions on the left, the primary on the right. Below `lg`
+ * a toast can reach over the drawer, so the footer keeps its height clear.
+ */
 export function ActionDrawerFooter({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
-    <div className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2 border-t bg-white px-4 py-3 max-sm:pb-[calc(0.75rem+var(--toast-inset,0px))]">
+    <div className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2 border-t bg-white px-4 py-3 max-lg:pb-[calc(0.75rem+var(--toast-inset,0px))]">
       {children}
     </div>
   );
