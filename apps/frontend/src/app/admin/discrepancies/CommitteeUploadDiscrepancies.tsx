@@ -1,382 +1,369 @@
 "use client";
 
-import type { VoterRecord } from "@prisma/client";
-import { useEffect, useState } from "react";
-import type { DiscrepanciesAndCommittee } from "~/app/api/lib/utils";
-import { VoterRecordTable } from "~/app/recordsearch/VoterRecordTable";
-import DiscrepancyRecordsTable, {
-  type CommitteeUploadRecords,
-} from "./DiscrepancyTable";
-import { DiscrepanciesActionsMenu } from "./DiscrepancyActionsMenu";
-import { DiscrepancyUndoButton } from "./DiscrepancyUndoButton";
-import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-} from "~/components/ui/accordion";
-import { AccordionContent } from "@radix-ui/react-accordion";
-import { Skeleton } from "~/components/ui/skeleton";
-import { Loader2 } from "lucide-react";
+/**
+ * Committee upload discrepancies as a list of EDs beside the selected ED's voters.
+ *
+ * The URL holds the selection (`committee`: a committee id, or `no-voter-id`) and the
+ * `town` filter. The Admin sidebar leaves too little room for both panes until `lg`, so
+ * phones and tablets show one at a time. Choosing a row pushes a history entry, so Back
+ * returns to the list there. A selection that isn't in the filtered list counts as none:
+ * desktop then shows the first ED, and narrower screens show the list.
+ */
+import { usePathname, useSearchParams } from "next/navigation";
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { AlertTriangle, Check, CircleCheck } from "lucide-react";
 
-const discrepanciesPrintMap = {
-  Add1: "Address",
-  "res state": "State",
-  Zip: "Zip Code",
-  City: "City",
-  firstname: "First Name",
-  lastname: "Last Name",
-};
+import { formatTownName } from "~/app/committees/workspace/gridModel";
+import {
+  ListCollapseButton,
+  ListDetailLayout,
+} from "~/components/layout/ListDetailLayout";
+import { PageHeader } from "~/components/layout/PageHeader";
+import { Button } from "~/components/ui/button";
+import { GroupedList, ListRow } from "~/components/ui/grouped-list";
+import { Skeleton } from "~/components/ui/skeleton";
+import { StatusBadge } from "~/components/ui/status-badge";
+import { StatusPanel } from "~/components/ui/status-panel";
+import { useIsDesktop } from "~/hooks/useIsDesktop";
+import { EdDiscrepancyDetail, UnmatchedDetail } from "./DiscrepancyDetail";
+import {
+  countUndecided,
+  discrepancyTowns,
+  groupDiscrepancies,
+  type DiscrepancyDecision,
+  type DiscrepancyDecisions,
+  type EdDiscrepancies,
+  type LoadedDiscrepancies,
+} from "./discrepancyModel";
+
+/** `committee` param value for the rows with no Voter ID. */
+const UNMATCHED_KEY = "no-voter-id";
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
 
 export const CommitteeUploadDiscrepancies: React.FC = () => {
-  const [recordsWithDiscrepancies, setRecordsWithDiscrepancies] = useState<
-    VoterRecord[]
-  >([]);
-  const [recordsWithoutSavedRecord, setRecordsWithoutSavedRecord] = useState<
-    CommitteeUploadRecords[]
-  >([]);
-  const [discrepanciesMap, setDiscrepanciesMap] = useState<
-    Record<string, DiscrepanciesAndCommittee>
-  >({});
-
-  const [acceptedDiscrepancies, setAcceptedDiscrepancies] = useState<string[]>(
-    [],
-  );
-
-  const [rejectedDiscrepancies, setRejectedDiscrepancies] = useState<string[]>(
-    [],
-  );
-
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<LoadedDiscrepancies | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [decisions, setDecisions] = useState<DiscrepancyDecisions>({});
 
-  const groupByCommittee = (map: Record<string, DiscrepanciesAndCommittee>) => {
-    const grouped: Record<
-      string,
-      { VRCNUM: string; discrepanciesAncCommittee: DiscrepanciesAndCommittee }[]
-    > = {};
-
-    Object.keys(map).forEach((key) => {
-      const item = map[key];
-
-      if (!item) {
-        return;
-      }
-      const { cityTown, legDistrict, electionDistrict } = item.committee;
-      const committeeKey = `${cityTown}: LD-${legDistrict}, ED-${electionDistrict}`;
-
-      if (!grouped[committeeKey]) {
-        grouped[committeeKey] = [
-          { discrepanciesAncCommittee: item, VRCNUM: key },
-        ];
-      } else {
-        grouped[committeeKey]?.push({
-          discrepanciesAncCommittee: item,
-          VRCNUM: key,
-        });
-      }
-    });
-
-    return grouped;
-  };
-
-  const groupedDiscrepancies = groupByCommittee(discrepanciesMap);
-
-  const handleUploadCommittee = async (
-    e?: React.MouseEvent<HTMLButtonElement, MouseEvent>,
-  ) => {
-    e?.preventDefault();
-
-    setLoading(true);
+  const load = useCallback(async () => {
     setError(null);
-
+    setData(null);
     try {
       const response = await fetch("/api/committee/fetchLoaded", {
         method: "POST",
       });
-
       if (!response.ok) {
         throw new Error(
           `Failed to fetch committee discrepancies (${response.status})`,
         );
       }
-
-      const data = (await response.json()) as {
-        recordsWithDiscrepancies: VoterRecord[];
-        discrepanciesMap: [string, DiscrepanciesAndCommittee][];
-      };
-
-      setRecordsWithDiscrepancies(data.recordsWithDiscrepancies);
-
-      const discrepancyMap: Record<string, DiscrepanciesAndCommittee> =
-        Object.fromEntries(data.discrepanciesMap);
-
-      if (discrepancyMap && Object.keys(discrepancyMap).length > 0) {
-        const recordsWithoutSavedRecord = data.discrepanciesMap.reduce(
-          (prev, [key, { discrepancies }]): CommitteeUploadRecords[] => {
-            if (discrepancies.VRCNUM) {
-              if (!discrepancies.VRCNUM.fullRow) {
-                throw new Error("Discrepancy has no full row");
-              }
-              return [
-                ...prev,
-                {
-                  VRCNUM: key,
-                  fullRow: discrepancies.VRCNUM.fullRow,
-                } as CommitteeUploadRecords,
-              ];
-            }
-            return prev;
-          },
-          [] as CommitteeUploadRecords[],
-        );
-
-        setRecordsWithoutSavedRecord(recordsWithoutSavedRecord);
-      }
-
-      setDiscrepanciesMap(discrepancyMap);
-    } catch (error) {
-      console.error("Error uploading committee list:", error);
+      setData((await response.json()) as LoadedDiscrepancies);
+    } catch (err) {
+      console.error("Error loading committee discrepancies:", err);
       setError(
-        error instanceof Error
-          ? error.message
+        err instanceof Error
+          ? err.message
           : "Failed to load committee discrepancies",
       );
-    } finally {
-      setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    handleUploadCommittee().catch((err) => {
-      console.error("Error uploading committee list:", err);
-    });
   }, []);
 
-  const discrepancyKeys = Object.keys(groupedDiscrepancies);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  // Loading state
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center space-x-2">
-          <Loader2 className="h-5 w-5 animate-spin" />
-          <span>Loading committee discrepancies...</span>
-        </div>
+  const decide = useCallback(
+    (VRCNUM: string, decision: DiscrepancyDecision | null) =>
+      setDecisions((prev) => {
+        const { [VRCNUM]: _previous, ...rest } = prev;
+        return decision ? { ...rest, [VRCNUM]: decision } : rest;
+      }),
+    [],
+  );
 
-        {/* Skeleton for records with discrepancies */}
-        <div className="space-y-4">
-          <Skeleton className="h-6 w-64" />
-          <div className="space-y-2">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="space-y-2">
-                <Skeleton className="h-10 w-full" />
-                <div className="space-y-1">
-                  <Skeleton className="h-4 w-3/4" />
-                  <Skeleton className="h-4 w-1/2" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+  const grouped = useMemo(() => (data ? groupDiscrepancies(data) : null), [data]);
+  const isEmpty =
+    grouped !== null &&
+    grouped.eds.length === 0 &&
+    grouped.unmatched.length === 0;
 
-        {/* Skeleton for records without saved record */}
-        <div className="space-y-4">
-          <Skeleton className="h-6 w-80" />
-          <div className="space-y-2">
-            {Array.from({ length: 2 }).map((_, i) => (
-              <Skeleton key={i} className="h-8 w-full" />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Error state
-  if (error) {
-    return (
-      <div className="text-center py-8">
-        <div className="text-red-500 mb-4">
-          <p className="text-lg font-semibold">
-            Error loading committee discrepancies
-          </p>
-          <p className="text-sm">{error}</p>
-        </div>
-        <button
-          onClick={() => handleUploadCommittee()}
-          className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
-        >
-          Try Again
-        </button>
-      </div>
-    );
-  }
+  const stats = grouped
+    ? [
+        `${
+          grouped.eds.reduce(
+            (sum, ed) => sum + countUndecided(ed.records, decisions),
+            0,
+          ) + grouped.unmatched.length
+        } to review`,
+        plural(grouped.eds.length, "ED", "EDs"),
+        grouped.unmatched.length > 0 &&
+          `${grouped.unmatched.length} with no Voter ID`,
+      ]
+    : [];
 
   return (
-    <div>
-      {recordsWithDiscrepancies.length > 0 && (
-        <div className="mt-4">
-          <h2>Records with discrepancies</h2>
-          {discrepancyKeys.length > 0 && (
-            <Accordion type="multiple" className="w-max">
-              {discrepancyKeys
-                .sort((a, b) => a.localeCompare(b))
-                .map((key) => {
-                  const discrepancies = groupedDiscrepancies[key];
-
-                  if (!discrepancies) {
-                    return null;
-                  }
-
-                  const records = recordsWithDiscrepancies.filter((record) => {
-                    return discrepancies.find((item) => {
-                      return item?.VRCNUM === record.VRCNUM;
-                    });
-                  });
-
-                  if (!records.length) {
-                    return null;
-                  }
-
-                  return (
-                    <AccordionItem key={key} value={key}>
-                      <AccordionTrigger>
-                        <h1 className="text-base font-semibold">{key}</h1>
-                      </AccordionTrigger>
-                      <AccordionContent>
-                        <div key={key} className="m-4 w-max">
-                          <VoterRecordTable
-                            records={records}
-                            fieldsList={[]}
-                            seeMoreDetailsText="Saved Voter Record Details"
-                            extraHeaders={[
-                              "Discrepancies: Committee Upload value vs. Voter Record value",
-                            ]}
-                            extraContent={(record: VoterRecord) => {
-                              const discrepancies =
-                                discrepanciesMap[record.VRCNUM];
-
-                              if (!discrepancies) {
-                                return <p>No discrepancies found</p>;
-                              }
-
-                              return (
-                                <div className="flex gap-2 items-center">
-                                  <ul>
-                                    {Object.keys(
-                                      discrepancies.discrepancies,
-                                    ).map((key) => {
-                                      const value =
-                                        discrepancies.discrepancies[key];
-                                      return (
-                                        <li key={key}>
-                                          <span className="font-bold">
-                                            {
-                                              discrepanciesPrintMap[
-                                                key as keyof typeof discrepanciesPrintMap
-                                              ]
-                                            }
-                                          </span>{" "}
-                                          Incoming{" "}
-                                          <span className="font-semibold">
-                                            {value?.incoming}
-                                          </span>{" "}
-                                          {"doesn't match saved: "}{" "}
-                                          <span className="font-semibold">
-                                            {value?.existing ?? "NO VALUE"}
-                                          </span>
-                                        </li>
-                                      );
-                                    })}
-                                  </ul>
-                                  {acceptedDiscrepancies.includes(
-                                    record.VRCNUM,
-                                  ) && (
-                                    <div className="flex items-center">
-                                      <p className="text-green-500">
-                                        Accepted, record saved to committee
-                                      </p>
-                                      <DiscrepancyUndoButton
-                                        VRCNUM={record.VRCNUM}
-                                        onUndo={() => {
-                                          setAcceptedDiscrepancies((prev) =>
-                                            prev.filter(
-                                              (v) => v !== record.VRCNUM,
-                                            ),
-                                          );
-                                        }}
-                                      />
-                                    </div>
-                                  )}
-                                  {rejectedDiscrepancies.includes(
-                                    record.VRCNUM,
-                                  ) && (
-                                    <div className="flex items-center">
-                                      <p className="text-red-500">
-                                        Rejected, record not saved to committee
-                                      </p>
-                                      <DiscrepancyUndoButton
-                                        VRCNUM={record.VRCNUM}
-                                        onUndo={() => {
-                                          setRejectedDiscrepancies((prev) =>
-                                            prev.filter(
-                                              (v) => v !== record.VRCNUM,
-                                            ),
-                                          );
-                                        }}
-                                      />
-                                    </div>
-                                  )}
-                                  {!acceptedDiscrepancies.includes(
-                                    record.VRCNUM,
-                                  ) &&
-                                    !rejectedDiscrepancies.includes(
-                                      record.VRCNUM,
-                                    ) && (
-                                      <DiscrepanciesActionsMenu
-                                        VRCNUM={record.VRCNUM}
-                                        showAddressOption={
-                                          discrepancies.discrepancies.Add1 !==
-                                          undefined
-                                        }
-                                        onAction={(accept) => {
-                                          if (accept) {
-                                            setAcceptedDiscrepancies((prev) => [
-                                              ...prev,
-                                              record.VRCNUM,
-                                            ]);
-                                          } else {
-                                            setRejectedDiscrepancies((prev) => [
-                                              ...prev,
-                                              record.VRCNUM,
-                                            ]);
-                                          }
-                                        }}
-                                        address={
-                                          discrepancies.discrepancies.Add1
-                                            ?.incoming ?? ""
-                                        }
-                                      />
-                                    )}
-                                </div>
-                              );
-                            }}
-                          />
-                        </div>
-                      </AccordionContent>
-                    </AccordionItem>
-                  );
-                })}
-            </Accordion>
-          )}
-        </div>
-      )}
-      {recordsWithoutSavedRecord.length > 0 && (
-        <div className="mt-4">
-          <h2>Records with no Voter ID in this system</h2>
-          <DiscrepancyRecordsTable records={recordsWithoutSavedRecord} />
-        </div>
+    <div className="flex h-[calc(100dvh-var(--app-bar-height))] w-full flex-col overflow-hidden max-sm:h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] md:sticky md:top-[var(--app-bar-height)]">
+      <PageHeader
+        variant="compact"
+        title="Discrepancies"
+        stats={isEmpty ? [] : stats}
+        liveStats
+      />
+      {error !== null ? (
+        <StatusPanel
+          size="section"
+          icon={AlertTriangle}
+          tone="danger"
+          role="alert"
+          title="Error loading committee discrepancies"
+          action={<Button onClick={() => void load()}>Try again</Button>}
+        >
+          <p>{error}</p>
+        </StatusPanel>
+      ) : data === null || grouped === null ? (
+        <DiscrepanciesSkeleton />
+      ) : isEmpty ? (
+        <StatusPanel
+          size="section"
+          icon={CircleCheck}
+          title="No discrepancies to review"
+        >
+          <p>
+            Committee uploads that don&apos;t match the voter file show up here.
+          </p>
+        </StatusPanel>
+      ) : (
+        <DiscrepanciesListDetail
+          data={data}
+          grouped={grouped}
+          decisions={decisions}
+          onDecide={decide}
+        />
       )}
     </div>
   );
 };
+
+function DiscrepanciesSkeleton() {
+  return (
+    <div role="status" className="space-y-2 p-4">
+      <span className="sr-only">Loading committee discrepancies...</span>
+      {Array.from({ length: 8 }, (_, i) => (
+        <Skeleton key={i} className="h-9 w-full md:max-w-sm" />
+      ))}
+    </div>
+  );
+}
+
+function DiscrepanciesListDetail({
+  data,
+  grouped,
+  decisions,
+  onDecide,
+}: {
+  data: LoadedDiscrepancies;
+  grouped: ReturnType<typeof groupDiscrepancies>;
+  decisions: DiscrepancyDecisions;
+  onDecide: (VRCNUM: string, decision: DiscrepancyDecision | null) => void;
+}) {
+  const townSelectId = useId();
+  const pathname = usePathname() ?? "/admin/discrepancies";
+  const searchParams = useSearchParams();
+  const isDesktop = useIsDesktop("lg");
+
+  const discrepanciesByVoter = useMemo(
+    () => new Map(data.discrepanciesMap),
+    [data],
+  );
+  const towns = useMemo(
+    () => discrepancyTowns([...grouped.eds, ...grouped.unmatched]),
+    [grouped],
+  );
+
+  // window.history, not the router, which would re-run the page on the server.
+  const writeUrl = (
+    param: "committee" | "town",
+    value: string | null,
+    mode: "push" | "replace",
+  ) => {
+    const next = new URLSearchParams(searchParams?.toString());
+    if (value === null) next.delete(param);
+    else next.set(param, value);
+    const query = next.toString();
+    const href = query ? `${pathname}?${query}` : pathname;
+    if (mode === "push") window.history.pushState(null, "", href);
+    else window.history.replaceState(null, "", href);
+  };
+
+  const urlTown = searchParams?.get("town") ?? null;
+  const town = urlTown !== null && towns.includes(urlTown) ? urlTown : null;
+  const inTown = (row: { committee: { cityTown: string } }) =>
+    town === null || row.committee.cityTown === town;
+  const eds = grouped.eds.filter(inTown);
+  const unmatched = grouped.unmatched.filter(inTown);
+
+  const visibleKeys = [
+    ...eds.map((ed) => String(ed.committee.id)),
+    ...(unmatched.length > 0 ? [UNMATCHED_KEY] : []),
+  ];
+  const urlKey = searchParams?.get("committee") ?? null;
+  const chosenKey =
+    urlKey !== null && visibleKeys.includes(urlKey) ? urlKey : null;
+  const selectedKey = chosenKey ?? (isDesktop ? (visibleKeys[0] ?? null) : null);
+  const selectedEd = eds.find((ed) => String(ed.committee.id) === selectedKey);
+
+  const select = (key: string) => {
+    if (key !== chosenKey) writeUrl("committee", key, "push");
+  };
+
+  // One pane at a time: when the detail closes (its Back button or the browser's), focus returns to
+  // the row it was opened from.
+  const lastChosen = useRef(chosenKey);
+  useEffect(() => {
+    const previous = lastChosen.current;
+    lastChosen.current = chosenKey;
+    if (isDesktop || chosenKey !== null || previous === null) return;
+    document
+      .querySelector<HTMLElement>(
+        `[data-discrepancy-row="${CSS.escape(previous)}"]`,
+      )
+      ?.focus();
+  }, [chosenKey, isDesktop]);
+
+  const paneProps = {
+    onBack: () => writeUrl("committee", null, "replace"),
+    focusHeadingOnMount: !isDesktop,
+  };
+
+  return (
+    <ListDetailLayout
+      idPrefix="discrepancy-list"
+      listLabel="EDs with discrepancies"
+      detailLabel="Discrepancy detail"
+      showDetail={chosenKey !== null}
+      splitAt="lg"
+      list={({ collapseButtonProps }) => (
+        <>
+          <div className="flex gap-2 border-b p-3" role="search">
+            <label htmlFor={townSelectId} className="sr-only">
+              Town
+            </label>
+            <select
+              id={townSelectId}
+              className="h-9 min-w-0 flex-1 rounded-md border bg-white px-2 text-sm"
+              value={town ?? ""}
+              onChange={(e) =>
+                writeUrl("town", e.target.value || null, "replace")
+              }
+            >
+              <option value="">All towns</option>
+              {towns.map((t) => (
+                <option key={t} value={t}>
+                  {formatTownName(t)}
+                </option>
+              ))}
+            </select>
+            <ListCollapseButton splitAt="lg" {...collapseButtonProps} />
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {unmatched.length > 0 && (
+              <ListRow
+                selected={selectedKey === UNMATCHED_KEY}
+                onClick={() => select(UNMATCHED_KEY)}
+                data-discrepancy-row={UNMATCHED_KEY}
+                meta={<CountBadge count={unmatched.length} />}
+              >
+                <span className="font-medium">No Voter ID in this system</span>
+              </ListRow>
+            )}
+            <GroupedList
+              idPrefix="discrepancy-town"
+              groups={discrepancyTowns(eds).map((t) => {
+                const items = eds.filter((ed) => ed.committee.cityTown === t);
+                return {
+                  key: t,
+                  label: formatTownName(t),
+                  meta: plural(items.length, "ED", "EDs"),
+                  items,
+                };
+              })}
+              getItemKey={(ed) => ed.committee.id}
+              renderItem={(ed) => (
+                <EdRow
+                  ed={ed}
+                  undecided={countUndecided(ed.records, decisions)}
+                  selected={ed === selectedEd}
+                  onSelect={select}
+                />
+              )}
+            />
+          </div>
+        </>
+      )}
+      detail={
+        selectedEd ? (
+          <EdDiscrepancyDetail
+            key={selectedKey}
+            ed={selectedEd}
+            discrepanciesByVoter={discrepanciesByVoter}
+            decisions={decisions}
+            onDecide={onDecide}
+            {...paneProps}
+          />
+        ) : selectedKey === UNMATCHED_KEY ? (
+          <UnmatchedDetail key={selectedKey} rows={unmatched} {...paneProps} />
+        ) : null
+      }
+    />
+  );
+}
+
+function EdRow({
+  ed,
+  undecided,
+  selected,
+  onSelect,
+}: {
+  ed: EdDiscrepancies;
+  undecided: number;
+  selected: boolean;
+  onSelect: (key: string) => void;
+}) {
+  const { id, cityTown, legDistrict, electionDistrict } = ed.committee;
+  return (
+    <ListRow
+      selected={selected}
+      onClick={() => onSelect(String(id))}
+      data-discrepancy-row={id}
+      meta={<CountBadge count={undecided} />}
+    >
+      <span className="font-medium">
+        <span className="sr-only">{formatTownName(cityTown)} </span>
+        ED {electionDistrict}
+      </span>
+      <span className="text-xs text-slate-500">LD {legDistrict}</span>
+    </ListRow>
+  );
+}
+
+/** How many are left to review; "Done" once every one has a decision. */
+function CountBadge({ count }: { count: number }) {
+  return count > 0 ? (
+    <StatusBadge tone="warning" count={count}>
+      <span className="sr-only"> to review</span>
+    </StatusBadge>
+  ) : (
+    <StatusBadge tone="success" icon={<Check className="h-3 w-3" aria-hidden />}>
+      Done
+    </StatusBadge>
+  );
+}
