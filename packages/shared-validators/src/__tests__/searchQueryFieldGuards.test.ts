@@ -7,17 +7,11 @@ import {
   isValuesSearchField,
   isSingleValueSearchField,
   isDateSearchField,
-  isNumberFieldName,
-  isDateFieldName,
-  isStringFieldName,
-  isComputedBooleanFieldName,
   isNameFieldName,
 } from '../searchQueryFieldGuards';
 import {
-  NUMBER_FIELDS,
   STRING_FIELDS,
   DATE_FIELDS,
-  COMPUTED_BOOLEAN_FIELDS,
 } from '../constants';
 import type { SearchQueryField } from '../schemas/report';
 
@@ -315,59 +309,6 @@ describe('isDateSearchField', () => {
         values: ['x'],
       } as SearchQueryField),
     ).toBe(false);
-  });
-});
-
-describe('isNumberFieldName', () => {
-  it('returns true for valid number field names', () => {
-    NUMBER_FIELDS.forEach((name) => {
-      expect(isNumberFieldName(name)).toBe(true);
-    });
-  });
-
-  it('returns false for invalid names', () => {
-    expect(isNumberFieldName('')).toBe(false);
-    expect(isNumberFieldName('unknown')).toBe(false);
-    expect(isNumberFieldName('lastName')).toBe(false);
-  });
-});
-
-describe('isDateFieldName', () => {
-  it('returns true for valid date field names', () => {
-    DATE_FIELDS.forEach((name) => {
-      expect(isDateFieldName(name)).toBe(true);
-    });
-  });
-
-  it('returns false for invalid names', () => {
-    expect(isDateFieldName('')).toBe(false);
-    expect(isDateFieldName('unknown')).toBe(false);
-  });
-});
-
-describe('isStringFieldName', () => {
-  it('returns true for valid string field names', () => {
-    expect(isStringFieldName('lastName')).toBe(true);
-    expect(isStringFieldName('firstName')).toBe(true);
-  });
-
-  it('returns false for invalid names', () => {
-    expect(isStringFieldName('')).toBe(false);
-    expect(isStringFieldName('unknown')).toBe(false);
-    expect(isStringFieldName('houseNum')).toBe(false);
-  });
-});
-
-describe('isComputedBooleanFieldName', () => {
-  it('returns true for valid computed boolean names', () => {
-    COMPUTED_BOOLEAN_FIELDS.forEach((name) => {
-      expect(isComputedBooleanFieldName(name)).toBe(true);
-    });
-  });
-
-  it('returns false for invalid names', () => {
-    expect(isComputedBooleanFieldName('')).toBe(false);
-    expect(isComputedBooleanFieldName('lastName')).toBe(false);
   });
 });
 

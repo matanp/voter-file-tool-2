@@ -109,21 +109,6 @@ export function isSingleValueSearchField(
 }
 
 /**
- * Name-based predicates for field subsets, usable without full field objects
- */
-export function isNumberFieldName(
-  name: string
-): name is (typeof NUMBER_FIELDS)[number] {
-  return NUMBER_FIELDS.includes(name as (typeof NUMBER_FIELDS)[number]);
-}
-
-export function isDateFieldName(
-  name: string
-): name is (typeof DATE_FIELDS)[number] {
-  return DATE_FIELDS.includes(name as (typeof DATE_FIELDS)[number]);
-}
-
-/**
  * Type guard to check if a SearchQueryField is any type of date field
  */
 export function isDateSearchField(
@@ -132,20 +117,6 @@ export function isDateSearchField(
   return (
     ('values' in field || 'range' in field || 'value' in field) &&
     DATE_FIELDS.includes(field.field as (typeof DATE_FIELDS)[number])
-  );
-}
-
-export function isStringFieldName(
-  name: string
-): name is (typeof STRING_FIELDS)[number] {
-  return STRING_FIELDS.includes(name as (typeof STRING_FIELDS)[number]);
-}
-
-export function isComputedBooleanFieldName(
-  name: string
-): name is (typeof COMPUTED_BOOLEAN_FIELDS)[number] {
-  return COMPUTED_BOOLEAN_FIELDS.includes(
-    name as (typeof COMPUTED_BOOLEAN_FIELDS)[number]
   );
 }
 

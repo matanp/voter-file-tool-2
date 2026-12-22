@@ -42,7 +42,7 @@ run directory printed by freeze (see `.review/current`).
 
 ## Lane emphasis
 
-- **A (high):** `package.json` scripts (`db:setup`, `sync-prisma`, `db:seed-*`, `test`), `scripts/setup-dev-db.sh`, `compose.yaml`.
+- **A (high):** `package.json` scripts (`db:setup`, `db:seed-*`, `test`), `scripts/setup-dev-db.sh`, `compose.yaml`.
 - **B (medium):** Seed/backfill scripts and their assumed starting schema state vs. current `schema.prisma`.
 - **C (medium):** `apps/report-server/.env.example` vs. code that reads `process.env.*` in that workspace.
 - **D (low):** Import/bulk-load scripts that assume local fixture files or a specific working directory.

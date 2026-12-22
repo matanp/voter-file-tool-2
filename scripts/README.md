@@ -8,7 +8,7 @@ Scripts live in two places:
 
 | Location | Purpose | Examples |
 |----------|---------|----------|
-| **`scripts/`** (repo root) | Shared dev/deploy scripts | `dev.sh`, `setup-dev-db.sh`, `sync-prisma-models.js`, `deploy-lightsail.sh` |
+| **`scripts/`** (repo root) | Shared dev/deploy scripts | `dev.sh`, `setup-dev-db.sh`, `deploy-lightsail.sh` |
 | **`scripts/`** (report server) | Install guards used by provisioning and `deploy-lightsail.sh` | `pnpm-install-low-memory.sh` (store check + low-concurrency `pnpm install`), `check-pnpm-store.sh` (aborts if the pnpm store moved) |
 | **`scripts/`** (tracker) | Link a worktree's `.scratch` to the live issue tracker; see `docs/agents/issue-tracker.md` | `link-scratch.sh`, `git-hooks/post-checkout` and `git-hooks/pre-push` (copy into `.git/hooks/`) |
 | **`scripts/`** (after a merge) | Wait until production serves a commit; `--help` lists the exit codes | `wait-for-deploy.sh <sha>` |
@@ -54,7 +54,6 @@ Artifacts live under `.review/runs/<run-id>/` (active run: read `.review/current
 pnpm dev                         # Postgres + report-server + frontend (scripts/dev.sh; --port N, --report-port M, --no-db, --log-dir DIR, --keep-logs K); logs in logs/web.log, logs/report.log
 pnpm db:setup                    # Docker DB setup (or ./scripts/setup-dev-db.sh)
 pnpm db:setup -- --fresh         # Same, with --fresh flag
-pnpm sync-prisma                 # Sync Prisma models to shared-prisma
 pnpm check:test-types            # Typecheck every package that has tests, tests included (runs in CI)
 pnpm check:api-routes            # Every API method uses exactly one auth wrapper (runs in CI)
 pnpm db:seed-lted-crosswalk      # LTED crosswalk seed (optional path as arg)
@@ -65,7 +64,6 @@ pnpm db:seed-lted-crosswalk -- path/to/2024\ LTED\ Matrix.xlsx
 
 ```bash
 pnpm db:setup                    # Same as root (uses ../../scripts/...)
-pnpm sync-prisma                 # Same as root
 pnpm db:seed                     # Prisma seed (privileged users, config)
 pnpm db:seed-lted-crosswalk      # LTED crosswalk seed
 ```
