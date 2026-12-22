@@ -830,6 +830,13 @@ describe("PendingTab: reported exits", () => {
     renderWithExitReports([]);
     expect(screen.getByText("No reported exits for this committee.")).toBeInTheDocument();
   });
+
+  it("says so beside a submission that has no exit report nested in it", () => {
+    serve();
+    renderTab([ADMIN_SUBMISSION]);
+    expect(screen.getByRole("heading", { name: "Reported exits" })).toBeInTheDocument();
+    expect(screen.getByText("No reported exits for this committee.")).toBeInTheDocument();
+  });
 });
 
 describe("PendingTab: a replacement (ticket 09)", () => {
@@ -856,18 +863,19 @@ describe("PendingTab: a replacement (ticket 09)", () => {
     replacementExitReport: PAIRED_REPORT,
   };
 
-  function renderReplacement() {
+  function renderReplacement({
+    pendingExitReports = [PAIRED_REPORT, ADMIN_EXIT_REPORT],
+    actingPrivilege = PrivilegeLevel.Admin,
+  }: {
+    pendingExitReports?: PendingExitReport[];
+    actingPrivilege?: PrivilegeLevel;
+  } = {}) {
     const onRefresh = jest.fn();
     render(
-      <GlobalContext.Provider
-        value={{ actingPrivilege: PrivilegeLevel.Admin, setActingPrivilege: () => undefined }}
-      >
+      <GlobalContext.Provider value={{ actingPrivilege, setActingPrivilege: () => undefined }}>
         <PendingTab
           committeeId={2}
-          detail={{
-            ...detailWith([REPLACEMENT]),
-            pendingExitReports: [PAIRED_REPORT, ADMIN_EXIT_REPORT],
-          }}
+          detail={{ ...detailWith([REPLACEMENT]), pendingExitReports }}
           onRefresh={onRefresh}
         />
       </GlobalContext.Provider>,
@@ -890,7 +898,25 @@ describe("PendingTab: a replacement (ticket 09)", () => {
     const exits = screen.getByRole("list", { name: "Reported exits" });
     expect(within(exits).queryByText(/Old Member/)).not.toBeInTheDocument();
     expect(within(exits).getByRole("listitem", { name: /Rita Reported/ })).toBeInTheDocument();
+    expect(screen.queryByText(/No (other )?reported exits/)).not.toBeInTheDocument();
   });
+
+  it.each([PrivilegeLevel.Admin, PrivilegeLevel.Leader])(
+    "says there are no other reported exits when the only one is nested above (%s)",
+    (actingPrivilege) => {
+      serve();
+      renderReplacement({ pendingExitReports: [PAIRED_REPORT], actingPrivilege });
+
+      expect(screen.getByRole("region", { name: "Leaving: Old Member" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Reported exits" })).toBeInTheDocument();
+      expect(
+        screen.getByText("No other reported exits for this committee."),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("No reported exits for this committee."),
+      ).not.toBeInTheDocument();
+    },
+  );
 
   it("confirms the outgoing exit alone, saying the candidate stays pending as an add", async () => {
     const fetchMock = installFetchMock(async () => jsonResponse({ success: true }));
