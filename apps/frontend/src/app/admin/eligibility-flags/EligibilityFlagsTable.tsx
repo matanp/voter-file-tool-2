@@ -26,7 +26,11 @@ import {
   type EligibilityFlagListItem,
 } from "./EligibilityFlagReviewDialog";
 import { summarizeEligibilityFlag } from "./eligibilityFlagSummary";
-import { parseApiResponse, readableErrorMessage } from "~/lib/apiError";
+import {
+  fetchApi,
+  parseApiResponse,
+  readableErrorMessage,
+} from "~/lib/apiError";
 
 type FlagsResponse = {
   flags: EligibilityFlagListItemWithContext[];
@@ -129,7 +133,7 @@ export function EligibilityFlagsTable({
       if (reasonFilter !== "ALL") searchParams.set("reason", reasonFilter);
       if (activeTermId) searchParams.set("termId", activeTermId);
 
-      const response = await fetch(
+      const response = await fetchApi(
         `/api/admin/eligibility-flags?${searchParams.toString()}`,
       );
       const data = (await parseApiResponse(response)) as FlagsResponse;

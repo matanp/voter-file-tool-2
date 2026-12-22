@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from "react";
-import { parseApiResponse } from "~/lib/apiError";
+import * as Sentry from "@sentry/nextjs";
+import { fetchApi, parseApiResponse } from "~/lib/apiError";
 import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 
 export interface ApiMutationOptions<TData = unknown, TPayload = unknown> {
@@ -21,7 +22,9 @@ export interface ApiMutationResult<TData = unknown, TPayload = unknown> {
  * Custom hook for handling API mutations (POST, PUT, PATCH, DELETE)
  * Centralizes common patterns for API calls with loading states and error handling.
  * A failed call rejects with an ApiError (non-2xx reply, with the reply's
- * `body`) or a RequestTimeoutError; show it with `readableErrorMessage`.
+ * `body`), a NetworkError or a RequestTimeoutError; show it with
+ * `readableErrorMessage`. An error thrown by `onSuccess` is reported, not
+ * treated as a failed call.
  *
  * @param endpoint - The API endpoint URL
  * @param method - HTTP method (defaults to 'POST')
@@ -67,7 +70,7 @@ export const useApiMutation = <TData = unknown, TPayload = unknown>(
               ? (payload as FormData)
               : JSON.stringify(payload);
 
-        const response = await fetch(url, {
+        const response = await fetchApi(url, {
           method,
           headers,
           body: requestBody,
@@ -79,7 +82,14 @@ export const useApiMutation = <TData = unknown, TPayload = unknown>(
         const result = (await parseApiResponse(response)) as TData;
         setData(result);
 
-        optionsRef.current?.onSuccess?.(result, payload);
+        try {
+          optionsRef.current?.onSuccess?.(result, payload);
+        } catch (callbackError) {
+          // The request succeeded, so a bug in the callback must not say it
+          // failed: the person would send it again.
+          Sentry.captureException(callbackError);
+          console.error("onSuccess failed after a successful request", callbackError);
+        }
         return result;
       } catch (err) {
         // Clear timeout in case of error

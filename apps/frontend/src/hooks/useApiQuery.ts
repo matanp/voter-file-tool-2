@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { parseApiResponse } from "~/lib/apiError";
+import { fetchApi, parseApiResponse } from "~/lib/apiError";
 import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 
 export interface ApiQueryOptions<TData = unknown> {
@@ -20,8 +20,8 @@ export interface ApiQueryResult<TData = unknown> {
 
 /**
  * Shared hook for GET API reads with loading/error state and retry via refetch.
- * A failed read rejects with an ApiError (non-2xx reply) or a
- * RequestTimeoutError; show it with `readableErrorMessage`.
+ * A failed read rejects with an ApiError (non-2xx reply), a
+ * NetworkError or a RequestTimeoutError; show it with `readableErrorMessage`.
  */
 export const useApiQuery = <TData = unknown>(
   endpoint: string,
@@ -63,7 +63,7 @@ export const useApiQuery = <TData = unknown>(
       setError(null);
 
       try {
-        const response = await fetch(url, {
+        const response = await fetchApi(url, {
           method: "GET",
           headers: { Accept: "application/json" },
           signal: controller.signal,

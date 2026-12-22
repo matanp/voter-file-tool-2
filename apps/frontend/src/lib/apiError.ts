@@ -30,6 +30,30 @@ export class ApiError extends Error {
   }
 }
 
+/** The request never got a reply: offline, a dropped connection, a bad host. */
+export class NetworkError extends Error {
+  constructor(cause: TypeError) {
+    super(cause.message, { cause });
+    this.name = "NetworkError";
+  }
+}
+
+/**
+ * `fetch`, but a request that can't reach the server rejects with a
+ * NetworkError. fetch itself rejects with a TypeError, which looks the same as
+ * a bug in our own code.
+ */
+export async function fetchApi(
+  input: string,
+  init?: RequestInit,
+): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    if (error instanceof TypeError) throw new NetworkError(error);
+    throw error;
+  }
+}
 
 /** The reply's body as an error body, or undefined when it isn't JSON. */
 async function readErrorBody(
@@ -86,8 +110,7 @@ export function readableErrorMessage(
   if (error instanceof RequestTimeoutError) {
     return "The server took too long to answer. Please try again.";
   }
-  if (error instanceof TypeError) {
-    // fetch rejects with a TypeError when it can't reach the server.
+  if (error instanceof NetworkError) {
     return "Couldn't reach the server. Check your connection and try again.";
   }
   if (!(error instanceof ApiError)) return fallback;

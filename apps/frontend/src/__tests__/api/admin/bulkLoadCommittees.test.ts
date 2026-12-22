@@ -14,6 +14,7 @@ import {
   type MembershipType,
   type VoterRecord,
 } from "@prisma/client";
+import { NoActiveTermError } from "@voter-file-tool/shared-prisma";
 import {
   bulkLoadCommitteesErrorSchema,
   bulkLoadCommitteesResponseSchema,
@@ -895,7 +896,7 @@ describe("/api/admin/bulkLoadCommittees", () => {
 
     it("returns 409 when there is no active committee term", async () => {
       getActiveTermIdMock.mockRejectedValue(
-        new committeeValidation.NoActiveTermError(),
+        new NoActiveTermError(),
       );
       authenticateAdmin();
 

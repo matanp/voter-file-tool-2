@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { parseApiResponse, readableErrorMessage } from "~/lib/apiError";
+import {
+  fetchApi,
+  parseApiResponse,
+  readableErrorMessage,
+} from "~/lib/apiError";
 
 interface UseFileUploadConfig {
   endpoint: string;
@@ -52,7 +56,7 @@ export function useFileUpload({
     setError(null);
 
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetchApi(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -67,7 +71,7 @@ export function useFileUpload({
         fileKey: string;
       };
 
-      const uploadResponse = await fetch(uploadUrl, {
+      const uploadResponse = await fetchApi(uploadUrl, {
         method: "PUT",
         body: file,
         headers: { "Content-Type": file.type || "text/plain" },

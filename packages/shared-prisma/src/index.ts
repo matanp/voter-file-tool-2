@@ -56,6 +56,8 @@ export {
   type BoeEligibilityFlaggingRunResult,
 } from './boeEligibilityFlagging';
 
+export { NoActiveTermError } from './noActiveTermError';
+
 export {
   normalizeEligibilityText,
   isPartyMismatch,

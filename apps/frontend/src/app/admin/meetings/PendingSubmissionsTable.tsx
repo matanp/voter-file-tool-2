@@ -26,7 +26,11 @@ import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { EligibilityWarningsAlert } from "~/app/committees/workspace/tabs/pending/EligibilityWarningsAlert";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
-import { parseApiResponse, readableErrorMessage } from "~/lib/apiError";
+import {
+  fetchApi,
+  parseApiResponse,
+  readableErrorMessage,
+} from "~/lib/apiError";
 import { personName } from "~/lib/personName";
 import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 import type { MeetingSubmission } from "~/lib/validations/committee";
@@ -141,7 +145,7 @@ export function PendingSubmissionsTable({
     const load = ++latestLoad.current;
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/meetings/${meetingId}/submissions`);
+      const res = await fetchApi(`/api/admin/meetings/${meetingId}/submissions`);
       const data = (await parseApiResponse(res)) as {
         submissions: MeetingSubmission[];
       };

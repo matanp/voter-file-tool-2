@@ -23,7 +23,11 @@ import { Textarea } from "~/components/ui/textarea";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiQuery } from "~/hooks/useApiQuery";
 import { EXIT_REPORT_INSTRUCTIONS_MAX } from "~/lib/validations/governanceConfig";
-import { ApiError, readableErrorMessage } from "~/lib/apiError";
+import {
+  ApiError,
+  fetchApi,
+  readableErrorMessage,
+} from "~/lib/apiError";
 
 const governanceConfigApiPayloadSchema = z.object({
   requiredPartyCode: z.string(),
@@ -218,7 +222,7 @@ export function GovernanceConfigClient() {
     setSaveError(null);
 
     try {
-      const response = await fetch("/api/admin/governance-config", {
+      const response = await fetchApi("/api/admin/governance-config", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -233,7 +237,11 @@ export function GovernanceConfigClient() {
         const { error, fieldErrors: serverFieldErrors } = failure.success ? failure.data : {};
         if (response.status === 422) {
           setFieldErrors(serverFieldErrors ?? {});
-          setSaveError(error ?? "Validation failed");
+          setSaveError(
+            Object.keys(serverFieldErrors ?? {}).length > 0
+              ? "Nothing was saved. Fix the fields marked above, then save again."
+              : "Nothing was saved. Check the settings, then save again.",
+          );
           return;
         }
         throw new ApiError(response.status, error ?? "Save failed", { error });

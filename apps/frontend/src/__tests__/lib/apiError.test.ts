@@ -1,5 +1,7 @@
 import {
   ApiError,
+  fetchApi,
+  NetworkError,
   parseApiResponse,
   readableErrorMessage,
   RequestTimeoutError,
@@ -33,6 +35,24 @@ describe("parseApiResponse", () => {
       message: "Already exists",
       body: { error: "Already exists", reason: "dup" },
     });
+  });
+});
+
+describe("fetchApi", () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it("rejects with a NetworkError when the server can't be reached", async () => {
+    globalThis.fetch = jest.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(fetchApi("/api/x")).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it("passes an abort through unchanged", async () => {
+    const abort = new DOMException("Aborted", "AbortError");
+    globalThis.fetch = jest.fn().mockRejectedValue(abort);
+    await expect(fetchApi("/api/x")).rejects.toBe(abort);
   });
 });
 
@@ -74,7 +94,11 @@ describe("readableErrorMessage", () => {
 
   it("explains timeouts and dropped connections", () => {
     expect(readableErrorMessage(new RequestTimeoutError())).toMatch(/too long/);
-    expect(readableErrorMessage(new TypeError("Failed to fetch"))).toMatch(/connection/);
+    expect(readableErrorMessage(new NetworkError(new TypeError("Failed to fetch")))).toMatch(/connection/);
+  });
+
+  it("doesn't blame the connection for a TypeError in our own code", () => {
+    expect(readableErrorMessage(new TypeError("x is undefined"), "X")).toBe("X");
   });
 
   it("never shows the text of an unexpected error", () => {
