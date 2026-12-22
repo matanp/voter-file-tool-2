@@ -93,6 +93,16 @@ export function UsersClient({
     jurisdiction: JurisdictionRow;
   } | null>(null);
 
+  // An undo can free the link's area while a blank form is open.
+  const [lastPrefillArea, setLastPrefillArea] = useState(prefillArea);
+  if (prefillArea !== lastPrefillArea) {
+    setLastPrefillArea(prefillArea);
+    if (prefillArea && expandedUserId && !addCity) {
+      setAddCity(prefillArea.cityTown);
+      setAddLegDistrict(areaDistrictChoice(prefillArea));
+    }
+  }
+
   const assignMutation = useApiMutation<
     AssignJurisdictionResponse,
     AssignJurisdictionPayload
@@ -122,11 +132,13 @@ export function UsersClient({
             : u,
         ),
       );
-      const areaLeft =
-        prefillArea && !coversArea([j], prefillArea) ? prefillArea : null;
-      setAddCity(areaLeft?.cityTown ?? "");
-      setAddLegDistrict(areaDistrictChoice(areaLeft));
-      setAddForUserId(areaLeft ? (targetUserId ?? null) : null);
+      // Another Leader's form may have been opened while this one was saving.
+      if (expandedUserId === targetUserId) {
+        const areaLeft =
+          prefillArea && !coversArea([j], prefillArea) ? prefillArea : null;
+        setAddCity(areaLeft?.cityTown ?? "");
+        setAddLegDistrict(areaDistrictChoice(areaLeft));
+      }
       const recipient = users.find((u) => u.id === targetUserId);
       if (recipient) {
         onSaved?.({
