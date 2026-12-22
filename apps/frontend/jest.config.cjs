@@ -21,6 +21,7 @@ const config = {
     "<rootDir>/src/__tests__/__mocks__/",
     "\\.pg\\.integration\\.test\\.ts$",
   ],
+  modulePathIgnorePatterns: ["<rootDir>/\\.next[^/]*/"],
   moduleNameMapper: {
     // TypeScript path aliases
     "^~/(.*)$": "<rootDir>/src/$1",

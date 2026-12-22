@@ -5,10 +5,12 @@
 #                   the fake Admin `local-admin`, no sessions and no reports, so sign in again after each reset with
 #                   `session.sh --db vft_ust --user local-admin Admin` (always name the user: a plain `Admin`
 #                   picks the first Admin by id, which can be a real one copied from postgres1)
-#   --rebuild-base  first rebuild vft_ust_base from $POSTGRES_DB (postgres1) with pg_dump | pg_restore (~12 s)
+#   --rebuild-base  first rebuild vft_ust_base from $POSTGRES_DB (postgres1) with pg_dump | pg_restore (~12 s),
+#                   then apply this checkout's Prisma migrations that $POSTGRES_DB lacks, to the copy only
 #   --url URL       server to warm afterwards (default http://127.0.0.1:3003); skipped if nothing listens there.
 #                   The warm-up signs in as the Admin fixture, so it fails if the server can't reach vft_ust.
 #   --no-warm       skip the warm-up
+# Refuses while a persona run holds the run lock (skills/simulated-user-testing/run-start.sh).
 # --db and --container exist only so a wrong value is refused; nothing else is accepted.
 # LOCAL DB ONLY. Reads $POSTGRES_DB but never writes it. Drops and creates only vft_ust and vft_ust_base.
 set -euo pipefail
@@ -27,10 +29,15 @@ while [[ $# -gt 0 ]]; do
     --no-warm) WARM=; shift ;;
     --db) TARGET=${2:?--db needs a value}; shift 2 ;;
     --container) C=${2:?--container needs a value}; shift 2 ;;
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
 done
+
+# A persona run in progress owns vft_ust. run-start.sh holds the lock itself and sets UST_RUN_LOCKED.
+LOCK="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)/.scratch/user-story-testing/data/.ust-run.lock"
+[[ -n ${UST_RUN_LOCKED:-} || ! -e $LOCK ]] ||
+  die "a persona run is using $TARGET: $(cat "$LOCK"). Finish it with run-finish.sh, or delete $LOCK if it's dead."
 
 [[ $C == vft-postgres-1 ]] || die "refusing container '$C': only vft-postgres-1"
 [[ $TARGET == vft_ust ]] || die "refusing --db '$TARGET': only vft_ust"
@@ -75,6 +82,14 @@ if [[ -n $REBUILD ]]; then
   admin "create database $BASE"
   # pg_dump only reads $SRC. --no-owner/--no-acl: the copy belongs to the container user.
   docker exec "$C" bash -o pipefail -c "pg_dump -U \"\$POSTGRES_USER\" -Fc \"$SRC\" | pg_restore -U \"\$POSTGRES_USER\" --no-owner --no-acl --exit-on-error -d $BASE"
+  # The persona stack serves this checkout, which can be ahead of $SRC. The explicit URL wins over apps/frontend/.env,
+  # which has had remote DB URLs in it, and names $BASE on this container only.
+  enc() { node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$1"; }
+  port=$(docker port "$C" 5432/tcp | awk -F: 'NR == 1 {print $NF}')
+  [[ $port =~ ^[0-9]+$ ]] || die "$C has no published port for 5432/tcp"
+  (cd "$(dirname "${BASH_SOURCE[0]}")/../../.." &&
+    POSTGRES_PRISMA_URL="postgresql://$(enc "$U"):$(enc "$(docker exec "$C" printenv POSTGRES_PASSWORD)")@localhost:$port/$BASE" \
+      npx prisma migrate deploy) || die "migrations failed on $BASE"
   seed_fixtures "$BASE"
   # Nobody may connect to the base, so TEMPLATE never fails with "being accessed by other users". The comment marks
   # a finished build; a half-built base (interrupted rebuild) has none, and reset refuses it.

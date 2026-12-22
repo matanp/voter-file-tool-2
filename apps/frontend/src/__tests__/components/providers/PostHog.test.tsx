@@ -47,6 +47,7 @@ jest.mock("next-auth/react", () => ({
 import type { CaptureResult } from "posthog-js";
 import {
   CSPostHogProvider as Provider,
+  isLocalHost,
   maskReadableAttribute,
 } from "~/components/providers/PostHog";
 
@@ -137,6 +138,31 @@ describe("CSPostHogProvider", () => {
       expect.objectContaining({ privilegeLevel: "Admin" }),
     );
     expect(mockRegister).toHaveBeenCalledWith({ privilege_level: "Admin" });
+  });
+
+  it("marks a user on a local host as DEV, even outside next dev", () => {
+    // jsdom's host is localhost and NODE_ENV is "test".
+    mockUseSession.mockReturnValue(authed());
+    render(<Provider>x</Provider>);
+    expect(mockIdentify).toHaveBeenCalledWith("u1", {
+      name: "DEV - Ada",
+      email: "DEV - ada@example.com",
+      privilegeLevel: "Admin",
+      devMode: true,
+    });
+  });
+
+  it.each([
+    ["localhost", true],
+    ["ust.localhost", true],
+    ["127.0.0.1", true],
+    ["[::1]", true],
+    ["opensourcepolitics.online", false],
+    ["voter-file-tool-git-main.vercel.app", false],
+    ["localhost.example.com", false],
+    ["notlocalhost", false],
+  ])("isLocalHost(%s) is %s", (host, expected) => {
+    expect(isLocalHost(host)).toBe(expected);
   });
 
   it("re-identifies when person properties change", () => {

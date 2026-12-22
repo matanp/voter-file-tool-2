@@ -1,0 +1,15 @@
+{
+  // For the production build in .next-ust (serve.sh --prod; see next.config.ts).
+  // The same as tsconfig.json, except that `include` names .next-ust's types.
+  "extends": "./tsconfig.json",
+  "include": [
+    ".eslintrc.cjs",
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    "**/*.cjs",
+    "**/*.js",
+    ".next-ust/types/**/*.ts",
+    "src/__tests__/types/**/*.d.ts"
+  ]
+}
