@@ -10,17 +10,23 @@ export type InviteStateResult =
   | { ok: true }
   | { ok: false; reason: "deleted" | "expired" | "used" };
 
+/** Prisma where clause for every open invite: unused, not deleted and not expired. */
+export function openInviteWhere(
+  now: Date = new Date(),
+): Prisma.InviteWhereInput {
+  return {
+    usedAt: null,
+    deleted: false,
+    expiresAt: { gt: now },
+  };
+}
+
 /** Prisma where clause for a valid unused invite by email. */
 export function unusedInviteWhere(
   email: string,
   now: Date = new Date(),
 ): Prisma.InviteWhereInput {
-  return {
-    email,
-    usedAt: null,
-    deleted: false,
-    expiresAt: { gt: now },
-  };
+  return { email, ...openInviteWhere(now) };
 }
 
 /** Prisma where clause for expired-but-unused invites (admin cleanup). */

@@ -1,6 +1,7 @@
 import {
   classifyInviteState,
   expiredUnusedInviteWhere,
+  openInviteWhere,
   unusedInviteWhere,
 } from "~/lib/invites/validity";
 
@@ -20,6 +21,16 @@ function baseInvite(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+describe("openInviteWhere", () => {
+  it("matches open invites for any email", () => {
+    expect(openInviteWhere(NOW)).toEqual({
+      usedAt: null,
+      deleted: false,
+      expiresAt: { gt: NOW },
+    });
+  });
+});
 
 describe("unusedInviteWhere", () => {
   it("matches valid unused invites by email", () => {
