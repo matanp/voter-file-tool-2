@@ -26,6 +26,7 @@ export type {
   VerificationToken,
   VoterRecord,
   VoterRecordArchive,
+  VoterValueAlias,
   VotingHistoryRecord,
 } from '@prisma/client';
 

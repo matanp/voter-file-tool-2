@@ -25,6 +25,12 @@ export const adminSidebarGroups: AdminNavGroup[] = [
     label: "Setup",
     items: [
       {
+        id: "city-spellings",
+        label: "City Spellings",
+        href: "/admin/city-spellings",
+        enabled: true,
+      },
+      {
         id: "terms",
         label: "Committee Terms",
         href: "/admin/terms",
