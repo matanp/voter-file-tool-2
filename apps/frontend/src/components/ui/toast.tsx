@@ -52,11 +52,15 @@ const Toast = React.forwardRef<
   React.ElementRef<typeof ToastPrimitives.Root>,
   React.ComponentPropsWithoutRef<typeof ToastPrimitives.Root> &
     VariantProps<typeof toastVariants>
->(({ className, variant, ...props }, ref) => {
+>(({ className, variant, style, ...props }, ref) => {
   return (
     <ToastPrimitives.Root
       ref={ref}
       className={cn(toastVariants({ variant }), className)}
+      // When a modal opens over a toast already showing, Radix sets inline
+      // `pointer-events: none` on the toast, which beats the class. A click on the
+      // toast would then fall through to the overlay and close the modal.
+      style={{ ...style, pointerEvents: "auto" }}
       {...props}
     />
   )
