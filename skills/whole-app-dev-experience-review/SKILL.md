@@ -32,7 +32,7 @@ seed or fixture data specifically.
 2. For each workspace with an `.env.example` (`apps/frontend`, `apps/report-server`), diff its
    variable names against every `process.env.<VAR>` reference in that workspace — both directions
    (undocumented var read, and stale unused example entry).
-3. Trace `db:setup`, `sync-prisma`, and `db:seed-*` scripts against current `schema.prisma` for
+3. Trace `db:setup` and `db:seed-*` scripts against current `schema.prisma` for
    drifted preconditions.
 4. Use `scan-operations.txt` for `process.env` reads not covered by an `.env.example` entry, and
    `scan-migration-data.txt` for backfill/seed scripts whose assumptions may have drifted.

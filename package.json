@@ -16,11 +16,9 @@
     "review:doctor": "node scripts/review/doctor.mjs",
     "review:gate": "bash scripts/review/scope-gate.sh",
     "test": "tsx scripts/run-tests.ts",
-    "compare-committees": "tsx scripts/compare-committee-exports.ts",
     "prepare": "pnpm run build:packages",
     "db:setup": "./scripts/setup-dev-db.sh",
     "db:synthetic": "pnpm --filter voter-file-tool run db:synthetic",
-    "sync-prisma": "node scripts/sync-prisma-models.js",
     "db:seed-lted-crosswalk": "pnpm --filter voter-file-tool run db:seed-lted-crosswalk",
     "terraform:apply": "terraform apply -var-file=infrastructure/terraform.tfvars",
     "terraform:recreate": "terraform apply -replace=aws_lightsail_instance.nodejs_server -var-file=infrastructure/terraform.tfvars"
@@ -28,8 +26,7 @@
   "devDependencies": {
     "@types/node": "^20.11.20",
     "listr2": "^8.0.0",
-    "tsx": "^4.21.0",
-    "xlsx": "file:vendor/xlsx-0.20.3.tgz"
+    "tsx": "^4.21.0"
   },
   "pnpm": {
     "overrides": {
