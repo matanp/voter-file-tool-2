@@ -194,6 +194,16 @@ describePg("value aliases (PostgreSQL)", () => {
     expect(await prisma.voterValueAlias.count()).toBe(1);
   });
 
+  it("refuses a signed-out request", async () => {
+    const { id } = await prisma.voterValueAlias.create({
+      data: { field: "city", variant: SHORT, preferred: FULL },
+    });
+    mockAuth.mockResolvedValue(null);
+    expect((await group(DOTTED, FULL)).status).toBe(401);
+    expect((await separate(id)).status).toBe(401);
+    expect(await prisma.voterValueAlias.count()).toBe(1);
+  });
+
   it("answers a missing or malformed id without a server error", async () => {
     expect((await separate(999999)).status).toBe(404);
     expect((await separate("abc")).status).toBe(400);

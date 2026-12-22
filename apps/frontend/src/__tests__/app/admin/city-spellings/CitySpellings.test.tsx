@@ -7,8 +7,9 @@ const toastMock = jest.fn();
 jest.mock("~/components/ui/use-toast", () => ({
   useToast: () => ({ toast: toastMock }),
 }));
+const refreshMock = jest.fn();
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: jest.fn() }),
+  useRouter: () => ({ refresh: refreshMock }),
 }));
 
 const cities = [
@@ -33,7 +34,7 @@ describe("CitySpellings", () => {
   it("groups one spelling under another", async () => {
     const user = userEvent.setup();
     fetchMock.mockResolvedValue(mockJsonResponse(alias));
-    render(<CitySpellings cities={cities} initialAliases={[]} />);
+    const { rerender } = render(<CitySpellings cities={cities} aliases={[]} />);
 
     await user.click(screen.getByRole("combobox", { name: "Spelling to group" }));
     await user.click(screen.getByRole("option", { name: "W HENRIETTA (975)" }));
@@ -46,8 +47,11 @@ describe("CitySpellings", () => {
     );
     await user.click(screen.getByRole("button", { name: "Group" }));
 
+    // The refresh brings the new group in as a prop.
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    rerender(<CitySpellings cities={cities} aliases={[alias]} />);
     expect(
-      await screen.findByRole("button", {
+      screen.getByRole("button", {
         name: "Separate W HENRIETTA from WEST HENRIETTA",
       }),
     ).toBeInTheDocument();
@@ -63,7 +67,9 @@ describe("CitySpellings", () => {
   it("separates a grouped spelling", async () => {
     const user = userEvent.setup();
     fetchMock.mockResolvedValue(mockJsonResponse({ id: 7 }));
-    render(<CitySpellings cities={cities} initialAliases={[alias]} />);
+    const { rerender } = render(
+      <CitySpellings cities={cities} aliases={[alias]} />,
+    );
 
     await user.click(
       screen.getByRole("button", {
@@ -71,11 +77,11 @@ describe("CitySpellings", () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: /^Separate/ }),
-      ).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    rerender(<CitySpellings cities={cities} aliases={[]} />);
+    expect(
+      screen.queryByRole("button", { name: /^Separate/ }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "W HENRIETTA" })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/admin/valueAliases/7",
@@ -83,9 +89,44 @@ describe("CitySpellings", () => {
     );
   });
 
+  it("reloads the groups when another Admin already separated the spelling", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValue(
+      mockJsonResponse(
+        { error: "That record no longer exists." },
+        { status: 404 },
+      ),
+    );
+    render(<CitySpellings cities={cities} aliases={[alias]} />);
+
+    await user.click(screen.getByRole("button", { name: /^Separate/ }));
+
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    expect(toastMock).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't separate the spelling" }),
+    );
+  });
+
+  it("finds a spelling with a double space when one is typed", async () => {
+    const user = userEvent.setup();
+    render(
+      <CitySpellings
+        cities={[...cities, { name: "NY  ROCHESTER", voters: 1 }]}
+        aliases={[]}
+      />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Spelling to group" }));
+    await user.keyboard("ny r");
+
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "NY  ROCHESTER (1)",
+    ]);
+  });
+
   it("doesn't offer a city that heads a group as a spelling to group", async () => {
     const user = userEvent.setup();
-    render(<CitySpellings cities={cities} initialAliases={[alias]} />);
+    render(<CitySpellings cities={cities} aliases={[alias]} />);
 
     await user.click(screen.getByRole("combobox", { name: "Spelling to group" }));
 

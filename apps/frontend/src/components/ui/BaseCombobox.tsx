@@ -49,6 +49,9 @@ interface BaseComboboxProps {
   defaultOpen?: boolean;
 }
 
+/** Browsers show a run of spaces as one, so people type one. */
+const searchable = (text: string) => text.toLowerCase().replace(/\s+/g, " ");
+
 /**
  * Base combobox component that provides shared functionality for both single and multi-select comboboxes.
  * Handles popover state, command structure, filtering, and common UI elements.
@@ -73,7 +76,7 @@ export function BaseCombobox({
   const filterFunction = React.useCallback(
     (value: string, search: string) => {
       const label = items.find((item) => item.value === value)?.label ?? "";
-      return label.toLowerCase().startsWith(search.toLowerCase()) ? 1 : 0;
+      return searchable(label).startsWith(searchable(search)) ? 1 : 0;
     },
     [items],
   );

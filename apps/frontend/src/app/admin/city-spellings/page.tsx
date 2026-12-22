@@ -33,7 +33,7 @@ const CitySpellingsPage = async () => {
         that mean the same place, and a search for the city finds voters under
         all of them. Voter records and reports keep the original spelling.
       </p>
-      <CitySpellings cities={cities} initialAliases={aliases} />
+      <CitySpellings cities={cities} aliases={aliases} />
     </div>
   );
 };
