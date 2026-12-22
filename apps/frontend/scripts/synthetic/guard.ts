@@ -42,6 +42,14 @@ export function resolveSyntheticTarget(
       `Refusing synthetic build: host ${parsed.hostname} is not local (localhost, 127.0.0.1 or ::1)`,
     );
   }
+  // Prisma and pg let a ?host= (or ?hostaddr=) parameter override the URL's host.
+  for (const key of ["host", "hostaddr"]) {
+    if (parsed.searchParams.has(key)) {
+      throw new Error(
+        `Refusing synthetic build: the server URL sets ?${key}=, which overrides its host`,
+      );
+    }
+  }
   if (!DATABASE_NAME.test(database)) {
     throw new Error(
       `Refusing synthetic build: database "${database}" must be lowercase letters, digits and underscores, ending in _synthetic`,

@@ -167,6 +167,16 @@ describe("resolveSyntheticTarget", () => {
       "Bad-Name_synthetic",
       /_synthetic/,
     ],
+    [
+      "postgresql://user:pw@localhost:5432/x?host=ep-example.neon.tech",
+      "vft_synthetic",
+      /overrides its host/,
+    ],
+    [
+      "postgresql://user:pw@localhost:5432/x?hostaddr=10.0.0.1",
+      "vft_synthetic",
+      /overrides its host/,
+    ],
     ["mysql://user:pw@localhost/x", "vft_synthetic", /postgres/],
     ["not a url", "vft_synthetic", /valid URL/],
   ])("refuses %s → %s", (url, database, message) => {
