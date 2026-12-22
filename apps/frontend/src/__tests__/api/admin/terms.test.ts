@@ -52,6 +52,7 @@ function createMockTerm(overrides: Partial<CommitteeTerm> = {}): CommitteeTerm {
       parseCalendarDate("2028-12-31") ?? new Date("2028-12-31T12:00:00.000Z"),
     isActive: false,
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    boundaryFile: null,
     ...overrides,
   };
 }

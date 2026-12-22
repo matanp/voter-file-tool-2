@@ -1,6 +1,7 @@
 // Core voter file parsing logic
 
 import { Readable } from "stream";
+import { pipeline } from "stream/promises";
 import { createReadStream } from "fs";
 import csv from "csv-parser";
 import type { PrismaClient, Prisma } from "@prisma/client";
@@ -74,6 +75,13 @@ export async function parseVoterFileFromStream(
   recordEntryNumber: number,
   prisma: PrismaClient,
 ): Promise<ParseResult> {
+  // Started before the cleanup, because the download is already open and can
+  // break off meanwhile. An error nobody hears would leave the import pending,
+  // and every later import waits for it.
+  const parser = csv(Object.keys(exampleVoterRecord));
+  const download = pipeline(stream, parser);
+  download.catch(() => undefined); // Handled once parsing starts, below.
+
   // Clean up existing data
   const { archive, voterRecords } = await cleanupDB(
     year,
@@ -100,7 +108,13 @@ export async function parseVoterFileFromStream(
   let recordBuffer: Prisma.VoterRecordArchiveCreateManyInput[] = [];
 
   return new Promise((resolve, reject) => {
-    const parser = stream.pipe(csv(Object.keys(exampleVoterRecord)));
+    let saving: Promise<unknown> = Promise.resolve();
+    download.catch(async (error) => {
+      // The next import may start as soon as this one fails, so let the batch
+      // being saved finish first.
+      await saving.catch(() => undefined);
+      reject(error);
+    });
 
     const processRow = async (row: VoterRecordArchiveStrings) => {
       if (row) {
@@ -123,7 +137,9 @@ export async function parseVoterFileFromStream(
 
           // Save batch when buffer is full
           if (recordBuffer.length >= BUFFER_SIZE) {
-            const stats = await bulkSaveVoterRecords(recordBuffer, prisma);
+            const save = bulkSaveVoterRecords(recordBuffer, prisma);
+            saving = save;
+            const stats = await save;
             totalCreated += stats.created;
             totalUpdated += stats.updated;
             recordBuffer = [];
@@ -169,10 +185,6 @@ export async function parseVoterFileFromStream(
       } catch (error) {
         reject(error);
       }
-    });
-
-    parser.on("error", (error) => {
-      reject(error);
     });
   });
 }

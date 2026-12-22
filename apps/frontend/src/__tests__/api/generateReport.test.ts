@@ -5,7 +5,7 @@
  * 500 when session missing user.id (Gap 1), HMAC/gzip request format (Gap 2).
  */
 import { POST } from "~/app/api/generateReport/route";
-import type { ErrorResponse } from "@voter-file-tool/shared-validators";
+import type { ErrorResponse, GenerateReportData } from "@voter-file-tool/shared-validators";
 import { PrivilegeLevel, JobStatus } from "@prisma/client";
 import {
   createMockRequest,
@@ -21,9 +21,12 @@ import {
 import {
   mockAuthSession,
   mockHasPrivilege,
+  mockRealPrivilegeHierarchy,
+  jurisdictionRow,
   prismaMock,
 } from "../utils/mocks";
 import { hasPrivilegeFor } from "~/lib/utils";
+import { instantYear } from "~/lib/dateUtils";
 import { gunzipSync } from "node:zlib";
 
 const MOCK_REPORT_ID = "cltestreportid123456789";
@@ -158,10 +161,10 @@ describe("/api/generateReport", () => {
     it("should succeed with absenteeReport type", async () => {
       mockAuthSession(
         createMockSession({
-          user: { id: "user-1", privilegeLevel: PrivilegeLevel.RequestAccess },
+          user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
+      mockRealPrivilegeHierarchy();
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);
@@ -180,6 +183,209 @@ describe("/api/generateReport", () => {
         reportId: MOCK_REPORT_ID,
         jobsAhead: 0,
       });
+    });
+
+    describe("voterImport version check", () => {
+      const year = instantYear(new Date());
+      const importRequest = (overrides: Record<string, unknown>) =>
+        createMockRequest({
+          type: "voterImport",
+          name: "Import",
+          format: "txt",
+          fileKey: "voter-file-uploads/1-file.txt",
+          fileName: "file.txt",
+          year,
+          recordEntryNumber: 3,
+          ...overrides,
+        });
+
+      beforeEach(() => {
+        mockAuthSession(
+          createMockSession({
+            user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
+          }),
+        );
+        mockHasPrivilege(true);
+        prismaMock.voterRecord.findFirst.mockResolvedValue({
+          latestRecordEntryYear: year,
+          latestRecordEntryNumber: 2,
+        } as never);
+        prismaMock.report.create.mockResolvedValue({
+          id: MOCK_REPORT_ID,
+        } as never);
+        prismaMock.report.update.mockResolvedValue({} as never);
+      });
+
+      it("starts the next entry without a confirmation", async () => {
+        const response = await POST(importRequest({}));
+        expect(response.status).toBe(200);
+      });
+
+      it("starts the first import into an empty database", async () => {
+        prismaMock.voterRecord.findFirst.mockResolvedValue(null);
+        const response = await POST(importRequest({ recordEntryNumber: 1 }));
+        expect(response.status).toBe(200);
+      });
+
+      it.each([
+        ["entry number", { recordEntryNumber: 1 }],
+        ["year", { year: year - 1, recordEntryNumber: 9 }],
+      ])(
+        "refuses an older %s, whatever is confirmed, and sends no job",
+        async (_name, version) => {
+          const response = await POST(
+            importRequest({
+              ...version,
+              confirmedWarnings: ["sameEntry", "skipsEntry", "futureYear"],
+            }),
+          );
+
+          expect(response.status).toBe(409);
+          const body = await parseJsonResponse<ErrorResponseBody>(response);
+          expect(body.error).toContain(`the latest import, ${year} entry 2`);
+          expect(prismaMock.report.create).not.toHaveBeenCalled();
+          expect(globalThis.fetch).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each([
+        ["the same version", { recordEntryNumber: 2 }, "sameEntry"],
+        ["a skipped entry", { recordEntryNumber: 4 }, "skipsEntry"],
+        [
+          "a future year",
+          { year: year + 1, recordEntryNumber: 1 },
+          "futureYear",
+        ],
+      ])(
+        "needs a confirmation for %s",
+        async (_name, version, code: string) => {
+          const refused = await POST(
+            importRequest({
+              ...version,
+              // Confirming something else doesn't count.
+              confirmedWarnings: ["sameEntry", "skipsEntry", "futureYear"].filter(
+                (other) => other !== code,
+              ),
+            }),
+          );
+          expect(refused.status).toBe(409);
+          expect(await refused.json()).toMatchObject({
+            unconfirmedWarnings: [code],
+          });
+          expect(globalThis.fetch).not.toHaveBeenCalled();
+
+          const allowed = await POST(
+            importRequest({ ...version, confirmedWarnings: [code] }),
+          );
+          expect(allowed.status).toBe(200);
+          // The worker checks the version again, so the job carries the confirmation.
+          const [, init] = getMockCallArgs(globalThis.fetch as jest.Mock);
+          const job: unknown = JSON.parse(
+            gunzipSync((init as { body: Uint8Array }).body).toString(),
+          );
+          expect(job).toMatchObject({ confirmedWarnings: [code] });
+        },
+      );
+    });
+
+    describe("which privilege may request each report type", () => {
+      const scoped = {
+        name: "Report",
+        format: "pdf",
+        scope: "jurisdiction",
+        cityTown: "PENFIELD",
+      };
+      const file = { name: "Report", format: "xlsx" };
+      // Bodies the schema accepts, so a refusal can only come from the privilege check.
+      const CASES: Record<
+        GenerateReportData["type"],
+        { adminOnly: boolean; body: Record<string, unknown> }
+      > = {
+        voterImport: {
+          adminOnly: true,
+          body: {
+            format: "txt",
+            fileKey: "voter-file-uploads/1-voters.txt",
+            fileName: "voters.txt",
+            year: new Date().getFullYear(),
+            recordEntryNumber: 1,
+          },
+        },
+        absenteeReport: {
+          adminOnly: true,
+          body: { ...file, csvFileKey: "csv-uploads/1-data.csv" },
+        },
+        voterList: { adminOnly: true, body: { ...file, searchQuery: [] } },
+        ldCommittees: { adminOnly: true, body: file },
+        designatedPetition: {
+          adminOnly: true,
+          body: {
+            format: "pdf",
+            payload: {
+              candidates: [
+                { name: "Cand One", office: "Chair", address: "1 Main St" },
+              ],
+              vacancyAppointments: [{ name: "Vac One", address: "2 Main St" }],
+              party: "DEM",
+              electionDate: "06/23/2026",
+              numPages: 1,
+            },
+          },
+        },
+        petitionOutcomesReport: { adminOnly: true, body: scoped },
+        committeeRoster: { adminOnly: false, body: scoped },
+        signInSheet: { adminOnly: false, body: scoped },
+        designationWeightSummary: { adminOnly: false, body: scoped },
+        vacancyReport: { adminOnly: false, body: scoped },
+        changesReport: {
+          adminOnly: false,
+          body: { ...scoped, dateFrom: "2026-01-01", dateTo: "2026-02-01" },
+        },
+      };
+      const ADMINS: PrivilegeLevel[] = [
+        PrivilegeLevel.Admin,
+        PrivilegeLevel.Developer,
+      ];
+      const table = Object.entries(CASES).flatMap(([type, reportCase]) =>
+        Object.values(PrivilegeLevel).map((level) => ({
+          type,
+          level,
+          body: reportCase.body,
+          // A RequestAccess user has no jurisdiction, so scoped types refuse them too.
+          status:
+            ADMINS.includes(level) ||
+            (level === PrivilegeLevel.Leader && !reportCase.adminOnly)
+              ? 200
+              : 403,
+        })),
+      );
+
+      it.each(table)(
+        "$type for $level: $status",
+        async ({ type, level, body, status }) => {
+          mockAuthSession(
+            createMockSession({ user: { id: "user-1", privilegeLevel: level } }),
+          );
+          mockRealPrivilegeHierarchy();
+          prismaMock.userJurisdiction.findMany.mockResolvedValue(
+            level === PrivilegeLevel.Leader
+              ? [jurisdictionRow("PENFIELD", null)]
+              : [],
+          );
+          prismaMock.voterRecord.findFirst.mockResolvedValue(null);
+          prismaMock.report.create.mockResolvedValue({
+            id: MOCK_REPORT_ID,
+          } as never);
+          prismaMock.report.update.mockResolvedValue({} as never);
+
+          const response = await POST(createMockRequest({ type, ...body }));
+
+          expect(response.status).toBe(status);
+          expect(globalThis.fetch).toHaveBeenCalledTimes(
+            status === 200 ? 1 : 0,
+          );
+        },
+      );
     });
 
     it("should return 403 when Leader requests countywide vacancy report", async () => {
