@@ -253,6 +253,36 @@ describe("ReportsHub rows", () => {
     );
   });
 
+  it.each([
+    ["repeats voters we have and updates none", 5, 0, true],
+    ["updates some", 5, 1, false],
+    ["creates every voter in the file", 10, 0, false],
+  ])(
+    "marks an import that %s",
+    (_name, recordsCreated, recordsUpdated, marked) => {
+      const imports = hubData({
+        reports: [
+          report({
+            reportType: "VoterImport",
+            fileType: null,
+            hasFile: false,
+            importStats: {
+              recordsProcessed: 10,
+              recordsCreated,
+              recordsUpdated,
+              dropdownsUpdated: true,
+            },
+          }),
+        ],
+      });
+      render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={imports} />));
+
+      expect(screen.queryAllByText("No voters updated")).toHaveLength(
+        marked ? 1 : 0,
+      );
+    },
+  );
+
   it("marks PDFs blue, spreadsheets green and other files gray", () => {
     render(
       withPrivilege(

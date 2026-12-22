@@ -24,6 +24,7 @@ import {
   prismaMock,
 } from "../utils/mocks";
 import { hasPrivilegeFor } from "~/lib/utils";
+import { instantYear } from "~/lib/dateUtils";
 import { gunzipSync } from "node:zlib";
 
 const MOCK_REPORT_ID = "cltestreportid123456789";
@@ -180,6 +181,109 @@ describe("/api/generateReport", () => {
         reportId: MOCK_REPORT_ID,
         jobsAhead: 0,
       });
+    });
+
+    describe("voterImport version check", () => {
+      const year = instantYear(new Date());
+      const importRequest = (overrides: Record<string, unknown>) =>
+        createMockRequest({
+          type: "voterImport",
+          name: "Import",
+          format: "txt",
+          fileKey: "imports/file.txt",
+          fileName: "file.txt",
+          year,
+          recordEntryNumber: 3,
+          ...overrides,
+        });
+
+      beforeEach(() => {
+        mockAuthSession(
+          createMockSession({
+            user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
+          }),
+        );
+        mockHasPrivilege(true);
+        prismaMock.voterRecord.findFirst.mockResolvedValue({
+          latestRecordEntryYear: year,
+          latestRecordEntryNumber: 2,
+        } as never);
+        prismaMock.report.create.mockResolvedValue({
+          id: MOCK_REPORT_ID,
+        } as never);
+        prismaMock.report.update.mockResolvedValue({} as never);
+      });
+
+      it("starts the next entry without a confirmation", async () => {
+        const response = await POST(importRequest({}));
+        expect(response.status).toBe(200);
+      });
+
+      it("starts the first import into an empty database", async () => {
+        prismaMock.voterRecord.findFirst.mockResolvedValue(null);
+        const response = await POST(importRequest({ recordEntryNumber: 1 }));
+        expect(response.status).toBe(200);
+      });
+
+      it.each([
+        ["entry number", { recordEntryNumber: 1 }],
+        ["year", { year: year - 1, recordEntryNumber: 9 }],
+      ])(
+        "refuses an older %s, whatever is confirmed, and sends no job",
+        async (_name, version) => {
+          const response = await POST(
+            importRequest({
+              ...version,
+              confirmedWarnings: ["sameEntry", "skipsEntry", "futureYear"],
+            }),
+          );
+
+          expect(response.status).toBe(409);
+          const body = await parseJsonResponse<ErrorResponseBody>(response);
+          expect(body.error).toContain(`the latest import, ${year} entry 2`);
+          expect(prismaMock.report.create).not.toHaveBeenCalled();
+          expect(globalThis.fetch).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each([
+        ["the same version", { recordEntryNumber: 2 }, "sameEntry"],
+        ["a skipped entry", { recordEntryNumber: 4 }, "skipsEntry"],
+        [
+          "a future year",
+          { year: year + 1, recordEntryNumber: 1 },
+          "futureYear",
+        ],
+      ])(
+        "needs a confirmation for %s",
+        async (_name, version, code: string) => {
+          const refused = await POST(
+            importRequest({
+              ...version,
+              // Confirming something else doesn't count.
+              confirmedWarnings: ["sameEntry", "skipsEntry", "futureYear"].filter(
+                (other) => other !== code,
+              ),
+            }),
+          );
+          expect(refused.status).toBe(409);
+          expect(await refused.json()).toMatchObject({
+            unconfirmedWarnings: [code],
+          });
+          expect(globalThis.fetch).not.toHaveBeenCalled();
+
+          const allowed = await POST(
+            importRequest({ ...version, confirmedWarnings: [code] }),
+          );
+          expect(allowed.status).toBe(200);
+          // The worker checks the version again, so the job carries the confirmation.
+          const [, init] = getMockCallArgs(globalThis.fetch as jest.Mock);
+          const job: unknown = JSON.parse(
+            gunzipSync((init as { body: Uint8Array }).body).toString(),
+          );
+          expect(job).toMatchObject({ confirmedWarnings: [code] });
+        },
+      );
     });
 
     it("should return 403 when Leader requests countywide vacancy report", async () => {

@@ -8,6 +8,7 @@ import {
   STRING_FIELDS,
 } from '../constants';
 import { voterImportJobDataSchema } from '../voterImport';
+import { importVersionWarningCodeSchema } from '../voterImportVersion';
 
 // Discriminated union schemas for each field type
 const numberFieldSchema = z.object({
@@ -249,6 +250,8 @@ const voterImportReportSchema = z.object({
     .number()
     .int()
     .min(1, 'Record entry number must be at least 1'),
+  // The version warnings the user confirmed (see checkImportVersion).
+  confirmedWarnings: z.array(importVersionWarningCodeSchema).optional(),
 });
 
 // Internal worker job schema (2.8). Not exposed in generateReportSchema.
