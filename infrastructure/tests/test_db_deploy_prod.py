@@ -67,6 +67,7 @@ class DbDeployProdTests(unittest.TestCase):
             **os.environ,
             "PATH": f"{self.stub}{os.pathsep}{os.environ['PATH']}",
             "STUB": str(self.stub),
+            "DEBUG": "*",  # The script must turn Prisma's debug output off.
             "GIT_CONFIG_GLOBAL": os.devnull,
             **{f"GIT_{who}_{key}": "test@example.invalid"
                for who in ("AUTHOR", "COMMITTER") for key in ("NAME", "EMAIL")},
@@ -188,6 +189,11 @@ class DbDeployProdTests(unittest.TestCase):
         self.assert_stopped(self.run_script("prod"), "pooled Neon host")
         self.assertEqual(self.keychain_reads(), ["vft-prod-db-host"])
 
+    def test_url_in_the_host_item_is_not_printed(self):
+        (self.stub / "vft-prod-db-host").write_text(f"postgresql://u:{ENCODED_PASSWORD}@example.invalid/neondb\n")
+        self.assert_stopped(self.run_script("prod"), "must be a host name only")
+        self.assertEqual(self.keychain_reads(), ["vft-prod-db-host"])
+
     def test_checkout_missing_a_migration_from_main(self):
         self.add_migration("20260102000000_second", "SELECT 1;")
         self.git("push", "-q", "origin", "main")
@@ -201,13 +207,30 @@ class DbDeployProdTests(unittest.TestCase):
         self.assert_stopped(self.run_script("prod"), "Uncommitted changes")
         self.assertEqual(self.keychain_reads(), [])
 
+    def test_pending_folder_that_git_status_does_not_show(self):
+        (self.migrations / "20260102000000_empty").mkdir()
+        self.assert_stopped(self.run_script("prod"), "Not committed, so remove or commit them first:\n20260102000000_empty")
+
+    def test_migration_written_while_the_prompt_was_open(self):
+        def write():
+            (self.migrations / "20260102000000_late").mkdir()
+            (self.migrations / "20260102000000_late/migration.sql").write_text("CREATE TABLE late (id int);\n")
+        self.assert_stopped(self.run_script("prod", before_answer=write), "Uncommitted changes")
+        self.assertFalse(self.table_exists("first"))
+        self.assertFalse(self.table_exists("late"))
+
+    def test_escape_sequences_in_sql_are_not_printed(self):
+        self.add_migration("20260102000000_hidden", "SELECT 1; -- \x1b[8mhidden")
+        output = self.run_script("no")[1]
+        self.assertIn("SELECT 1; -- \ufffd[8mhidden", output)
+
     def test_checkout_changed_while_the_prompt_was_open(self):
         def switch():
             self.add_migration("20260102000000_second", "CREATE TABLE second (id int);")
         self.assert_stopped(self.run_script("prod", before_answer=switch), "checkout changed")
         self.assertFalse(self.table_exists("first"))
 
-    def test_connection_failure_is_not_taken_for_pending(self):
+    def test_wrong_password_stops_before_the_prompt(self):
         (self.stub / "vft-prod-db").write_text("wrong\n")
         code, output = self.run_script("prod")
         self.assertEqual(code, 1)
