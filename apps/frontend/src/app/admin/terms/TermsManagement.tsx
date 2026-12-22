@@ -38,6 +38,7 @@ type CommitteeTermApi = {
   endDate: string;
   isActive: boolean;
   createdAt: string;
+  boundaryFile: string | null;
 };
 
 type TermFieldsPayload = {
