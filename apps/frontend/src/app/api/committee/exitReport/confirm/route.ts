@@ -21,7 +21,7 @@ import { PrivilegeLevel } from "@prisma/client";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { readJson } from "~/app/api/lib/routeErrors";
 import { ACTIVE_MEMBERSHIP_STATUS } from "~/app/api/lib/committeeValidation";
@@ -39,7 +39,7 @@ import { confirmExitReportSchema } from "~/lib/validations/committee";
 
 async function confirmExitReportHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   const { membershipId, exitReportedAt, note } = await readJson(
     req,
@@ -86,10 +86,7 @@ async function confirmExitReportHandler(
   // (SRS §6.5); those can only be rejected.
   const recorded = reportedExit(membership);
   if (recorded.kind === "incomplete") {
-    return NextResponse.json(
-      { error: recorded.message },
-      { status: 422 },
-    );
+    return NextResponse.json({ error: recorded.message }, { status: 422 });
   }
   const { exit, afterValue } = recorded;
 
@@ -99,20 +96,18 @@ async function confirmExitReportHandler(
     });
     if (result.kind !== "written") return "changed" as const;
 
-    await logAuditEventOrThrow(
-      userId,
-      userRole,
-      exit.status === "RESIGNED" ? "MEMBER_RESIGNED" : "MEMBER_REMOVED",
-      "CommitteeMembership",
-      membershipId,
-      {
+    await logAuditEventOrThrow(tx, {
+      actor: { userId, userRole },
+      action: exit.status === "RESIGNED" ? "MEMBER_RESIGNED" : "MEMBER_REMOVED",
+      entity: { type: "CommitteeMembership", id: membershipId },
+      before: {
         status: ACTIVE_MEMBERSHIP_STATUS,
         ...(membership.seatNumber != null
           ? { seatNumber: membership.seatNumber }
           : {}),
       },
-      afterValue,
-      mergeAuditMetadata(
+      after: afterValue,
+      metadata: mergeAuditMetadata(
         {
           source: "exit_report",
           reportedById: membership.exitReportedById,
@@ -126,8 +121,7 @@ async function confirmExitReportHandler(
           seatNumber: membership.seatNumber,
         }),
       ),
-      tx,
-    );
+    });
     return "confirmed" as const;
   });
 

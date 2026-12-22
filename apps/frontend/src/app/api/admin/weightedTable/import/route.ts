@@ -22,7 +22,7 @@ import {
   parseXlsxUpload,
 } from "~/lib/lted/xlsxUpload";
 import type { NextRequest } from "next/server";
-import type { SessionWithUser } from "~/app/api/lib/withPrivilege";
+import type { PrivilegedSession } from "~/app/api/lib/withPrivilege";
 
 export const maxDuration = 60;
 
@@ -68,7 +68,7 @@ function districtKey(legDistrict: number, electionDistrict: number): string {
   return `${legDistrict}|${electionDistrict}`;
 }
 
-async function importHandler(req: NextRequest, session: SessionWithUser) {
+async function importHandler(req: NextRequest, session: PrivilegedSession) {
   const formData = await req.formData();
   const file = formData.get("weightedTable");
   // TODO: The `ltedMatrix` param is never sent by the single-file XlsxUploadCard
@@ -207,7 +207,11 @@ async function importHandler(req: NextRequest, session: SessionWithUser) {
   }
 
   const uniqueDistricts = Array.from(
-    new Set(weightedRows.map((row) => districtKey(row.legDistrict, row.electionDistrict))),
+    new Set(
+      weightedRows.map((row) =>
+        districtKey(row.legDistrict, row.electionDistrict),
+      ),
+    ),
   ).map((key) => {
     const [legDistrict, electionDistrict] = key
       .split("|")
@@ -287,7 +291,8 @@ async function importHandler(req: NextRequest, session: SessionWithUser) {
         const mappedCity = uniqueCrosswalkCityByDistrict.get(key);
         if (mappedCity) {
           const candidate = districtCommittees.find(
-            (committee) => committee.cityTown.trim().toUpperCase() === mappedCity,
+            (committee) =>
+              committee.cityTown.trim().toUpperCase() === mappedCity,
           );
           committeeIdToUpdate = candidate?.id ?? null;
         }
@@ -353,14 +358,12 @@ async function importHandler(req: NextRequest, session: SessionWithUser) {
 
   // Fail-open, like the crosswalk import: weights are reference data re-imported
   // from the county file, not membership state.
-  await logAuditEvent(
-    session.user.id,
-    session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-    "WEIGHTED_TABLE_IMPORTED",
-    "CommitteeList",
-    `import-${Date.now()}`,
-    null,
-    {
+  await logAuditEvent(prisma, {
+    actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+    action: "WEIGHTED_TABLE_IMPORTED",
+    entity: { type: "CommitteeList", id: `import-${Date.now()}` },
+    before: null,
+    after: {
       rowsProcessed: rows.length,
       matched,
       committeesUpdated,
@@ -368,12 +371,12 @@ async function importHandler(req: NextRequest, session: SessionWithUser) {
       skippedNoCommittee,
       skippedAmbiguous,
     },
-    {
+    metadata: {
       importType: "weightedTable",
       termId: activeTermId,
       usedLtedMatrix: isUploadFile(matrixFile),
     },
-  );
+  });
 
   return NextResponse.json(
     {

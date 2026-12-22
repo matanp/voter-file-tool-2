@@ -1,5 +1,4 @@
 import { type AuditAction, Prisma, type PrivilegeLevel } from "@prisma/client";
-import prisma from "./prisma";
 
 export const SYSTEM_USER_ID = "system";
 type AuditLogClient = {
@@ -15,30 +14,33 @@ type AuditLogManyClient = {
 
 type AuditMetadata = Record<string, unknown> | Prisma.InputJsonValue;
 
-/** One audit row, before it is shaped for the AuditLog table. */
-export type AuditEvent = {
+/** Who did it: the user id and their actual (session) privilege, never an acting or assumed role. */
+export type AuditActor = {
   userId: string;
   userRole: PrivilegeLevel;
+};
+
+/** What was changed: the table-level entity type and its id. */
+export type AuditEntity = {
+  type: string;
+  id: string;
+};
+
+/** One audit row, before it is shaped for the AuditLog table. */
+export type AuditEvent = {
+  actor: AuditActor;
   action: AuditAction;
-  entityType: string;
-  entityId: string;
+  entity: AuditEntity;
   before?: Record<string, unknown> | null;
   after?: Record<string, unknown> | null;
   metadata?: AuditMetadata;
 };
 
-type WriteAuditEventParams = AuditEvent & {
-  client?: AuditLogClient;
-  throwOnError?: boolean;
-};
-
 /** Shapes an event as an AuditLog row. Shared by the single and batch writers so they can't drift. */
 function buildAuditLogRow({
-  userId,
-  userRole,
+  actor,
   action,
-  entityType,
-  entityId,
+  entity,
   before,
   after,
   metadata,
@@ -53,27 +55,27 @@ function buildAuditLogRow({
       : (after as unknown as Prisma.InputJsonValue);
   const metadataValue = metadata as Prisma.InputJsonValue | undefined;
   return {
-    userId,
-    userRole,
+    userId: actor.userId,
+    userRole: actor.userRole,
     action,
-    entityType,
-    entityId,
+    entityType: entity.type,
+    entityId: entity.id,
     beforeValue,
     afterValue,
     metadata: metadataValue,
   };
 }
 
-async function writeAuditEvent({
-  client = prisma,
-  throwOnError = false,
-  ...event
-}: WriteAuditEventParams): Promise<void> {
+async function writeAuditEvent(
+  client: AuditLogClient,
+  event: AuditEvent,
+  throwOnError: boolean,
+): Promise<void> {
   try {
     await client.auditLog.create({ data: buildAuditLogRow(event) });
   } catch (error) {
     console.error(
-      `Failed to log audit event: action=${event.action}, entityType=${event.entityType}, entityId=${event.entityId}`,
+      `Failed to log audit event: action=${event.action}, entityType=${event.entity.type}, entityId=${event.entity.id}`,
       error,
     );
     if (throwOnError) {
@@ -82,56 +84,28 @@ async function writeAuditEvent({
   }
 }
 
-/** Best-effort audit for non-compliance-critical events (reference/config data, diagnostics). */
+/**
+ * Best-effort audit for non-compliance-critical events (reference/config data, diagnostics).
+ * Call it with `prisma`, after the change has committed. Never pass a transaction client: a failed
+ * insert aborts the transaction, and this function hides the error, so the caller would report
+ * success for a change that was rolled back. Inside a transaction, use `logAuditEventOrThrow`.
+ */
 export async function logAuditEvent(
-  userId: string,
-  userRole: PrivilegeLevel,
-  action: AuditAction,
-  entityType: string,
-  entityId: string,
-  before?: Record<string, unknown> | null,
-  after?: Record<string, unknown> | null,
-  metadata?: AuditMetadata,
-  client: AuditLogClient = prisma,
+  client: AuditLogClient,
+  event: AuditEvent,
 ): Promise<void> {
-  await writeAuditEvent({
-    userId,
-    userRole,
-    action,
-    entityType,
-    entityId,
-    before,
-    after,
-    metadata,
-    client,
-    throwOnError: false,
-  });
+  await writeAuditEvent(client, event, false);
 }
 
-/** Fail-closed audit for compliance-critical durable state changes (membership, petitions, etc.). */
+/**
+ * Fail-closed audit for compliance-critical durable state changes (membership, petitions, etc.).
+ * Pass the `$transaction` client that wrote the domain rows, so a failed audit insert rolls them back.
+ */
 export async function logAuditEventOrThrow(
-  userId: string,
-  userRole: PrivilegeLevel,
-  action: AuditAction,
-  entityType: string,
-  entityId: string,
-  before?: Record<string, unknown> | null,
-  after?: Record<string, unknown> | null,
-  metadata?: AuditMetadata,
-  client: AuditLogClient = prisma,
+  client: AuditLogClient,
+  event: AuditEvent,
 ): Promise<void> {
-  await writeAuditEvent({
-    userId,
-    userRole,
-    action,
-    entityType,
-    entityId,
-    before,
-    after,
-    metadata,
-    client,
-    throwOnError: true,
-  });
+  await writeAuditEvent(client, event, true);
 }
 
 /**
@@ -139,8 +113,8 @@ export async function logAuditEventOrThrow(
  * would otherwise be one round trip per row. Same row shape as logAuditEventOrThrow.
  */
 export async function logAuditEventsOrThrow(
+  client: AuditLogManyClient,
   events: AuditEvent[],
-  client: AuditLogManyClient = prisma,
 ): Promise<void> {
   if (events.length === 0) return;
   try {

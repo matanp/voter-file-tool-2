@@ -338,12 +338,11 @@ async function resolvePendingFlagsOfEndedMembership(
   }
 
   await logAuditEventsOrThrow(
+    tx,
     resolved.map((flag) => ({
-      userId: SYSTEM_USER_ID,
-      userRole: PrivilegeLevel.Developer,
+      actor: { userId: SYSTEM_USER_ID, userRole: PrivilegeLevel.Developer },
       action: "DISCREPANCY_RESOLVED" as const,
-      entityType: "EligibilityFlag",
-      entityId: flag.id,
+      entity: { type: "EligibilityFlag", id: flag.id },
       before: { status: "PENDING", reason: flag.reason },
       after: { status: "RESOLVED_BY_RESCAN", reason: flag.reason },
       metadata: {
@@ -358,7 +357,6 @@ async function resolvePendingFlagsOfEndedMembership(
         membershipStatus: membership.status,
       },
     })),
-    tx,
   );
 }
 
@@ -714,15 +712,13 @@ export async function rejectExitReport(
   if (!(await clearRejectedExitReport(tx, row.id, row.exitReportedAt))) {
     return false;
   }
-  await logAuditEventOrThrow(
-    actor.userId,
-    actor.userRole,
-    "MEMBER_EXIT_REPORT_REJECTED",
-    "CommitteeMembership",
-    row.id,
-    pendingExitReportAuditValue(row),
-    { status: ACTIVE_MEMBERSHIP_STATUS },
-    mergeAuditMetadata(
+  await logAuditEventOrThrow(tx, {
+    actor: actor,
+    action: "MEMBER_EXIT_REPORT_REJECTED",
+    entity: { type: "CommitteeMembership", id: row.id },
+    before: pendingExitReportAuditValue(row),
+    after: { status: ACTIVE_MEMBERSHIP_STATUS },
+    metadata: mergeAuditMetadata(
       {
         ...metadata,
         reportedById: row.exitReportedById,
@@ -730,8 +726,7 @@ export async function rejectExitReport(
       },
       subject,
     ),
-    tx,
-  );
+  });
   return true;
 }
 

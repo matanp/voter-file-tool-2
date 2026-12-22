@@ -303,20 +303,19 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
           seatNumber,
         }),
       );
-      await logAuditEventOrThrow(
-        userId,
-        userRole,
-        "MEMBER_ACTIVATED",
-        "CommitteeMembership",
-        activation.membership.id,
-        existingMembership ? { status: existingMembership.status } : null,
-        { status: ACTIVE_MEMBERSHIP_STATUS, seatNumber },
-        {
+      await logAuditEventOrThrow(tx, {
+        actor: { userId, userRole },
+        action: "MEMBER_ACTIVATED",
+        entity: { type: "CommitteeMembership", id: activation.membership.id },
+        before: existingMembership
+          ? { status: existingMembership.status }
+          : null,
+        after: { status: ACTIVE_MEMBERSHIP_STATUS, seatNumber },
+        metadata: {
           ...auditMetadataWithSubject,
           ...seatActivationAuditMetadata(activation),
         },
-        tx,
-      );
+      });
 
       return { kind: "added", warnings: eligibilityWarnings } as const;
     })

@@ -90,13 +90,13 @@ describe("auditUtils entity type labels", () => {
    * Every entityType any code path writes to `AuditLog.entityType`.
    *
    * This list is maintained by hand, so it only catches drift if you update it —
-   * re-derive it whenever you add audit logging. Note that `entityType` is the 4th
-   * *positional* argument to the helpers, and that some writes bypass the helpers
+   * re-derive it whenever you add audit logging. The helpers take it as
+   * `entity: { type }`, and some writes bypass the helpers
    * entirely (`packages/shared-prisma/src/boeEligibilityFlagging.ts` calls
    * `db.auditLog.create` directly), so the search has to cover both:
    *
    *   grep -rn --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=dist -A8 \
-   *     -E 'logAuditEvent\(|logAuditEventOrThrow\(|auditLog\.create\(' apps packages
+   *     -E 'logAuditEvent\(|logAuditEvents?OrThrow\(|auditLog\.create\(' apps packages
    */
   const LOGGED_ENTITY_TYPES = [
     "CommitteeList",

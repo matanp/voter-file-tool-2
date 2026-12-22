@@ -7,7 +7,7 @@ import {
 } from "@prisma/client";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { readJson } from "~/app/api/lib/routeErrors";
 import { reviewEligibilityFlagSchema } from "~/lib/validations/eligibilityFlags";
@@ -78,7 +78,7 @@ function mapFlagReasonToRemoval(
 
 async function reviewEligibilityFlagHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const context = contextArgs[0] as RouteContext | undefined;
@@ -90,7 +90,7 @@ async function reviewEligibilityFlagHandler(
 
   const { decision, notes } = await readJson(req, reviewEligibilityFlagSchema);
   const userId = session.user.id;
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
 
   const result = await prisma.$transaction(async (tx) => {
     const flag = await tx.eligibilityFlag.findUnique({
@@ -156,21 +156,19 @@ async function reviewEligibilityFlagHandler(
         },
       });
 
-      await logAuditEventOrThrow(
-        userId,
-        userRole,
-        "DISCREPANCY_RESOLVED",
-        "EligibilityFlag",
-        flag.id,
-        {
+      await logAuditEventOrThrow(tx, {
+        actor: { userId, userRole },
+        action: "DISCREPANCY_RESOLVED",
+        entity: { type: "EligibilityFlag", id: flag.id },
+        before: {
           status: "PENDING",
           reason: flag.reason,
         },
-        {
+        after: {
           status: "DISMISSED",
           reason: flag.reason,
         },
-        {
+        metadata: {
           source: "boe_flagging",
           decision: "dismiss",
           actorType: "reviewer",
@@ -179,8 +177,7 @@ async function reviewEligibilityFlagHandler(
           reason: flag.reason,
           ...(notes?.trim() ? { notes: notes.trim() } : {}),
         },
-        tx,
-      );
+      });
 
       return {
         kind: "dismissed" as const,
@@ -226,24 +223,22 @@ async function reviewEligibilityFlagHandler(
       return { kind: "membershipChanged" as const };
     }
 
-    await logAuditEventOrThrow(
-      userId,
-      userRole,
-      "MEMBER_REMOVED",
-      "CommitteeMembership",
-      flag.membership.id,
-      {
+    await logAuditEventOrThrow(tx, {
+      actor: { userId, userRole },
+      action: "MEMBER_REMOVED",
+      entity: { type: "CommitteeMembership", id: flag.membership.id },
+      before: {
         status: ACTIVE_MEMBERSHIP_STATUS,
         ...(flag.membership.seatNumber != null
           ? { seatNumber: flag.membership.seatNumber }
           : {}),
       },
-      {
+      after: {
         status: "REMOVED",
         removalReason,
         ...(removalNotes ? { removalNotes } : {}),
       },
-      mergeAuditMetadata(
+      metadata: mergeAuditMetadata(
         {
           source: "boe_flagging",
           decision: "confirm",
@@ -255,8 +250,7 @@ async function reviewEligibilityFlagHandler(
         },
         membershipSubject,
       ),
-      tx,
-    );
+    });
 
     await tx.eligibilityFlag.update({
       where: { id: flag.id },
@@ -268,21 +262,19 @@ async function reviewEligibilityFlagHandler(
       },
     });
 
-    await logAuditEventOrThrow(
-      userId,
-      userRole,
-      "DISCREPANCY_RESOLVED",
-      "EligibilityFlag",
-      flag.id,
-      {
+    await logAuditEventOrThrow(tx, {
+      actor: { userId, userRole },
+      action: "DISCREPANCY_RESOLVED",
+      entity: { type: "EligibilityFlag", id: flag.id },
+      before: {
         status: "PENDING",
         reason: flag.reason,
       },
-      {
+      after: {
         status: "CONFIRMED",
         reason: flag.reason,
       },
-      {
+      metadata: {
         source: "boe_flagging",
         decision: "confirm",
         actorType: "reviewer",
@@ -291,8 +283,7 @@ async function reviewEligibilityFlagHandler(
         reason: flag.reason,
         ...(notes?.trim() ? { notes: notes.trim() } : {}),
       },
-      tx,
-    );
+    });
 
     return {
       kind: "confirmed" as const,
@@ -301,7 +292,10 @@ async function reviewEligibilityFlagHandler(
   });
 
   if (result.kind === "notFound") {
-    return NextResponse.json({ error: "Eligibility flag not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Eligibility flag not found" },
+      { status: 404 },
+    );
   }
 
   if (result.kind === "notPending") {

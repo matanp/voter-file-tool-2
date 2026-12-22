@@ -21,7 +21,7 @@ import prisma from "~/lib/prisma";
 import { memberNameWhere } from "~/app/api/lib/memberNameWhere";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   buildJurisdictionWhere,
@@ -47,7 +47,7 @@ const SEARCHABLE_STATUSES = [
   MembershipStatus.CONFIRMED,
 ];
 
-async function searchMembers(req: NextRequest, session: SessionWithUser) {
+async function searchMembers(req: NextRequest, session: PrivilegedSession) {
   const parsed = memberSearchQuerySchema.safeParse({
     q: req.nextUrl.searchParams.get("q") ?? undefined,
   });

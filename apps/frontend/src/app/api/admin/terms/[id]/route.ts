@@ -8,7 +8,7 @@ import {
 import { updateTermSchema } from "@voter-file-tool/shared-validators";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   HttpError,
@@ -40,7 +40,7 @@ async function readTermId(
 /** Set a term as the active term. Deactivates all others. */
 async function setActiveHandler(
   _req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const route = await readTermId(contextArgs);
@@ -49,7 +49,7 @@ async function setActiveHandler(
   }
   const { id } = route;
 
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
 
   const activated = await prisma.$transaction(async (tx) => {
     const term = await tx.committeeTerm.findUnique({
@@ -75,17 +75,14 @@ async function setActiveHandler(
 
     // Fail closed: the active term drives every committee read, so roll the
     // activation back if the audit row cannot be written.
-    await logAuditEventOrThrow(
-      session.user.id,
-      userRole,
-      AuditAction.TERM_UPDATED,
-      "CommitteeTerm",
-      id,
-      { isActive: term.isActive, label: term.label },
-      { isActive: true, label: term.label },
-      { previousActiveTermId: previousActive?.id ?? null },
-      tx,
-    );
+    await logAuditEventOrThrow(tx, {
+      actor: { userId: session.user.id, userRole },
+      action: AuditAction.TERM_UPDATED,
+      entity: { type: "CommitteeTerm", id },
+      before: { isActive: term.isActive, label: term.label },
+      after: { isActive: true, label: term.label },
+      metadata: { previousActiveTermId: previousActive?.id ?? null },
+    });
 
     return true;
   });
@@ -100,7 +97,7 @@ async function setActiveHandler(
 /** Updates a term's label and calendar dates. Does not change isActive. */
 async function updateTermHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const route = await readTermId(contextArgs);
@@ -115,7 +112,7 @@ async function updateTermHandler(
     return NextResponse.json({ error: dates.error }, { status: 400 });
   }
 
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
 
   type UpdateOutcome =
     | { status: "not_found" }
@@ -149,25 +146,21 @@ async function updateTermHandler(
       });
 
       // Fail closed: roll the edit back if the audit row cannot be written.
-      await logAuditEventOrThrow(
-        session.user.id,
-        userRole,
-        AuditAction.TERM_UPDATED,
-        "CommitteeTerm",
-        id,
-        {
+      await logAuditEventOrThrow(tx, {
+        actor: { userId: session.user.id, userRole },
+        action: AuditAction.TERM_UPDATED,
+        entity: { type: "CommitteeTerm", id },
+        before: {
           label: term.label,
           startDate: term.startDate.toISOString(),
           endDate: term.endDate.toISOString(),
         },
-        {
+        after: {
           label: updated.label,
           startDate: updated.startDate.toISOString(),
           endDate: updated.endDate.toISOString(),
         },
-        undefined,
-        tx,
-      );
+      });
 
       return { status: "updated", term: updated };
     })
