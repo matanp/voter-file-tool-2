@@ -83,6 +83,22 @@ export async function readJson<Output>(
   return schema.parse(body);
 }
 
+/**
+ * True for a schema failure from any copy of zod. The built app has two: the
+ * frontend imports zod's ESM build, and `shared-validators` (CommonJS) requires
+ * its CJS build. A shared schema's error is therefore not an `instanceof` the
+ * `ZodError` imported here. Jest loads one copy, so tests don't show this.
+ */
+export function isZodError(error: unknown): error is ZodError {
+  return (
+    error instanceof ZodError ||
+    (error instanceof Error &&
+      error.name === "ZodError" &&
+      "issues" in error &&
+      Array.isArray(error.issues))
+  );
+}
+
 /** The Prisma error code (such as "P2002"), or null for any other error. */
 export function prismaErrorCode(error: unknown): string | null {
   if (error instanceof Prisma.PrismaClientKnownRequestError) return error.code;
@@ -105,7 +121,7 @@ export function routeErrorResponse(
   if (error instanceof HttpError) {
     return errorJson(error.status, error.message, error.extra);
   }
-  if (error instanceof ZodError) {
+  if (isZodError(error)) {
     return validationErrorJson(error);
   }
   if (error instanceof NoActiveTermError) {
