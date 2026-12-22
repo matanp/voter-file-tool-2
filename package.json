@@ -19,7 +19,6 @@
     "prepare": "pnpm run build:packages",
     "db:setup": "./scripts/setup-dev-db.sh",
     "db:synthetic": "pnpm --filter voter-file-tool run db:synthetic",
-    "sync-prisma": "node scripts/sync-prisma-models.js",
     "db:seed-lted-crosswalk": "pnpm --filter voter-file-tool run db:seed-lted-crosswalk",
     "terraform:apply": "terraform apply -var-file=infrastructure/terraform.tfvars",
     "terraform:recreate": "terraform apply -replace=aws_lightsail_instance.nodejs_server -var-file=infrastructure/terraform.tfvars"
