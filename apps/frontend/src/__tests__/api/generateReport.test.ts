@@ -5,7 +5,7 @@
  * 500 when session missing user.id (Gap 1), HMAC/gzip request format (Gap 2).
  */
 import { POST } from "~/app/api/generateReport/route";
-import type { ErrorResponse } from "@voter-file-tool/shared-validators";
+import type { ErrorResponse, GenerateReportData } from "@voter-file-tool/shared-validators";
 import { PrivilegeLevel, JobStatus } from "@prisma/client";
 import {
   createMockRequest,
@@ -21,6 +21,8 @@ import {
 import {
   mockAuthSession,
   mockHasPrivilege,
+  mockRealPrivilegeHierarchy,
+  jurisdictionRow,
   prismaMock,
 } from "../utils/mocks";
 import { hasPrivilegeFor } from "~/lib/utils";
@@ -158,10 +160,10 @@ describe("/api/generateReport", () => {
     it("should succeed with absenteeReport type", async () => {
       mockAuthSession(
         createMockSession({
-          user: { id: "user-1", privilegeLevel: PrivilegeLevel.RequestAccess },
+          user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
+      mockRealPrivilegeHierarchy();
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);
@@ -180,6 +182,105 @@ describe("/api/generateReport", () => {
         reportId: MOCK_REPORT_ID,
         jobsAhead: 0,
       });
+    });
+
+    describe("which privilege may request each report type", () => {
+      const scoped = {
+        name: "Report",
+        format: "pdf",
+        scope: "jurisdiction",
+        cityTown: "PENFIELD",
+      };
+      const file = { name: "Report", format: "xlsx" };
+      // Bodies the schema accepts, so a refusal can only come from the privilege check.
+      const CASES: Record<
+        GenerateReportData["type"],
+        { adminOnly: boolean; body: Record<string, unknown> }
+      > = {
+        voterImport: {
+          adminOnly: true,
+          body: {
+            format: "txt",
+            fileKey: "voter-file-uploads/1-voters.txt",
+            fileName: "voters.txt",
+            year: new Date().getFullYear(),
+            recordEntryNumber: 1,
+          },
+        },
+        absenteeReport: {
+          adminOnly: true,
+          body: { ...file, csvFileKey: "csv-uploads/1-data.csv" },
+        },
+        voterList: { adminOnly: true, body: { ...file, searchQuery: [] } },
+        ldCommittees: { adminOnly: true, body: file },
+        designatedPetition: {
+          adminOnly: true,
+          body: {
+            format: "pdf",
+            payload: {
+              candidates: [
+                { name: "Cand One", office: "Chair", address: "1 Main St" },
+              ],
+              vacancyAppointments: [{ name: "Vac One", address: "2 Main St" }],
+              party: "DEM",
+              electionDate: "06/23/2026",
+              numPages: 1,
+            },
+          },
+        },
+        petitionOutcomesReport: { adminOnly: true, body: scoped },
+        committeeRoster: { adminOnly: false, body: scoped },
+        signInSheet: { adminOnly: false, body: scoped },
+        designationWeightSummary: { adminOnly: false, body: scoped },
+        vacancyReport: { adminOnly: false, body: scoped },
+        changesReport: {
+          adminOnly: false,
+          body: { ...scoped, dateFrom: "2026-01-01", dateTo: "2026-02-01" },
+        },
+      };
+      const ADMINS: PrivilegeLevel[] = [
+        PrivilegeLevel.Admin,
+        PrivilegeLevel.Developer,
+      ];
+      const table = Object.entries(CASES).flatMap(([type, reportCase]) =>
+        Object.values(PrivilegeLevel).map((level) => ({
+          type,
+          level,
+          body: reportCase.body,
+          // A RequestAccess user has no jurisdiction, so scoped types refuse them too.
+          status:
+            ADMINS.includes(level) ||
+            (level === PrivilegeLevel.Leader && !reportCase.adminOnly)
+              ? 200
+              : 403,
+        })),
+      );
+
+      it.each(table)(
+        "$type for $level: $status",
+        async ({ type, level, body, status }) => {
+          mockAuthSession(
+            createMockSession({ user: { id: "user-1", privilegeLevel: level } }),
+          );
+          mockRealPrivilegeHierarchy();
+          prismaMock.userJurisdiction.findMany.mockResolvedValue(
+            level === PrivilegeLevel.Leader
+              ? [jurisdictionRow("PENFIELD", null)]
+              : [],
+          );
+          prismaMock.report.create.mockResolvedValue({
+            id: MOCK_REPORT_ID,
+          } as never);
+          prismaMock.report.update.mockResolvedValue({} as never);
+
+          const response = await POST(createMockRequest({ type, ...body }));
+
+          expect(response.status).toBe(status);
+          expect(globalThis.fetch).toHaveBeenCalledTimes(
+            status === 200 ? 1 : 0,
+          );
+        },
+      );
     });
 
     it("should return 403 when Leader requests countywide vacancy report", async () => {

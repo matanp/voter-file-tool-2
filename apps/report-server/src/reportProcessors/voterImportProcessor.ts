@@ -6,6 +6,10 @@ import {
   parseVoterFileFromStream,
   type ParseResult,
 } from "@voter-file-tool/voter-import-processor";
+import {
+  VOTER_FILE_UPLOAD_PREFIX,
+  isUploadKey,
+} from "@voter-file-tool/shared-validators";
 import { prisma } from "../lib/prisma";
 
 /**
@@ -22,6 +26,10 @@ export async function processVoterImport(
   console.log(`File: ${fileKey}, Year: ${year}, Entry: ${recordEntryNumber}`);
 
   try {
+    if (!isUploadKey(fileKey, VOTER_FILE_UPLOAD_PREFIX)) {
+      throw new Error("The import's file is not an uploaded voter file");
+    }
+
     // Step 1: Stream file from R2 (memory-efficient, no buffering)
     console.log("Streaming voter file from R2...");
     const stream = await streamFileFromR2(fileKey);
