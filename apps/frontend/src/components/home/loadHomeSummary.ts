@@ -52,7 +52,7 @@ export type HomeCommittees = {
    * Empty countywide: a county's top five are just its first empty EDs.
    */
   top: EdRollup[];
-  /** A Leader's committee with the most pending items, for the "N pending" link. */
+  /** A Leader's committee with the most pending items, for the "N waiting on an Admin" link. */
   mostPending: EdRollup | null;
 };
 
