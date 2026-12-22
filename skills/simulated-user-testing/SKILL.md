@@ -98,7 +98,7 @@ Run-id: `us<NN>-<model>-<d|m>[-<tag>]`, e.g. `us01-sonnet-m`, `us04-sonnet-d-ass
    prints the sign-in JS, the start URL and the filled brief.
 2. **Sign in:** run the printed JS with `javascript_tool` in the persona tab (any page on `$BASE`). Go on only on
    `ok: true`. It checks the host and `innerWidth` before signing in (if either is wrong, fix it and run the same JS
-   again), clears the last run's cookie, then checks the user and the jurisdictions.
+   again), clears the last run's cookie and browser storage, then checks the user and the jurisdictions.
 3. **Spawn** the persona with the printed brief, `{tab_id}` filled in. Wait for its notification.
 4. **Survey:** SendMessage [survey.md](survey.md)'s text block, verbatim.
 5. **Interview:** read the step log and SendMessage 4–6 questions ([§4](#4-interview)).
@@ -213,7 +213,7 @@ Never expand an abbreviation or explain a term the persona didn't: it puts your 
 ## 5. Metrics
 
 **From the transcript (the numbers of record):** `run-finish.sh` via `ust_runs.py metrics`, which also runs alone on
-any persona output file. `clicks` excludes clicks that only focus a field before `type`; usage is split at the first
+any persona output file. `clicks` excludes clicks that only focus a field before `type` (screenshots and waits between don't matter); usage is split at the first
 SendMessage into run and survey+interview; flags are text reads with no fresh screenshot (a breach of the agent's
 "go by the screen" rule) and coordinates clicked 3+ times. A tool call outside the allowlist is a compliance breach;
 one the harness rejected as unknown is an attempt (record the name).

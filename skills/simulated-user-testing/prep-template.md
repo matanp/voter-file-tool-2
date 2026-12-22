@@ -59,6 +59,13 @@ Rules:
 - **Fixture checklist**, every item answered: timestamps hang together with the story's dates (backdate as US-15's
   `state.sh` does); the target isn't conveniently first in a list a user would have to search; the base noise the
   persona will see; the brief read once for any sentence that tells the persona what to do.
+  Record which rows are the fixture in `expert.md`, and use the same ones for every run of the story.
+- **Candidate voters** (US-01) have to look right to a person who knows the county, not only pass the app's rules:
+  - passes every hard check in `apps/frontend/src/lib/eligibility.ts` for one of the Leader's EDs with an open seat
+    (registered, enrolled DEM, right AD, not already a member or submitted)
+  - lives in the committee's town: `townCode` maps to the committee's `cityTown` in
+    `apps/frontend/src/lib/lted/monroeTownCodes.ts` (Rochester is 080). `city` is only the postal city, and LD 17 also
+    covers Irondequoit (040), so a Rochester-postal voter can live out of town; a persona who knows the town stops there.
 - **Keep the walk small in context**: query with `find`, not whole-page `get_page_text`, and don't Read whole PDFs
   (check a report's file with `check.sh` instead).
 

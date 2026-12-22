@@ -5,7 +5,7 @@
 #   --prod                serve a production build (`next build`, then `next start`) from .next-ust, apart from
 #                         the .next of a `next dev` in this checkout. The build is reused while build-stamp.sh's
 #                         fingerprint matches .next-ust/ust-build.txt; otherwise it rebuilds first (~2-4 min).
-#                         A rebuild runs build:packages, which deletes and rewrites packages/*/dist and
+#                         It won't rebuild while another server is serving .next-ust. A rebuild runs build:packages, which deletes and rewrites packages/*/dist and
 #                         regenerates the Prisma client, so a `next dev` here can fail to compile meanwhile.
 #   --rebuild             with --prod, build even if the stamp matches
 #   --port N              frontend port (default 3000)
@@ -105,6 +105,15 @@ if [[ -n $PROD ]]; then
   want=$("$(dirname "$SELF")/build-stamp.sh")
   have=$(cat "$NEXT_DIST_DIR/ust-build.txt" 2>/dev/null || true)
   if [[ -n $REBUILD || $want != "$have" ]]; then
+    # Rebuilding would delete the files another server is serving from here. Only that build answers for its BUILD_ID.
+    id=$(cat "$NEXT_DIST_DIR/BUILD_ID" 2>/dev/null || true)
+    for pid in $([[ -z $id ]] || lsof -a -d cwd -c node -c next-server -Fpn 2>/dev/null |
+      awk -v d="$PWD" '/^p/ { p = substr($0, 2) } $0 == "n" d { print p }'); do
+      for p in $(lsof -nP -a -p "$pid" -iTCP -sTCP:LISTEN -Fn 2>/dev/null | sed -n 's/^n.*://p' | sort -u); do
+        [[ $(curl -s -o /dev/null --max-time 15 -w '%{http_code}' "http://127.0.0.1:$p/_next/static/$id/_buildManifest.js" || true) != 200 ]] ||
+          die "port $p (pid $pid) is serving $NEXT_DIST_DIR, which needs a rebuild. Stop that server first."
+      done
+    done
     echo "serve.sh: building $want into $NEXT_DIST_DIR (was ${have:-none}); log=$LOG" | tee -a "$LOG"
     rm -f "$NEXT_DIST_DIR/ust-build.txt"
     build_start=$(date +%s)

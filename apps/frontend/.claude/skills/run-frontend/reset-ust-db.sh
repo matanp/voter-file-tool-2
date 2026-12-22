@@ -10,6 +10,7 @@
 #   --url URL       server to warm afterwards (default http://127.0.0.1:3003); skipped if nothing listens there.
 #                   The warm-up signs in as the Admin fixture, so it fails if the server can't reach vft_ust.
 #   --no-warm       skip the warm-up
+# Refuses while a persona run holds the run lock (skills/simulated-user-testing/run-start.sh).
 # --db and --container exist only so a wrong value is refused; nothing else is accepted.
 # LOCAL DB ONLY. Reads $POSTGRES_DB but never writes it. Drops and creates only vft_ust and vft_ust_base.
 set -euo pipefail
@@ -28,10 +29,15 @@ while [[ $# -gt 0 ]]; do
     --no-warm) WARM=; shift ;;
     --db) TARGET=${2:?--db needs a value}; shift 2 ;;
     --container) C=${2:?--container needs a value}; shift 2 ;;
-    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
 done
+
+# A persona run in progress owns vft_ust. run-start.sh holds the lock itself and sets UST_RUN_LOCKED.
+LOCK="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)/.scratch/user-story-testing/data/.ust-run.lock"
+[[ -n ${UST_RUN_LOCKED:-} || ! -e $LOCK ]] ||
+  die "a persona run is using $TARGET: $(cat "$LOCK"). Finish it with run-finish.sh, or delete $LOCK if it's dead."
 
 [[ $C == vft-postgres-1 ]] || die "refusing container '$C': only vft-postgres-1"
 [[ $TARGET == vft_ust ]] || die "refusing --db '$TARGET': only vft_ust"

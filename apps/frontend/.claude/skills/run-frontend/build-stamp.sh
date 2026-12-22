@@ -8,8 +8,8 @@ set -euo pipefail
 ROOT=${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)}
 cd "$ROOT"
 head=$(git rev-parse --short=12 HEAD)
-dirty=$({ git diff HEAD -- apps/frontend packages; git ls-files --others --exclude-standard -- apps/frontend packages |
-  while IFS= read -r f; do echo "$f"; shasum <"$f"; done; } | shasum | cut -c1-12)
+dirty=$({ git diff HEAD -- apps/frontend packages; git ls-files -z --others --exclude-standard -- apps/frontend packages |
+  while IFS= read -r -d '' f; do echo "$f"; shasum <"$f"; done; } | shasum | cut -c1-12)
 clean=$({ :; } | shasum | cut -c1-12)
 # NODE_ENV is set because Next's loader skips .env.local under NODE_ENV=test.
 env=$(cd apps/frontend && NODE_ENV=production node -e '
