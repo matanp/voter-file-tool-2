@@ -95,7 +95,7 @@ else
 fi
 
 cat <<EOF
-== PostHog (execute-sql; ingestion lag is usually under a minute)
+== PostHog (execute-sql; events take minutes to arrive: repeat until the numbers stop changing)
 SELECT
   countIf(event = '\$autocapture' AND properties.\$event_type = 'click')  AS clicks,
   countIf(event = '\$autocapture' AND properties.\$event_type = 'change') AS typed_fields,

@@ -71,7 +71,8 @@ def metrics(path):
     usage = {}  # message id -> (row_index, usage), each message once
     stamps = []
     for i, r in enumerate(rows):
-        if r.get("timestamp") and i >= brief:
+        # The harness repeats the forwarded messages before each follow-up, again with their old timestamps.
+        if r.get("timestamp") and i >= brief and (r.get("attachment") or {}).get("type") != "queued_command":
             stamps.append((i, r["timestamp"]))
         if r.get("type") != "assistant":
             continue
@@ -88,7 +89,7 @@ def metrics(path):
                 calls.append((i, c.get("name", ""), c.get("input") or {}))
 
     run_calls = [c for c in calls if c[0] < split]
-    after_calls = [c for c in calls if c[0] >= split]
+    after_calls = [c for c in calls if c[0] >= split and c[1] not in HARNESS]
 
     def short(name):
         return name[len(CHROME):] if name.startswith(CHROME) else name

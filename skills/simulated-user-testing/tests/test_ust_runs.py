@@ -85,6 +85,16 @@ class Metrics(unittest.TestCase):
         self.assertEqual(blind(SHOT, ("form_input", {"ref": "r1"}), FIND), 1)
         self.assertEqual(blind(SHOT, ("file_upload", {"ref": "r1"}), FIND), 1)
 
+    def test_forwarded_messages_repeated_before_a_followup(self):
+        old = {"type": "attachment", "timestamp": "2025-12-31T23:00:00Z",
+               "attachment": {"type": "queued_command", "prompt": "Run us01-sonnet-d"}}
+        handback = act(CLICK, 2, 45)
+        handback["message"]["content"][0]["name"] = "SubagentHandback"
+        m = metrics([old, user("brief"), act(CLICK, 1, 40), old, user("survey", 42), handback])
+        self.assertEqual((m["duration_run_s"], m["duration_total_s"]), (40, 45))
+        self.assertEqual(m["forwarded_messages"], ["Run us01-sonnet-d"])
+        self.assertEqual((m["tool_calls_after_survey"], m["outside_allowlist"]), (0, []))
+
     def test_repeat_coordinates(self):
         self.assertEqual(run(CLICK, CLICK, CLICK, OTHER)["flags"]["repeat_coordinates"], {"(10, 20)": 3})
 

@@ -89,9 +89,12 @@ Run-id: `us<NN>-<model>-<d|m>[-<tag>]`, e.g. `us01-sonnet-m`, `us04-sonnet-d-ass
 5. **The persona tab** is the first tab of your MCP group, used for every run of the session: call `tabs_context_mcp`
    with `createIfEmpty: true` before any other tab exists and navigate it to `$BASE/api/auth/session?qa_agent=1`.
    Closing a group's first tab removes the group, so open any other tab after it, and close only those. D runs:
-   `resize_window 1280 800`. Before the first M run, ask the user to press ⌘⌥I in that tab and dock DevTools to the
-   right (the Chrome tools can't open DevTools), then `resize_window 945 1017` and adjust the width until the
-   sign-in check reports `innerWidth` 390. A background tab reports a stale size, so check in the tab in front.
+   `resize_window 1280 800`, then check `innerWidth`. If the first tab keeps another width, open a second tab, go to
+   the same URL, resize again and use that one as the persona tab, leaving the first open. Before the first M run, ask
+   the user to press ⌘⌥I in the persona tab, dock DevTools to the right (the Chrome tools can't open DevTools) and
+   turn its device mode off (⌘⇧M): with it on, sign-in still says ok but every click hangs for 30 s. Check that
+   `navigator.maxTouchPoints` is 0, then `resize_window 945 1017` and adjust the width until the sign-in check reports
+   `innerWidth` 390. A background tab reports a stale size, so check in the tab in front.
 
 ## 1. A run
 
@@ -108,7 +111,8 @@ Run-id: `us<NN>-<model>-<d|m>[-<tag>]`, e.g. `us01-sonnet-m`, `us04-sonnet-d-ass
    metrics and flags, fetches report files made during the run, runs `prep/US-NN/check.sh`, prints the PostHog
    query, writes the run file with the measured front matter, cleans sessions and releases the lock.
 7. **PostHog:** run the printed query with `execute-sql` (raw SQL: the typed query runners apply the test-account
-   filter, which drops these events).
+   filter, which drops these events). Events arrive out of order over several minutes, so do this after the write-up
+   and repeat it until two results a minute apart match.
 8. **Write up** the run file ([findings-template.md](findings-template.md)): the judged fields (goal by the story's
    frozen Goal rule, survey, wrong turns, workaround, env stalls, PostHog, tickets) and the body. Replace voter names.
    `python3 skills/simulated-user-testing/ust_runs.py check <file>` lists what's missing.
