@@ -120,8 +120,13 @@ export async function parseXlsxTableUpload<K extends string>(
 
   errorCellsToText(sheet);
 
-  const [headerRow = []] = xlsx.utils.sheet_to_json<unknown[]>(sheet, { header: 1 });
-  /** Trimmed header to the header as written, which is the key sheet_to_json uses. */
+  // Formatted text (`raw: false`), because sheet_to_json keys rows by it. Excel's
+  // accounting styles pad it: "Weighted Vote" becomes " Weighted Vote ".
+  const [headerRow = []] = xlsx.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
+    raw: false,
+  });
+  /** Trimmed header to its key in sheet_to_json's rows. */
   const headers = new Map<string, string>();
   for (const cell of Array.from(headerRow)) {
     const header = String(cell ?? "");

@@ -341,6 +341,21 @@ describe("/api/admin/weightedTable/import", () => {
       expect(executeRawValues(0)).toEqual([[1], ["5"]]);
     });
 
+    it("reads columns whose header has Excel's accounting style, which pads its text", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+      const z = '_(* #,##0.00_);_(* \\(#,##0.00\\);_(* "-"??_);_(@_)';
+
+      const body = await importOk({
+        weightedTable: sheetFile([
+          [{ t: "s", v: "LTED", z }, { t: "s", v: "Weighted Vote", z }],
+          [{ t: "n", v: 17001, z }, { t: "n", v: 5.5, z }],
+        ]),
+      });
+
+      expect(body).toEqual({ success: true, matched: 1, skipped: [] });
+      expect(executeRawValues(0)).toEqual([[1], ["5.5"]]);
+    });
+
     it("reports unreadable LTEDs, and counts a subtotal row as having no committee", async () => {
       mockCommittees([ROCHESTER_17_1]);
 
