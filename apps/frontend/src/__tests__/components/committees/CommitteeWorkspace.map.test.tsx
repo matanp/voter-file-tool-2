@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 
 import { CommitteeWorkspace } from "~/app/committees/workspace/CommitteeWorkspace";
+import type * as HeaderModule from "~/app/committees/workspace/CommitteeWorkspaceHeader";
 import type { CommitteeMapProps } from "~/app/committees/workspace/map/CommitteeMap";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import type { AreaCoverage } from "~/lib/committees/leaderCoverage";
@@ -78,22 +79,42 @@ jest.mock("~/components/providers/GlobalContext", () => {
   };
 });
 
-/** Stands in for the drawing: a button per ED, and the props it was given. */
+/** Stands in for the drawing: a button and an unfocusable shape per ED, and the props it was given. */
 const mockMapProps = jest.fn<void, [CommitteeMapProps]>();
 jest.mock("~/app/committees/workspace/map/CommitteeMap", () => ({
   CommitteeMap: (props: CommitteeMapProps) => {
     mockMapProps(props);
     return props.rollups.map((r) => (
-      <button
-        key={r.committeeListId}
-        type="button"
-        onClick={() => props.onSelectCommittee(r.committeeListId)}
-      >
-        {`Map ED ${r.committeeListId}`}
-      </button>
+      <React.Fragment key={r.committeeListId}>
+        <button
+          type="button"
+          onClick={() => props.onSelectCommittee(r.committeeListId)}
+        >
+          {`Map ED ${r.committeeListId}`}
+        </button>
+        <svg>
+          <path
+            data-testid={`shape-${r.committeeListId}`}
+            onClick={() => props.onSelectCommittee(r.committeeListId)}
+          />
+        </svg>
+      </React.Fragment>
     ));
   },
 }));
+
+const mockReportScope = jest.fn<void, [unknown]>();
+jest.mock("~/app/committees/workspace/CommitteeWorkspaceHeader", () => {
+  const actual = jest.requireActual<typeof HeaderModule>(
+    "~/app/committees/workspace/CommitteeWorkspaceHeader",
+  );
+  return {
+    CommitteeWorkspaceHeader: (props: HeaderModule.CommitteeWorkspaceHeaderProps) => {
+      mockReportScope(props.reportScope);
+      return <actual.CommitteeWorkspaceHeader {...props} />;
+    },
+  };
+});
 
 function rollup(
   committeeListId: number,
@@ -357,6 +378,13 @@ describe("what is open on the map", () => {
     expect(screen.getByRole("heading", { name: "By town" })).toHaveFocus();
   });
 
+  it("puts focus on the towns when the committee was opened from a shape", async () => {
+    await renderWorkspace("view=map");
+    await user.click(screen.getByTestId("shape-6"));
+    await user.click(await screen.findByRole("button", { name: "Close and show towns" }));
+    expect(screen.getByRole("heading", { name: "By town" })).toHaveFocus();
+  });
+
   it("keeps the table's sorting while a committee is open", async () => {
     await renderWorkspace("view=map");
     await user.click(within(table()).getByRole("button", { name: /^Open seats/ }));
@@ -381,6 +409,18 @@ describe("the map's inputs", () => {
       coverage: { status: "ready" },
     });
     expect([...(props?.matching ?? [])]).toEqual([2]);
+  });
+});
+
+describe("the area a report starts on", () => {
+  it.each([
+    ["nothing, for the whole county", "view=map", null],
+    ["the zoomed town", "view=map&town=PENFIELD", { cityTown: "PENFIELD", legDistrict: null }],
+    ["the zoomed LD", "view=map&town=ROCHESTER&ld=29", { cityTown: "ROCHESTER", legDistrict: 29 }],
+    ["the open committee, over the zoom", "view=map&town=PENFIELD&committee=6", { cityTown: "ROCHESTER", legDistrict: 29 }],
+  ])("is %s", async (_case, query, expected) => {
+    await renderWorkspace(query);
+    expect(mockReportScope).toHaveBeenLastCalledWith(expected);
   });
 });
 
@@ -507,6 +547,15 @@ describe("by-town table", () => {
     expect(params()).toBe("view=map&town=ROCHESTER");
   });
 
+  it("keeps the LD row, and its focus, when zooming out from a linked LD", async () => {
+    await renderWorkspace("view=map&town=ROCHESTER&ld=28");
+    const ld = within(table()).getByRole("button", { name: "LD 28" });
+    ld.focus();
+    await user.keyboard("{Enter}");
+    expect(params()).toBe("view=map&town=ROCHESTER");
+    expect(ld).toHaveFocus();
+  });
+
   it("says coverage failed, never 'No Leader', until Retry works", async () => {
     coverageReply = () => fetchJsonResponse({ error: "Internal server error" }, 500);
     await renderWorkspace("view=map&town=ROCHESTER&ld=28");
@@ -547,6 +596,14 @@ describe("below md", () => {
     expect(viewButton("List")).toHaveFocus();
     back();
     expect(params()).toBe("view=map");
+  });
+
+  it("shows every committee in the town picked, whatever filters the List had", async () => {
+    await renderWorkspace("");
+    await user.click(screen.getByRole("button", { name: "Pending" }));
+    await user.click(viewButton("Summary"));
+    await user.click(within(table()).getByRole("button", { name: "Penfield" }));
+    expect(document.querySelector('[data-committee-id="3"]')).toBeInTheDocument();
   });
 
   it("returns focus to the member search that opened the committee", async () => {

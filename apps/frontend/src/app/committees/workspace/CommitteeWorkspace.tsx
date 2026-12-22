@@ -128,8 +128,16 @@ const focusViewSwitch = () =>
     .querySelector<HTMLElement>(`#${VIEW_SWITCH_ID} [aria-pressed="true"]`)
     ?.focus();
 
-const focusedElement = () =>
-  document.activeElement instanceof HTMLElement ? document.activeElement : null;
+type Focusable = HTMLElement | SVGElement;
+
+/** Null when nothing has focus, which the DOM reports as `<body>`. */
+function focusedElement(): Focusable | null {
+  const active = document.activeElement;
+  if (active === document.body) return null;
+  return active instanceof HTMLElement || active instanceof SVGElement
+    ? active
+    : null;
+}
 
 /** Scrolls only the list: `scrollIntoView` could move the page too. */
 function scrollListTo(row: HTMLElement) {
@@ -333,10 +341,10 @@ export function CommitteeWorkspace({
   // --- Focus on the map --------------------------------------------------------
   // Opening a committee hides the summary, and the search results if it came
   // from there. Focus on either moves to the committee; focus on the map stays.
-  const openedFrom = useRef<HTMLElement | null>(null);
+  const openedFrom = useRef<Focusable | null>(null);
   const focusOnceOpen = useRef<number | null>(null);
   const noteOpening = useCallback(
-    (committeeListId: number, opener: HTMLElement | null) => {
+    (committeeListId: number, opener: Focusable | null) => {
       openedFrom.current = opener;
       focusOnceOpen.current = committeeListId;
     },
@@ -410,11 +418,13 @@ export function CommitteeWorkspace({
   );
 
   // Without a map there is nothing to zoom, so picking a place opens the List
-  // there. The pressed button goes away, so focus moves to the switch.
+  // there, with no filters left on, so it shows every committee the row counted.
+  // The pressed button goes away, so focus moves to the switch.
   const focusSwitchOnList = useRef(false);
   const openListAt = useCallback(
     (area: MapZoom) => {
       focusSwitchOnList.current = true;
+      setLocalFilters(EMPTY_GRID_FILTERS);
       writeUrl({ ...area, view: null, emptyArea: null }, "push");
     },
     [writeUrl],
