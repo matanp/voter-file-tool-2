@@ -4,6 +4,8 @@ import prisma from "~/lib/prisma";
 
 const MINUTE_MS = 60 * 1000;
 
+const SENTRY_FLUSH_MS = 2000;
+
 /**
  * How long after it was requested an unfinished report counts as lost. The
  * report server runs two jobs at a time, so this covers waiting in its queue
@@ -70,7 +72,14 @@ export async function failLostReports(userId: string): Promise<void> {
       },
       select: { id: true, ReportType: true, requestedAt: true },
     });
-    await Promise.all(lost.map((report) => failLostReport(report, now)));
+    if (lost.length === 0) return;
+    try {
+      await Promise.all(lost.map((report) => failLostReport(report, now)));
+    } finally {
+      // Each event is sent only once, and Vercel can freeze a route handler as
+      // soon as it answers. Only a read that finds a lost report waits here.
+      await Sentry.flush(SENTRY_FLUSH_MS);
+    }
   } catch (error) {
     console.error("Couldn't check for lost reports:", error);
     Sentry.captureException(error, { tags: { check: "lost-reports" } });
@@ -96,7 +105,8 @@ async function failLostReport(
   // No title or name: they can hold a person's name.
   Sentry.captureMessage("Report job lost", {
     level: "error",
-    fingerprint: ["report-job-lost"],
+    // One issue per report, so a "new issue" alert fires for each.
+    fingerprint: ["report-job-lost", report.id],
     tags: { report_type: report.ReportType },
     extra: {
       reportId: report.id,
