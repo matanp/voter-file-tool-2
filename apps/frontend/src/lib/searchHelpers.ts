@@ -72,16 +72,16 @@ export const filterMeaningfulRows = (
 export const isSearchableRow = (row: SearchField): boolean =>
   searchCriteria(filterMeaningfulRows([row])).length > 0;
 
+/** The fields that don't have a filter yet. */
 export const getAvailableFields = (
   searchRows: SearchField[],
   allFields: SearchField[],
-  currentRowName: string,
 ) => {
   return allFields
     .filter(
       (field) =>
-        searchRows.find((row) => row.name === field.name) === undefined ||
-        field.name === currentRowName,
+        field.name !== EMPTY_FIELD.name &&
+        !searchRows.some((row) => row.name === field.name),
     )
     .map((field) => ({
       label: field.displayName,

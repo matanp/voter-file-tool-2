@@ -8,6 +8,7 @@ import {
   addFilter,
   createMockVoterRecordSearchProps,
   filterEditor,
+  queryFilterEditor,
   renderWithVoterSearchProvider,
 } from "~/__tests__/utils/searchTestUtils";
 
@@ -22,10 +23,7 @@ const SwitchableSearch = () => {
   return <VoterRecordSearch {...props} mode={mode} onModeChange={setMode} />;
 };
 
-const noEditor = () =>
-  expect(
-    screen.queryByRole("dialog", { name: "Filter" }),
-  ).not.toBeInTheDocument();
+const noEditor = () => expect(queryFilterEditor()).not.toBeInTheDocument();
 
 it("shows the chosen date of birth after editing another field and switching modes", async () => {
   const user = userEvent.setup();
@@ -57,7 +55,7 @@ it("shows the chosen date of birth after editing another field and switching mod
   );
 
   await user.click(
-    screen.getByRole("button", { name: /^Edit filter Date of birth/ }),
+    screen.getByRole("button", { name: /^Edit filter Date of Birth/ }),
   );
   expect(
     within(filterEditor()).getByRole("button", {
