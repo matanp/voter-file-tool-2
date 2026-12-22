@@ -76,13 +76,9 @@ pid=$(lsof -tiTCP:3003 -sTCP:LISTEN 2>/dev/null | head -1 || true)
 body=$(curl -s --max-time 15 "$UST_API/api/auth/session" || true)
 [[ $body == null ]] || fail ":3003 /api/auth/session returned '${body:0:80}', expected null (wrong server, or a stale cookie session?)"
 cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
-cmd=$(ps -o command= -p "$pid")
 [[ -n $cwd ]] || fail "can't find the :3003 server's directory (pid $pid)"
-if [[ $cmd != next-server* ]] || ! ls "$cwd"/.next-*/ust-build.txt >/dev/null 2>&1; then
-  fail ":3003 (pid $pid, $cwd) isn't serving a serve.sh --prod build. Stop it (kill $pid) and start the stack with --prod."
-fi
-dist=$(ls -t "$cwd"/.next-*/ust-build.txt | head -1)
-have=$(cat "$dist")
+have=$(served_build "$cwd") ||
+  fail ":3003 (pid $pid, $cwd) isn't serving a serve.sh --prod build. If it's yours, stop it (kill $pid) and start the stack with --prod."
 want=$("$cwd/.claude/skills/run-frontend/build-stamp.sh")
 [[ $have == "$want" ]] || fail "stale build: :3003 serves $have but $cwd is at $want. Restart the stack (serve.sh --prod rebuilds)."
 ok ":3003 prod build $have matches $cwd"

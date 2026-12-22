@@ -25,6 +25,10 @@ parse_run_id "$RUN"
 [[ -f $UST_STATE/$RUN.env ]] || ust_die "no run state for $RUN; was it started with run-start.sh?"
 # shellcheck disable=SC1090
 source "$UST_STATE/$RUN.env"
+# The DB, the sessions and the lock belong to the run in progress, so only that run may be finished here.
+holder=$(awk '{print $1; exit}' "$UST_LOCK" 2>/dev/null || true)
+[[ $holder == "$RUN" ]] || ust_die "$RUN doesn't hold the run lock (held by: ${holder:-no run}), so vft_ust isn't its state any more.
+  For its transcript numbers alone: python3 skills/simulated-user-testing/ust_runs.py metrics <persona-output-file>"
 [[ -r $OUT ]] || ust_die "can't read $OUT"
 FILE="$UST_TRACKER/runs/$SET/$STORY-$MODEL-$VIEW${TAG:+-$TAG}.md"
 [[ ! -e $FILE || -n $FORCE ]] || ust_die "$FILE exists (pass --force to overwrite)"
@@ -84,6 +88,8 @@ if [[ -x $UST_PREP/$STORY/check.sh ]]; then
   echo "== DB check (prep/$STORY/check.sh)"
   if RUN_START=$START RUN_ID=$RUN UST_LIB="$UST_SKILL/lib.sh" "$UST_PREP/$STORY/check.sh"; then DBC=pass; else DBC=fail; fi
   echo "db_check: $DBC"
+elif [[ -e $UST_PREP/$STORY/check.sh ]]; then
+  ust_die "$UST_PREP/$STORY/check.sh isn't executable: chmod +x it and run this again"
 else
   echo "== no prep/$STORY/check.sh: db_check n/a (write stories need one; story file gives the check)"
 fi
@@ -116,7 +122,7 @@ fm = {
     "model_calls": m["usage_run"]["calls"] + m["usage_followup"]["calls"],
     "tokens_run": m["usage_run"], "tokens_followup": m["usage_followup"],
     "duration_run_s": m["duration_run_s"], "duration_total_s": m["duration_total_s"],
-    "outside_allowlist": m["outside_allowlist"],
+    "outside_allowlist": m["outside_allowlist"], "forwarded_messages": len(m["forwarded_messages"]),
     "posthog": {"clicks": None, "typed_fields": None, "route_changes": None, "distinct_surfaces": None,
                 "rageclicks": None, "exceptions": None},
     "started": "$START", "method": {"skill": "$SKILL_COMMIT", "server": "$SERVER", "build": "$BUILD"},

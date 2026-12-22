@@ -69,7 +69,7 @@ WIDTH=1280 SCREEN="a laptop browser window, 1280×800"
 [[ $VIEW == m ]] && WIDTH=390 SCREEN="a phone"
 
 server_cwd=$(lsof -a -p "$(lsof -tiTCP:3003 -sTCP:LISTEN | head -1)" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
-BUILD=$(cat "$server_cwd"/.next-ust/ust-build.txt 2>/dev/null || echo dev)
+BUILD=$(served_build "$server_cwd" || echo dev)
 SERVER=prod; [[ $BUILD == dev ]] && SERVER=dev
 SKILL_COMMIT=$(git -C "$UST_ROOT" log -1 --format=%h -- skills/simulated-user-testing .claude/agents/ux-persona.md)
 [[ -z $(git -C "$UST_ROOT" status --porcelain -- skills/simulated-user-testing .claude/agents/ux-persona.md) ]] ||
@@ -82,7 +82,7 @@ MODEL=$MODEL
 VIEW=$VIEW
 PERSONA=$PERSONA
 START=$(date -u +%FT%TZ)
-START_URL=$START_URL
+START_URL=$(printf %q "$START_URL")
 SERVER=$SERVER
 BUILD=$BUILD
 SKILL_COMMIT=$SKILL_COMMIT

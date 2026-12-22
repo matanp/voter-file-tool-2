@@ -41,6 +41,22 @@ get() {
   echo "${out%$'\n'*}"
 }
 
+# served_build CWD: the stamp of the serve.sh --prod build that :3003 is serving from CWD (apps/frontend), or fail. Asks the
+# server for a file under the build's own BUILD_ID, which `next dev` doesn't serve: a dev server has the same process
+# title, and an old build's stamp stays on disk.
+served_build() {
+  local d id
+  for d in "$1"/.next-*/; do
+    [[ -f $d/BUILD_ID && -f $d/ust-build.txt ]] || continue
+    id=$(cat "$d/BUILD_ID")
+    if [[ $(curl -s -o /dev/null --max-time 15 -w '%{http_code}' "$UST_API/_next/static/$id/_buildManifest.js") == 200 ]]; then
+      cat "$d/ust-build.txt"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # active_term: id of the active CommitteeTerm.
 active_term() { echo 'select id from "CommitteeTerm" where "isActive" limit 1;' | q; }
 
