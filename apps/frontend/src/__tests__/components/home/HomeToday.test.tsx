@@ -128,10 +128,9 @@ describe("HomeToday", () => {
     expect(
       screen.getByText(/Rochester LD 17 · 2 committees · 3 open seats/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "1 pending" })).toHaveAttribute(
-      "href",
-      "/committees?committee=7&tab=pending",
-    );
+    expect(
+      screen.getByRole("link", { name: "1 waiting on an Admin" }),
+    ).toHaveAttribute("href", "/committees?committee=7&tab=pending");
 
     const committees = screen.getByRole("region", { name: "My committees" });
     const rows = within(committees).getAllByRole("listitem");
@@ -140,7 +139,8 @@ describe("HomeToday", () => {
       "href",
       "/committees?committee=7",
     );
-    expect(rows[0]).toHaveTextContent(/ED 7.*3\/4 seats filled.*1pending/);
+    expect(rows[0]).toHaveTextContent(/ED 7.*3\/4 seats filled.*1waiting on an Admin/);
+    expect(rows[1]).not.toHaveTextContent(/waiting/);
 
     expect(
       screen.queryByRole("region", { name: "Needs attention" }),
@@ -148,6 +148,26 @@ describe("HomeToday", () => {
     expect(
       screen.getByRole("search", { name: "Find a voter" }),
     ).toHaveAttribute("action", "/recordsearch");
+  });
+
+  it("mentions no Admin when a Leader has nothing pending", () => {
+    renderHome(
+      {
+        ...leaderSummary,
+        committees: {
+          ...leaderSummary.committees!,
+          summary: { ...SUMMARY, pendingCount: 0 },
+          top: [rollup({ committeeListId: 7, electionDistrict: 7 })],
+          mostPending: null,
+        },
+      },
+      PrivilegeLevel.Leader,
+    );
+
+    expect(
+      screen.getByText(/Rochester LD 17 · 2 committees · 3 open seats/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/waiting/)).not.toBeInTheDocument();
   });
 
   it("opens a ready report's file and sends a failed one to Reports", () => {
@@ -172,7 +192,7 @@ describe("HomeToday", () => {
     ).toBeInTheDocument();
     // The pending count lives in Needs attention, not twice on the page.
     expect(
-      screen.queryByRole("link", { name: "4 pending" }),
+      screen.queryByText(/waiting on an Admin/),
     ).not.toBeInTheDocument();
 
     const queues = screen.getByRole("region", { name: "Needs attention" });
@@ -206,7 +226,7 @@ describe("HomeToday", () => {
       screen.queryByRole("region", { name: "Needs attention" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "4 pending" }),
+      screen.queryByText(/waiting on an Admin/),
     ).not.toBeInTheDocument();
     expect(screen.getByText(/^Countywide · 2 committees/)).toBeInTheDocument();
   });
