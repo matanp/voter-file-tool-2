@@ -74,9 +74,10 @@ export const SURNAMES = [
 export const MIDDLE_INITIALS = "ABCDEFGHJKLMNPRSTW".split("");
 
 /**
- * Invented street stems, paired with STREET_SUFFIXES; e.g. "COPPERLEAF RUN". None is the name of a
- * real Monroe County street under any suffix or spacing ("BLUEHERON" is out because of Blue Heron
- * Dr), so no generated address can be a real one. Check new stems against the county's streets.
+ * Invented street stems, paired with STREET_SUFFIXES; e.g. "COPPERLEAF RUN". Checked in December
+ * 2026 against the street names in the county voter file and in OpenStreetMap: no stem matched a
+ * Monroe County street, ignoring suffix and spacing. Check new stems against both; the voter file
+ * alone misses some streets.
  */
 // prettier-ignore
 export const STREET_STEMS = [
@@ -84,8 +85,8 @@ export const STREET_STEMS = [
   "CURLEWOOD", "DAMSONFIELD", "DEERHOLLOW", "DUNWILLOW", "EIDERMERE", "ELMSTEAD", "EMBERFIELD", "FALCONRIDGE",
   "FENNELWOOD", "FROSTMERE", "GORSEFIELD", "HARVESTMOON", "HOLLYWICK", "HONEYLOCUST", "IVYBROOK", "JUNIPERHILL",
   "LANTERNFIELD", "LARCHMERE", "LILAC GROVE", "LINNETWOOD", "MALLOWMERE", "MAPLECREST", "MOSSBANK", "NETTLEBROOK",
-  "OAKHAVEN", "ORCHARD BLOOM", "OTTERMERE", "PLUMFEATHER", "QUILLMERE", "RAVENSWOOD", "RUSHLIGHT", "SAGEBRUSH",
-  "SORRELWOOD", "SPARROWHAWK", "STONECROP", "SUMMERWIND", "TEASELWOOD", "WHISPERING PINE", "WILLOWMERE", "YARROWMOOR",
+  "OAKHAVEN", "ORCHARD BLOOM", "OTTERMERE", "PIPITWOOD", "PLUMFEATHER", "QUILLMERE", "RAVENSWOOD", "ROWANWICK",
+  "RUSHLIGHT", "SAGEBRUSH", "SPARROWHAWK", "STONECROP", "SUMMERWIND", "TEASELWOOD", "WILLOWMERE", "YARROWMOOR",
 ] as const;
 
 // prettier-ignore
