@@ -24,6 +24,7 @@ import {
   summarizeBulkResult,
   type PreviewRow,
 } from "./BulkAddSection";
+import { readableErrorMessage } from "~/lib/apiError";
 
 interface ElectionDateProps {
   electionDates: ElectionDate[];
@@ -119,7 +120,7 @@ export const ElectionDates = ({
         console.error("Failed to add election date", error);
         toast({
           title: "Couldn't add the election date",
-          description: error.message || "Please try again.",
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },
@@ -180,7 +181,7 @@ export const ElectionDates = ({
       // retried.
       toast({
         title: "Couldn't add the election dates",
-        description: error.message || "Please try again.",
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },

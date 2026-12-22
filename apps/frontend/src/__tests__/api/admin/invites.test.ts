@@ -26,7 +26,7 @@ const INVITEE = "invitee@example.com";
 
 type ValidationErrorBody = {
   error: string;
-  details?: Array<{ field: string; message: string }>;
+  fieldErrors?: Record<string, string[]>;
 };
 
 function adminSession() {
@@ -108,12 +108,12 @@ describe("POST /api/admin/invites", () => {
       ),
     );
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(422);
     const json = await parseJsonResponse<ValidationErrorBody>(response);
-    expect(json.error).toBe("Validation error");
-    expect(json.details?.[0]?.message).toBe(
+    expect(json.error).toBe("Invalid request data");
+    expect(json.fieldErrors?.jurisdictions).toEqual([
       "Only Leader invites can include jurisdictions",
-    );
+    ]);
     expect(inviteMock.create).not.toHaveBeenCalled();
   });
 
@@ -122,11 +122,39 @@ describe("POST /api/admin/invites", () => {
       createMockRequest(body({ privilegeLevel: PrivilegeLevel.Leader })),
     );
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(422);
     const json = await parseJsonResponse<ValidationErrorBody>(response);
-    expect(json.error).toBe("Validation error");
-    expect(json.details?.[0]?.message).toBe(
+    expect(json.error).toBe("Invalid request data");
+    expect(json.fieldErrors?.jurisdictions).toEqual([
       "Leader invites require at least one jurisdiction",
+    ]);
+    expect(inviteMock.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a Leader invite with 409 when no committee term is active", async () => {
+    (
+      prismaMock.committeeTerm as unknown as { findFirst: jest.Mock }
+    ).findFirst.mockResolvedValue(null);
+
+    const response = await POST(
+      createMockRequest(
+        body({
+          privilegeLevel: PrivilegeLevel.Leader,
+          jurisdictions: [
+            {
+              cityTown: "Rochester",
+              legDistrict: 1,
+              termId: DEFAULT_ACTIVE_TERM_ID,
+            },
+          ],
+        }),
+      ),
+    );
+
+    expect(response.status).toBe(409);
+    const json = await parseJsonResponse<ErrorResponseBody>(response);
+    expect(json.error).toBe(
+      "Leader invites require an active committee term. Activate a term in Admin > Terms first.",
     );
     expect(inviteMock.create).not.toHaveBeenCalled();
   });

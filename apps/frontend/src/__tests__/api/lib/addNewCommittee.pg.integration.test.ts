@@ -134,8 +134,7 @@ describePg("Adding a member to a committee that doesn't exist yet (PostgreSQL)",
     const result = await add(republican, 99);
 
     expect(result.status).toBe(422);
-    expect(result.body).toMatchObject({
-      success: false,
+    expect(result.body).toEqual({
       error: "INELIGIBLE",
       reasons: ["PARTY_MISMATCH"],
     });

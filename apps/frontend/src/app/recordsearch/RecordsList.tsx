@@ -22,7 +22,7 @@ import { useVoterSearch } from "~/contexts/VoterSearchContext";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { useIsDesktop } from "~/hooks/useIsDesktop";
 import { track } from "~/lib/analytics";
-import type { RecordSearchResult } from "~/lib/recordSearch";
+import { withVoterPlaced, type RecordSearchResult } from "~/lib/recordSearch";
 import { quickNameFromUrl } from "~/lib/recordSearchUrl";
 import {
   fetchLoadedPages,
@@ -43,6 +43,7 @@ import { useSearchModePreference } from "~/lib/useSearchModePreference";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
 import { fullName } from "~/lib/voterSummary";
 import type { SearchField } from "~/types/searchFields";
+import { useVoterCommitteeAction } from "./useVoterCommitteeAction";
 import { VoterDetail, VoterDetailSheet } from "./VoterDetail";
 import VoterRecordSearch from "./VoterRecordSearch";
 import { focusVoterRow, VoterResultList } from "./VoterResultList";
@@ -446,6 +447,13 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
 
   const selected =
     records.find((record) => record.VRCNUM === selectedId) ?? records[0];
+  const { committeeAction, drawer: committeeDrawer } = useVoterCommitteeAction({
+    // Nobody is on screen while a search runs, even if it brings back the same voter.
+    selectedId:
+      !searching && (isDesktop || sheetOpen) ? selected?.VRCNUM : undefined,
+    onPlaced: (voterId, outcome) =>
+      setRecords((prev) => withVoterPlaced(prev, voterId, outcome)),
+  });
   const showExport = canExport && totalRecords > 0 && !searching;
   const tooManyToExport = totalRecords > MAX_RECORDS_FOR_EXPORT;
 
@@ -619,6 +627,7 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
                     key={selected.VRCNUM}
                     record={selected}
                     showCommittees={showCommitteeMembership}
+                    committeeAction={committeeAction}
                   />
                 </div>
               )
@@ -629,7 +638,9 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
             open={sheetOpen && !isDesktop}
             onClose={() => setSheetOpen(false)}
             showCommittees={showCommitteeMembership}
+            committeeAction={committeeAction}
           />
+          {committeeDrawer}
         </div>
       ) : searchFailed ? (
         <StatusPanel

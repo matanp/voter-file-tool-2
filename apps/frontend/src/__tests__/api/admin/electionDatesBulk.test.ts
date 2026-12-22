@@ -14,13 +14,13 @@ jest.mock("next/cache", () => ({
 import { POST } from "~/app/api/admin/electionDates/bulk/route";
 import { PrivilegeLevel } from "@prisma/client";
 import { MAX_BULK_ROWS } from "~/lib/electionConfigParsing";
+import type { ApiErrorBody } from "~/app/api/lib/routeErrors";
 import {
   createMockSession,
   createMockRequest,
   createAuthTestSuite,
   expectAuditLogCreate,
   parseJsonResponse,
-  type ErrorResponseBody,
   type AuthTestConfig,
 } from "../../utils/testUtils";
 import {
@@ -174,7 +174,7 @@ describe("POST /api/admin/electionDates/bulk", () => {
     expect(response.status).toBe(201);
   });
 
-  it("rejects more than MAX_BULK_ROWS dates with 400", async () => {
+  it("rejects more than MAX_BULK_ROWS dates with 422", async () => {
     asAdmin();
     const dates = Array.from(
       { length: MAX_BULK_ROWS + 1 },
@@ -183,9 +183,12 @@ describe("POST /api/admin/electionDates/bulk", () => {
 
     const response = await POST(createMockRequest({ dates }));
 
-    expect(response.status).toBe(400);
-    const json = await parseJsonResponse<ErrorResponseBody>(response);
-    expect(json.error).toBe("Invalid input");
+    expect(response.status).toBe(422);
+    const json = await parseJsonResponse<ApiErrorBody>(response);
+    expect(json.error).toBe("Invalid request data");
+    expect(json.fieldErrors?.dates).toContain(
+      `At most ${MAX_BULK_ROWS} dates per request`,
+    );
     expect(electionDateMock().createManyAndReturn).not.toHaveBeenCalled();
   });
 
@@ -193,14 +196,14 @@ describe("POST /api/admin/electionDates/bulk", () => {
     ["a full ISO instant", "2026-11-03T00:00:00.000Z"],
     ["a long form date", "November 3, 2026"],
     ["a date that does not round-trip", "2026-02-30"],
-  ])("rejects %s with 400", async (_label, value) => {
+  ])("rejects %s with 422", async (_label, value) => {
     asAdmin();
 
     const response = await POST(
       createMockRequest({ dates: ["2026-11-03", value] }),
     );
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(422);
     expect(electionDateMock().createManyAndReturn).not.toHaveBeenCalled();
   });
 

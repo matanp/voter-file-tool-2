@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-
+import { fetchApi, parseApiResponse } from "~/lib/apiError";
 import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 
 export interface ApiQueryOptions<TData = unknown> {
@@ -20,6 +20,8 @@ export interface ApiQueryResult<TData = unknown> {
 
 /**
  * Shared hook for GET API reads with loading/error state and retry via refetch.
+ * A failed read rejects with an ApiError (non-2xx reply), a
+ * NetworkError or a RequestTimeoutError; show it with `readableErrorMessage`.
  */
 export const useApiQuery = <TData = unknown>(
   endpoint: string,
@@ -61,7 +63,7 @@ export const useApiQuery = <TData = unknown>(
       setError(null);
 
       try {
-        const response = await fetch(url, {
+        const response = await fetchApi(url, {
           method: "GET",
           headers: { Accept: "application/json" },
           signal: controller.signal,
@@ -70,37 +72,13 @@ export const useApiQuery = <TData = unknown>(
         clearTimeout(timeoutRef.current);
         timeoutRef.current = null;
 
-        if (!response.ok) {
-          let errorMessage = `Request failed with status ${response.status}`;
-
-          try {
-            const errorData = (await response.json()) as {
-              error?: string;
-              message?: string;
-            };
-            errorMessage = errorData.error ?? errorData.message ?? errorMessage;
-          } catch {
-            errorMessage = response.statusText.trim() || errorMessage;
-          }
-
-          throw new Error(errorMessage);
-        }
-
-        let result: TData | null;
-        const contentType = response.headers.get("content-type");
-
-        if (contentType?.includes("application/json")) {
-          const rawData = (await response.json()) as unknown;
-          result = optionsRef.current?.parseResponse
-            ? optionsRef.current.parseResponse(rawData)
-            : (rawData as TData);
-        } else if (response.status === 204 || !response.body) {
-          result = null;
-        } else {
-          throw new Error(
-            "Expected JSON response but received: " + contentType,
-          );
-        }
+        const rawData = await parseApiResponse(response);
+        const result: TData | null =
+          rawData === null
+            ? null
+            : optionsRef.current?.parseResponse
+              ? optionsRef.current.parseResponse(rawData)
+              : (rawData as TData);
 
         setData(result);
         optionsRef.current?.onSuccess?.(result);

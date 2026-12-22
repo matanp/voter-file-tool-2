@@ -1,9 +1,6 @@
 import { AuditAction, PrivilegeLevel } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
-import {
-  zodFieldErrors,
-  type FieldErrors,
-} from "@voter-file-tool/shared-validators";
+import { type FieldErrors } from "@voter-file-tool/shared-validators";
 import { findActiveTerm } from "~/app/api/lib/committeeValidation";
 import {
   reconcileSeatsForMaxSeatsChange,
@@ -21,6 +18,7 @@ import {
   governanceConfigUpdateSchema,
   type GovernanceConfigUpdateInput,
 } from "~/lib/validations/governanceConfig";
+import { errorJson, readJson } from "~/app/api/lib/routeErrors";
 
 const DEFAULT_CONFIG_ID = "mcdc-default";
 
@@ -64,14 +62,7 @@ function toApiPayload(config: {
 }
 
 function validationErrorResponse(fieldErrors: FieldErrors): NextResponse {
-  return NextResponse.json(
-    {
-      success: false,
-      error: "Validation failed",
-      fieldErrors,
-    },
-    { status: 422 },
-  );
+  return errorJson(422, "Validation failed", { fieldErrors });
 }
 
 async function getHandler(_req: NextRequest, _session: SessionWithUser) {
@@ -100,20 +91,10 @@ async function getHandler(_req: NextRequest, _session: SessionWithUser) {
 }
 
 async function patchHandler(req: NextRequest, session: SessionWithUser) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = governanceConfigUpdateSchema.safeParse(body);
-  if (!parsed.success) {
-    return validationErrorResponse(zodFieldErrors(parsed.error));
-  }
+  const input = await readJson(req, governanceConfigUpdateSchema);
 
   const partyOptions = await getPartyOptions();
-  const requiredPartyCode = parsed.data.requiredPartyCode.trim();
+  const requiredPartyCode = input.requiredPartyCode.trim();
 
   if (partyOptions.length === 0) {
     return validationErrorResponse({
@@ -136,7 +117,7 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
   });
   const maxSeatsChanged =
     currentConfigPreview != null &&
-    currentConfigPreview.maxSeatsPerLted !== parsed.data.maxSeatsPerLted;
+    currentConfigPreview.maxSeatsPerLted !== input.maxSeatsPerLted;
 
   let activeTermId: string | null = null;
   if (maxSeatsChanged) {
@@ -171,12 +152,12 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
 
         const updateData: GovernanceConfigUpdateInput = {
           requiredPartyCode,
-          maxSeatsPerLted: parsed.data.maxSeatsPerLted,
-          requireAssemblyDistrictMatch: parsed.data.requireAssemblyDistrictMatch,
+          maxSeatsPerLted: input.maxSeatsPerLted,
+          requireAssemblyDistrictMatch: input.requireAssemblyDistrictMatch,
           nonOverridableIneligibilityReasons:
-            parsed.data.nonOverridableIneligibilityReasons,
-          ...(parsed.data.exitReportInstructions !== undefined
-            ? { exitReportInstructions: parsed.data.exitReportInstructions }
+            input.nonOverridableIneligibilityReasons,
+          ...(input.exitReportInstructions !== undefined
+            ? { exitReportInstructions: input.exitReportInstructions }
             : {}),
         };
 
@@ -191,7 +172,7 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
           reconciliationSummary = await reconcileSeatsForMaxSeatsChange(tx, {
             termId: activeTermId,
             oldMaxSeats: currentConfig.maxSeatsPerLted,
-            newMaxSeats: parsed.data.maxSeatsPerLted,
+            newMaxSeats: input.maxSeatsPerLted,
           });
         }
 
@@ -231,14 +212,7 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
     );
   } catch (error: unknown) {
     if (error instanceof SeatDecreaseConflictError) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: error.message,
-          conflict: error.details,
-        },
-        { status: 409 },
-      );
+      return errorJson(409, error.message, { conflict: error.details });
     }
     throw error;
   }

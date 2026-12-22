@@ -362,7 +362,7 @@ describe("committee links", () => {
           telephone: null,
           email: null,
           activeCommittee: committee(42, 6),
-          homeCommittee: committee(42, 6),
+          homeCommittee: { ...committee(42, 6), openSeats: 1 },
         })}
         showCommittees
       />,
@@ -376,7 +376,7 @@ describe("committee links", () => {
         record={voter(6, {
           telephone: null,
           email: null,
-          homeCommittee: committee(42, 6),
+          homeCommittee: { ...committee(42, 6), openSeats: 1 },
         })}
         showCommittees
       />,
@@ -394,7 +394,7 @@ describe("committee links", () => {
           telephone: null,
           email: null,
           activeCommittee: committee(43, 7),
-          homeCommittee: committee(42, 6),
+          homeCommittee: { ...committee(42, 6), openSeats: 1 },
         })}
         showCommittees
       />,
@@ -412,7 +412,7 @@ describe("committee links", () => {
           telephone: null,
           email: null,
           activeCommittee: committee(43, 7),
-          homeCommittee: committee(42, 6),
+          homeCommittee: { ...committee(42, 6), openSeats: 1 },
         })}
         showCommittees={false}
       />,

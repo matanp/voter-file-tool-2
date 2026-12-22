@@ -84,7 +84,7 @@ Escalation template:
 
 Full profile, in order:
 
-1. `scan-validation.txt` — high signal; triage `validateRequest` / shared Zod hits first.
+1. `scan-validation.txt` — high signal; triage `readJson` / shared Zod hits first.
 2. `scan-api-routes.txt` + `scan-api-route-wrappers.txt`.
 3. `scan-messages-envelopes.txt`.
 4. `scan-domain-enums.txt`, `scan-prisma-writes.txt`.

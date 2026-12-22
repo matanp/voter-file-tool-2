@@ -1,6 +1,7 @@
 /**
  * Committees for record search results: the one each voter is a member of
- * (ticket 08) and the one for the ED they live in (ui-makeover/09).
+ * (ticket 08), the ones they have a pending submission for (ui-makeover/21) and
+ * the one for the ED they live in (ui-makeover/09), with its open seats.
  *
  * Record search is open to ReadAccess, but a voter's committee seat is roster
  * data: only someone who could see that committee's roster may learn it. The
@@ -11,8 +12,8 @@
  *   the whole town); none when they have no assignments.
  * - RequestAccess / ReadAccess: no lookup at all.
  *
- * Only ACTIVE memberships in the active term count. A voter holds at most one
- * of those (partial unique index), so each record maps to one committee.
+ * Only the active term counts. A voter holds at most one ACTIVE membership in it
+ * (partial unique index), but may be SUBMITTED to several committees.
  *
  * The home committee follows the same scope, because it becomes a link into the
  * committees workspace, which refuses a Leader anything outside it.
@@ -28,14 +29,19 @@ import type { SessionWithUser } from "~/app/api/lib/withPrivilege";
 import prisma from "~/lib/prisma";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
+  PENDING_MEMBERSHIP_STATUS,
   buildJurisdictionWhere,
   findActiveTerm,
+  getGovernanceConfig,
   getUserJurisdictions,
 } from "~/app/api/lib/committeeValidation";
 import { normalizeTownCode, parseDistrictValue } from "~/lib/lted/digitParsing";
 import { lookupCityTown } from "~/lib/lted/monroeTownCodes";
 import { hasPrivilegeFor } from "~/lib/utils";
-import type { RecordSearchCommittee } from "~/lib/recordSearch";
+import type {
+  RecordSearchCommittee,
+  RecordSearchCommittees,
+} from "~/lib/recordSearch";
 
 const COMMITTEE_REF_SELECT = {
   id: true,
@@ -47,6 +53,7 @@ const COMMITTEE_REF_SELECT = {
 /** What the lookup reads from each membership. */
 export const RECORD_SEARCH_MEMBERSHIP_SELECT = {
   voterRecordId: true,
+  status: true,
   committeeList: { select: COMMITTEE_REF_SELECT },
 } satisfies Prisma.CommitteeMembershipSelect;
 
@@ -61,11 +68,19 @@ export type VoterEdFields = Pick<
   "VRCNUM" | "townCode" | "L_T" | "electionDistrict"
 >;
 
-/** Both committees of one search result; either may be absent. */
-export type RecordCommittees = {
-  activeCommittee?: RecordSearchCommittee;
-  homeCommittee?: RecordSearchCommittee;
-};
+/**
+ * A home committee, with its ACTIVE members in the term: the count
+ * `isCommitteeAtCapacity` compares with the seat limit.
+ */
+export const homeCommitteeSelect = (termId: string) =>
+  ({
+    ...COMMITTEE_REF_SELECT,
+    _count: {
+      select: {
+        memberships: { where: { termId, status: ACTIVE_MEMBERSHIP_STATUS } },
+      },
+    },
+  }) satisfies Prisma.CommitteeListSelect;
 
 const keyString = (k: CommitteeKey) =>
   `${k.cityTown}|${k.legDistrict}|${k.electionDistrict}`;
@@ -120,23 +135,27 @@ async function visibleCommittees(
 
 const toRef = ({
   id,
-  ...key
+  cityTown,
+  legDistrict,
+  electionDistrict,
 }: CommitteeKey & { id: number }): RecordSearchCommittee => ({
   committeeListId: id,
-  ...key,
+  cityTown,
+  legDistrict,
+  electionDistrict,
 });
 
 /**
  * Each voter's committees, keyed by VRCNUM and limited to committees the
- * caller may see: the one they are an ACTIVE member of, and the one for their
- * ED. Voters with neither are absent. Returns an empty map for a caller who may
+ * caller may see: the one they are an ACTIVE member of, those they are SUBMITTED
+ * to, and the one for their ED. Voters with none are absent. Returns an empty map for a caller who may
  * see no committees, or when there is no active term.
  */
 export async function committeesForRecords(
   voters: VoterEdFields[],
   user: Pick<SessionWithUser["user"], "id" | "privilegeLevel">,
-): Promise<Map<string, RecordCommittees>> {
-  const result = new Map<string, RecordCommittees>();
+): Promise<Map<string, RecordSearchCommittees>> {
+  const result = new Map<string, RecordSearchCommittees>();
   if (voters.length === 0) return result;
   const scope = await visibleCommittees(user);
   if (!scope) return result;
@@ -152,10 +171,11 @@ export async function committeesForRecords(
       where: {
         voterRecordId: { in: voters.map((v) => v.VRCNUM) },
         termId: scope.termId,
-        status: ACTIVE_MEMBERSHIP_STATUS,
+        status: { in: [ACTIVE_MEMBERSHIP_STATUS, PENDING_MEMBERSHIP_STATUS] },
         committeeList: { termId: scope.termId, ...scope.where },
       },
       select: RECORD_SEARCH_MEMBERSHIP_SELECT,
+      orderBy: { submittedAt: "asc" },
     }),
     homeKeys.size > 0
       ? prisma.committeeList.findMany({
@@ -163,22 +183,42 @@ export async function committeesForRecords(
             termId: scope.termId,
             AND: [scope.where, { OR: [...homeKeys.values()] }],
           },
-          select: COMMITTEE_REF_SELECT,
+          select: homeCommitteeSelect(scope.termId),
         })
       : [],
   ]);
+  const maxSeats =
+    homes.length > 0 ? (await getGovernanceConfig()).maxSeatsPerLted : 0;
 
-  const activeByVoter = new Map(
-    memberships.map((m) => [m.voterRecordId, toRef(m.committeeList)]),
+  const activeByVoter = new Map<string, RecordSearchCommittee>();
+  const pendingByVoter = new Map<string, RecordSearchCommittee[]>();
+  for (const { voterRecordId, status, committeeList } of memberships) {
+    const ref = toRef(committeeList);
+    if (status === ACTIVE_MEMBERSHIP_STATUS) {
+      activeByVoter.set(voterRecordId, ref);
+    } else {
+      const pending = pendingByVoter.get(voterRecordId) ?? [];
+      pendingByVoter.set(voterRecordId, [...pending, ref]);
+    }
+  }
+  const homeByKey = new Map(
+    homes.map((c) => [
+      keyString(c),
+      {
+        ...toRef(c),
+        openSeats: Math.max(0, maxSeats - c._count.memberships),
+      },
+    ]),
   );
-  const homeByKey = new Map(homes.map((c) => [keyString(c), toRef(c)]));
   for (const voter of voters) {
     const key = voterCommitteeKey(voter);
     const activeCommittee = activeByVoter.get(voter.VRCNUM);
+    const pendingCommittees = pendingByVoter.get(voter.VRCNUM);
     const homeCommittee = key ? homeByKey.get(keyString(key)) : undefined;
-    if (activeCommittee ?? homeCommittee) {
+    if (activeCommittee ?? pendingCommittees ?? homeCommittee) {
       result.set(voter.VRCNUM, {
         ...(activeCommittee ? { activeCommittee } : {}),
+        ...(pendingCommittees ? { pendingCommittees } : {}),
         ...(homeCommittee ? { homeCommittee } : {}),
       });
     }

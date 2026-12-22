@@ -590,8 +590,10 @@ describe("/api/committee/add", () => {
       // Only the ACTIVE check in the transaction may say the member is already added.
       expect(response.status).toBe(409);
       const body = (await response.json()) as Record<string, unknown>;
-      expect(body).toMatchObject({ success: false });
-      expect(body).not.toHaveProperty("idempotent");
+      expect(body).toEqual({
+        error:
+          "The committee changed while this member was being added. Reload and try again.",
+      });
     });
 
     it("should return 422 INELIGIBLE for P2002 active-per-term conflict", async () => {
@@ -784,8 +786,7 @@ describe("/api/committee/add", () => {
 
         expect(response.status).toBe(422);
         await expect(response.json()).resolves.toMatchObject({
-          success: false,
-          error: "Invalid meetingRecordId",
+          error: "This meeting record no longer exists.",
           fieldErrors: { meetingRecordId: [expect.any(String)] },
         });
         expect(prismaMock.committeeList.createMany).not.toHaveBeenCalled();
@@ -812,8 +813,7 @@ describe("/api/committee/add", () => {
 
         expect(response.status).toBe(422);
         await expect(response.json()).resolves.toMatchObject({
-          success: false,
-          error: "meetingRecordId is only allowed for APPOINTED members",
+          error: "Petitioned members aren't seated at a meeting.",
           fieldErrors: { meetingRecordId: [expect.any(String)] },
         });
         expect(prismaMock.committeeList.createMany).not.toHaveBeenCalled();
@@ -917,7 +917,6 @@ describe("/api/committee/add", () => {
         expect(
           validationErrorResponseSchema.parse(await parseJsonResponse(response)),
         ).toEqual({
-          success: false,
           error: "Invalid request data",
           fieldErrors: { [field]: [message] },
         });
