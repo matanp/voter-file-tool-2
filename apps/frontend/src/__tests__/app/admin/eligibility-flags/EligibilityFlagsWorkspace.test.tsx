@@ -235,6 +235,9 @@ describe("EligibilityFlagsWorkspace", () => {
       pane().getByText(/no longer in the list shown/),
     ).toBeInTheDocument();
     expect(pane().queryByText("Pending")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(pane().getByRole("group", { name: "Flag for Jane Doe" })).toHaveFocus(),
+    );
     expect(pane().queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -253,6 +256,57 @@ describe("EligibilityFlagsWorkspace", () => {
       await pane().findByText(/no longer in the list shown/),
     ).toBeInTheDocument();
     expect(pane().queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("says where a shared-cause flag goes when the check finds a real mismatch", async () => {
+    let gapFlags = [amy];
+    onList = (params) =>
+      buildResponse(
+        params.get("missingCommitteeDistrict") === "only" ? gapFlags : [],
+        { missingCommitteeDistrictCount: gapFlags.length },
+      );
+    const user = renderWorkspace();
+    await user.click(
+      await screen.findByRole("button", { name: "List these flags" }),
+    );
+    await user.click(await list().findByRole("button", { name: /Amy Roe/ }));
+
+    gapFlags = [];
+    await user.click(
+      screen.getByRole("button", { name: "Run eligibility check" }),
+    );
+
+    expect(
+      await pane().findByText(/look under “Back to other flags”/),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["saved", 200],
+    ["refused", 409],
+  ])("pins nobody from the old list when a review is %s while a filter loads", async (_label, status) => {
+    let answerReview: (response: MockResponse) => void = () => undefined;
+    let answerList: (response: MockResponse) => void = () => undefined;
+    onReview = () => new Promise((resolve) => (answerReview = resolve));
+    onList = (params) =>
+      params.get("status") === "DISMISSED"
+        ? new Promise((resolve) => (answerList = resolve))
+        : buildResponse([jane, amy]);
+    const user = renderWorkspace();
+    await screen.findByText(/2 pending/);
+
+    await user.click(pane().getByRole("button", { name: "Dismiss flag" }));
+    await user.click(screen.getByRole("button", { name: /^Dismissed/ }));
+    act(() => answerReview(mockJsonResponse({ error: "No" }, { status })));
+    await waitFor(() => expect(mockToast).toHaveBeenCalled());
+    act(() => answerList(mockJsonResponse(buildResponse([bob]))));
+
+    expect(
+      await pane().findByRole("heading", { name: "Bob Roe" }),
+    ).toBeInTheDocument();
+    expect(
+      pane().queryByText(/no longer in the list shown/),
+    ).not.toBeInTheDocument();
   });
 
   it("doesn't bring back a member the user left when their review fails late", async () => {
@@ -355,8 +409,11 @@ describe("EligibilityFlagsWorkspace", () => {
     await waitFor(() => expect(mockToast).toHaveBeenCalled());
 
     expect(list().getByRole("button", { name: /Jane Doe/ })).toBeInTheDocument();
+    expect(
+      screen.getByText("These flags may be out of date."),
+    ).toBeInTheDocument();
     fail = false;
-    await user.click(screen.getByRole("button", { name: "Load 1 more" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(
       await list().findByRole("button", { name: /Amy Roe/ }),
     ).toBeInTheDocument();
