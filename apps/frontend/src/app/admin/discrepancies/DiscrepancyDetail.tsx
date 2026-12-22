@@ -84,8 +84,8 @@ export function EdDiscrepancyDetail({
       title={`${formatTownName(cityTown)} · LD ${legDistrict} · ED ${electionDistrict}`}
       description="Uploaded committee values that don't match the saved voter record"
     >
-      {/* The shared table's Name column is too wide for a phone. */}
-      <div className="max-md:[&_td]:px-2 max-md:[&_th:first-child]:w-24 max-md:[&_th]:px-2 [&_td]:align-top">
+      {/* The shared table's Name column is too wide for a phone, or beside the sidebar. */}
+      <div className="max-xl:[&_td]:px-2 max-xl:[&_th:first-child]:w-24 max-xl:[&_th]:px-2 [&_td]:align-top">
         <VoterRecordTable
           records={ed.records}
           fieldsList={[]}
