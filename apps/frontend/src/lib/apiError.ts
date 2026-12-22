@@ -5,6 +5,10 @@
  * server code or "Internal server error".
  */
 
+import { RequestTimeoutError } from "~/lib/requestTimeoutError";
+
+export { RequestTimeoutError };
+
 /** The parts of an API error reply (`{ error, ...extra }`) that clients read. */
 export type ApiErrorBody = {
   error?: string;
@@ -26,13 +30,6 @@ export class ApiError extends Error {
   }
 }
 
-/** The request was aborted because it ran past the hook's timeout. */
-export class RequestTimeoutError extends Error {
-  constructor() {
-    super("Request timed out");
-    this.name = "RequestTimeoutError";
-  }
-}
 
 /** The reply's body as an error body, or undefined when it isn't JSON. */
 async function readErrorBody(

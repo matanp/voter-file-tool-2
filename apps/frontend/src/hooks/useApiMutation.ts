@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from "react";
-import { parseApiResponse, RequestTimeoutError } from "~/lib/apiError";
+import { parseApiResponse } from "~/lib/apiError";
+import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 
 export interface ApiMutationOptions<TData = unknown, TPayload = unknown> {
   onSuccess?: (data: TData, payload?: TPayload) => void;

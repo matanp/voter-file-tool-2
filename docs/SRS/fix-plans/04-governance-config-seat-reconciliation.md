@@ -8,7 +8,7 @@ Confirmed. The governance config PATCH route updates only the singleton `Committ
 
 This conflicts with Governance Config 2.2, which says `maxSeatsPerLted` affects capacity checks, seat model creation, and `seatWeight = ltedWeight / maxSeatsPerLted`.
 
-_Updated 2026-11-18: the seat weight is now the LTED weight itself, not divided by `maxSeatsPerLted` (see **LTED Weight** in `CONTEXT.md`)._ A `maxSeatsPerLted` change therefore no longer changes any seat's weight.
+_Updated 2026-11-18: the seat weight is now the LTED weight itself, not divided by `maxSeatsPerLted` (see **LTED Weight** in `GLOSSARY.md`)._ A `maxSeatsPerLted` change therefore no longer changes any seat's weight.
 
 ## Evidence Checked
 
