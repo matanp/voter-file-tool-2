@@ -100,7 +100,11 @@ export async function parseVoterFileFromStream(
   let recordBuffer: Prisma.VoterRecordArchiveCreateManyInput[] = [];
 
   return new Promise((resolve, reject) => {
-    const parser = stream.pipe(csv(Object.keys(exampleVoterRecord)));
+    const parser = csv(Object.keys(exampleVoterRecord));
+    // `pipe` doesn't forward errors: a download that breaks off would leave this
+    // promise pending, and every later import waits for it.
+    stream.on("error", (error) => parser.destroy(error));
+    stream.pipe(parser);
 
     const processRow = async (row: VoterRecordArchiveStrings) => {
       if (row) {
