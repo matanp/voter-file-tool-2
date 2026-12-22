@@ -1,6 +1,14 @@
 #!/bin/bash
-# Start the frontend (`next dev`) against the LOCAL Docker Postgres, never a remote one.
-# Usage: serve.sh [--port N] [--db NAME] [--host HOST] [--with-report-server [--report-port M]]
+# Start the frontend (`next dev`, or a production build) against the LOCAL Docker Postgres, never a remote one.
+# Usage: serve.sh [--prod [--rebuild]] [--port N] [--db NAME] [--host HOST]
+#                 [--with-report-server [--report-port M]]
+#   --prod                serve a production build (`next build`, then `next start`) from .next-ust, apart from
+#                         the .next of a `next dev` in this checkout. The build is reused while build-stamp.sh's
+#                         fingerprint matches .next-ust/ust-build.txt; otherwise it rebuilds first (~2-4 min),
+#                         unless another server is serving .next-ust. A rebuild runs build:packages, which
+#                         deletes and rewrites packages/*/dist and regenerates the Prisma client, so a
+#                         `next dev` here can fail to compile meanwhile.
+#   --rebuild             with --prod, build even if the stamp matches
 #   --port N              frontend port (default 3000)
 #   --db NAME             database in vft-postgres-1 (default: the container's POSTGRES_DB)
 #   --host HOST           serve on http://HOST:PORT: sets NEXTAUTH_URL and AUTH_URL to it and binds
@@ -26,10 +34,14 @@ DB=
 HOST=
 REPORT=
 REPORT_PORT=8081
+PROD=
+REBUILD=
 while [[ $# -gt 0 ]]; do
   case $1 in
+    --prod) PROD=1; shift ;;
+    --rebuild) REBUILD=1; shift ;;
     --with-report-server) REPORT=1; shift ;;
-    -h|--help) sed -n '2,18p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$SELF"; exit 0 ;;
     --port|--db|--host|--report-port)
       [[ $# -ge 2 ]] || die "$1 needs a value"
       case $1 in
@@ -46,6 +58,7 @@ for p in "$PORT" "$REPORT_PORT"; do
   [[ $p =~ ^[1-9][0-9]{3,4}$ ]] && ((p <= 65535)) || die "bad port '$p' (1000-65535)"
 done
 [[ -z $REPORT || $PORT != "$REPORT_PORT" ]] || die "--port and --report-port must differ"
+[[ -z $REBUILD || -n $PROD ]] || die "--rebuild needs --prod"
 [[ -z $DB || $DB =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "bad --db name '$DB'"
 [[ -z $HOST || $HOST =~ ^[A-Za-z0-9.-]+$ ]] || die "bad --host '$HOST'"
 
@@ -76,7 +89,9 @@ LOG=${LOG:-${TMPDIR:-/tmp}/run-frontend-$PORT.log}
 REPORT_LOG=${REPORT_LOG:-${TMPDIR:-/tmp}/run-frontend-report-$REPORT_PORT.log}
 REPORT_URL=
 [[ -z $REPORT ]] || REPORT_URL="http://localhost:$REPORT_PORT"
-line="serve.sh: $ORIGIN  db=$D  report-server=${REPORT_URL:-off}  log=$LOG"
+MODE=dev
+[[ -z $PROD ]] || MODE="prod (.next-ust)"
+line="serve.sh: $ORIGIN  db=$D  mode=$MODE  report-server=${REPORT_URL:-off}  log=$LOG"
 echo "$line"
 echo "$line" >"$LOG"
 
@@ -85,8 +100,37 @@ echo "$line" >"$LOG"
 export POSTGRES_PRISMA_URL="postgresql://$(enc "$U"):$(enc "$P")@localhost:$DB_PORT/$D"
 export NEXTAUTH_URL="$ORIGIN" AUTH_URL="$ORIGIN" PORT="$PORT"
 
+NEXT_CMD=(dev)
+if [[ -n $PROD ]]; then
+  export NEXT_DIST_DIR=.next-ust   # fixed: tsconfig.next-ust.json names it
+  want=$("$(dirname "$SELF")/build-stamp.sh")
+  have=$(cat "$NEXT_DIST_DIR/ust-build.txt" 2>/dev/null || true)
+  if [[ -n $REBUILD || $want != "$have" ]]; then
+    # Rebuilding would delete the files another server is serving from here. Only that build answers for its BUILD_ID.
+    id=$(cat "$NEXT_DIST_DIR/BUILD_ID" 2>/dev/null || true)
+    for pid in $([[ -z $id ]] || lsof -a -d cwd -c node -c next-server -Fpn 2>/dev/null |
+      awk -v d="$PWD" '/^p/ { p = substr($0, 2) } $0 == "n" d { print p }'); do
+      for p in $(lsof -nP -a -p "$pid" -iTCP -sTCP:LISTEN -Fn 2>/dev/null | sed -n 's/^n.*://p' | sort -u); do
+        [[ $(curl -s -o /dev/null --max-time 15 -w '%{http_code}' "http://127.0.0.1:$p/_next/static/$id/_buildManifest.js" || true) != 200 ]] ||
+          die "port $p (pid $pid) is serving $NEXT_DIST_DIR, which needs a rebuild. Stop that server first."
+      done
+    done
+    echo "serve.sh: building $want into $NEXT_DIST_DIR (was ${have:-none}); log=$LOG" | tee -a "$LOG"
+    rm -f "$NEXT_DIST_DIR/ust-build.txt"
+    build_start=$(date +%s)
+    # next build bundles packages/*/dist, which is gitignored, while the stamp covers packages/*/src.
+    (cd ../.. && pnpm run build:packages) >>"$LOG" 2>&1 || die "building packages/ failed (see $LOG)"
+    NODE_ENV=production npx next build --no-lint >>"$LOG" 2>&1 || die "next build failed (see $LOG)"
+    echo "$want" >"$NEXT_DIST_DIR/ust-build.txt"
+    echo "serve.sh: built in $(($(date +%s) - build_start)) s" | tee -a "$LOG"
+  else
+    echo "serve.sh: reusing the $want build in $NEXT_DIST_DIR" | tee -a "$LOG"
+  fi
+  NEXT_CMD=(start --port "$PORT")
+fi
+
 if [[ -z $REPORT ]]; then
-  exec npx next dev ${NEXT_ARGS[@]+"${NEXT_ARGS[@]}"} >>"$LOG" 2>&1
+  exec npx next "${NEXT_CMD[@]}" ${NEXT_ARGS[@]+"${NEXT_ARGS[@]}"} >>"$LOG" 2>&1
 fi
 
 # Both servers sign or check report callbacks with WEBHOOK_SECRET, so give both the same value: the
@@ -99,7 +143,7 @@ fi
 [[ -n ${WEBHOOK_SECRET:-} ]] || die "WEBHOOK_SECRET isn't set in the env or apps/frontend/.env"
 export WEBHOOK_SECRET
 [[ -f ../report-server/public/tailwind.css ]] || pnpm --dir ../report-server run build:css >/dev/null
-# The callback is server to server, so it goes to the address next dev listens on.
+# The callback is server to server, so it goes to the address the frontend listens on.
 CALLBACK="http://localhost:$PORT/api/reportComplete"
 [[ -z $HOST ]] || CALLBACK="http://127.0.0.1:$PORT/api/reportComplete"
 line="serve.sh: report-server $REPORT_URL  db=$D  callback=$CALLBACK  log=$REPORT_LOG"
@@ -123,7 +167,7 @@ trap 'stop; exit 143' TERM
   BOE_FLAGGING_RESCAN_ENABLED="${BOE_FLAGGING_RESCAN_ENABLED:-false}" exec pnpm dev) \
   </dev/null >>"$REPORT_LOG" 2>&1 &
 report_pid=$!
-PDF_SERVER_URL="$REPORT_URL" npx next dev ${NEXT_ARGS[@]+"${NEXT_ARGS[@]}"} </dev/null >>"$LOG" 2>&1 &
+PDF_SERVER_URL="$REPORT_URL" npx next "${NEXT_CMD[@]}" ${NEXT_ARGS[@]+"${NEXT_ARGS[@]}"} </dev/null >>"$LOG" 2>&1 &
 web_pid=$!
 # Bash 3.2 (macOS) has no `wait -n`, so poll; if either server exits, stop the other.
 while kill -0 "$report_pid" 2>/dev/null && kill -0 "$web_pid" 2>/dev/null; do sleep 1; done

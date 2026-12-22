@@ -5,179 +5,155 @@ description: Run simulated user testing of voter-file-tool. A naive `ux-persona`
 
 # Simulated user testing
 
-You are the **orchestrator**. For each run you reset the test DB, sign a test user in, hand a naive persona agent a
-brief, then survey and interview it, measure the run and write it up. The persona knows only its brief; you know the
-code.
+You are the **orchestrator**. For each run you start the run with a script, sign a test user in, hand a naive persona
+agent a brief, survey and interview it, then finish the run with a script and write it up. The persona knows only its
+brief; you know the code. The usual job is a **re-run** of 2–3 stories after a fix: their prep is frozen, so a run
+is about five calls of yours plus the persona's.
 
 | What | Where |
 | --- | --- |
 | Stories (goal, success criteria, key questions) | `user-stories/US-NN.md` |
+| Frozen per-story prep: expert path, Goal rule, brief, state, DB check | `.scratch/user-story-testing/prep/US-NN/` ([format](prep-template.md)) |
 | Persona agent (tool allowlist enforced by the harness) | `.claude/agents/ux-persona.md` |
+| Session check | [preflight.sh](preflight.sh) |
+| Start and finish a run | [run-start.sh](run-start.sh), [run-finish.sh](run-finish.sh) (`--help`) |
+| Metrics, clarity, generated tables | [ust_runs.py](ust_runs.py) |
 | Survey, sent verbatim | [survey.md](survey.md) |
-| Run-file schema | [findings-template.md](findings-template.md) |
-| Transcript metrics | [tmetrics.sh](tmetrics.sh) |
-| DB, server and sign-in helpers | `apps/frontend/.claude/skills/run-frontend/` (`reset-ust-db.sh`, `serve.sh`, `session.sh`) |
-| Run output, expert paths, fixtures | `.scratch/user-story-testing/runs/<YYYY-MM-DD>/` (private tracker) |
-| Screenshots | `.scratch/user-story-testing/data/<date>/<run-id>/` |
+| Run file: front matter and body | [findings-template.md](findings-template.md) |
+| Stack, DB reset, sign-in tokens | `apps/frontend/.claude/skills/run-frontend/` (`serve.sh`, `reset-ust-db.sh`, `session.sh`) |
+| Run files and tables | `.scratch/user-story-testing/runs/<set>/` |
+| Screenshots, report files (voter data) | `.scratch/user-story-testing/data/<set>/<run-id>/` |
+
+`<set>` names one batch of runs: the day it starts (`YYYY-MM-DD`), kept for every session of that batch, with a suffix
+when the folder already holds another batch (`2026-11-29-full`).
 
 The local DB is real voter data and this repo is public. Voter names, addresses, user names and emails go only in
-`.scratch`, never in the repo, a commit message or a PR.
-
-Shell paths below are relative to `apps/frontend/` unless they start with `skills/` or `.scratch/` (repo root).
+`.scratch`, never in the repo, a commit message or a PR. Paths below are from the repo root.
 `BASE=http://ust.localhost:3003`.
 
 ## Rules
 
-- **One run at a time.** Runs share one Chrome profile and one DB.
-- **The persona stays naive.** Each run is a fresh agent with `subagent_type: ux-persona` and `model` set. Never a
-  fork or a general-purpose agent: a fork inherits your conversation, expert paths included. Its prompt is only the
-  brief. Send the survey and interview to the same agent with SendMessage. No worktree isolation.
-- **You write the expert paths and pick fixtures yourself**; don't delegate them.
+- **One run at a time** on this machine: runs share one Chrome profile and one DB. `run-start.sh` takes a lock and
+  `run-finish.sh` releases it.
+- **The persona stays naive.** Each run is a fresh agent with `subagent_type: ux-persona` and `model` set, never a
+  fork or a general-purpose agent (a fork inherits your conversation, expert paths included). Its prompt is only the
+  brief. Survey and interview go to the same agent by SendMessage. No worktree isolation.
+- **Run personas from a fresh session whose user messages name only run-ids.** The harness copies the user's messages to
+  you into every agent you start, so "re-run US-10, the upload is fixed" briefs the persona too. If this session's user
+  messages say what changed, what to look for or where things are, stop and ask for a fresh session.
+- **You walk the expert paths and pick fixtures yourself.**
 - **Leave other sessions' servers alone**: :3000 is the developer's own, :3002 may be another session's. This skill
-  serves on :3003.
+  serves on :3003 and :8081.
 
 ## Models
 
-| Model | Runs | Why |
-| --- | --- | --- |
-| Sonnet | every story, at each of its viewports | the default; cheapest per run, and if Sonnet strays a real user will too |
-| Opus | one D run per P1 story | the checker: it checks its own work (opens Pending, opens the PDFs) and finds bugs the others miss |
-| Haiku | D and M, US-08 and US-11 only | low-patience stress test on read-only stories; on write stories it costs more than Opus and adds less |
+| Model | Runs |
+| --- | --- |
+| Sonnet | D and M, every story, every viewport the story lists: the default naive user, and it found nearly every ticket |
+| Opus | one D run, only if Sonnet strayed (wrong turns, gave up, partly) or the story ends in checking its own work (opening a report, checking Pending) |
+| Haiku | off. It found nothing unique in the 2026-11-29 set and was the least rule-faithful |
 
-Reading the tiers: every model lost means the path is broken; Sonnet lost but Opus fine means learnable but not
-obvious; only Haiku lost means minor.
+Keep the M run even on Admin stories when the story lists M: the Admin tables' overflow showed only on M. Reading
+the tiers: every model lost means the path is broken; Sonnet lost but Opus fine means learnable but not obvious.
 
-Order: story by story, so each story's runs share one expert path and fixture, and a broken story shows after its
-first run. Inside a story: Sonnet D, Sonnet M, Opus D, Haiku D, Haiku M. Run-id: `us01-sonnet-m`
-(`us<NN>-<model>-<d|m>`).
+**Before/after claims need repeats.** One run per cell is enough to find problems, not to show a change: with no UI
+change between two sets, 12 of 40 same-model survey scores moved, by up to 2 points. To claim a fix helped, do three
+Sonnet D runs (tags `-r2`, `-r3`) and compare Goal, wrong turns and clicks before survey scores. When the exact model
+(`model_id`) differs from the baseline's, add a control: one run of a story whose UI didn't change.
+
+Run-id: `us<NN>-<model>-<d|m>[-<tag>]`, e.g. `us01-sonnet-m`, `us04-sonnet-d-assisted`.
+
+**Order:** every D run of the batch first, then every M run, so the user docks DevTools once (§0.5).
 
 ## 0. Once per session
 
-1. **Launch with PostHog and Chrome.** Both are off by default, so start the session with `claude-with ph ch` (or run
-   `claude-with` and mark both). That is `claude --chrome --settings
-   '{"enabledPlugins":{"posthog@anthropic-plugin-directory":true}}'` where `claude-with` isn't installed. The persona
-   needs Chrome for every run (`/chrome` turns it on mid-session). §6 needs the PostHog MCP's `execute-sql`; the
-   app's `.env` has only the ingest key. Without the plugin, events still arrive tagged but the run files' PostHog
-   rows stay empty.
-2. **Serve a checkout that has `qa_run`:** `grep -n QA_RUN_PARAM src/lib/qaTags.ts` must hit.
-3. **Base DB:** `.claude/skills/run-frontend/reset-ust-db.sh --rebuild-base` (~10 s). Builds `vft_ust_base` from
-   `postgres1` (read only) and seeds the fixtures: the fake Admin `local-admin` (the row `SEED_LOCAL_ADMIN=1` seeds),
-   no sessions, no reports. Rerun it when `postgres1` changes.
-4. **Start the stack** in the background:
+1. **Start the session with `claude-with ph ch`** from the repo root: the persona needs Chrome for every run (`/chrome`
+   turns it on mid-session) and §5 needs the PostHog MCP's `execute-sql`. Both are off by default.
+   Without PostHog, events still arrive tagged, but the run files' PostHog numbers can't be filled in: write
+   `posthog: n/a`.
+2. **Stack**, if it isn't up, in the background:
    ```bash
-   .claude/skills/run-frontend/serve.sh --db vft_ust --port 3003 --host ust.localhost --with-report-server
+   apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost --with-report-server
    ```
-   Check that `curl -s $BASE/api/auth/session` returns `null` and the log's first line names `vft_ust`. The host must
-   be `ust.localhost` ([why](#sign-in)).
-5. **Expert path, once per story, before its naive runs** (so watching them doesn't shape it): from the code and the
-   UI, signed in as the story's persona, the shortest click path with clicks and typed fields counted, at D and at
-   M if the story has M, plus the places that answer each key question. Save to
-   `.scratch/user-story-testing/runs/<date>/expert-<story>.md`. Redo it when the UI changed since the last one.
-6. **Fixtures**, per story that needs one (the story file says what): pick them in `vft_ust_base` and record them in
-   `.scratch/user-story-testing/runs/<date>/fixtures.md`. Use the same fixture for every run of a story, so the runs
-   compare. A fixture has to look right to a person who knows the county, not only pass the app's rules. For a
-   candidate voter (US-01): passes every hard check for one of the Leader's EDs with an open seat (registered,
-   enrolled DEM, right AD, not already a member or submitted; `src/lib/eligibility.ts`), **and** lives in the
-   committee's town: the voter's `townCode` maps to the committee's `cityTown` (`src/lib/lted/monroeTownCodes.ts`;
-   Rochester is 080). `city` is the postal city, and county leg district 17 also covers Irondequoit (040), so a
-   Rochester-postal voter can be out of town; a persona who knows the town stops there.
-7. **Phone tab**, before the first M run. M is a real 390px viewport, reached by docking DevTools in one reused tab.
-   It must be the **first tab of your MCP group**: call `tabs_context_mcp` with `createIfEmpty: true` before any other
-   tab exists, then navigate it to `$BASE/api/auth/session?qa_agent=1`. Closing a group's first tab removes the
-   whole group and orphans the docked tab, so open every other tab after it; those close safely. Ask the user to
-   press ⌘⌥I in it and dock DevTools to the right (the Chrome tools can't open DevTools). Then `resize_window 945
-   1017` and check `innerWidth == 390`; adjust the width until it is. Never close this tab.
-8. **First run of a session on a new setup:** do one Haiku US-08 run at D and then at M end to end, to check the
-   reset, sign-in, tagging, that DevTools stays docked and `innerWidth` stays 390 through sign-in and redirects.
-   Discard it if anything was wrong.
+   A production build: it rebuilds (~1–4 min) only when the checkout or its `NEXT_PUBLIC_*` env changed since the last
+   build. A rebuild also rebuilds `packages/`, so a `next dev` in the same checkout can fail to compile meanwhile. Serve the checkout under test. If `vft_ust_base` is missing or `postgres1`
+   or the checkout's migrations changed, first run
+   `apps/frontend/.claude/skills/run-frontend/reset-ust-db.sh --rebuild-base` (~15 s). It applies the checkout's
+   migrations to the copy and never writes `postgres1`.
+3. **Preflight:** `skills/simulated-user-testing/preflight.sh <every run-id in the batch>`. It stops at the first
+   problem (PostHog plugin, persona agent, :3003 healthy and built from the checkout, memory, report server, each
+   story's frozen prep) and prints the session's prerequisites. Then load the PostHog `execute-sql` tool with
+   ToolSearch to confirm it.
+4. **Prep** for any story whose `prep/US-NN/` is missing or whose UI changed since its walk:
+   [prep-template.md](prep-template.md). Do it before that story's first naive run, so watching runs doesn't shape it.
+5. **The persona tab** is the first tab of your MCP group, used for every run of the session: call `tabs_context_mcp`
+   with `createIfEmpty: true` before any other tab exists and navigate it to `$BASE/api/auth/session?qa_agent=1`.
+   Closing a group's first tab removes the group, so open any other tab after it, and close only those. D runs:
+   `resize_window 1280 800`, then check `innerWidth`. If the first tab keeps another width, open a second tab, go to
+   the same URL, resize again and use that one as the persona tab, leaving the first open. Before the first M run, ask
+   the user to press ⌘⌥I in the persona tab, dock DevTools to the right (the Chrome tools can't open DevTools) and
+   turn its device mode off (⌘⇧M): with it on, sign-in still says ok but every click hangs for 30 s. Check that
+   `navigator.maxTouchPoints` is 0, then `resize_window 945 1017` and adjust the width until the sign-in check reports
+   `innerWidth` 390. A background tab reports a stale size, so check in the tab in front.
 
 ## 1. A run
 
-1. **Reset:** `.claude/skills/run-frontend/reset-ust-db.sh` (~2–5 s). First check no other session is
-   mid-run on `vft_ust`, since the reset ends every connection and deletes every session:
-   `docker exec vft-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "select pid, backend_start from pg_stat_activity where datname = \$\$vft_ust\$\$"'`.
-   The script warms the server afterwards, absorbing the one failed query each cut connection causes; if the warm-up
-   fails, restart the stack.
-2. **Story state:** if the story needs state the base doesn't have (a pending proposal, a reported resignation),
-   create it now, through the app or the API as the user who would have made it, then sign that user out
-   ([Sign out](#sign-out-or-swap-users)).
-3. **Sign in** the persona's user ([procedure](#sign-in)): the Leader is the ROCHESTER LD 17 Leader
-   (`session.sh --db vft_ust --jurisdiction "ROCHESTER 17" Leader`), the Admin is `session.sh --db vft_ust --user
-   local-admin Admin`. For D, sign in in a **new tab** (`tabs_create_mcp` on `$BASE/api/auth/session?qa_agent=1`) and
-   keep it: it becomes the persona's tab. For M, sign in in the phone tab. The brief names the tab either way: a
-   persona told to open its own tab can reuse the phone tab and run "desktop" at phone width.
-4. **Window:** D: `resize_window 1280 800`, check `innerWidth == 1280`. M: `resize_window 945 1017`, check
-   `innerWidth == 390` and that DevTools is still docked.
-5. **Spawn** the persona with the [brief](#2-brief) and note the start time. Wait for its notification.
-6. **Survey:** SendMessage [survey.md](survey.md)'s text block, verbatim.
-7. **Interview:** read the step log and SendMessage 4–6 questions ([§4](#4-interview)).
-8. **Score and write** the run file from [findings-template.md](findings-template.md): metrics ([§5](#5-metrics)),
-   the scatter against the story's key questions, the Goal word against the story's success criteria, and the DB
-   check for write stories (each story file gives its check). Replace voter names, then commit it:
-   `git -C .scratch add user-story-testing/runs/<date>/<file> && git -C .scratch commit -m "user-story-testing: <run-id>"`
-   (from the repo root).
-9. **Cleanup:** `session.sh --db vft_ust --cleanup`, load `$BASE/api/auth/session` once so Auth.js clears the
-   cookie, close the D tab and any tab the persona opened (never the phone tab), `resize_window 1280 800`.
+1. **Start:** `skills/simulated-user-testing/run-start.sh --set <set> <run-id>`. It takes the lock, resets
+   `vft_ust` (ending every connection and session), applies `prep/US-NN/state.sh`, mints the persona's token and
+   prints the sign-in JS, the start URL and the filled brief.
+2. **Sign in:** run the printed JS with `javascript_tool` in the persona tab (any page on `$BASE`). Go on only on
+   `ok: true`. It checks the host and `innerWidth` before signing in (if either is wrong, fix it and run the same JS
+   again), clears the last run's cookie and browser storage, then checks the user and the jurisdictions.
+3. **Spawn** the persona with the printed brief, `{tab_id}` filled in. Wait for its notification.
+4. **Survey:** SendMessage [survey.md](survey.md)'s text block, verbatim.
+5. **Interview:** read the step log and SendMessage 4–6 questions ([§4](#4-interview)).
+6. **Finish:** `skills/simulated-user-testing/run-finish.sh <run-id> <the notification's output file>`. It prints the
+   metrics and flags, fetches report files made during the run, runs `prep/US-NN/check.sh`, prints the PostHog
+   query, writes the run file with the measured front matter, cleans sessions and releases the lock.
+7. **PostHog:** run the printed query with `execute-sql` (raw SQL: the typed query runners apply the test-account
+   filter, which drops these events). Events arrive out of order over several minutes, so do this after the write-up
+   and repeat it until `all_events` stops rising. Raise `try_no` each time: PostHog answers a repeated query from its
+   cache, so unchanged text returns the old numbers.
+8. **Write up** the run file ([findings-template.md](findings-template.md)): the judged fields (goal by the story's
+   frozen Goal rule, survey, wrong turns, workaround, env stalls, PostHog, tickets) and the body. Replace voter names.
+   `python3 skills/simulated-user-testing/ust_runs.py check <file>` lists what's missing.
 
-Write stories: the roster and weight-summary pages pick the format with a native `<select>`, which Chrome draws
-outside the page, so screenshots don't show the options and clicks can't pick one; `form_input` sets it. A persona
-stuck there is a tools limit, not a finding.
+After each story's runs, regenerate the tables and commit (from the repo root):
+`python3 skills/simulated-user-testing/ust_runs.py tables .scratch/user-story-testing/runs/<set> && git -C .scratch add user-story-testing/runs/<set> && git -C .scratch commit -m "user-story-testing: <story>"`.
 
-### Sign in
+**Assisted run.** When a story's only run gives up on finding the screen, add one run tagged `-assisted` whose brief
+starts at the right screen, so the next layer (the form itself) gets measured too.
 
-**Why `ust.localhost`.** The Chrome profile holds the developer's own httpOnly `authjs.session-token` for
-`localhost` (cookies ignore the port), and a script can't overwrite an httpOnly cookie, so on `localhost` the
-persona would silently be the developer. On `127.0.0.1`, Next.js rewrites request URLs to `localhost`, so Auth.js
-redirects sign-in and sign-out there. `*.localhost` resolves to loopback in Chrome and curl, shares no host-only
-cookies with `localhost`, and Next leaves it alone. `serve.sh --host` binds 127.0.0.1, so curl can also use
-`http://127.0.0.1:3003`.
+### Tool limits
 
-1. Make a token: `session.sh --db vft_ust --jurisdiction "ROCHESTER 17" Leader` or
-   `session.sh --db vft_ust --user local-admin Admin`. `session.sh --db vft_ust --list` shows the users.
-2. In a tab on `$BASE/api/auth/session` (a new tab's first URL gets `?qa_agent=1`), run this with `javascript_tool`,
-   `TOK` and `want` filled in. Go on only on `ok: true`.
-   ```js
-   const TOK = "run-frontend-leader-…";
-   const want = { privilegeLevel: "Leader", jurisdictions: ["ROCHESTER LD 17"] }; // Admin: []
-   const session = () => fetch("/api/auth/session", { cache: "no-store" }).then(r => r.json());
-   let out;
-   if (await session() !== null) {
-     out = { ok: false, why: "already signed in here: sign out first" };
-   } else {
-     document.cookie = `authjs.session-token=${TOK}; path=/; SameSite=Lax`;
-     const s = await session();
-     const r = s ? await fetch("/api/committee/roster?includeRows=false&limit=1") : null; // Leader and above
-     const j = want.privilegeLevel === "Leader" && r && r.ok ? (await r.json()).filters.legDistricts : [];
-     const got = { privilegeLevel: s?.privilegeLevel ?? null,
-       jurisdictions: j.map(x => `${x.cityTown} LD ${x.legDistrict}`).sort() };
-     out = { ok: got.privilegeLevel === want.privilegeLevel &&
-       JSON.stringify(got.jurisdictions) === JSON.stringify(want.jurisdictions), host: location.host, got };
-   }
-   out
-   ```
-   Jurisdictions here are the (town, LD) pairs the Leader can see in the active term, so a town-wide jurisdiction
-   lists every LD in the town. The session response also holds the user's name and email: keep them out
-   of run files.
-3. The cookie covers the whole host, so the persona's tab opens signed in.
+A tools limit is `blocked-by-tools`, never `partly` or a finding. Which criteria each story can reach is in its
+`expert.md`.
+- **Native `<select>`:** Chrome draws the options outside the page, so screenshots don't show them; `form_input`
+  sets the value. Allowed.
+- **Files to attach:** the persona has `file_upload`, and the brief gives an absolute path to a fixture in
+  `prep/US-NN/`. The persona must not click "Choose file" (a native picker opens and can stay over Chrome): if a
+  transcript shows that click, ask the user to cancel any open picker before the next run. The app uploads letters
+  straight to the R2 dev bucket, whose CORS must allow `http://ust.localhost:3003`, or every upload fails in the
+  preflight request.
+- **Report files:** personas never press print. `run-finish.sh` fetches each report generated during the run and
+  `check.sh` checks it, so a report story's run is scored on the right report with the right filters.
 
-#### Sign out, or swap users
+### Sign in: why `ust.localhost`
 
-Once Auth.js re-issues the cookie as httpOnly, a script can't replace it (step 2's guard catches that).
-`session.sh --db vft_ust --cleanup` (or a reset) deletes every `run-frontend-*` Session row; then load
-`$BASE/api/auth/session` once and Auth.js clears the cookie. `fetch("/api/auth/session")` then returns `null`.
+The Chrome profile holds the developer's own httpOnly `authjs.session-token` for `localhost` (cookies ignore the
+port), and a script can't overwrite an httpOnly cookie, so on `localhost` the persona would silently be the
+developer. On `127.0.0.1`, Next rewrites request URLs to `localhost`, so Auth.js redirects land there.
+`*.localhost` resolves to loopback in Chrome and curl, shares no host-only cookies with `localhost`, and Next leaves
+it alone. The session response holds the user's name and email: keep them out of run files.
 
-#### Invitee (US-13)
-
-Issuing an invite sends no email: `POST /api/admin/invites` as Admin returns `inviteUrl` on `$BASE`, and refuses an
-email that already has a User. Google sign-in can't be automated, so issue the invite, insert a ReadAccess `User`
-with that email, sign it in as above, and give the persona the invite URL; the invite page applies a matching invite
-for a signed-in user. The skipped Google click is a known gap; note it in the run file.
+**Invitee (US-13).** Issuing an invite sends no email, and Google sign-in can't be automated: `prep/US-13/state.sh`
+issues the invite and inserts a ReadAccess `User` with that email, and `run-start.sh` signs it in and starts the
+persona at the invite URL. The skipped Google click is a known gap; note it in the run file.
 
 ## 2. Brief
 
 No UI words ("Submission", "Exit Report", "workspace", "Reports page"); domain words (ED, seat, petition,
-resignation) are fine. The brief never says what "done" is: that's the story's success criteria, which you score
-against.
+resignation) are fine. The brief never says what "done" is: that's the story's success criteria.
 
 ```text
 You are {persona}. {persona background}
@@ -185,9 +161,9 @@ You are {persona}. {persona background}
 What you want to do: {the story's goal}
 {the story's facts the person would know, from its fixture}
 
-Screen: {D: a laptop browser window, 1280×800 | M: a phone}. Use the existing tab {tab-id}, don't open a new tab
-and don't resize the window; navigate that tab to the start URL.
-Start here, exactly: http://ust.localhost:3003/?qa_agent=1&qa_run={run-id}
+Screen: {screen}. Use the existing tab {tab_id}, don't open a new tab and don't resize the window; navigate that tab
+to the start URL.
+Start here, exactly: {start_url}
 You're already signed in.
 Use the app's own links and buttons to get around; don't type URLs.
 
@@ -200,17 +176,14 @@ Persona backgrounds:
   never used this website before."
 - **Admin:** "on the county Democratic party's staff. You know the party's rules and the county well, but you've
   never used this website's screens before."
-- **Invitee:** "someone who was emailed an invite link to this website. You know nothing else about it." The
-  Invitee's brief starts at the invite URL with `?qa_agent=1&qa_run={run-id}` appended, and says "You're signed in
-  with your Google account" instead of "You're already signed in".
+- **Invitee:** "someone who was emailed an invite link to this website. You know nothing else about it." Says
+  "You're signed in with your Google account" instead of "You're already signed in".
 
-### `qa_run`
+A file to attach goes in the facts: "The letter is the file /abs/path/to/prep/US-10/resignation-letter.pdf."
 
-`?qa_run=<id>` on the persona's first URL tags every PostHog event from that tab with `properties.qa_run`, so one
-run's events can be queried exactly (`src/lib/qaTags.ts`). It implies `qa_agent`. The id must match
-`[A-Za-z0-9_-]{1,64}`; an invalid id is dropped with a console warning and the tab is tagged as agent traffic with
-no run. The tag lives in the tab's sessionStorage: it sticks through navigations, reloads and sign-out, and is read
-on each full page load. A later URL with a new `qa_run` retags the tab.
+`qa_run=<run-id>` on the start URL tags every PostHog event from that tab with `properties.qa_run`
+(`apps/frontend/src/lib/qaTags.ts`). It lives in the tab's sessionStorage and survives navigation, reloads and
+sign-out; the next run's start URL retags the tab.
 
 ## 3. Survey
 
@@ -221,77 +194,92 @@ on each full page load. A later URL with a new `qa_run` retags the tab.
 Always ask, when they apply:
 - "Where on screen did you see that?" for **every** bug or wrong behaviour the persona claims. Personas retract or
   correct claims when asked; an unchecked claim isn't a finding.
-- "Where did you expect {key question} to be answered?", once for each of the story's key questions the persona
+- "Where did you expect to find out {key question, in the persona's words}?", once for each key question the persona
   didn't answer. The answers go in the scatter table.
 - M only: "Was anything hard to see or tap at this size?"
 
-Fill the rest, 4–6 questions in all, aimed at logged steps:
+Fill the rest, 4–6 questions in all, each anchored to a logged step:
 - "At step {n} you {action}. What did you expect to find there?"
 - "At step {n} you hesitated. What were you choosing between?"
-- "What word or label on the screen meant something different to you than to the app?"
+- "What word or label on the screen meant something different to you than you expected?"
 - "How did you decide it was done? What would have convinced you sooner?"
 
-Use only the persona's and the app's words. Never expand an abbreviation or explain a term the persona didn't: it
-puts your guess in the persona's mouth.
+Every question uses only words the persona used, or words on a screen it reported, and asks about what it did or
+expected. Shapes that plant an answer, with the fix:
+
+| Planting shape | Example | Ask instead |
+| --- | --- | --- |
+| An app term the persona didn't use | "Where did you expect to find your weight?" | the persona's own word, or skip |
+| A presupposed feature | "Where did you expect to see her listed?" | "At step 6 you opened the list. What were you looking for?" |
+| A quiz | "What would you say X is?" | "At step N you read X. What did you take it to mean?" |
+| Quoting help text back | "The page says '…'. What does that let you do?" | "At step N you stopped on that page. What were you deciding?" |
+| A suggested answer | "Why didn't you open the roster?" | "After step N, what did you expect to do next?" |
+
+Never expand an abbreviation or explain a term the persona didn't: it puts your guess in its mouth.
 
 ## 5. Metrics
 
-**From the transcript (the numbers of record):** `skills/simulated-user-testing/tmetrics.sh <output-file>` on the
-persona's output file lists every Chrome action in order and sums `message.usage`, each message once.
-- **Clicks:** `computer` clicks, minus clicks that only focus a field before typing.
-- **Typed fields:** fields typed into or set (`type`, `form_input`), once per field.
-- **Model calls and tokens:** the usage summary for the whole agent (run + survey + interview). The task
-  notification's `subagent_tokens` is not the total.
-- **Duration:** first and last timestamps.
-- **Compliance:** any tool call outside the agent's allowlist (should be none).
+**From the transcript (the numbers of record):** `run-finish.sh` via `ust_runs.py metrics`, which also runs alone on
+any persona output file. `clicks` excludes clicks that only focus a field right before `type`; a click followed by a
+screenshot and then `type` counts, since it usually opened a form with a field already focused. Fields reached with
+Tab aren't counted in `typed_fields`. Usage is split at the first SendMessage into run and survey+interview; flags are text reads with no fresh screenshot (a breach of the agent's
+"go by the screen" rule) and coordinates clicked 3+ times. A tool call outside the allowlist is a compliance breach;
+one the harness rejected as unknown is an attempt (record the name).
 
-**PostHog (cross-check, and the only source for routes, surfaces, rage clicks and exceptions).** Local events go to
-the production project. Query raw `execute-sql`, not `query-trends`: the typed runners apply the test-account filter,
-which drops `qa_agent` events. Query after the interview (ingestion lag is usually under a minute).
+**Clarity is computed** from the front matter (`ust_runs.py`):
 
-```sql
-SELECT
-  countIf(event = '$autocapture' AND properties.$event_type = 'click')  AS clicks,
-  countIf(event = '$autocapture' AND properties.$event_type = 'change') AS typed_fields,
-  countIf(event = '$pageview')                                          AS route_changes,
-  uniqExactIf(replaceRegexpAll(properties.$pathname, '/[0-9a-z]{20,}|/[0-9]+', '/:id'), event = '$pageview')
-                                                                         AS distinct_surfaces,
-  countIf(event = '$rageclick')                                         AS rageclicks,
-  countIf(event = '$exception')                                         AS exceptions
-FROM events
-WHERE properties.qa_run = '{run-id}' AND timestamp > now() - INTERVAL 1 DAY
-```
+| Clarity | When |
+| --- | --- |
+| 5 | at or under expert clicks, no wrong turn |
+| 4 | ≤ 1 wrong turn and ≤ 1.5× expert clicks |
+| 3 | 2+ wrong turns, or > 1.5× expert clicks, or only `partly` done |
+| 2 | needed a workaround |
+| 1 | gave up |
 
-Known differences from the transcript: PostHog counts focus clicks, misses taps before hydration or on
-non-interactive spots, and counts a date input once per segment. Note any other difference in the run file.
+`blocked-by-tools` isn't scored. Override only with a written reason (`clarity_override`). Lean on naive − expert
+clicks, wrong turns and scatter: they separate runs; survey items 4 and 6 barely do.
 
-**Judged by you:** wrong turns, gave up (y/n), scatter per key question, clarity 1–5 with a reason, naive − expert
-clicks, completeness (`Implemented`, `Partially Implemented`, `Implemented with Bugs/Risks`, `Not Implemented`), and
-on M: blocked, painful or fine.
+**PostHog** is the cross-check, and the only source for routes, surfaces, rage clicks and exceptions. Its systematic
+differences from the transcript, so a run file mentions only others:
+- desktop: +0–3 clicks (Enter submits and focus clicks are autocaptured)
+- phone: −2–3 clicks (taps before hydration or on non-interactive spots aren't)
+- `form_input` changes are invisible; a date input counts once per segment
+
+**Env stalls** (timeouts, dead clicks, slow pages caused by the stack) go in `env_stalls`. Treat timing findings in a
+run with stalls as suspect.
 
 ## 6. After a set of runs
 
-Write `.scratch/user-story-testing/runs/<date>/synthesis.md`: completeness per story against
-`docs/SRS/SRS_USER_STORY_VALIDATION_MATRIX_2026-02-23.md`; a usability table per story (expert clicks, naive
-clicks, gap, clarity, survey); scatter per key question; a surface × entity matrix (where each entity appears, where
-it should link but doesn't, actions that exist in one place only); ranked tie-in proposals; mobile. File tickets
-`needs-triage`, grouped by theme.
+`ust_runs.py tables` writes `runs/<set>/tables.md`: every run, per story, per model, tickets. Never edit it by hand
+or with a regex; fix a run file and regenerate. Write `runs/<set>/synthesis.md` around it: completeness per story
+against `docs/SRS/SRS_USER_STORY_VALIDATION_MATRIX_2026-02-23.md`, scatter per key question, a surface × entity
+matrix (where each entity appears, where it should link but doesn't, actions that exist in one place only), ranked
+tie-in proposals, mobile. File tickets `needs-triage`, grouped by theme.
 
-Final cleanup: stop the :3003 server and the report server (by the PIDs `lsof -tiTCP:3003 -sTCP:LISTEN` and
-`lsof -tiTCP:8081 -sTCP:LISTEN` print), `session.sh --db vft_ust --cleanup`, close the tabs left in your MCP group.
-Leave `vft_ust` and `vft_ust_base`.
+**Handoff** to another session: `runs/<set>/handoff-<set>-<n>.md` (unique across sets), opening with the
+prerequisites (`claude-with ph ch`; DevTools docked: yes/no; stack command), then what's done and what's next.
+
+**Final cleanup:** stop the stack by the PIDs `lsof -tiTCP:3003 -sTCP:LISTEN` and `lsof -tiTCP:8081 -sTCP:LISTEN`
+print, close the tabs left in your MCP group. Leave `vft_ust`, `vft_ust_base` and the build.
+
+## Known caveats
+
+- **Personas get project context.** Every persona receives the project `CLAUDE.md`, the auto-memory index and the git
+  status, which name the skill, `ux-persona` and the "ROCHESTER LD 17 Leader". A grep of the 41 persona transcripts
+  of the 2026-11-29 set found no use of any of it beyond what the brief and screen gave. Recheck if that context
+  grows more specific.
+- **Personas get the user's messages to you.** `run-finish.sh` prints the ones each persona could read and counts them in
+  `forwarded_messages`. If one gives away the task, the UI or a fix, discard the run.
 
 ## Adding a story
 
 Add `user-stories/US-NN.md` with the frontmatter `id, persona, viewports, priority, srs_ref, status` and sections
 Goal (the persona's words, no UI terms), Fixture (if any), Success criteria (observable, with the DB check for a
-write), and Key questions. A story that produces a file is done when each file is opened: personas never press print
-(the browser dialog would stop the run), so a file generated but not opened is `generated`, not `opened`.
+write), and Key questions. Then its prep ([prep-template.md](prep-template.md)). A story that produces a file is done
+when each file is opened: personas never press print, so a file generated but not opened is `generated`, not `opened`.
 
 ## What a run costs
 
-About 10 minutes of orchestrator time per run (reset, sign-in, survey, interview, run file, cleanup), plus about
-15 minutes per story for the expert path and fixture. The persona itself takes 1–3 minutes. Per run, whole agent:
-Sonnet 10–25 model calls and 120–560k input tokens (cache reads mostly), 3–8k output; Opus about 1.5× Sonnet;
-Haiku about Opus on write stories. Read-only stories sit at the low end, write stories at the high end. Each run
-adds about 10–15k tokens to your context, so plan about one orchestrator session per story's set of runs.
+Persona per run, whole agent (2026-11-29 means): Sonnet 86 s, 16 calls, ~345k cache-read; Opus 124 s, 19 calls,
+~556k. Prep is ~10–20 minutes per story the first time, then reused. Each run adds about 10–15k tokens to your
+context; a session holds 2–3 stories' runs.
