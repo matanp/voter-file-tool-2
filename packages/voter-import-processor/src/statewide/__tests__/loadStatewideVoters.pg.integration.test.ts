@@ -5,13 +5,18 @@
  * Needs POSTGRES_PRISMA_URL_TEST: a localhost database whose name ends in _test.
  * Run with `pnpm --filter @voter-file-tool/voter-import-processor test:pg`.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { createWriteStream, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { Client } from "pg";
+import { ZipFile } from "yazl";
 import { STATEWIDE_FIELDS, type StatewideField } from "../layout";
 import {
   BadDateValuesError,
+  EmptyFileError,
   LoadAlreadyRunningError,
   OtherSnapshotLoadedError,
   loadStatewideVoters,
@@ -328,4 +333,79 @@ describePg("loadStatewideVoters", () => {
     }
     await expect(load([voter()])).resolves.toMatchObject({ rowsLoaded: 1 });
   });
+
+  it("refuses an empty file and keeps the loaded rows", async () => {
+    await load([voter({ countyvrnumber: "KEEP" })]);
+    await expect(load(Buffer.alloc(0))).rejects.toBeInstanceOf(EmptyFileError);
+    const { rows } = await client.query(`SELECT "VRCNUM" FROM "StatewideVoter"`);
+    expect(rows).toEqual([{ VRCNUM: "KEEP" }]);
+    expect(await stagingExists()).toBe(false);
+  });
+
+  it("CLI: reports a lost connection and the leftover staging table", async () => {
+    await load([voter({ countyvrnumber: "KEEP" })]);
+
+    const dir = mkdtempSync(join(tmpdir(), "statewide-cli-"));
+    const blocker = new Client({ connectionString: TEST_URL });
+    let cli: ReturnType<typeof spawn> | undefined;
+    try {
+      const zipPath = join(dir, "AllNYSVoters_20250630.zip");
+      const zip = new ZipFile();
+      zip.addBuffer(fileBytes([voter()]), "AllNYSVoters_20250630.txt");
+      zip.end();
+      await pipeline(zip.outputStream, createWriteStream(zipPath));
+
+      // SHARE lets the CLI read the import table but blocks its ACCESS EXCLUSIVE lock, so it
+      // stops at a known point: the file is staged and its transaction is open.
+      await blocker.connect();
+      await blocker.query(`SET search_path TO ${SCHEMA}`);
+      await blocker.query("BEGIN");
+      await blocker.query(`LOCK TABLE "StatewideVoterImport" IN SHARE MODE`);
+
+      const url = new URL(TEST_URL!);
+      url.searchParams.set("options", `-csearch_path=${SCHEMA}`);
+      const child = spawn(
+        process.execPath,
+        ["--import", "tsx", join(__dirname, "../cli.ts"), "--zip", zipPath],
+        {
+          cwd: join(__dirname, "../../.."),
+          env: { ...process.env, STATEWIDE_DATABASE_URL: url.toString() },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      cli = child;
+      let output = "";
+      child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+      child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+      const exited = new Promise<number | null>((resolve) => child.on("close", resolve));
+
+      let terminated = false;
+      while (!terminated && child.exitCode === null) {
+        const { rowCount } = await client.query(
+          `SELECT pg_terminate_backend(a.pid)
+             FROM pg_stat_activity a JOIN pg_locks l ON l.pid = a.pid
+            WHERE a.datname = current_database() AND NOT l.granted
+              AND l.relation = '"StatewideVoterImport"'::regclass`,
+        );
+        terminated = rowCount === 1;
+        if (!terminated) await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+
+      expect(await exited).toBe(1);
+      expect(output).toContain("[statewide] failed: 57P01");
+      expect(output).toContain("couldn't drop statewide_voter_staging");
+      expect(output).not.toContain("Unhandled");
+      expect(await stagingExists()).toBe(true);
+      const { rows } = await client.query(`SELECT "VRCNUM" FROM "StatewideVoter"`);
+      expect(rows).toEqual([{ VRCNUM: "KEEP" }]);
+    } finally {
+      cli?.kill();
+      await blocker.end();
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    // The next run clears the leftover.
+    await load([voter()]);
+    expect(await stagingExists()).toBe(false);
+  }, 30_000);
 });

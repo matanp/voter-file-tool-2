@@ -90,6 +90,9 @@ async function main(): Promise<void> {
   const entry = await openZipTextEntry(values.zip);
   log(`streaming ${entry.name} (${(entry.size / 1e9).toFixed(2)} GB uncompressed)`);
   const client = new Client({ connectionString: databaseUrl });
+  // Without a listener, a lost connection crashes Node with an unhandled 'error' event. The
+  // query in flight rejects with the same loss, and main().catch reports that.
+  client.on("error", () => {});
   const started = Date.now();
   try {
     await client.connect();

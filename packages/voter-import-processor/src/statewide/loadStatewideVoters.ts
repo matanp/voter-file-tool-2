@@ -55,6 +55,9 @@ export class BadDateValuesError extends Error {
   }
 }
 
+/** The file has no rows, so loading it would only empty the table. */
+export class EmptyFileError extends Error {}
+
 const SNAPSHOT_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -68,8 +71,8 @@ const SNAPSHOT_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * 3. Drop the staging table, and `ANALYZE`.
  *
  * Only one load runs at a time per database (a session advisory lock). The staging table holds
- * the whole file, PII included, until the load ends; if the process is killed it stays behind
- * until the next run drops it, or `DROP TABLE statewide_voter_staging`.
+ * the whole file, PII included, until the load ends; if the process is killed or the connection
+ * is lost it stays behind until the next run drops it, or `DROP TABLE statewide_voter_staging`.
  *
  * Idempotent for one snapshot: a re-run replaces the rows and keeps the import id. A different
  * snapshot is refused while one is loaded, since refreshing means merging on
@@ -135,6 +138,7 @@ async function loadUnderLock(
       }
     });
     log(`rows staged: ${rowsStaged}`);
+    if (rowsStaged === 0) throw new EmptyFileError("The file has no rows; nothing was replaced");
 
     await timed("check dates", async () => {
       const { rows } = await client.query<Record<string, string>>(badDateCountsSql());
@@ -161,7 +165,12 @@ async function loadUnderLock(
     );
     return { importId, rowsStaged, rowsLoaded, seconds };
   } finally {
-    await client.query(`DROP TABLE IF EXISTS ${STAGING_TABLE}`).catch(() => {});
+    await client.query(`DROP TABLE IF EXISTS ${STAGING_TABLE}`).catch(() =>
+      log(
+        `warning: couldn't drop ${STAGING_TABLE}, so it may still hold the whole file; ` +
+          `re-run the load, or run DROP TABLE IF EXISTS ${STAGING_TABLE}`,
+      ),
+    );
   }
 }
 
