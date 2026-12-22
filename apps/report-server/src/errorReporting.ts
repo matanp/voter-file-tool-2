@@ -9,7 +9,6 @@
 import * as Sentry from '@sentry/node';
 import type { ErrorEvent, StackFrame } from '@sentry/node';
 import { types } from 'node:util';
-import type { EnrichedReportData } from '@voter-file-tool/shared-validators';
 
 const FLUSH_TIMEOUT_MS = 2000;
 const MAX_MESSAGE_LENGTH = 200;
@@ -90,14 +89,19 @@ export function captureFailure(
 
 /**
  * Describes a /start-job body that failed validation by field path and Zod issue code. Zod's own
- * messages can repeat the values.
+ * messages can repeat the values. Every path is made of schema field names except under
+ * `columnHeaders`, whose keys come from the request, so paths stop there.
  */
 export function invalidStartJobBody(
   body: unknown,
   issues: { path: (string | number)[]; code: string }[]
 ): { error: Error; job: JobRef } {
   const fields = issues
-    .map(({ path, code }) => `${path.join('.') || 'body'} (${code})`)
+    .map(({ path, code }) => {
+      const freeFormAt = path.indexOf('columnHeaders');
+      const known = freeFormAt === -1 ? path : path.slice(0, freeFormAt + 1);
+      return `${known.join('.') || 'body'} (${code})`;
+    })
     .join(', ');
   const { type, jobId } = (body ?? {}) as Record<string, unknown>;
   const typeIsKnown = !issues.some(

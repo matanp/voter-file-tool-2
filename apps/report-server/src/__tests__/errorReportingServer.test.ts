@@ -45,10 +45,21 @@ const scan = {
 const emptyDir = mkdtempSync(path.join(tmpdir(), 'report-server-'));
 afterAll(() => rmSync(emptyDir, { recursive: true, force: true }));
 
-function run(script: string, args: string[], env: Record<string, string>) {
+function run(
+  script: string,
+  args: string[],
+  env: Record<string, string>,
+  preload: string[] = []
+) {
   const child = spawn(
     process.execPath,
-    ['-r', require.resolve('ts-node/register/transpile-only'), path.join(APP_DIR, script), ...args],
+    [
+      ...[require.resolve('ts-node/register/transpile-only'), ...preload].flatMap(
+        (file) => ['-r', file]
+      ),
+      path.join(APP_DIR, script),
+      ...args,
+    ],
     {
       cwd: emptyDir,
       env: {
@@ -85,7 +96,7 @@ describe('the server', () => {
   let callbacks: { success: boolean }[] = [];
   let callbackStatus = 200;
 
-  const start = async (env: Record<string, string> = {}) => {
+  const start = async (env: Record<string, string> = {}, preload?: string[]) => {
     const port = await freePort();
     const { child, output } = run('src/index.ts', [], {
       PORT: String(port),
@@ -96,7 +107,7 @@ describe('the server', () => {
       R2_SECRET_ACCESS_KEY: 'x',
       R2_BUCKET_NAME: 'bucket',
       ...env,
-    });
+    }, preload);
     children.push(child);
     await waitFor(() => output().includes('Server is running'), `the server\n${output()}`);
     const post = (body: string | Buffer) =>
@@ -134,6 +145,7 @@ describe('the server', () => {
   beforeEach(() => {
     sentry.events.length = 0;
     sentry.bodies.length = 0;
+    sentry.checkIns.length = 0;
     callbacks = [];
     callbackStatus = 200;
   });
@@ -162,6 +174,8 @@ describe('the server', () => {
         expect.objectContaining({ failure: 'job', job_type: 'boeEligibilityFlagging' }),
       ]);
       expect(callbacks).toEqual([]);
+      // Only scheduled scans check in.
+      expect(sentry.checkIns).toEqual([]);
     });
 
     it('reports a refused callback', async () => {
@@ -198,6 +212,25 @@ describe('the server', () => {
     expect(await settledEvents()).toEqual([
       expect.objectContaining({ failure: 'callback', job_type: 'absenteeReport' }),
     ]);
+  });
+
+  it.each([
+    ['works', 'ok', []],
+    ['fails', 'error', [{ failure: 'job', job_type: 'boeEligibilityFlagging' }]],
+  ])('checks in a scheduled scan that %s', async (outcome, status, tags) => {
+    await start(
+      {
+        BOE_FLAGGING_RESCAN_ENABLED: 'true',
+        BOE_FLAGGING_RESCAN_INITIAL_DELAY_MINUTES: '1',
+        FAKE_SCAN: outcome,
+      },
+      [path.join(__dirname, 'fixtures/scheduledScan.ts')]
+    );
+    await waitFor(() => sentry.checkIns.length > 1, 'both check-ins');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(sentry.checkIns.map((c) => c.status)).toEqual(['in_progress', status]);
+    expect(sentry.checkIns[1]?.check_in_id).toBe(sentry.checkIns[0]?.check_in_id);
+    expect(sentry.events.map((event) => event.tags)).toEqual(tags);
   });
 
   it('sends nothing without a DSN', async () => {
