@@ -130,13 +130,21 @@ export function routeErrorResponse(
   return errorJson(500, INTERNAL_ERROR_MESSAGE);
 }
 
-/** "POST /api/committee/add", for logs and Sentry tags. */
-function routeLabel(req: Pick<NextRequest, "method" | "url">): string {
+/**
+ * "POST /api/committee/add", for logs and Sentry tags. Path segments with a
+ * digit (record ids, invite tokens) become `[id]`, so a tag names the route,
+ * not the record, and never carries a token.
+ */
+export function routeLabel(req: Pick<NextRequest, "method" | "url">): string {
   let path = req.url;
   try {
     path = new URL(req.url).pathname;
   } catch {
-    // Keep the raw URL.
+    path = String(req.url).split("?")[0] ?? "";
   }
-  return `${req.method} ${path}`;
+  const pattern = path
+    .split("/")
+    .map((segment) => (/\d/.test(segment) ? "[id]" : segment))
+    .join("/");
+  return `${req.method} ${pattern}`;
 }
