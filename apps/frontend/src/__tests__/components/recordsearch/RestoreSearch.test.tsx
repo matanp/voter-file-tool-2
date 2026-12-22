@@ -15,7 +15,10 @@ import {
   VoterSearchProvider,
 } from "~/contexts/VoterSearchContext";
 import type { RecordSearchResult } from "~/lib/recordSearch";
-import { clearSavedRecordSearch } from "~/lib/savedRecordSearch";
+import {
+  clearSavedRecordSearch,
+  noteHistoryArrival,
+} from "~/lib/savedRecordSearch";
 import { SEARCH_MODE_STORAGE_KEY } from "~/lib/useSearchModePreference";
 import {
   addFilter,
@@ -35,9 +38,11 @@ jest.mock("posthog-js", () => ({
   default: { capture: (...args: unknown[]) => mockCapture(...args) },
 }));
 let mockParams = "";
+let mockPathname = "/recordsearch";
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn() }),
   useSearchParams: () => new URLSearchParams(mockParams),
+  usePathname: () => mockPathname,
 }));
 type MockUser = { id: string; privilegeLevel: string } | null;
 let mockUser: MockUser;
@@ -134,6 +139,7 @@ function openVoters() {
   const view = render(<App page={page} acting={acting} />);
   const show = (next: typeof page) => {
     page = next;
+    mockPathname = next === "voters" ? "/recordsearch" : "/committees";
     view.rerender(<App page={page} acting={acting} />);
   };
   return {
@@ -142,6 +148,22 @@ function openVoters() {
       entry = window.history.state;
       window.history.pushState({}, "");
       show("other");
+    },
+    /** Back when Next has to fetch the page again: it replaces the entry's state first. */
+    backWithRefetch: () => {
+      window.history.replaceState(entry, "");
+      act(() => {
+        window.dispatchEvent(new PopStateEvent("popstate", { state: entry }));
+      });
+      window.history.replaceState({ __NA: true }, "");
+      show("voters");
+    },
+    /** Goes to another Voters entry with Voters open, which keeps the page mounted. */
+    jumpTo: (state: unknown) => {
+      window.history.replaceState(state, "");
+      act(() => {
+        window.dispatchEvent(new PopStateEvent("popstate", { state }));
+      });
     },
     back: () => {
       window.history.replaceState(entry, "");
@@ -152,6 +174,10 @@ function openVoters() {
       show("voters");
     },
     refresh: () => show(page),
+    refreshAt: (pathname: string) => {
+      mockPathname = pathname;
+      view.rerender(<App page={page} acting={acting} />);
+    },
     setUser: (next: MockUser) => {
       mockUser = next;
       show(page);
@@ -197,6 +223,7 @@ beforeEach(() => {
   clearSavedRecordSearch();
   mockCapture.mockClear();
   mockParams = "";
+  mockPathname = "/recordsearch";
   mockUser = { id: "u1", privilegeLevel: "Admin" };
   mockDesktop = true;
   mockRealPrivilegeHierarchy();
@@ -413,6 +440,49 @@ describe("restoring on Back", () => {
     expect(screen.getByLabelText("Last name")).toHaveValue("Sample");
     await settle();
     expect(events("record_search_performed")).toHaveLength(1);
+  });
+});
+
+describe("unusual ways back", () => {
+  it("restores when Next refetches the page and replaces the entry's state", async () => {
+    const app = openVoters();
+    await searchByLastName(app.user);
+    app.leave();
+    app.backWithRefetch();
+    expect(rows()).toHaveLength(3);
+    // The entry has its id again, so the next Back works too.
+    app.leave();
+    app.back();
+    expect(rows()).toHaveLength(3);
+    // And a visit by link still starts blank.
+    app.leave();
+    app.visit();
+    expectBlank();
+  });
+
+  it("forgets where Back went once another page opens", async () => {
+    const app = openVoters();
+    await searchByLastName(app.user);
+    const state = window.history.state as unknown;
+    app.leave();
+    // Back, then a link elsewhere before Voters opened.
+    noteHistoryArrival(state);
+    app.refreshAt("/reports");
+    app.visit();
+    expectBlank();
+  });
+
+  it("follows a jump between two Voters entries", async () => {
+    const app = openVoters();
+    await searchByLastName(app.user);
+    const searched = window.history.state as unknown;
+    app.leave();
+    app.visit();
+    const blank = window.history.state as unknown;
+    app.jumpTo(searched);
+    expect(rows()).toHaveLength(3);
+    app.jumpTo(blank);
+    expectBlank();
   });
 });
 

@@ -32,6 +32,25 @@ export type SavedRecordSearch = {
 const HISTORY_STATE_KEY = "recordSearchId";
 
 let saved: SavedRecordSearch | null = null;
+// The id on the entry that Back or Forward last went to, until its page has opened.
+let arrivedId: string | null = null;
+
+const idIn = (state: unknown): string | null => {
+  const id = (state as Record<string, unknown> | null)?.[HISTORY_STATE_KEY];
+  return typeof id === "string" ? id : null;
+};
+
+/**
+ * Notes the entry Back or Forward goes to. If Next has to fetch that page again (after a
+ * `router.refresh()` anywhere), it replaces the entry's state, id included, before the page opens.
+ */
+export function noteHistoryArrival(state: unknown): void {
+  arrivedId = idIn(state);
+}
+
+export function forgetHistoryArrival(): void {
+  arrivedId = null;
+}
 
 /** Saves a search as it is submitted, in place of any other. Returns its id. */
 export function saveRecordSearch(
@@ -50,7 +69,7 @@ export function saveRecordSearch(
 export function tagHistoryEntry(id: string | null): void {
   if (saved?.id !== id) return;
   const state = window.history.state as Record<string, unknown> | null;
-  if (state?.[HISTORY_STATE_KEY] === id) return;
+  if (idIn(state) === id) return;
   // Next's own fields have to stay in the state for Back to work.
   window.history.replaceState({ ...state, [HISTORY_STATE_KEY]: id }, "");
 }
@@ -70,8 +89,11 @@ export function updateSavedRecordSearch(
  * page is rendering, Next hasn't yet moved `history` to that page's entry.
  */
 export function savedSearchForHistoryEntry(): SavedRecordSearch | null {
-  const state = window.history.state as Record<string, unknown> | null;
-  return saved && state?.[HISTORY_STATE_KEY] === saved.id ? saved : null;
+  const id = idIn(window.history.state) ?? arrivedId;
+  arrivedId = null;
+  if (!saved || saved.id !== id) return null;
+  tagHistoryEntry(id);
+  return saved;
 }
 
 export function clearSavedRecordSearch(): void {
