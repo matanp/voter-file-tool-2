@@ -518,7 +518,7 @@ export function ReportsHub({
           </StatusPanel>
         ) : (
           <ul aria-label="Reports">
-            {data.pinned.map(renderRow)}
+            {[...protoRows, ...data.pinned].map(renderRow)}
             {hiddenFailed > 0 && (
               <li className="border-b border-slate-100 px-4 py-1.5 pl-11 text-xs">
                 <button
