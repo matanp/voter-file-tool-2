@@ -3,6 +3,7 @@
  * opening an editor (a popover, a bottom sheet on phones), and one Search button.
  */
 import React from "react";
+import { flushSync } from "react-dom";
 import {
   act,
   createEvent,
@@ -626,6 +627,106 @@ describe("VoterRecordSearch criteria builder", () => {
         await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
       }
     });
+
+    describe.each(["Control", "Meta"])("%s+Enter with typed text", (key) => {
+      const shortcut = `{${key}>}{Enter}{/${key}}`;
+
+      // A browser lets React re-render between its own key handlers and the shortcut's listener on
+      // document. jsdom doesn't, which would hide an input that clears itself on the way.
+      const renderBetweenListeners = () => flushSync(() => undefined);
+      beforeEach(() => {
+        document.documentElement.addEventListener(
+          "keydown",
+          renderBetweenListeners,
+        );
+      });
+      afterEach(() => {
+        document.documentElement.removeEventListener(
+          "keydown",
+          renderBetweenListeners,
+        );
+      });
+
+      it.each([
+        ["Name", "Enter Last Name(s)", "Okafor", "Last name: Okafor"],
+        ["Voter ID", "Enter Voter ID(s)", "12", "Voter ID: 12"],
+        ["Address", "Enter Street(s)", "main st", "Street: Main St"],
+        // Not the first suggestion: streets match exactly, so that would be a guess.
+        ["Address", "Enter Street(s)", "Bro", "Street: Bro"],
+      ])(
+        "searches once with it included (%s: %s, %s)",
+        async (field, placeholder, typed, chip) => {
+          const onCriteriaChange = jest.fn();
+          const { user, handleSubmit, submittedRows } = renderSearch({
+            onCriteriaChange,
+          });
+          const editor = await addFilter(user, field);
+          await user.type(
+            within(editor).getByPlaceholderText(placeholder),
+            typed,
+          );
+          if (typed === "Bro") {
+            await within(editor).findByRole("button", { name: "Add (enter)" });
+          }
+
+          await user.keyboard(shortcut);
+
+          await waitFor(() => expect(handleSubmit).toHaveBeenCalled());
+          // Past the submit's own fallback timer, which must not search again.
+          await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+          expect(handleSubmit).toHaveBeenCalledTimes(1);
+          expect(submittedRows()).toHaveLength(1);
+          expect(JSON.stringify(submittedRows())).toContain(
+            JSON.stringify([chip.split(": ")[1]]),
+          );
+          expect(onCriteriaChange).toHaveBeenLastCalledWith([chip]);
+        },
+      );
+
+      it.each([
+        ["highlighted with the arrow keys", "{ArrowDown}"],
+        ["focused with Tab", "{Tab}"],
+      ])("searches the street suggestion %s", async (_, choose) => {
+        const { user, handleSubmit, submittedRows } = renderSearch();
+        const editor = await addFilter(user, "Address");
+        await user.type(
+          within(editor).getByPlaceholderText("Enter Street(s)"),
+          "Bro",
+        );
+        await within(editor).findByRole("button", { name: "Add (enter)" });
+
+        await user.keyboard(choose);
+        await user.keyboard(shortcut);
+
+        await waitFor(() => expect(handleSubmit).toHaveBeenCalled());
+        await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+        expect(handleSubmit).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(submittedRows())).toContain('["Broadway"]');
+      });
+    });
+
+    it.each([
+      ["Name", "Enter Last Name(s)", "Okafor", "Last name: Okafor"],
+      ["Voter ID", "Enter Voter ID(s)", "12", "Voter ID: 12"],
+      ["Address", "Enter Street(s)", "Bro", "Street: Broadway"],
+    ])(
+      "adds the typed value without searching on plain Enter (%s)",
+      async (field, placeholder, typed, chip) => {
+        const { user, handleSubmit } = renderSearch();
+        const editor = await addFilter(user, field);
+        const input = within(editor).getByPlaceholderText(placeholder);
+        await user.type(input, typed);
+        if (field === "Address") {
+          await within(editor).findByRole("button", { name: "Add (enter)" });
+        }
+
+        await user.keyboard("{Enter}");
+
+        await waitFor(() => expect(filterChips()[0]).toHaveTextContent(chip));
+        expect(input).toHaveValue("");
+        expect(handleSubmit).not.toHaveBeenCalled();
+      },
+    );
 
     it("searches nothing when there are no filters", async () => {
       const { user, handleSubmit } = renderSearch();
