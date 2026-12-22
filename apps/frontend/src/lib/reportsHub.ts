@@ -1,5 +1,6 @@
 import { JobStatus, ReportType, type Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma";
+import { reportRefusal } from "~/lib/reportRefusal";
 import { failLostReports, isLostReport } from "~/lib/lostReports";
 import { formatReportType } from "~/components/reports/reportUtils";
 import {
@@ -39,6 +40,8 @@ export type HubReport = {
   importStats: VoterImportMetadata | null;
   /** Failed because its job was lost, not because the job reported an error. */
   lost: boolean;
+  /** Why the report server refused the job, as a sentence for the user. */
+  refusal: string | null;
 };
 
 export type ReportsHubData = {
@@ -237,6 +240,7 @@ function toHubReport(report: ReportWithAuthor, userId: string): HubReport {
       ? report.metadata
       : null,
     lost: isLostReport(report),
+    refusal: reportRefusal(report),
   };
 }
 

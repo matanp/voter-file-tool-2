@@ -132,7 +132,7 @@ export const VoterImport = ({
           </div>
           <p id="latestImport" className="text-sm text-muted-foreground">
             {latestImport
-              ? `Latest import: ${formatImportVersion(latestImport)}`
+              ? `Latest import: ${formatImportVersion(latestImport)}. If it failed partway, enter its number again.`
               : "No voter file has been imported yet."}
           </p>
 

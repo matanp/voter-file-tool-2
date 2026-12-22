@@ -9,6 +9,7 @@ import {
 } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import { isLostReport } from "~/lib/lostReports";
+import { refusalMetadata } from "~/lib/reportRefusal";
 import * as Ably from "ably";
 import { getPresignedReadUrl } from "~/lib/s3Utils";
 import { withBackendCheck } from "~/app/api/lib/withPrivilege";
@@ -43,8 +44,14 @@ async function reportCompleteHandler(
       details: parsed.error.issues,
     });
   }
-  const { success, jobId, url, error, metadata }: ReportCompleteWebhookPayload =
-    parsed.data;
+  const {
+    success,
+    jobId,
+    url,
+    error,
+    refusal,
+    metadata,
+  }: ReportCompleteWebhookPayload = parsed.data;
 
   const existingReport = await prisma.report.findUnique({
     where: { id: jobId },
@@ -103,6 +110,8 @@ async function reportCompleteHandler(
       data: {
         status: JobStatus.FAILED,
         completedAt: new Date(),
+        // Never `error`: it can quote voter data.
+        ...(refusal ? { metadata: refusalMetadata(refusal) } : {}),
       },
     });
   }

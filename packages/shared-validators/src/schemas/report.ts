@@ -363,6 +363,8 @@ export const reportCompleteWebhookPayloadSchema = z.object({
   type: z.string().optional(),
   url: z.string().optional(),
   error: z.string().optional(),
+  // Set when the worker declined the job. Shown to the user, unlike `error`.
+  refusal: z.string().optional(),
   metadata: z
     .union([voterImportMetadataSchema, reportWarningsMetadataSchema])
     .optional(),
