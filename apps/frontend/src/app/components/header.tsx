@@ -23,6 +23,13 @@ import { cn, hasPrivilegeFor } from "~/lib/utils";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { adminSidebarGroups } from "~/config/adminNav";
 import { PRODUCT_NAME } from "~/lib/branding";
+import {
+  BarMessage,
+  MenuDot,
+  NavCount,
+  StatusButton,
+  useHidesProductName,
+} from "~/components/reports/prototype/reportStatusProto";
 
 type HeaderProps = {
   /** Rendered in the top-left slot; the layout passes the DB badge here. */
@@ -111,6 +118,7 @@ const MainNav: React.FC<{
           }
         >
           {item.label}
+          {item.href === "/reports" && <NavCount />}
         </Link>
       );
       return variant === "bar" ? (
@@ -172,6 +180,7 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
   const { data: session } = useSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const hidesName = useHidesProductName();
 
   const showAdmin = hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin);
   const navItems = showAdmin ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
@@ -197,7 +206,9 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
           >
             OS
           </span>
-          {PRODUCT_NAME}
+          <span className={cn(hidesName && "max-md:hidden")}>
+            {PRODUCT_NAME}
+          </span>
         </Link>
 
         <MainNav
@@ -207,7 +218,9 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
           className="hidden h-full md:flex md:items-center md:gap-5"
         />
 
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <BarMessage />
+        <div className="flex shrink-0 items-center gap-1">
+          <StatusButton />
           {dbBadge && <span className="hidden md:inline-flex">{dbBadge}</span>}
           {session ? (
             <ProfileSheet
@@ -237,10 +250,11 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-11 w-11 md:hidden"
+                className="relative h-11 w-11 md:hidden"
                 aria-label="Open menu"
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
+                <MenuDot />
               </Button>
             </SheetTrigger>
             <SheetContent

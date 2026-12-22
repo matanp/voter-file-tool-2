@@ -37,6 +37,7 @@ import type {
 } from "~/lib/reportsHub";
 import { DeleteReportDialog } from "./DeleteReportDialog";
 import { FirstReport } from "./FirstReport";
+import { useProtoRows } from "./prototype/reportStatusProto";
 import { GenerateReportDrawer } from "./GenerateReportDrawer";
 import { NewReportMenu } from "./NewReportMenu";
 import { ReportRow, reportDisplayTitle, type RowHandlers } from "./ReportRow";
@@ -264,6 +265,7 @@ export function ReportsHub({
     onChange: () => void reload(),
   });
 
+  const protoRows = useProtoRows();
   const drawer = useReportDrawerWithUrl();
   // The header's New report, or FirstReport's while the list is empty.
   const newReportRef = useRef<HTMLButtonElement>(null);
@@ -300,7 +302,7 @@ export function ReportsHub({
     }
   };
 
-  const rows = [...data.pinned, ...data.reports];
+  const rows = [...protoRows, ...data.pinned, ...data.reports];
   // For a save that fails later, after other renders.
   const latest = useRef({ rows, renaming });
   latest.current = { rows: error ? [] : rows, renaming };

@@ -1,3 +1,4 @@
+import { ProtoSwitcher } from "~/components/reports/prototype/reportStatusProto";
 import { Fragment, type ReactNode } from "react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -56,6 +57,7 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
                   <SpeedInsights />
                 </main>
                 <Toaster />
+                <ProtoSwitcher />
               </VoterSearchProvider>
             </GlobalContextProvider>
           </CSPostHogProvider>

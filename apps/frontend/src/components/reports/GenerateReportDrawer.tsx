@@ -27,6 +27,7 @@ import { useReportFormData } from "~/hooks/useReportFormData";
 import { track } from "~/lib/analytics";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { reportFileHref } from "./ReportRow";
+import { useProto } from "./prototype/reportStatusProto";
 import { ScopedReportForm, type QueuedReport } from "./ScopedReportForm";
 import { SCOPE_REPORT_FORM_MESSAGES } from "./scopeReportFormSpecs";
 import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
@@ -94,6 +95,7 @@ export function GenerateReportDrawer({
 
   const formData = useReportFormData(request !== null);
   const [running, setRunning] = useState<TrackedReport[]>([]);
+  const proto = useProto();
 
   // What's open now, read when a request comes back.
   const openRequest = useRef(request);
@@ -114,8 +116,7 @@ export function GenerateReportDrawer({
 
   const handleQueued = (from: ReportDrawerRequest, report: QueuedReport) => {
     const messages = SCOPE_REPORT_FORM_MESSAGES[report.type];
-    setRunning((prev) => [...prev, { ...report, requestedAt: Date.now() }]);
-    toast({
+    if (proto.variant === "now") toast({
       title: messages.toastStartedTitle,
       description: messages.toastStartedDescription,
       variant: "success",

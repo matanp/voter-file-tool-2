@@ -33,6 +33,7 @@ import {
 } from "./scopeReportFormSpecs";
 import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
 import { formatLeaderAssignmentLabel } from "./leaderAssignmentLabel";
+import { startProtoReport } from "./prototype/reportStatusProto";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
 import { readableErrorMessage, RequestTimeoutError } from "~/lib/apiError";
 
@@ -393,7 +394,9 @@ export function ScopedReportForm({
     setFailure(null);
     if (!validate()) return;
     // `onError` has already shown a failure.
-    await generateReportMutation.mutate(buildPayload()).catch(() => undefined);
+    // PROTOTYPE: no request; the store finishes a made-up report.
+    const pdf = buildPayload().format === "pdf";
+    onQueued({ reportId: startProtoReport(type, pdf), type, format: pdf ? "pdf" : "xlsx" });
   };
 
   const legDistrictId = `${errors.inputId("cityTown")}-ld`;
