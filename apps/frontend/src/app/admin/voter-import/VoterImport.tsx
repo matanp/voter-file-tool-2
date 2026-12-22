@@ -7,7 +7,11 @@ import {
   PresignedUploadReportForm,
   type PresignedUploadReportFormSpec,
 } from "~/components/admin/PresignedUploadReportForm";
-import { type ReportTypeKey } from "@voter-file-tool/shared-validators";
+import {
+  importYearRange,
+  isImportYear,
+  type ReportTypeKey,
+} from "@voter-file-tool/shared-validators";
 
 const VOTER_IMPORT_TYPE: ReportTypeKey = "voterImport";
 
@@ -60,8 +64,8 @@ export const VoterImport = () => {
             <Input
               id="year"
               type="number"
-              min="2000"
-              max="2100"
+              min={importYearRange().min}
+              max={importYearRange().max}
               value={year}
               onChange={(e) =>
                 setYear(parseInt(e.target.value) || new Date().getFullYear())
@@ -86,8 +90,8 @@ export const VoterImport = () => {
         </div>
       )}
       validateExtra={() => {
-        if (year < 2000 || year > 2100) {
-          return "Year must be between 2000 and 2100";
+        if (!isImportYear(year)) {
+          return "Year must be last year, this year or next year";
         }
         if (recordEntryNumber < 1) {
           return "Record entry number must be at least 1";
