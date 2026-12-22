@@ -29,7 +29,7 @@ tickets) from it. Never edit `tables.md` by hand or with a regex; fix the run fi
 | `model_calls`, `tokens_run`, `tokens_followup`, `duration_run_s`, `duration_total_s` | run-finish | usage split at the survey: run vs survey+interview |
 | `outside_allowlist` | run-finish | tool calls outside the agent's allowlist (should be `[]`) |
 | `forwarded_messages` | run-finish | count of the user's messages to you that the persona could read (SKILL.md, Known caveats) |
-| `posthog` | you | the PostHog query's six numbers |
+| `posthog` | you | the PostHog query's six numbers (`check` reports any left empty) |
 | `method` | run-finish | skill commit (`+dirty` if uncommitted), `prod`/`dev`, build stamp |
 | `tickets` | you | tracker refs this run produced or confirmed, e.g. `[committees-workspace/48]` |
 | `clarity_override` | you, rarely | `{score: N, reason: "..."}` when the computed clarity is wrong for this run |

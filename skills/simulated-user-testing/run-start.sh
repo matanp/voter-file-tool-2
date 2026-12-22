@@ -46,7 +46,7 @@ trap 'rc=$?; if [[ $rc != 0 && $(cat "$UST_LOCK" 2>/dev/null) == "$lock_line" ]]
 n=$(docker exec vft-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -tAc "select count(*) from pg_stat_activity where datname = \$\$vft_ust\$\$ and application_name <> \$\$\$\$"' 2>/dev/null || echo "?")
 [[ $n == 0 || $n == "?" ]] || echo "run-start.sh: note: $n non-server connection(s) to vft_ust (a psql somewhere?); the reset ends them" >&2
 
-"$UST_RF/reset-ust-db.sh" >&2
+UST_RUN_LOCKED=1 "$UST_RF/reset-ust-db.sh" >&2
 
 START_URL="$UST_BASE/?qa_agent=1&qa_run=$RUN"
 if [[ -x $PREP/state.sh ]]; then
@@ -115,6 +115,9 @@ if (location.host !== "ust.localhost:3003" || innerWidth !== wantWidth) {
 } else if (await session() !== null) {
   out = { ok: false, why: "already signed in here: rerun run-start.sh --set $SET $RUN --force and use the JS it prints" };
 } else {
+  // What the last persona left behind, such as Record Search's saved mode. The start URL sets the qa tags again.
+  localStorage.clear();
+  sessionStorage.clear();
   document.cookie = \`authjs.session-token=\${TOK}; path=/; SameSite=Lax\`;
   const s = await session();
   // For a Leader: the (town, LD) pairs it can see in the active term.

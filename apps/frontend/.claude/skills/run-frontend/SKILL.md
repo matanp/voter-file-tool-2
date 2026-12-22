@@ -11,7 +11,8 @@ Next.js (a production build instead with `serve.sh --prod`), plus the report ser
 `serve.sh --with-report-server`; for other services, gotchas and troubleshooting see [REFERENCE.md](REFERENCE.md).
 Shell paths below are relative to `apps/frontend/`.
 
-Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `session.sh` (fake login),
+Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `build-stamp.sh` (what a `--prod` build
+contains, so a stale one is rebuilt), `session.sh` (fake login),
 `driver.mjs` (screenshots + overflow check), `steps/*.mjs` (scripted flows), `reset-ust-db.sh` (resets
 `vft_ust` for simulated-user runs; `--help`).
 

@@ -104,7 +104,7 @@ ok "report server :8081 answers"
 # 6. Frozen prep for each story.
 for s in ${STORIES[@]+"${STORIES[@]}"}; do
   e="$UST_PREP/$s/expert.md"
-  [[ -f $e ]] || fail "$s has no frozen prep ($e). Write it first (SKILL.md, Per-story prep)."
+  [[ -f $e ]] || fail "$s has no frozen prep ($e). Write it first (skills/simulated-user-testing/prep-template.md)."
   for k in expert_clicks goal_rule criteria fixture_checklist; do
     grep -q "^$k:" "$e" || fail "$e has no '$k:' in its front matter"
   done
