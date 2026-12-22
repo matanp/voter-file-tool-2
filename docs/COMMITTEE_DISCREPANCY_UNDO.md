@@ -506,7 +506,8 @@ has a membership side effect.
    - **Seat petitioned mark** (`created` / `reactivated`) — if the accept marked
      `membershipAfter.seatNumber` petitioned, clear `Seat.isPetitioned`, unless the
      seat's petition outcome has been recorded since (`petitionOutcomeRecordedAt`
-     set), whose mark stands on its own. A seat that was already petitioned before
+     set; this holds even for an outcome with no winner, which leaves the mark as
+     the accept set it). A seat that was already petitioned before
      the accept is left alone. Accepts made before `seatPetitioned` was stored have
      it only in their `MEMBER_ACTIVATED` audit metadata (`source:
      discrepancy_accept`), so undo reads it there.

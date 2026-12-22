@@ -313,7 +313,7 @@ async function markSeatPetitioned(
 /**
  * Clears the petitioned mark an undone discrepancy accept set on its seat (the only
  * place the mark is cleared). Leaves the seat alone once its petition outcome is
- * recorded, since the recorder's mark stands on its own. Returns whether it cleared it.
+ * recorded, even when that outcome named no winner. Returns whether it cleared it.
  */
 export async function clearSeatPetitionedByUndoneAccept(
   tx: Prisma.TransactionClient,

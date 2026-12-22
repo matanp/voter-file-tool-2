@@ -196,4 +196,27 @@ describePg("Undoing a discrepancy accept and the seat's petitioned mark (Postgre
     expect((await seat1()).isPetitioned).toBe(false);
     expect(await undoneMetadata()).toMatchObject({ seatPetitionedCleared: true });
   });
+
+  it("leaves an older accept's already-petitioned seat petitioned", async () => {
+    await prisma.seat.updateMany({
+      where: { committeeListId, seatNumber: 1 },
+      data: { isPetitioned: true },
+    });
+    await accept();
+    const discrepancy = await prisma.committeeUploadDiscrepancy.findUniqueOrThrow({
+      where: { VRCNUM },
+    });
+    const { seatPetitioned: _dropped, ...legacyMetadata } =
+      discrepancy.resolutionMetadata as Record<string, unknown>;
+    expect(_dropped).toBe(false);
+    await prisma.committeeUploadDiscrepancy.update({
+      where: { VRCNUM },
+      data: { resolutionMetadata: legacyMetadata as never },
+    });
+
+    await undo();
+
+    expect((await seat1()).isPetitioned).toBe(true);
+    expect(await undoneMetadata()).toMatchObject({ seatPetitionedCleared: false });
+  });
 });
