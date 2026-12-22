@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { PrivilegeLevel } from "@prisma/client";
 import { RecordsList } from "~/app/recordsearch/RecordsList";
+import { clearSavedRecordSearch } from "~/lib/savedRecordSearch";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import {
   createMockDropdownLists,
@@ -101,6 +102,7 @@ async function search(response: FetchMockImpl) {
 }
 
 beforeEach(() => {
+  clearSavedRecordSearch();
   mockCapture.mockClear();
   mockRealPrivilegeHierarchy();
   window.localStorage.clear();

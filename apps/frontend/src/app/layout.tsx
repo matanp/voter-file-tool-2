@@ -13,6 +13,7 @@ import { SessionProvider } from "next-auth/react";
 import { getServerSession } from "~/lib/serverSession";
 import Header from "./components/header";
 import { GlobalContextProvider } from "~/components/providers/GlobalContext";
+import { SavedRecordSearchGuard } from "~/components/providers/SavedRecordSearchGuard";
 import { VoterSearchProvider } from "~/contexts/VoterSearchContext";
 import { Toaster } from "~/components/ui/toaster";
 import { CSPostHogProvider } from "~/components/providers/PostHog";
@@ -37,6 +38,7 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
         <SessionProvider session={session}>
           <CSPostHogProvider>
             <GlobalContextProvider>
+              <SavedRecordSearchGuard />
               <VoterSearchProvider>
                 {/* <ThemeProvider
               attribute="class"

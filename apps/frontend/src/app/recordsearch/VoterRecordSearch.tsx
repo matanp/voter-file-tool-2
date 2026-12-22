@@ -6,6 +6,7 @@ import {
   filterMeaningfulRows,
   isSearchableRow,
 } from "~/lib/searchHelpers";
+import { restoreEmptySubFields } from "~/lib/savedRecordSearch";
 import { searchCriteria } from "~/lib/searchCriteria";
 import { useIsDesktop } from "~/hooks/useIsDesktop";
 import { CriteriaBuilder } from "./CriteriaBuilder";
@@ -49,6 +50,8 @@ interface VoterRecordSearchProps {
   onModeChange: (mode: SearchMode) => void;
   /** Names to start the simple search with; the search runs once on load. */
   initialQuickName?: QuickName | null;
+  /** An already searched search to fill the form with; it isn't run, and wins over `initialQuickName`. */
+  restoredRows?: SearchField[];
   /**
    * The criteria a search would use now, as `searchCriteria` texts, whenever they change. The
    * results page compares them with the searched ones to show that results are out of date.
@@ -114,17 +117,26 @@ function useChipSettling(rows: SearchField[]) {
 }
 
 const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
-  const searchState = useSearchState();
   const {
     handleSubmit,
     isAuthenticated,
     mode,
     onModeChange,
-    initialQuickName,
+    restoredRows,
     onCriteriaChange,
   } = props;
-  const [quickName, setQuickName] = useState<QuickName>(
-    () => initialQuickName ?? { firstName: "", lastName: "" },
+  const initialQuickName = restoredRows ? null : props.initialQuickName;
+  // A simple search is only the name box, so the builder starts empty.
+  const [initialRows] = useState(() =>
+    restoredRows && mode === "advanced"
+      ? restoreEmptySubFields(restoredRows)
+      : [],
+  );
+  const searchState = useSearchState(initialRows);
+  const [quickName, setQuickName] = useState<QuickName>(() =>
+    restoredRows && mode === "simple"
+      ? quickNameFromRows(restoredRows)
+      : (initialQuickName ?? { firstName: "", lastName: "" }),
   );
   const isSimple = mode === "simple";
   const { submitSearchWithContext, searchRows, setSearchRowsDirect } =
