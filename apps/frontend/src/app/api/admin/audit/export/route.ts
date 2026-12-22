@@ -10,6 +10,19 @@ import { buildSummary, AUDIT_ACTION_LABELS, formatEntityTypeLabel } from "~/app/
 
 const EXPORT_ROW_LIMIT = 10_000;
 
+/** Excel's limit per cell. The xlsx writer throws on longer text, which would fail the whole export. */
+const XLSX_CELL_TEXT_LIMIT = 32_767;
+const TRUNCATED_NOTE = "… [cut to fit; open the entry in the audit trail for all of it]";
+
+/** JSON for one xlsx cell. A whole-county weight import can be longer than a cell holds. */
+function jsonCell(value: unknown): string {
+  if (value == null) return "";
+  const text = JSON.stringify(value);
+  return text.length <= XLSX_CELL_TEXT_LIMIT
+    ? text
+    : text.slice(0, XLSX_CELL_TEXT_LIMIT - TRUNCATED_NOTE.length) + TRUNCATED_NOTE;
+}
+
 async function getAuditExportHandler(req: NextRequest, _session: Session) {
   const { searchParams } = new URL(req.url);
   const queryInput = {
@@ -128,9 +141,9 @@ async function getAuditExportHandler(req: NextRequest, _session: Session) {
       formatEntityTypeLabel(r.entityType),
       r.entityId,
       summary,
-      r.beforeValue != null ? JSON.stringify(r.beforeValue) : "",
-      r.afterValue != null ? JSON.stringify(r.afterValue) : "",
-      r.metadata != null ? JSON.stringify(r.metadata) : "",
+      jsonCell(r.beforeValue),
+      jsonCell(r.afterValue),
+      jsonCell(r.metadata),
     ];
   });
   const ws = xlsx.utils.aoa_to_sheet([header, ...data]);

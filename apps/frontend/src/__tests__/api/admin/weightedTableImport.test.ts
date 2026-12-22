@@ -1,5 +1,5 @@
 import { type NextRequest } from "next/server";
-import { PrivilegeLevel } from "@prisma/client";
+import { type CommitteeList, type LtedDistrictCrosswalk, PrivilegeLevel } from "@prisma/client";
 import { POST } from "~/app/api/admin/weightedTable/import/route";
 import {
   parseJsonResponse,
@@ -17,16 +17,12 @@ import {
   rawQueryValues,
 } from "../../utils/mocks";
 import * as xlsx from "xlsx";
+import {
+  SKIPPED_ROWS_LISTED,
+  type WeightedTableImportResponse,
+} from "~/lib/lted/weightedTableImport";
 
-jest.mock("xlsx", () => ({
-  read: jest.fn(),
-  utils: {
-    sheet_to_json: jest.fn(),
-  },
-}));
-
-const readWorkbookMock = xlsx.read as jest.Mock;
-const sheetToJsonMock = xlsx.utils.sheet_to_json as jest.Mock;
+const queryRawMock = rawQueryMock("$queryRaw");
 const executeRawMock = rawQueryMock("$executeRaw");
 const auditCreateMock = prismaMock.auditLog.create;
 
@@ -39,12 +35,31 @@ type UploadFile = {
   arrayBuffer: () => Promise<ArrayBuffer>;
 };
 
-function createUploadFile(): UploadFile {
-  return {
-    arrayBuffer: jest
-      .fn()
-      .mockResolvedValue(Uint8Array.from([1, 2, 3]).buffer),
-  };
+function fileFromBytes(bytes: Uint8Array): UploadFile {
+  return { arrayBuffer: async () => Uint8Array.from(bytes).buffer };
+}
+
+/** A real .xlsx whose first sheet holds `cells`, header row first. */
+function sheetFile(cells: unknown[][], sheetName = "Weighted"): UploadFile {
+  const workbook = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet(cells), sheetName);
+  return fileFromBytes(
+    xlsx.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer,
+  );
+}
+
+function weightedFile(rows: [lted: unknown, weight: unknown][]): UploadFile {
+  return sheetFile([["LTED", "Weighted Vote"], ...rows]);
+}
+
+function matrixFile(rows: [lted: string, town: string][]): UploadFile {
+  return sheetFile(
+    [
+      ["LTED", "town", "ward", "district"],
+      ...rows.map(([lted, town]) => [lted, town, "017", "001"]),
+    ],
+    "NEW_LTED_Matrix",
+  );
 }
 
 function createFormDataRequest(
@@ -57,12 +72,15 @@ function createFormDataRequest(
   } as unknown as NextRequest;
 }
 
-type WeightedImportResponse = {
-  success: boolean;
-  matched: number;
-  skippedNoCommittee: number;
-  skippedAmbiguous: number;
-};
+function mockCommittees(
+  committees: Pick<
+    CommitteeList,
+    "id" | "cityTown" | "legDistrict" | "electionDistrict"
+  >[],
+) {
+  // The route selects only these columns.
+  prismaMock.committeeList.findMany.mockResolvedValue(committees as CommitteeList[]);
+}
 
 describe("/api/admin/weightedTable/import", () => {
   beforeEach(() => {
@@ -70,6 +88,8 @@ describe("/api/admin/weightedTable/import", () => {
     mockAuthSession(createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }));
     mockHasPrivilege(true);
     auditCreateMock.mockResolvedValue({} as never);
+    prismaMock.ltedDistrictCrosswalk.findMany.mockResolvedValue([]);
+    queryRawMock.mockResolvedValue([]);
   });
 
   describe("authorization", () => {
@@ -87,7 +107,7 @@ describe("/api/admin/weightedTable/import", () => {
       await runAuthTest(
         testCase,
         POST,
-        createFormDataRequest({ weightedTable: createUploadFile() }),
+        createFormDataRequest({ weightedTable: weightedFile([["17001", 1]]) }),
         mockAuthSession,
         mockHasPrivilege,
       );
@@ -99,297 +119,341 @@ describe("/api/admin/weightedTable/import", () => {
     });
   });
 
-  it("skips ambiguous LD/ED rows when multiple committees match and no resolver is available", async () => {
-    readWorkbookMock.mockReturnValue({
-      SheetNames: ["Weighted"],
-      Sheets: { Weighted: {} },
-    });
-    sheetToJsonMock.mockReturnValue([
-      { LTED: "17001", "Weighted Vote": 120.5 },
-    ]);
+  const ROCHESTER_17_1 = { id: 1, cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 1 };
+  const ROCHESTER_17_2 = { id: 2, cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 2 };
+  const ROCHESTER_18_1 = { id: 3, cityTown: "ROCHESTER", legDistrict: 18, electionDistrict: 1 };
+  const BRIGHTON_17_1 = { id: 20, cityTown: "BRIGHTON", legDistrict: 17, electionDistrict: 1 };
 
-    prismaMock.committeeList.findMany.mockResolvedValue([
-      {
-        id: 1,
-        cityTown: "ROCHESTER",
-        legDistrict: 17,
-        electionDistrict: 1,
-      },
-      {
-        id: 2,
-        cityTown: "BRIGHTON",
-        legDistrict: 17,
-        electionDistrict: 1,
-      },
-    ] as never);
-    prismaMock.ltedDistrictCrosswalk.findMany.mockResolvedValue([] as never);
+  const importFiles = (files: Record<string, UploadFile>) =>
+    POST(createFormDataRequest(files));
 
-    const response = await POST(
-      createFormDataRequest({
-        weightedTable: createUploadFile(),
-      }),
-    );
-
+  const importOk = async (files: Record<string, UploadFile>) => {
+    const response = await importFiles(files);
     expect(response.status).toBe(200);
-    const json = await parseJsonResponse<WeightedImportResponse>(response);
-    expect(json).toEqual({
-      success: true,
-      matched: 0,
-      skippedNoCommittee: 0,
-      skippedAmbiguous: 1,
+    return parseJsonResponse<WeightedTableImportResponse>(response);
+  };
+
+  describe("files it refuses", () => {
+    it.each([
+      [
+        "a renamed weight column",
+        sheetFile([["LTED", "Weighted Votes"], ["17001", 5]]),
+        'Missing: "Weighted Vote".',
+      ],
+      [
+        "no LTED column",
+        sheetFile([["District", "Weighted Vote"], ["17001", 5]]),
+        'Missing: "LTED".',
+      ],
+      [
+        "a title row above the header",
+        sheetFile([["County weights"], ["LTED", "Weighted Vote"], ["17001", 5]]),
+        'Missing: "LTED" and "Weighted Vote".',
+      ],
+      ["an empty sheet", sheetFile([]), 'Missing: "LTED" and "Weighted Vote".'],
+      [
+        "a text file",
+        fileFromBytes(Buffer.from("not really xlsx")),
+        'Missing: "LTED" and "Weighted Vote".',
+      ],
+      ["a header with no rows", weightedFile([]), "no rows under its header row"],
+      [
+        "a damaged spreadsheet",
+        fileFromBytes(Buffer.from("PK\u0003\u0004 cut short")),
+        "can't be read as an Excel spreadsheet",
+      ],
+    ])("%s gets a 400 and writes nothing", async (_name, file, message) => {
+      mockCommittees([ROCHESTER_17_1]);
+
+      const response = await importFiles({ weightedTable: file });
+
+      expect(response.status).toBe(400);
+      const { error } = await parseJsonResponse<{ error: string }>(response);
+      expect(error).toContain(message);
+      if (message.startsWith("Missing")) {
+        expect(error).toContain('must have the columns "LTED" and "Weighted Vote"');
+      }
+      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+      expect(auditCreateMock).not.toHaveBeenCalled();
     });
-    expect(executeRawMock).not.toHaveBeenCalled();
   });
 
-  it("uses LTED matrix mapping to target the correct committee when LD/ED is ambiguous", async () => {
-    readWorkbookMock
-      .mockReturnValueOnce({
-        SheetNames: ["Weighted"],
-        Sheets: { Weighted: {} },
-      })
-      .mockReturnValueOnce({
-        SheetNames: ["NEW_LTED_Matrix"],
-        Sheets: { NEW_LTED_Matrix: {} },
+  describe("matching rows to committees", () => {
+    it("skips a row that fits several committees when nothing settles which", async () => {
+      mockCommittees([ROCHESTER_17_1, BRIGHTON_17_1]);
+
+      expect(
+        await importOk({ weightedTable: weightedFile([["17001", 120.5]]) }),
+      ).toEqual({
+        success: true,
+        matched: 0,
+        skipped: [{ reason: "ambiguous", count: 1, rows: [{ row: 2, lted: "17001" }] }],
       });
-    sheetToJsonMock
-      .mockReturnValueOnce([{ LTED: "17001", "Weighted Vote": 128.5 }])
-      .mockReturnValueOnce([
-        { LTED: "17001", town: "080", ward: "017", district: "001" },
+      expect(executeRawMock).not.toHaveBeenCalled();
+    });
+
+    it("uses the LTED matrix to pick the committee", async () => {
+      mockCommittees([ROCHESTER_17_1, BRIGHTON_17_1]);
+
+      expect(
+        await importOk({
+          weightedTable: weightedFile([["17001", 128.5]]),
+          ltedMatrix: matrixFile([["17001", "080"]]),
+        }),
+      ).toEqual({ success: true, matched: 1, skipped: [] });
+      expect(executeRawMock).toHaveBeenCalledTimes(2);
+      expect(executeRawValues(0)).toEqual([[1], ["128.5"]]);
+    });
+
+    it("uses the crosswalk when it has one town for the LD/ED", async () => {
+      mockCommittees([ROCHESTER_17_1, BRIGHTON_17_1]);
+      prismaMock.ltedDistrictCrosswalk.findMany.mockResolvedValue([
+        { cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 1 },
+      ] as LtedDistrictCrosswalk[]); // only the selected columns
+
+      expect(
+        await importOk({ weightedTable: weightedFile([["17001", 99]]) }),
+      ).toEqual({ success: true, matched: 1, skipped: [] });
+      expect(executeRawValues(0)).toEqual([[1], ["99"]]);
+    });
+
+    it("skips an LTED the matrix maps to two towns", async () => {
+      mockCommittees([ROCHESTER_17_1, BRIGHTON_17_1]);
+
+      const body = await importOk({
+        weightedTable: weightedFile([["17001", 50]]),
+        ltedMatrix: matrixFile([["17001", "080"], ["17001", "025"]]),
+      });
+      expect(body.matched).toBe(0);
+      expect(body.skipped).toMatchObject([{ reason: "ambiguous", count: 1 }]);
+      expect(executeRawMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("weights and skipped rows", () => {
+    it("writes committees and seats in one transaction, and the last of repeated rows wins", async () => {
+      mockCommittees([ROCHESTER_17_1, ROCHESTER_17_2, ROCHESTER_18_1]);
+
+      const body = await importOk({
+        weightedTable: weightedFile([
+          ["17001", 100],
+          ["17002", 0],
+          ["18001", 30],
+          ["18001", " 12.5 "],
+        ]),
+      });
+
+      expect(body).toEqual({
+        success: true,
+        matched: 3,
+        skipped: [{ reason: "repeated", count: 1, rows: [{ row: 4, lted: "18001" }] }],
+      });
+      expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+      expect(executeRawMock).toHaveBeenCalledTimes(2);
+      // Per seat: seats get the committee's value, not a share of it.
+      expect(executeRawValues(0)).toEqual([[1, 2, 3], ["100", "0", "12.5"]]);
+      expect(executeRawValues(1)).toEqual([[1, 2, 3], ["100", "0", "12.5"]]);
+    });
+
+    it.each([
+      ["blank", "", "blankWeight"],
+      ["only spaces", "   ", "blankWeight"],
+      ["text", "n/a", "unreadableWeight"],
+      ["negative", -4, "unreadableWeight"],
+      ["not finite", "Infinity", "unreadableWeight"],
+      ["hexadecimal", "0x10", "unreadableWeight"],
+      ["with a thousands comma", "1,234", "unreadableWeight"],
+      ["too long to store", "9".repeat(400), "unreadableWeight"],
+      ["too large to store", 1e40, "unreadableWeight"],
+    ])("skips and reports a weight that is %s", async (_name, weight, reason) => {
+      mockCommittees([ROCHESTER_17_1, ROCHESTER_17_2]);
+
+      const body = await importOk({
+        weightedTable: weightedFile([["17001", weight], ["17002", 8]]),
+      });
+
+      expect(body).toEqual({
+        success: true,
+        matched: 1,
+        skipped: [{ reason, count: 1, rows: [{ row: 2, lted: "17001" }] }],
+      });
+      expect(executeRawValues(0)).toEqual([[2], ["8"]]);
+    });
+
+    it("keeps an earlier row's weight when a repeat of it is blank", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+
+      const body = await importOk({
+        weightedTable: weightedFile([["17001", 7], ["17001", ""]]),
+      });
+
+      expect(body.skipped).toMatchObject([{ reason: "blankWeight", count: 1 }]);
+      expect(executeRawValues(0)).toEqual([[1], ["7"]]);
+    });
+
+    it("doesn't take a blank Weighted Vote from another weight column", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+
+      const body = await importOk({
+        weightedTable: sheetFile([
+          ["LTED", "Weighted Vote", "Weight"],
+          ["17001", null, 999],
+        ]),
+      });
+
+      expect(body.matched).toBe(0);
+      expect(body.skipped).toMatchObject([{ reason: "blankWeight", count: 1 }]);
+    });
+
+    it("reports an Excel error in the weight column as unreadable, not blank", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+
+      const body = await importOk({
+        weightedTable: weightedFile([["17001", { t: "e", v: 0x2a, w: "#N/A" }]]),
+      });
+
+      expect(body.skipped).toEqual([
+        { reason: "unreadableWeight", count: 1, rows: [{ row: 2, lted: "17001" }] },
       ]);
-
-    prismaMock.committeeList.findMany.mockResolvedValue([
-      {
-        id: 1,
-        cityTown: "ROCHESTER",
-        legDistrict: 17,
-        electionDistrict: 1,
-      },
-      {
-        id: 2,
-        cityTown: "BRIGHTON",
-        legDistrict: 17,
-        electionDistrict: 1,
-      },
-    ] as never);
-    prismaMock.ltedDistrictCrosswalk.findMany.mockResolvedValue([] as never);
-
-    const response = await POST(
-      createFormDataRequest({
-        weightedTable: createUploadFile(),
-        ltedMatrix: createUploadFile(),
-      }),
-    );
-
-    expect(response.status).toBe(200);
-    const json = await parseJsonResponse<WeightedImportResponse>(response);
-    expect(json).toEqual({
-      success: true,
-      matched: 1,
-      skippedNoCommittee: 0,
-      skippedAmbiguous: 0,
     });
-    expect(executeRawMock).toHaveBeenCalledTimes(2);
-    expect(executeRawValues(0)).toEqual([[1], ["128.5"]]);
-  });
 
-  it("full-key via crosswalk: when crosswalk resolves unique city for LD/ED with multiple committees, updates exactly one committee", async () => {
-    readWorkbookMock.mockReturnValue({
-      SheetNames: ["Weighted"],
-      Sheets: { Weighted: {} },
-    });
-    sheetToJsonMock.mockReturnValue([
-      { LTED: "17001", "Weighted Vote": 99 },
-    ]);
+    it("skips an LTED too long to be a district instead of failing the import", async () => {
+      mockCommittees([ROCHESTER_17_1]);
 
-    prismaMock.committeeList.findMany.mockResolvedValue([
-      {
-        id: 10,
-        cityTown: "ROCHESTER",
-        legDistrict: 17,
-        electionDistrict: 1,
-      },
-      {
-        id: 20,
-        cityTown: "BRIGHTON",
-        legDistrict: 17,
-        electionDistrict: 1,
-      },
-    ] as never);
-    prismaMock.ltedDistrictCrosswalk.findMany.mockResolvedValue([
-      { cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 1 },
-    ] as never);
-
-    const response = await POST(
-      createFormDataRequest({
-        weightedTable: createUploadFile(),
-      }),
-    );
-
-    expect(response.status).toBe(200);
-    const json = await parseJsonResponse<WeightedImportResponse>(response);
-    expect(json).toEqual({
-      success: true,
-      matched: 1,
-      skippedNoCommittee: 0,
-      skippedAmbiguous: 0,
-    });
-    expect(executeRawValues(0)).toEqual([[10], ["99"]]);
-  });
-
-  it("skips LTED rows that are ambiguous in the matrix (same LTED maps to different city/town)", async () => {
-    readWorkbookMock
-      .mockReturnValueOnce({
-        SheetNames: ["Weighted"],
-        Sheets: { Weighted: {} },
-      })
-      .mockReturnValueOnce({
-        SheetNames: ["NEW_LTED_Matrix"],
-        Sheets: { NEW_LTED_Matrix: {} },
+      const body = await importOk({
+        weightedTable: weightedFile([["5855551234567", 4], ["17001", 5]]),
       });
-    sheetToJsonMock
-      .mockReturnValueOnce([{ LTED: "17001", "Weighted Vote": 50 }])
-      .mockReturnValueOnce(
-        [
-          { LTED: "17001", town: "080", ward: "017", district: "001" },
-          { LTED: "17001", town: "025", ward: "017", district: "001" },
-        ],
-      );
 
-    prismaMock.committeeList.findMany.mockResolvedValue([
-      {
-        id: 1,
-        cityTown: "ROCHESTER",
-        legDistrict: 17,
-        electionDistrict: 1,
-      },
-      {
-        id: 2,
-        cityTown: "BRIGHTON",
-        legDistrict: 17,
-        electionDistrict: 1,
-      },
-    ] as never);
-    prismaMock.ltedDistrictCrosswalk.findMany.mockResolvedValue([] as never);
-
-    const response = await POST(
-      createFormDataRequest({
-        weightedTable: createUploadFile(),
-        ltedMatrix: createUploadFile(),
-      }),
-    );
-
-    expect(response.status).toBe(200);
-    const json = await parseJsonResponse<WeightedImportResponse>(response);
-    expect(json).toEqual({
-      success: true,
-      matched: 0,
-      skippedNoCommittee: 0,
-      skippedAmbiguous: 1,
+      expect(body.matched).toBe(1);
+      expect(body.skipped).toEqual([
+        { reason: "unreadableLted", count: 1, rows: [{ row: 2, lted: "5855551234567" }] },
+      ]);
     });
-    expect(executeRawMock).not.toHaveBeenCalled();
-  });
 
-  it("writes all matched committees and their seat weights in two statements in one transaction", async () => {
-    readWorkbookMock.mockReturnValue({
-      SheetNames: ["Weighted"],
-      Sheets: { Weighted: {} },
+    it("accepts headers with spaces around them", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+
+      const body = await importOk({
+        weightedTable: sheetFile([["LTED ", " Weighted Vote "], ["17001", 5]]),
+      });
+
+      expect(body).toEqual({ success: true, matched: 1, skipped: [] });
+      expect(executeRawValues(0)).toEqual([[1], ["5"]]);
     });
-    sheetToJsonMock.mockReturnValue([
-      { LTED: "17001", "Weighted Vote": 100 },
-      { LTED: "17002", "Weighted Vote": "" },
-      { LTED: "18001", "Weighted Vote": 30 },
-      { LTED: "18001", "Weighted Vote": 12 },
-    ]);
 
-    prismaMock.committeeList.findMany.mockResolvedValue([
-      { id: 1, cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 1 },
-      { id: 2, cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 2 },
-      { id: 3, cityTown: "ROCHESTER", legDistrict: 18, electionDistrict: 1 },
-    ] as never);
-    prismaMock.ltedDistrictCrosswalk.findMany.mockResolvedValue([] as never);
+    it("reads columns whose header has Excel's accounting style, which pads its text", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+      const z = '_(* #,##0.00_);_(* \\(#,##0.00\\);_(* "-"??_);_(@_)';
 
-    const response = await POST(
-      createFormDataRequest({ weightedTable: createUploadFile() }),
-    );
+      const body = await importOk({
+        weightedTable: sheetFile([
+          [{ t: "s", v: "LTED", z }, { t: "s", v: "Weighted Vote", z }],
+          [{ t: "n", v: 17001, z }, { t: "n", v: 5.5, z }],
+        ]),
+      });
 
-    expect(response.status).toBe(200);
-    const json = await parseJsonResponse<WeightedImportResponse>(response);
-    expect(json.matched).toBe(4);
-    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
-    expect(executeRawMock).toHaveBeenCalledTimes(2);
-    // Committee 3 appears twice; the last row wins. A blank weight clears it.
-    expect(executeRawValues(0)).toEqual([[1, 2, 3], ["100", null, "12"]]);
-    // "Weighted Vote" is per seat: every seat gets the row's value unchanged
-    // (not divided by the seat count), and null when the weight is cleared.
-    expect(executeRawValues(1)).toEqual([[1, 2, 3], ["100", null, "12"]]);
-  });
-
-  it("logs a WEIGHTED_TABLE_IMPORTED audit event after the write commits", async () => {
-    readWorkbookMock.mockReturnValue({
-      SheetNames: ["Weighted"],
-      Sheets: { Weighted: {} },
+      expect(body).toEqual({ success: true, matched: 1, skipped: [] });
+      expect(executeRawValues(0)).toEqual([[1], ["5.5"]]);
     });
-    sheetToJsonMock.mockReturnValue([
-      { LTED: "17001", "Weighted Vote": 100 },
-      { LTED: "17002", "Weighted Vote": 80 },
-      { LTED: "99001", "Weighted Vote": 10 },
-    ]);
 
-    prismaMock.committeeList.findMany.mockResolvedValue([
-      { id: 1, cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 1 },
-      { id: 2, cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 2 },
-    ] as never);
-    prismaMock.ltedDistrictCrosswalk.findMany.mockResolvedValue([] as never);
-    // Row counts affected by the committee update, then the seat update.
-    executeRawMock.mockResolvedValueOnce(2).mockResolvedValueOnce(8);
+    it("reports unreadable LTEDs, and counts a subtotal row as having no committee", async () => {
+      mockCommittees([ROCHESTER_17_1]);
 
-    const response = await POST(
-      createFormDataRequest({ weightedTable: createUploadFile() }),
-    );
+      const body = await importOk({
+        weightedTable: weightedFile([
+          ["17001", 5],
+          [4199, ""],
+          ["Total", 90],
+          ["", 3],
+        ]),
+      });
 
-    expect(response.status).toBe(200);
-    expect(auditCreateMock).toHaveBeenCalledTimes(1);
-    expect(getMockCallArgs(auditCreateMock)[0]).toMatchObject({
-      data: {
-        userId: "test-user-id",
-        userRole: PrivilegeLevel.Admin,
-        action: "WEIGHTED_TABLE_IMPORTED",
-        entityType: "CommitteeList",
-        afterValue: {
-          rowsProcessed: 3,
-          matched: 2,
-          committeesUpdated: 2,
-          seatsUpdated: 8,
-          skippedNoCommittee: 1,
-          skippedAmbiguous: 0,
+      expect(body.skipped).toEqual([
+        {
+          reason: "unreadableLted",
+          count: 2,
+          rows: [{ row: 4, lted: "Total" }, { row: 5, lted: "" }],
         },
-        metadata: {
-          importType: "weightedTable",
-          termId: "term-default-2024-2026",
-          usedLtedMatrix: false,
-        },
-      },
+        { reason: "noCommittee", count: 1, rows: [{ row: 3, lted: "4199" }] },
+      ]);
+    });
+
+    it("counts every skipped row but lists only the first ones", async () => {
+      mockCommittees([]);
+      const count = SKIPPED_ROWS_LISTED + 5;
+
+      const body = await importOk({
+        weightedTable: weightedFile(
+          Array.from({ length: count }, (_, i) => [String(17001 + i), 1]),
+        ),
+      });
+
+      expect(body.skipped[0]?.count).toBe(count);
+      expect(body.skipped[0]?.rows).toHaveLength(SKIPPED_ROWS_LISTED);
     });
   });
 
-  it("returns 500 and skips the audit event when the write fails", async () => {
-    readWorkbookMock.mockReturnValue({
-      SheetNames: ["Weighted"],
-      Sheets: { Weighted: {} },
+  describe("audit row", () => {
+    it("records old and new weights of changed committees, and the counts", async () => {
+      mockCommittees([ROCHESTER_17_1, ROCHESTER_17_2]);
+      queryRawMock.mockResolvedValue([
+        { ...ROCHESTER_17_1, oldWeight: "42", newWeight: "100" },
+      ]);
+      // Row counts affected by the committee update, then the seat update.
+      executeRawMock.mockResolvedValueOnce(2).mockResolvedValueOnce(8);
+
+      await importOk({
+        weightedTable: weightedFile([["17001", 100], ["17002", 80], ["99001", 10]]),
+      });
+
+      expect(auditCreateMock).toHaveBeenCalledTimes(1);
+      const committee = { committeeListId: 1, committee: "ROCHESTER LD 17 ED 1" };
+      expect(getMockCallArgs(auditCreateMock)[0]).toMatchObject({
+        data: {
+          userId: "test-user-id",
+          userRole: PrivilegeLevel.Admin,
+          action: "WEIGHTED_TABLE_IMPORTED",
+          entityType: "CommitteeList",
+          beforeValue: { weights: [{ ...committee, ltedWeight: "42" }] },
+          afterValue: {
+            rowsProcessed: 3,
+            matched: 2,
+            committeesUpdated: 2,
+            committeesChanged: 1,
+            seatsUpdated: 8,
+            skipped: { noCommittee: 1, blankWeight: 0 },
+            weights: [{ ...committee, ltedWeight: "100" }],
+          },
+          metadata: {
+            importType: "weightedTable",
+            termId: "term-default-2024-2026",
+            usedLtedMatrix: false,
+          },
+        },
+      });
     });
-    sheetToJsonMock.mockReturnValue([{ LTED: "17001", "Weighted Vote": 100 }]);
 
-    prismaMock.committeeList.findMany.mockResolvedValue([
-      { id: 1, cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 1 },
-    ] as never);
-    prismaMock.ltedDistrictCrosswalk.findMany.mockResolvedValue([] as never);
-    executeRawMock.mockRejectedValueOnce(new Error("connection reset"));
+    it("isn't written when the weights can't be saved", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+      executeRawMock.mockRejectedValueOnce(new Error("connection reset"));
 
-    const response = await POST(
-      createFormDataRequest({ weightedTable: createUploadFile() }),
-    );
+      const response = await importFiles({
+        weightedTable: weightedFile([["17001", 100]]),
+      });
 
-    expect(response.status).toBe(500);
-    expect(auditCreateMock).not.toHaveBeenCalled();
+      expect(response.status).toBe(500);
+      expect(auditCreateMock).not.toHaveBeenCalled();
+    });
+
+    it("fails the import when it can't be written", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+      auditCreateMock.mockRejectedValueOnce(new Error("connection reset"));
+
+      const response = await importFiles({
+        weightedTable: weightedFile([["17001", 100]]),
+      });
+
+      expect(response.status).toBe(500);
+    });
   });
 });
