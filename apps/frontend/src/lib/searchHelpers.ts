@@ -1,3 +1,4 @@
+import { searchCriteria } from "./searchCriteria";
 import type {
   SearchField,
   SearchFieldValue,
@@ -64,6 +65,13 @@ export const filterMeaningfulRows = (
     );
 };
 
+/**
+ * True when the row would be part of the search: a field is picked and it has a usable value.
+ * A date of birth value can hold a mode but no date yet, which gives no criterion.
+ */
+export const isSearchableRow = (row: SearchField): boolean =>
+  searchCriteria(filterMeaningfulRows([row])).length > 0;
+
 export const getAvailableFields = (
   searchRows: SearchField[],
   allFields: SearchField[],
@@ -79,15 +87,6 @@ export const getAvailableFields = (
       label: field.displayName,
       value: field.name,
     }));
-};
-
-export const canRemoveRow = (
-  searchRows: SearchField[],
-  _index: number,
-): boolean => {
-  return (
-    searchRows.length > 1 || searchRows[0]?.name !== FIELD_CONFIG.emptyFieldName
-  );
 };
 
 export const getDropdownItems = (

@@ -1,7 +1,13 @@
 import type { QuickName } from "~/lib/quickNameSearch";
 import type { SearchMode } from "~/lib/useSearchModePreference";
 import React, { type ReactElement } from "react";
-import { render, type RenderOptions } from "@testing-library/react";
+import {
+  render,
+  screen,
+  within,
+  type RenderOptions,
+} from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import type {
   SearchField,
   SearchFieldValue,
@@ -120,6 +126,7 @@ export const createMockVoterRecordSearchProps = (
     mode?: SearchMode;
     onModeChange?: (mode: SearchMode) => void;
     initialQuickName?: QuickName | null;
+    onCriteriaChange?: (criteria: string[]) => void;
   } = {},
 ) => ({
   handleSubmit: jest.fn().mockResolvedValue(Promise.resolve()),
@@ -273,6 +280,31 @@ export const renderWithVoterSearchProvider = (
   };
 
   return render(ui, { wrapper: Wrapper, ...renderOptions });
+};
+
+// Advanced criteria builder helpers (chips plus a filter editor).
+
+/** The open filter editor (a popover, or a bottom sheet on phones). */
+export const filterEditor = () =>
+  screen.getByRole("dialog", { name: "Filter" });
+
+/** The builder's filter chips' edit buttons, in order. */
+export const filterChips = () =>
+  within(screen.getByRole("group", { name: "Search criteria" })).queryAllByRole(
+    "button",
+    { name: /^Edit filter / },
+  );
+
+/** Opens "Add filter" and picks `field` ("Name", "Party", …); returns the editor. */
+export const addFilter = async (user: UserEvent, field: string) => {
+  await user.click(screen.getByRole("button", { name: "Add filter" }));
+  await user.click(
+    within(filterEditor()).getByRole("combobox", {
+      name: /Select search field/,
+    }),
+  );
+  await user.click(screen.getByRole("option", { name: field }));
+  return filterEditor();
 };
 
 // Test helpers for common assertions

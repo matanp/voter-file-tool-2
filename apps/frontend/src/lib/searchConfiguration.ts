@@ -2,8 +2,6 @@
  * Centralized configuration for search functionality.
  */
 export const SEARCH_CONFIG = {
-  initialFields: ["name", "address"] as const,
-
   keyboardShortcuts: {
     submit: { ctrl: true, key: "Enter" },
     addCriteria: { ctrl: true, shift: true, key: "+" },
@@ -30,29 +28,26 @@ export const SEARCH_CONFIG = {
     criteriaCleared: "Search criteria cleared. Ready for new search.",
     criteriaRemoved: (index: number, remaining: number) =>
       `Search criteria ${index + 1} removed. ${remaining} criteria remaining.`,
-    criteriaAdded: (total: number) =>
-      `New search criteria added. Total: ${total} criteria.`,
   },
 
   ariaLabels: {
     searchForm: "Voter record search form",
     searchCriteria: (index: number) => `Search criteria ${index + 1}`,
-    searchActions: "Search actions",
-    addCriteria: "Add another search criteria",
+    addCriteria: "Add filter",
     submitSearch: (isAuthenticated: boolean) =>
       isAuthenticated
         ? "Submit voter record search"
         : "Please log in to search voter records",
-    removeCriteria: (index: number) => `Remove search criteria ${index + 1}`,
+    removeCriteria: "Remove this filter",
   },
 
   titles: {
-    addCriteria: "Add another search criteria (Ctrl+Shift+Plus)",
+    addCriteria: "Add filter (Ctrl+Shift+Plus)",
     submitSearch: (isAuthenticated: boolean) =>
       isAuthenticated
-        ? "Submit search (Ctrl+Enter)"
+        ? "Search (Ctrl+Enter)"
         : "Please log in to search voter records",
-    removeCriteria: "Remove Search Criteria",
+    removeCriteria: "Remove filter",
   },
 } as const;
 
