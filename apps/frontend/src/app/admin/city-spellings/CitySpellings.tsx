@@ -15,7 +15,7 @@ import {
 } from "~/components/ui/table";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiDelete, useApiMutation } from "~/hooks/useApiMutation";
-import { readableErrorMessage } from "~/lib/apiError";
+import { ApiError, readableErrorMessage } from "~/lib/apiError";
 
 type City = { name: string; voters: number };
 type Alias = Pick<VoterValueAlias, "id" | "variant" | "preferred">;
@@ -39,8 +39,12 @@ export function CitySpellings({ cities, aliases }: CitySpellingsProps) {
   const [variant, setVariant] = useState("");
   const [preferred, setPreferred] = useState("");
 
-  // Also after a failure: it usually means another Admin changed the groups.
   const reloadGroups = () => startRefresh(() => router.refresh());
+  // A refusal usually means another Admin changed the groups. With no reply,
+  // a refresh would fail too, and Next would then leave the page.
+  const reloadIfRefused = (error: Error) => {
+    if (error instanceof ApiError) reloadGroups();
+  };
 
   const addAlias = useApiMutation<
     Alias,
@@ -58,7 +62,7 @@ export function CitySpellings({ cities, aliases }: CitySpellingsProps) {
         description: readableErrorMessage(error),
         variant: "destructive",
       });
-      reloadGroups();
+      reloadIfRefused(error);
     },
   });
 
@@ -73,7 +77,7 @@ export function CitySpellings({ cities, aliases }: CitySpellingsProps) {
         description: readableErrorMessage(error),
         variant: "destructive",
       });
-      reloadGroups();
+      reloadIfRefused(error);
     },
   });
 
@@ -88,6 +92,10 @@ export function CitySpellings({ cities, aliases }: CitySpellingsProps) {
   const preferredItems = mainCities
     .filter((c) => c.name !== variant)
     .map(toItem);
+  // A refresh can drop a picked spelling from its list.
+  const canGroup =
+    variantItems.some((item) => item.value === variant) &&
+    preferredItems.some((item) => item.value === preferred);
   const busy = addAlias.loading || removeAlias.loading || refreshing;
 
   // The hook's onError has already told the user.
@@ -121,7 +129,7 @@ export function CitySpellings({ cities, aliases }: CitySpellingsProps) {
         <Button
           type="button"
           onClick={handleAdd}
-          disabled={!variant || !preferred || busy}
+          disabled={!canGroup || busy}
           aria-busy={addAlias.loading}
         >
           Group

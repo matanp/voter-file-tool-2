@@ -107,6 +107,36 @@ describe("CitySpellings", () => {
     );
   });
 
+  it("stays put when the server can't be reached", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<CitySpellings cities={cities} aliases={[alias]} />);
+
+    await user.click(screen.getByRole("button", { name: /^Separate/ }));
+
+    await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1));
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
+  it("disables Group when another Admin has already grouped the picked spelling", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValue(
+      mockJsonResponse({ error: "Already grouped." }, { status: 409 }),
+    );
+    const { rerender } = render(<CitySpellings cities={cities} aliases={[]} />);
+    await user.click(screen.getByRole("combobox", { name: "Spelling to group" }));
+    await user.click(screen.getByRole("option", { name: "W HENRIETTA (975)" }));
+    await user.click(screen.getByRole("combobox", { name: "City it means" }));
+    await user.click(screen.getByRole("option", { name: "WEBSTER (40,776)" }));
+    const groupButton = screen.getByRole("button", { name: "Group" });
+    expect(groupButton).toBeEnabled();
+    await user.click(groupButton);
+
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    rerender(<CitySpellings cities={cities} aliases={[alias]} />);
+    expect(groupButton).toBeDisabled();
+  });
+
   it("finds a spelling with a double space when one is typed", async () => {
     const user = userEvent.setup();
     render(
