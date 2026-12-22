@@ -208,6 +208,14 @@ describe('with a DSN', () => {
     expect(await sent()).toHaveLength(1);
   });
 
+  it('keeps the frames of async callers', async () => {
+    const error = new Error('x');
+    error.stack = 'Error: x\n    at f (/app/a.js:1:2)\n    at async /app/b.js:3:4\n    at async g (/app/c.js:5:6)';
+    captureFailure(error, { failure: 'job', job });
+    const frames = (await sent())[0]?.exception?.values?.[0]?.stacktrace?.frames;
+    expect(frames?.map((f) => f.filename)).toEqual(['/app/c.js', '/app/b.js', '/app/a.js']);
+  });
+
   it('sends the cause in the same event', async () => {
     const cause = Object.assign(new Error('connect "Voterly"'), { code: 'ECONNREFUSED' });
     captureFailure(new Error('fetch failed', { cause }), { failure: 'callback', job });

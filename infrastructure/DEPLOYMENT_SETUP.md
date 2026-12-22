@@ -43,6 +43,8 @@ sentry_dsn = ""
 
 **WEBHOOK_SECRET:** Set the same value in both `terraform.tfvars` (report-server) and your frontend environment (Vercel). A mismatch makes the frontend refuse report callbacks, so reports stay "Generating". Sentry reports it if `sentry_dsn` is set.
 
+**Existing instance:** to add or change a value such as `SENTRY_DSN`, edit `/opt/voter-file-tool/apps/report-server/.env` on the box and run `pm2 restart report-server`. Don't use `terraform apply` for it: changing one of these variables, or `infrastructure/templates/report-server.env.tpl`, changes the instance's `user_data`, and Terraform then destroys the instance and builds a new one. Read `terraform plan` for "must be replaced" before any apply.
+
 ## Step 2: Deploy with Terraform
 
 ```bash

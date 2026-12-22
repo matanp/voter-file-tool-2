@@ -214,6 +214,15 @@ describe('the server', () => {
     ]);
   });
 
+  it('reports an invalid CALLBACK_URL, then exits', async () => {
+    const { child } = run('src/index.ts', [], {
+      CALLBACK_URL: 'not a url',
+      SENTRY_DSN: sentry.dsn,
+    });
+    expect(await exitCode(child)).toBe(1);
+    expect(await settledEvents()).toEqual([{ failure: 'uncaught' }]);
+  });
+
   it.each([
     ['works', 'ok', []],
     ['fails', 'error', [{ failure: 'job', job_type: 'boeEligibilityFlagging' }]],
@@ -243,31 +252,36 @@ describe('the server', () => {
   });
 
   it('reports an uncaught exception or rejection, then exits, with or without a DSN', async () => {
-    const crash = async (kind: string, withDsn: boolean) => {
+    const crash = async (kind: string, withDsn: boolean, preload?: string[]) => {
       const listener = await startSentryListener();
       const { child } = run('src/__tests__/fixtures/crash.ts', [kind], {
         SENTRY_DSN: withDsn ? listener.dsn : '',
-      });
+      }, preload);
       const code = await exitCode(child);
       await listener.close();
       expect(listener.bodies.join('\n')).not.toMatch(/voterly/i);
       return {
         code,
-        events: listener.events.map(({ level, tags }) => ({ level, tags })),
+        events: listener.events.map(({ level, tags, exception }) => ({
+          level,
+          tags,
+          handled: exception?.values?.[0]?.mechanism?.handled,
+        })),
       };
     };
     const reported = {
       code: 1,
-      events: [{ level: 'fatal', tags: { failure: 'uncaught' } }],
+      events: [{ level: 'fatal', tags: { failure: 'uncaught' }, handled: false }],
     };
     const silent = { code: 1, events: [] };
     expect(
       await Promise.all([
         crash('exception', true),
         crash('rejection', true),
+        crash('rejection', true, [path.join(__dirname, 'fixtures/pm2Listener.ts')]),
         crash('exception', false),
         crash('rejection', false),
       ])
-    ).toEqual([reported, reported, silent, silent]);
+    ).toEqual([reported, reported, reported, silent, silent]);
   });
 });

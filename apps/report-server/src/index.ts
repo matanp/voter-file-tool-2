@@ -116,7 +116,8 @@ const callbackUrlResult = callbackUrlSchema.safeParse(
 
 if (!callbackUrlResult.success) {
   console.error('Invalid CALLBACK_URL:', callbackUrlResult.error);
-  process.exit(1);
+  // Thrown rather than exiting here, so Sentry hears about it before the process ends.
+  throw new Error('Invalid CALLBACK_URL');
 }
 
 const CALLBACK_URL: CallbackUrl = callbackUrlResult.data;
