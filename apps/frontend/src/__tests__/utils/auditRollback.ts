@@ -23,6 +23,10 @@ async function blockAuditInserts(prisma: PrismaClient): Promise<void> {
       RAISE EXCEPTION '${AUDIT_BLOCKED_MESSAGE}';
     END;
     $$ LANGUAGE plpgsql`);
+  // A run killed mid-check can leave the trigger behind.
+  await prisma.$executeRawUnsafe(
+    `DROP TRIGGER IF EXISTS ${TRIGGER} ON "AuditLog"`,
+  );
   await prisma.$executeRawUnsafe(
     `CREATE TRIGGER ${TRIGGER} BEFORE INSERT ON "AuditLog" FOR EACH ROW EXECUTE FUNCTION ${FUNCTION}()`,
   );
