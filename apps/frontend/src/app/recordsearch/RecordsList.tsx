@@ -451,8 +451,11 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
     // Nobody is on screen while a search runs, even if it brings back the same voter.
     selectedId:
       !searching && (isDesktop || sheetOpen) ? selected?.VRCNUM : undefined,
-    onPlaced: (voterId, outcome) =>
-      setRecords((prev) => withVoterPlaced(prev, voterId, outcome)),
+    onPlaced: (voterId, outcome) => {
+      // A refresh still under way may have been read before this change, and would undo it.
+      committeeRefresh.current?.abort();
+      setRecords((prev) => withVoterPlaced(prev, voterId, outcome));
+    },
   });
   const showExport = canExport && totalRecords > 0 && !searching;
   const tooManyToExport = totalRecords > MAX_RECORDS_FOR_EXPORT;

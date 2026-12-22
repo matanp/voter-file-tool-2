@@ -1,5 +1,8 @@
 import type { SearchQueryField } from "@voter-file-tool/shared-validators";
-import type { RecordSearchResult } from "~/lib/recordSearch";
+import type {
+  RecordSearchCommittees,
+  RecordSearchResult,
+} from "~/lib/recordSearch";
 
 type RefreshRequest = {
   searchQuery: SearchQueryField[];
@@ -54,10 +57,13 @@ export function withFreshCommittees(
   return records.map((record) => {
     const match = byId.get(record.VRCNUM);
     if (!match) return record;
-    return {
-      ...record,
+    // Every key is required, so a new committee field can't be left out.
+    const committees: Record<keyof RecordSearchCommittees, unknown> &
+      RecordSearchCommittees = {
       activeCommittee: match.activeCommittee,
+      pendingCommittees: match.pendingCommittees,
       homeCommittee: match.homeCommittee,
     };
+    return { ...record, ...committees };
   });
 }
