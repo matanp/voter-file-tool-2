@@ -1,5 +1,6 @@
 import type { CommitteeRef } from "~/lib/committees/committeeRef";
 import type { CommitteeDetailResponse } from "~/lib/validations/committee";
+import type { CandidateRecord } from "./adapters";
 
 /** Candidate search additionally needs the committee's residency context. */
 export type CandidateCommitteeRef = CommitteeRef & {
@@ -13,6 +14,7 @@ export type CandidateCommitteeRef = CommitteeRef & {
  * replacement target key on today.
  *
  * - `add-member`: Admin adds directly; Leader/RequestAccess submit a candidate.
+ *   With `candidate`, the voter is already chosen (from Voters) and can't be changed.
  * - `replace-member`: the add flow with the occupant as the replacement
  *   target, submitted through `requestAdd`. Not offered to Admin until an
  *   atomic replace command exists (plan §8 "Replacement in v1").
@@ -22,7 +24,12 @@ export type CandidateCommitteeRef = CommitteeRef & {
  * - `view-voter-details`: read-only; shows the occupant's voter record.
  */
 export type CommitteeAction =
-  | { kind: "add-member"; committee: CandidateCommitteeRef; seatNumber?: number }
+  | {
+      kind: "add-member";
+      committee: CandidateCommitteeRef;
+      seatNumber?: number;
+      candidate?: CandidateRecord;
+    }
   | { kind: "replace-member"; committee: CandidateCommitteeRef; memberId: string }
   | { kind: "remove-member"; committee: CommitteeRef; memberId: string }
   | { kind: "record-resignation"; committee: CommitteeRef; memberId: string }

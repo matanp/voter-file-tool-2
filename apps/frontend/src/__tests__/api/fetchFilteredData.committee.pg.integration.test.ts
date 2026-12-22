@@ -17,7 +17,10 @@ import {
   type PrismaClient,
 } from "@prisma/client";
 import { z } from "zod";
-import type { RecordSearchCommittee } from "~/lib/recordSearch";
+import type {
+  RecordSearchCommittee,
+  RecordSearchHomeCommittee,
+} from "~/lib/recordSearch";
 import type * as FetchFilteredDataRoute from "~/app/api/fetchFilteredData/route";
 
 const mockAuth = jest.fn();
@@ -51,6 +54,9 @@ const committeeSchema = z.object({
   legDistrict: z.number().int(),
   electionDistrict: z.number().int(),
 }) satisfies z.ZodType<RecordSearchCommittee>;
+const homeSchema = committeeSchema.extend({
+  openSeats: z.number().int(),
+}) satisfies z.ZodType<RecordSearchHomeCommittee>;
 
 const responseSchema = z.object({
   data: z.array(
@@ -59,7 +65,8 @@ const responseSchema = z.object({
         VRCNUM: z.string(),
         firstName: z.string().nullable(),
         activeCommittee: committeeSchema.optional(),
-        homeCommittee: committeeSchema.optional(),
+        pendingCommittees: z.array(committeeSchema).optional(),
+        homeCommittee: homeSchema.optional(),
       })
       .passthrough(),
   ),
@@ -389,6 +396,24 @@ describePg("POST /api/fetchFilteredData activeCommittee (PostgreSQL)", () => {
     },
   );
 
+  it("only SUBMITTED memberships are pending, and only for those who may see the committee", async () => {
+    const pending = async () =>
+      (await search()).body.data.flatMap((r) =>
+        r.pendingCommittees
+          ? [[r.firstName, ...r.pendingCommittees.map((c) => c.committeeListId)]]
+          : [],
+      );
+    const submitted = [["GSUBMITTED", committeeIds.greece1]];
+    signInAs(ADMIN, PrivilegeLevel.Admin);
+    expect(await pending()).toEqual(submitted);
+    signInAs(GREECE_LEADER, PrivilegeLevel.Leader);
+    expect(await pending()).toEqual(submitted);
+    signInAs(ROCHESTER_LEADER, PrivilegeLevel.Leader);
+    expect(await pending()).toEqual([]);
+    signInAs(READER, PrivilegeLevel.ReadAccess);
+    expect(await pending()).toEqual([]);
+  });
+
   describe("homeCommittee", () => {
     /** firstName -> the key of their ED's committee, for voters that carry one. */
     async function homes(): Promise<Record<string, string | undefined>> {
@@ -420,6 +445,18 @@ describePg("POST /api/fetchFilteredData activeCommittee (PostgreSQL)", () => {
       expect(await homes()).toEqual({ AGREECEONE: "greece1" });
       signInAs(NO_SCOPE_LEADER, PrivilegeLevel.Leader);
       expect(await homes()).toEqual({});
+    });
+
+    it("counts open seats from the ACTIVE members of the active term only", async () => {
+      const { maxSeatsPerLted } =
+        await prisma.committeeGovernanceConfig.findFirstOrThrow();
+      signInAs(ADMIN, PrivilegeLevel.Admin);
+      const { body } = await search();
+      // One ACTIVE member; the SUBMITTED, exited, rejected and old-term rows don't count.
+      expect(
+        body.data.find((r) => r.firstName === "AGREECEONE")?.homeCommittee
+          ?.openSeats,
+      ).toBe(maxSeatsPerLted - 1);
     });
 
     it("a reader gets none", async () => {
