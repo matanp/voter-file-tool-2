@@ -1,9 +1,3 @@
-import { loadScopedReportPageData } from "~/lib/loadScopedReportPageData";
-import { ScopedReportPageShell } from "~/components/reports/ScopedReportPageShell";
+import { reportDeepLinkPage } from "~/components/reports/reportDeepLinkPage";
 
-const VacancyReportsPage = async () => {
-  const pageData = await loadScopedReportPageData();
-  return <ScopedReportPageShell type="vacancyReport" pageData={pageData} />;
-};
-
-export default VacancyReportsPage;
+export default reportDeepLinkPage("vacancyReport");

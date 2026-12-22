@@ -6,9 +6,24 @@ Before adding or extending report types, read [skills/adding-reports/SKILL.md](s
 
 Before running or adding simulated user tests (`user-stories/`, the `ux-persona` agent), read [skills/simulated-user-testing/SKILL.md](skills/simulated-user-testing/SKILL.md).
 
+When you ship a performance fix, add its before-and-after numbers to `.scratch/performance-history/README.md`. Take the "before" ahead of the merge.
+
 ## Browser QA on deployed sites
 
 When driving a browser against production or a Vercel preview, open every new tab's first URL with `?qa_agent=1` (e.g. `https://opensourcepolitics.online/?qa_agent=1`). The flag tags that tab's PostHog events so the project's test-account filter drops them from analytics. It sticks to the tab across navigations, so you don't need it on every URL, only the first one in each new tab.
+
+## Pushing and PRs
+
+Agents push and open PRs on their own; the user merges.
+
+- **When:** once the work is committed and the checks relevant to the change pass (the affected tests, plus typecheck/lint), push the feature branch and open a PR without asking. Don't ask for confirmation first.
+- **Draft or ready:** open a normal PR when the work is finished. Open a draft only when something known is left (a failing or skipped test, a deferred piece), and say what in the PR body.
+- **Merging:** never merge unless the current request explicitly says to merge that PR.
+- **Never push to `main`.** Use `--force-with-lease` only on your own feature branch.
+- **Existing PRs:** before pushing more commits to a branch with a PR, check `gh pr view <N> --json state`. If it's merged or closed, open a new PR instead of pushing to the dead one.
+- **Unpushed commits:** if you stop with local commits that an open PR doesn't include yet, say so plainly.
+
+This doesn't cover the `.scratch` tracker repo: commit to it freely (see "Issue tracker" below), but never push it yourself. The `pre-push` hook pushes it whenever this repo is pushed to `origin`, so your PR pushes carry your tracker commits along.
 
 ## Agent skills
 
@@ -16,10 +31,12 @@ When driving a browser against production or a Vercel preview, open every new ta
 
 Issues and specs live as markdown files under `.scratch/<feature-slug>/`: one live, untracked copy shared by every worktree, with its own git repo. See `docs/agents/issue-tracker.md`.
 
+Commit every tracker edit as you make it: `git -C .scratch add <your files> && git -C .scratch commit -m "<effort> NN: <summary>"`. No branch or PR, and don't push it: any push of this repo to `origin`, yours or the user's, pushes the tracker too. Never check out, restore, stash, reset or clean tracker files you didn't write. Worktree-isolated subagents can't write the tracker; they report ticket changes to the parent session instead.
+
 ### Triage labels
 
 The five canonical triage roles, used as-is (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), recorded as a `Status:` line in each issue file. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

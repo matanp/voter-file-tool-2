@@ -1,17 +1,20 @@
 "use client";
 /**
- * Voter details (`view-voter-details`): the member's voter record as the
- * legacy `/committees` cards showed it, in the drawer. Read-only.
+ * Voter details (`view-voter-details`): the member's voter record, in the
+ * drawer. Read-only.
  */
 import React, { useEffect, useState } from "react";
 import type { VoterRecord } from "@prisma/client";
 
+import {
+  ActionDrawerBody,
+  ActionDrawerFooter,
+} from "~/components/ui/action-drawer";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { VoterCard } from "~/app/recordsearch/VoterCard";
 import type { RosterContact } from "~/lib/validations/committee";
 import { fetchVoterRecord } from "../adapters";
-import { DrawerFooter } from "./drawerParts";
 
 export type VoterDetailsViewProps = {
   memberId: string;
@@ -58,7 +61,10 @@ export function VoterDetailsView({
 
   return (
     <>
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      {/* VoterCard has its own padding, so its section lines run edge to edge. */}
+      <ActionDrawerBody
+        className={loaded.status === "ready" ? "p-0" : undefined}
+      >
         {loaded.status === "loading" && (
           <p className="text-sm text-muted-foreground" role="status">
             Loading voter record…
@@ -82,12 +88,12 @@ export function VoterDetailsView({
             <AlertDescription>{loaded.message}</AlertDescription>
           </Alert>
         )}
-      </div>
-      <DrawerFooter>
+      </ActionDrawerBody>
+      <ActionDrawerFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Close
         </Button>
-      </DrawerFooter>
+      </ActionDrawerFooter>
     </>
   );
 }

@@ -22,7 +22,11 @@ for (const [key, value] of Object.entries(requiredEnvVars)) {
   }
 }
 
-const R2_ENDPOINT = `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+// Cloudflare R2 unless R2_ENDPOINT points at another S3-compatible store
+// (e.g. a local rclone server).
+const R2_ENDPOINT = process.env.R2_ENDPOINT
+  ? process.env.R2_ENDPOINT
+  : `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
 
 // Initialize S3 client for R2
 const s3 = new S3Client({
@@ -40,27 +44,11 @@ const s3 = new S3Client({
 });
 
 /**
- * Upload a file buffer to R2
- *
- * @param key - The object key (filename) in the bucket
- * @param body - File contents as a Buffer, Uint8Array, or string
- * @param contentType - MIME type of the file
+ * Lifetime of a read URL signed when the user asks for the file (a click, a
+ * redirect): long enough for the browser to follow it, short enough that a
+ * leaked URL is soon useless.
  */
-export async function uploadPdfToR2(
-  key: string,
-  body: Buffer | Uint8Array | string,
-  contentType = "application/pdf",
-) {
-  const command = new PutObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME!,
-    Key: key,
-    Body: body,
-    ContentType: contentType,
-  });
-
-  await s3.send(command);
-  return key;
-}
+export const ON_DEMAND_READ_URL_TTL_SECONDS = 5 * 60;
 
 /**
  * Generate a presigned URL for reading a file from R2

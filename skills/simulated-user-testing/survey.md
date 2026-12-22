@@ -1,7 +1,7 @@
 # Survey
 
 Send this to the persona with SendMessage right after its report, word for word, every run. Fixed wording is what
-makes runs compare. Compare scores only within one model (a story against its last run on the same model): each
+makes runs compare. Compare scores only within one exact model (`model_id`: a story against its last run on the same version): each
 model rates in its own range.
 
 ```text

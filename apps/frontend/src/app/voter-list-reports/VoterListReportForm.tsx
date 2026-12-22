@@ -12,7 +12,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "~/components/ui/accordion";
-import { VoterRecordTable } from "../recordsearch/VoterRecordTable";
+import { VoterDetailSheet } from "../recordsearch/VoterDetail";
+import { VoterResultList } from "../recordsearch/VoterResultList";
 import { FieldSelection } from "../committee-reports/components/FieldSelection";
 import { XLSXConfig } from "../committee-reports/components/XLSXConfig";
 import { useFormValidation } from "../committee-reports/hooks/useFormValidation";
@@ -129,9 +130,15 @@ interface VoterListReportFormData {
 }
 
 export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
-  const { flattenedSearchQuery, clearSearchQuery } = useVoterSearch();
+  const {
+    flattenedSearchQuery,
+    fieldsList: searchedFields,
+    clearSearchQuery,
+  } = useVoterSearch();
 
   const [searchResults, setSearchResults] = useState<VoterRecord[]>([]);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [totalRecords, setTotalRecords] = useState(0);
   const [reportId, setReportId] = useState<string | null>(null);
   const { toast } = useToast();
@@ -200,16 +207,17 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
     onSuccess: (data) => {
       setReportId(data.reportId);
       toast({
-        title: "Report Generation Started",
+        title: "Report queued",
         description:
           "Your report is being generated. You'll be notified when it's ready.",
+        variant: "success",
       });
     },
     onError: (error) => {
       console.error("Failed to generate report:", error);
       toast({
-        title: "Error",
-        description: `Failed to generate report: ${error.message}`,
+        title: "Couldn't generate the report",
+        description: error.message || "Failed to generate report",
         variant: "destructive",
       });
     },
@@ -240,7 +248,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
           setTotalRecords(0);
           toastRef.current({
             variant: "destructive",
-            title: "Invalid Search Filters",
+            title: "Invalid search filters",
             description:
               "Some filter values are invalid. Please review your search and try again.",
           });
@@ -264,6 +272,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
         ? "Document generated successfully! Download will start shortly."
         : "Document generated successfully! You can download it from the reports page.",
       duration: 5000,
+      variant: "success",
     });
 
     if (formData.autoDownload) {
@@ -283,7 +292,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
   const handleReportError = (errorMessage: string) => {
     toast({
       variant: "destructive",
-      title: "Generation Failed",
+      title: "Couldn't generate the report",
       description: errorMessage || "Failed to generate document",
       duration: 5000,
     });
@@ -328,7 +337,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
 
     if (flattenedSearchQuery.length === 0) {
       toast({
-        title: "No Search Query",
+        title: "Search first",
         description:
           "Please perform a search first before generating a report.",
         variant: "destructive",
@@ -338,7 +347,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
 
     if (totalRecords > MAX_RECORDS_FOR_EXPORT) {
       toast({
-        title: "Too Many Records",
+        title: "Too many records to export",
         description: `Found ${totalRecords.toLocaleString()} records, but the maximum for export is ${MAX_RECORDS_FOR_EXPORT.toLocaleString()}. ${ADMIN_CONTACT_INFO}`,
         variant: "destructive",
       });
@@ -372,7 +381,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
       if (error instanceof ZodError) {
         toast({
           variant: "destructive",
-          title: "Invalid Search Filters",
+          title: "Invalid search filters",
           description:
             "Please fix invalid values in your search before generating the report.",
         });
@@ -419,15 +428,23 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
                 </AccordionTrigger>
                 <AccordionContent>
                   <div className="mt-4">
-                    <VoterRecordTable
+                    <VoterResultList
                       records={searchResults}
-                      fieldsList={[]}
-                      paginated={false}
+                      searchedFields={searchedFields}
+                      onSelect={(record) => {
+                        setDetailId(record.VRCNUM);
+                        setDetailOpen(true);
+                      }}
                     />
                   </div>
                 </AccordionContent>
               </AccordionItem>
             </Accordion>
+            <VoterDetailSheet
+              record={searchResults.find((r) => r.VRCNUM === detailId)}
+              open={detailOpen}
+              onClose={() => setDetailOpen(false)}
+            />
           </CardContent>
         </Card>
       )}

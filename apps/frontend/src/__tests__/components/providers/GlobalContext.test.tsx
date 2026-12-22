@@ -13,11 +13,15 @@ import {
 
 // next-auth/react is ESM-only and not transformed under jest.
 let mockRealRole: PrivilegeLevel = PrivilegeLevel.Developer;
+let mockSignedIn = true;
 jest.mock("next-auth/react", () => ({
-  useSession: () => ({
-    status: "authenticated",
-    data: { user: { privilegeLevel: mockRealRole } },
-  }),
+  useSession: () =>
+    mockSignedIn
+      ? {
+          status: "authenticated",
+          data: { user: { privilegeLevel: mockRealRole } },
+        }
+      : { status: "unauthenticated", data: null },
 }));
 
 let setActing: (p: PrivilegeLevel) => void = () => undefined;
@@ -28,7 +32,7 @@ function Probe() {
 }
 
 function renderProvider() {
-  render(
+  return render(
     <GlobalContextProvider>
       <Probe />
     </GlobalContextProvider>,
@@ -39,6 +43,7 @@ describe("GlobalContextProvider acting privilege storage", () => {
   beforeEach(() => {
     localStorage.clear();
     mockRealRole = PrivilegeLevel.Developer;
+    mockSignedIn = true;
   });
 
   it("restores a Developer's saved acting privilege from the actingPermissions key", () => {
@@ -66,6 +71,25 @@ describe("GlobalContextProvider acting privilege storage", () => {
     renderProvider();
     expect(screen.getByTestId("acting")).toHaveTextContent(
       PrivilegeLevel.Admin,
+    );
+  });
+
+  it("drops back to ReadAccess when the session ends without a reload", () => {
+    mockRealRole = PrivilegeLevel.Admin;
+    const { rerender } = renderProvider();
+    expect(screen.getByTestId("acting")).toHaveTextContent(
+      PrivilegeLevel.Admin,
+    );
+
+    mockSignedIn = false;
+    rerender(
+      <GlobalContextProvider>
+        <Probe />
+      </GlobalContextProvider>,
+    );
+
+    expect(screen.getByTestId("acting")).toHaveTextContent(
+      PrivilegeLevel.ReadAccess,
     );
   });
 });

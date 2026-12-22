@@ -1,11 +1,12 @@
 #!/bin/bash
 # Reset the persona-run database `vft_ust` to a pristine copy, in about a second.
-# Usage: reset-ust-db.sh [--rebuild-base] [--url URL] [--no-warm] [--db vft_ust] [--container frontend-postgres-1]
+# Usage: reset-ust-db.sh [--rebuild-base] [--url URL] [--no-warm] [--db vft_ust] [--container vft-postgres-1]
 #   (no option)     drop vft_ust and copy it from vft_ust_base (CREATE DATABASE ... TEMPLATE), then seed fixtures:
-#                   a fake Admin `ust-admin`, no sessions and no reports, so sign in again after each reset with
-#                   `session.sh --db vft_ust --user ust-admin Admin` (always name the user: a plain `Admin`
+#                   the fake Admin `local-admin`, no sessions and no reports, so sign in again after each reset with
+#                   `session.sh --db vft_ust --user local-admin Admin` (always name the user: a plain `Admin`
 #                   picks the first Admin by id, which can be a real one copied from postgres1)
-#   --rebuild-base  first rebuild vft_ust_base from $POSTGRES_DB (postgres1) with pg_dump | pg_restore (~12 s)
+#   --rebuild-base  first rebuild vft_ust_base from $POSTGRES_DB (postgres1) with pg_dump | pg_restore (~12 s),
+#                   then apply this checkout's Prisma migrations that $POSTGRES_DB lacks, to the copy only
 #   --url URL       server to warm afterwards (default http://127.0.0.1:3003); skipped if nothing listens there.
 #                   The warm-up signs in as the Admin fixture, so it fails if the server can't reach vft_ust.
 #   --no-warm       skip the warm-up
@@ -15,7 +16,7 @@ set -euo pipefail
 
 TARGET=vft_ust
 BASE=vft_ust_base
-C=frontend-postgres-1
+C=vft-postgres-1
 URL=http://127.0.0.1:3003
 REBUILD=
 WARM=1
@@ -27,12 +28,12 @@ while [[ $# -gt 0 ]]; do
     --no-warm) WARM=; shift ;;
     --db) TARGET=${2:?--db needs a value}; shift 2 ;;
     --container) C=${2:?--container needs a value}; shift 2 ;;
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
 done
 
-[[ $C == frontend-postgres-1 ]] || die "refusing container '$C': only frontend-postgres-1"
+[[ $C == vft-postgres-1 ]] || die "refusing container '$C': only vft-postgres-1"
 [[ $TARGET == vft_ust ]] || die "refusing --db '$TARGET': only vft_ust"
 docker ps --format '{{.Names}}' | grep -qx "$C" || die "$C is not running"
 
@@ -49,7 +50,9 @@ psql_in() { local db=$1; shift; docker exec -i -e PGOPTIONS="-c client_min_messa
 psql_c() { local db=$1; shift; docker exec -e PGOPTIONS="-c client_min_messages=warning" "$C" "${PSQL[@]}" -U "$U" -d "$db" "$@"; }
 admin() { psql_c postgres -c "$1"; }
 
-# A fixed, obviously fake Admin, so session.sh --db vft_ust --user ust-admin Admin has someone to sign in as. Fixed timestamps keep
+# The fixed, obviously fake Admin that `SEED_LOCAL_ADMIN=1 prisma db seed` creates (apps/frontend/prisma/seedLocalAdmin.ts;
+# keep the two rows the same), so session.sh --db vft_ust --user local-admin Admin has someone to sign in as. It is
+# written here in SQL rather than by running the seed, which would add seconds to a one-second reset. Fixed timestamps keep
 # every reset identical. Sessions copied from postgres1 are deleted, so a persona server never accepts the
 # developer's real localhost cookie; persona sign-ins come from session.sh after each reset. Reports copied from
 # postgres1 are deleted too, so no persona starts with old reports in its list.
@@ -58,10 +61,10 @@ seed_fixtures() {
 delete from "Session";
 delete from "Report";
 insert into "User" (id, name, email, "privilegeLevel", "createdAt", "updatedAt")
-values ('ust-admin', 'UST Admin', 'ust-admin@example.invalid', 'Admin', '2026-11-29', '2026-11-29')
+values ('local-admin', 'Local Admin', 'local-admin@example.invalid', 'Admin', '2026-11-29', '2026-11-29')
 on conflict (id) do update set name = excluded.name, email = excluded.email,
   "privilegeLevel" = excluded."privilegeLevel", "createdAt" = excluded."createdAt", "updatedAt" = excluded."updatedAt";
-delete from "UserJurisdiction" where "userId" = 'ust-admin';
+delete from "UserJurisdiction" where "userId" = 'local-admin';
 SQL
 }
 
@@ -73,6 +76,14 @@ if [[ -n $REBUILD ]]; then
   admin "create database $BASE"
   # pg_dump only reads $SRC. --no-owner/--no-acl: the copy belongs to the container user.
   docker exec "$C" bash -o pipefail -c "pg_dump -U \"\$POSTGRES_USER\" -Fc \"$SRC\" | pg_restore -U \"\$POSTGRES_USER\" --no-owner --no-acl --exit-on-error -d $BASE"
+  # The persona stack serves this checkout, which can be ahead of $SRC. The explicit URL wins over apps/frontend/.env,
+  # which has had remote DB URLs in it, and names $BASE on this container only.
+  enc() { node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$1"; }
+  port=$(docker port "$C" 5432/tcp | awk -F: 'NR == 1 {print $NF}')
+  [[ $port =~ ^[0-9]+$ ]] || die "$C has no published port for 5432/tcp"
+  (cd "$(dirname "${BASH_SOURCE[0]}")/../../.." &&
+    POSTGRES_PRISMA_URL="postgresql://$(enc "$U"):$(enc "$(docker exec "$C" printenv POSTGRES_PASSWORD)")@localhost:$port/$BASE" \
+      npx prisma migrate deploy) || die "migrations failed on $BASE"
   seed_fixtures "$BASE"
   # Nobody may connect to the base, so TEMPLATE never fails with "being accessed by other users". The comment marks
   # a finished build; a half-built base (interrupted rebuild) has none, and reset refuses it.
@@ -105,7 +116,7 @@ echo "reset-ust-db.sh: $TARGET reset in $(($(date +%s) - start)) s: voters=$vote
 # session.sh --db vft_ust --cleanup also removes it if this script is interrupted.
 tok="run-frontend-reset-warm-$(date +%s)"
 psql_c "$TARGET" -c "insert into \"Session\" (\"sessionToken\", \"userId\", expires, \"updatedAt\")
-  values ('$tok', 'ust-admin', now() + interval '10 minutes', now())" >/dev/null
+  values ('$tok', 'local-admin', now() + interval '10 minutes', now())" >/dev/null
 trap 'psql_c "$TARGET" -c "delete from \"Session\" where \"sessionToken\" = '"'"'$tok'"'"'" >/dev/null || true' EXIT
 # Each pooled connection that FORCE ended fails one query ("Server has closed the connection"), and Prisma then
 # replaces it. Absorb those failures here, before the persona arrives: allow one failed try per ended connection,
@@ -117,7 +128,7 @@ for ((i = 1; i <= n + 2; i++)); do
   if [[ $rc == 7 && $i == 1 ]]; then echo "reset-ust-db.sh: nothing listening at $URL; warm-up skipped"; exit 0; fi
   [[ $rc == 0 ]] || die "warm-up: curl $URL/api/auth/session failed (curl exit $rc; 28 = no answer in 120 s). Restart the server."
   code=${body##*$'\n'}
-  if [[ $code == 200 && $body == *ust-admin@example.invalid* && $body == *'"privilegeLevel":"Admin"'* ]]; then
+  if [[ $code == 200 && $body == *local-admin@example.invalid* && $body == *'"privilegeLevel":"Admin"'* ]]; then
     ok=$((ok + 1)); [[ $ok == 2 ]] && break
   else
     ok=0 fails=$((fails + 1))

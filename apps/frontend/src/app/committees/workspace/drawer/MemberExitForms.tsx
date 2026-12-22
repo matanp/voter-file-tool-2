@@ -1,9 +1,7 @@
 "use client";
 /**
- * Removal and resignation (plan §9, ticket 14), moved out of
- * `CommitteeSelector.tsx`. The drawer renders them for `remove-member` and
- * `record-resignation`. Until cutover (ticket 16), the legacy selector's
- * dialogs render the same forms, so the domain rules live in one place:
+ * Removal and resignation (plan §9). The drawer renders them for
+ * `remove-member` and `record-resignation`:
  *
  * - removal requires a reason, and **Other** requires notes (SRS 2.5);
  * - resignation requires the received date and method, and has no reason
@@ -20,6 +18,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import type { ResignationMethod } from "@prisma/client";
 
+import {
+  ActionDrawerFooter,
+  actionDrawerBodyClass,
+} from "~/components/ui/action-drawer";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -44,7 +46,6 @@ import {
   type ResignationInput,
 } from "../adapters";
 import {
-  DrawerFooter,
   OutcomeAlert,
   useActionSubmit,
   type ActionFailure,
@@ -73,13 +74,9 @@ type MemberExitFormProps<A> = {
   onCancel: () => void;
   /** After a successful mutation; `message` is the success toast's text. */
   onSuccess: (message: string) => void | Promise<void>;
-  /** Wraps the buttons. Defaults to the drawer's sticky footer. */
-  Footer?: React.ComponentType<{ children: React.ReactNode }>;
-  /** Classes for the scrolling body. Defaults to the drawer's padding. */
-  bodyClassName?: string;
 };
 
-const DRAWER_BODY = "flex-1 space-y-4 overflow-y-auto px-4 py-4";
+const DRAWER_BODY = `${actionDrawerBodyClass} space-y-4`;
 
 /**
  * Shared layout: body, failure alert, requirements hint, and footer buttons.
@@ -96,8 +93,6 @@ export function ExitFormLayout({
   busyLabel,
   onCancel,
   onSubmit,
-  Footer = DrawerFooter,
-  bodyClassName = DRAWER_BODY,
 }: {
   children: React.ReactNode;
   problems: string[];
@@ -108,8 +103,6 @@ export function ExitFormLayout({
   busyLabel: string;
   onCancel: () => void;
   onSubmit: () => void;
-  Footer?: React.ComponentType<{ children: React.ReactNode }>;
-  bodyClassName?: string;
 }) {
   const hintId = useId();
   const alertRef = useRef<HTMLDivElement | null>(null);
@@ -120,7 +113,7 @@ export function ExitFormLayout({
   }, [failure]);
   return (
     <>
-      <div className={bodyClassName}>
+      <div className={DRAWER_BODY}>
         {children}
         {failure && (
           <OutcomeAlert alertRef={alertRef} outcome={failure} ineligibleTitle={failureTitle} />
@@ -136,7 +129,7 @@ export function ExitFormLayout({
           </div>
         )}
       </div>
-      <Footer>
+      <ActionDrawerFooter>
         <Button type="button" variant="outline" disabled={submitting} onClick={onCancel}>
           Cancel
         </Button>
@@ -149,7 +142,7 @@ export function ExitFormLayout({
         >
           {submitting ? busyLabel : primaryLabel}
         </Button>
-      </Footer>
+      </ActionDrawerFooter>
     </>
   );
 }
@@ -269,8 +262,6 @@ export function RemoveMemberForm({
   memberLabel,
   onCancel,
   onSuccess,
-  Footer,
-  bodyClassName,
 }: MemberExitFormProps<RemovalAction>) {
   const [input, setInput] = useState<RemovalInput>({ reason: "", notes: "" });
   const { submitting, failure, run } = useActionSubmit(onSuccess);
@@ -293,8 +284,6 @@ export function RemoveMemberForm({
       busyLabel="Removing…"
       onCancel={onCancel}
       onSubmit={() => void submit()}
-      Footer={Footer}
-      bodyClassName={bodyClassName}
     >
       <p className="text-sm">
         Removing <span className="font-medium">{memberLabel}</span> from the
@@ -315,8 +304,6 @@ export function RecordResignationForm({
   memberLabel,
   onCancel,
   onSuccess,
-  Footer,
-  bodyClassName,
 }: MemberExitFormProps<ResignationAction>) {
   const [input, setInput] = useState<ResignationInput>({
     dateReceived: "",
@@ -355,8 +342,6 @@ export function RecordResignationForm({
       busyLabel="Saving…"
       onCancel={onCancel}
       onSubmit={() => void submit()}
-      Footer={Footer}
-      bodyClassName={bodyClassName}
     >
       <p className="text-sm">
         Recording a resignation for <span className="font-medium">{memberLabel}</span>.

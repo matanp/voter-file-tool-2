@@ -79,9 +79,10 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
     onSuccess: (data) => {
       setReportId(data.reportId);
       toast({
-        title: "Report Generation Started",
+        title: "Report queued",
         description:
           "Your petition is being generated. You'll be notified when it's ready.",
+        variant: "success",
       });
     },
     onError: (error) => {
@@ -92,8 +93,8 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
             ? error
             : "An unknown error occurred";
       toast({
-        title: "Error",
-        description: `Failed to generate petition: ${errorMessage}`,
+        title: "Couldn't generate the petition",
+        description: errorMessage,
         variant: "destructive",
       });
     },
@@ -198,7 +199,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
           {candidates.length > 0 && (
             <VoterRecordTable
               records={candidates}
-              paginated={false}
               fieldsList={["Address"]}
               fullWidth={true}
               compactView={smallScreen}
@@ -250,7 +250,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
           {showCandidateSearch && (
             <RecordSearchForm
               handleResults={setSearchCandidates}
-              optionalExtraSearch="Show Eligible Candidates Only"
               submitButtonText="Find Candidates"
               useFormElement={false}
             />
@@ -260,7 +259,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
               records={searchCandidates
                 .filter((sc) => !candidates.find((c) => c.VRCNUM === sc.VRCNUM))
                 .slice(0, 4)}
-              paginated={false}
               fieldsList={[]}
               extraContent={(record) => {
                 return (
@@ -293,7 +291,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
           {vacancyAppointments.length > 0 && (
             <VoterRecordTable
               records={vacancyAppointments}
-              paginated={false}
               compactView={smallScreen}
               fullWidth={true}
               fieldsList={["Address"]}
@@ -342,7 +339,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
                       ) && !candidates.find((c) => c.VRCNUM === sc.VRCNUM),
                   )
                   .slice(0, 4)}
-                paginated={false}
                 fieldsList={[]}
                 extraContent={(record) => {
                   return (

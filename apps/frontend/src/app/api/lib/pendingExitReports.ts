@@ -5,14 +5,16 @@
  * `/committees/requests` (every committee).
  */
 
-import type { Prisma } from "@prisma/client";
+import { MembershipStatus, type Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
   PENDING_MEMBERSHIP_STATUS,
 } from "~/app/api/lib/committeeValidation";
 import type { PendingExitReport } from "~/lib/validations/committee";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 import { letterSummaryOf } from "~/lib/resignationLetter";
+import { reportedExit } from "~/app/api/lib/membershipExit";
 
 /** A membership row carrying a pending Exit Report, in any term. */
 const exitReportOnRow = {
@@ -29,15 +31,20 @@ export function pendingExitReportWhere(
 
 /**
  * Where-clause for everything pending in a term: SUBMITTED memberships
- * awaiting a decision, plus ACTIVE rows carrying a pending Exit Report. This is
- * what every "N pending" count shows.
+ * awaiting a decision, plus ACTIVE rows carrying a standalone Exit Report. A
+ * replacement is one item, counted by its candidate: its paired report
+ * (`replacementMembershipId` set) isn't counted again. This is what every
+ * "N pending" count shows.
  */
 export function pendingItemsWhere(
   termId: string,
 ): Prisma.CommitteeMembershipWhereInput {
   return {
     termId,
-    OR: [{ status: PENDING_MEMBERSHIP_STATUS }, exitReportOnRow],
+    OR: [
+      { status: PENDING_MEMBERSHIP_STATUS },
+      { ...exitReportOnRow, replacementMembershipId: null },
+    ],
   };
 }
 
@@ -48,9 +55,19 @@ export function countPendingItems(termId: string): Promise<number> {
 
 export const PENDING_EXIT_REPORT_INCLUDE = {
   voterRecord: {
-    select: { VRCNUM: true, firstName: true, lastName: true },
+    select: VOTER_NAME_SELECT,
   },
   exitReportedBy: { select: { id: true, name: true } },
+  // A replacement's candidate (ticket 09).
+  replacementMembership: {
+    select: {
+      id: true,
+      status: true,
+      voterRecord: {
+        select: VOTER_NAME_SELECT,
+      },
+    },
+  },
 } satisfies Prisma.CommitteeMembershipInclude;
 
 export type PendingExitReportRow = Prisma.CommitteeMembershipGetPayload<{
@@ -67,6 +84,13 @@ export function toPendingExitReport(
   viewer: { userId: string; isAdmin: boolean },
 ): PendingExitReport | null {
   if (!m.exitReportedAt || !m.exitReportedKind) return null;
+  // Every write out of SUBMITTED unpairs the row
+  // (`writeMembershipLeavingSubmitted`); the status check keeps a write that
+  // bypassed it (raw SQL, a script) from showing as a replacement.
+  const candidate =
+    m.replacementMembership?.status === MembershipStatus.SUBMITTED
+      ? m.replacementMembership
+      : null;
   return {
     membershipId: m.id,
     voterRecordId: m.voterRecord.VRCNUM,
@@ -76,8 +100,17 @@ export function toPendingExitReport(
     kind: m.exitReportedKind,
     reportedAt: m.exitReportedAt.toISOString(),
     isOwnReport: m.exitReportedById === viewer.userId,
+    complete: reportedExit(m).kind === "ok",
     // Everyone who sees a pending report may open its letter (ticket 08 decision 4).
     letter: letterSummaryOf(m),
+    replacement: candidate
+      ? {
+          membershipId: candidate.id,
+          voterRecordId: candidate.voterRecord.VRCNUM,
+          firstName: candidate.voterRecord.firstName ?? "",
+          lastName: candidate.voterRecord.lastName ?? "",
+        }
+      : null,
     ...(viewer.isAdmin
       ? {
           reportedBy: m.exitReportedBy

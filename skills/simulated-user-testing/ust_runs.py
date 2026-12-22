@@ -62,6 +62,7 @@ def metrics(path):
     split = user_texts[1] if len(user_texts) > 1 else len(rows)
 
     calls = []  # (row_index, name, input) in order
+    models = Counter()
     usage = {}  # message id -> (row_index, usage), each message once
     stamps = []
     for i, r in enumerate(rows):
@@ -70,6 +71,8 @@ def metrics(path):
         if r.get("type") != "assistant":
             continue
         msg = r.get("message", {})
+        if msg.get("model") and not msg["model"].startswith("<"):
+            models[msg["model"]] += 1
         if msg.get("usage") and msg.get("id"):
             prev = usage.get(msg["id"])
             u = msg["usage"]
@@ -146,6 +149,7 @@ def metrics(path):
 
     run_stamps = [s for i, s in stamps if i < split]
     return {
+        "model_id": "+".join(sorted(models)) or None,
         "clicks": clicks,
         "focus_clicks": focus,
         "typed_fields": len(typed_targets),
@@ -175,7 +179,7 @@ def print_metrics(m):
     for n, a in enumerate(m["actions"], 1):
         print(f"{n:3} {a}")
     print("== counts")
-    for k in ("clicks", "focus_clicks", "typed_fields", "form_inputs", "enter_submits", "screenshots",
+    for k in ("model_id", "clicks", "focus_clicks", "typed_fields", "form_inputs", "enter_submits", "screenshots",
               "screenshots_per_click", "navigates", "duration_run_s", "duration_total_s", "tool_calls_after_survey"):
         print(f"{k}: {m[k]}")
     for k in ("usage_run", "usage_followup"):
@@ -222,7 +226,7 @@ def clarity(fm):
 
 
 REQUIRED = {
-    "run_id": str, "story": str, "model": str, "view": str, "goal": str, "db_check": str,
+    "run_id": str, "story": str, "model": str, "model_id": str, "view": str, "goal": str, "db_check": str,
     "survey": list, "clicks": int, "expert_clicks": int, "typed_fields": int, "wrong_turns": int,
     "workaround": bool, "env_stalls": int, "method": dict, "tickets": list,
 }
@@ -335,7 +339,7 @@ def cmd_tables(set_dir):
         return rows + ["", "\\* done, opened or generated.", ""]
 
     out += agg(lambda r: r.get("story", "?"), "story")
-    out += agg(lambda r: f"{r.get('model', '?')} {str(r.get('view', '?')).upper()}", "model")
+    out += agg(lambda r: f"{r.get('model_id') or r.get('model', '?')} {str(r.get('view', '?')).upper()}", "model")
     tickets = defaultdict(set)
     for r in runs:
         for t in r.get("tickets") or []:

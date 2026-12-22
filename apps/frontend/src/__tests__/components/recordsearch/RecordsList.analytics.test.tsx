@@ -3,7 +3,7 @@
  * values) and `voter_details_opened` for PostHog.
  */
 import React from "react";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { PrivilegeLevel } from "@prisma/client";
@@ -28,6 +28,7 @@ jest.mock("posthog-js", () => ({
 }));
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 jest.mock("next-auth/react", () => ({
   useSession: () => ({
@@ -178,11 +179,34 @@ describe("RecordsList analytics", () => {
         totalRecords: 1,
       }),
     );
-    const [details] = await screen.findAllByRole("button", {
-      name: /See more details/,
-    });
-    await userEvent.setup().click(details!);
+    const row = await within(
+      await screen.findByRole("list", { name: "Voter records" }),
+    ).findByRole("button");
+    // The first voter's details show by default; only choosing a row counts.
+    expect(captured("voter_details_opened")).toEqual([]);
+    await userEvent.setup().click(row);
 
     expect(captured("voter_details_opened")).toEqual([{ from: "" }]);
+  });
+});
+
+describe("RecordsList failed search", () => {
+  it("says the search failed, not that no voters were found, when a search after a good one fails", async () => {
+    let fail = false;
+    await search(async () =>
+      fail
+        ? fetchJsonResponse({ error: "boom" }, 500)
+        : fetchJsonResponse({ data: [], totalRecords: 0 }),
+    );
+    expect(await screen.findByText("No voters found")).toBeInTheDocument();
+
+    fail = true;
+    await userEvent.setup().click(screen.getByRole("button", { name: "Search" }));
+
+    await waitFor(() =>
+      expect(captured("record_search_performed").at(-1)).toMatchObject({ outcome: "error" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Search failed");
+    expect(screen.queryByText("No voters found")).not.toBeInTheDocument();
   });
 });

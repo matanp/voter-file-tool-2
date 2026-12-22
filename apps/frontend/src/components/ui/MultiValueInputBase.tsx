@@ -26,7 +26,8 @@ interface MultiValueInputBaseProps
   onBlur?: () => void;
   onInputChange?: (value: string) => void; // Callback for input value changes
   children?: React.ReactNode; // For suggestion overlays
-  autoAddOnBlur?: boolean; // Whether to auto-add values on blur (default: true)
+  /** Maps typed text to the value added on blur, e.g. to a known value's own spelling. */
+  resolveOnBlur?: (typed: string) => string;
 }
 
 export interface MultiValueInputBaseRef {
@@ -54,7 +55,7 @@ export const MultiValueInputBase = React.forwardRef<
       onBlur,
       onInputChange,
       children,
-      autoAddOnBlur = true,
+      resolveOnBlur,
       ...inputProps
     },
     ref,
@@ -119,10 +120,10 @@ export const MultiValueInputBase = React.forwardRef<
       }
     };
 
-    const handleBlur = () => {
-      if (autoAddOnBlur) {
-        addValue();
-      }
+    const handleBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+      // Moving to a suggestion in the overlay is still choosing a value.
+      if (e.currentTarget.contains(e.relatedTarget)) return;
+      addValue(resolveOnBlur?.(inputValue.trim()));
       onBlur?.();
     };
 
@@ -158,16 +159,15 @@ export const MultiValueInputBase = React.forwardRef<
 
     return (
       <div className={cn("flex flex-col gap-2", className)}>
-        <div className="relative">
+        <div className="relative" onBlur={handleBlur}>
           <Input
             type="text"
             placeholder={placeholder}
             value={inputValue}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            onBlur={handleBlur}
             className={cn(SEARCH_INPUT_MIN_WIDTH, inputClassName)}
-            {...(autoAddOnBlur ? { [ADDS_CHIP_ON_BLUR_ATTR]: "" } : {})}
+            {...{ [ADDS_CHIP_ON_BLUR_ATTR]: "" }}
             {...inputProps}
           />
           {children}

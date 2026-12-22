@@ -1,24 +1,30 @@
 "use client";
 /**
- * Committee Operations Workspace (plan §6), rendered by `committees/page.tsx`
- * when `COMMITTEES_WORKSPACE=1`. Owns only: filters, the selected committee
- * id, the selected tab, the open action (the action drawer, plan §8), and
- * loading/error coordination.
+ * Committee Operations Workspace (plan §6), rendered by `committees/page.tsx`.
+ * Owns only: filters, the selected committee id, the selected tab, the open
+ * action (the action drawer, plan §8), and loading/error coordination.
  *
  * URL is the source of truth for `committee`, `tab`, `town`, and `ld`:
- * - committee selection is `router.push` (back/forward moves between
- *   committees); filter and tab changes are `router.replace`.
+ * - committee selection pushes a history entry (back/forward moves between
+ *   committees); filter and tab changes replace it. Both go through
+ *   `window.history`, which Next syncs with `useSearchParams`, not the router:
+ *   a router navigation re-runs the page on the server, and its grid query.
  * - a committee in the URL is restored if visible; otherwise, once the whole
  *   grid has loaded, it is cleared. With no valid committee, desktop selects
  *   the first visible row (without writing it to the URL) and mobile shows
  *   the list.
  * - a town/LD outside the caller's scope is cleared once scope is known.
- * - a Leader whose scope is a single (town, LD) starts with it applied.
+ * - when the caller's whole scope is one (town, LD), as for most Leaders, it
+ *   starts applied. It hides nothing, so this needs no role check.
+ *
+ * First view: the grid and the first committee's detail come with the page
+ * (`seed`, built by `loadWorkspaceSeed`), so it makes no API call.
  *
  * Detail: the selected committee loads from the detail endpoint
  * (`useCommitteeDetail`, which aborts and ignores stale requests). Desktop
- * shows list and detail side by side, with a toggle that collapses the list;
- * below `md` the `committee` param alone switches list ↔ detail.
+ * shows list and detail side by side (`ListDetailLayout`, whose toggle
+ * collapses the list); below `md` the `committee` param alone switches
+ * list ↔ detail.
  */
 import React, {
   useCallback,
@@ -28,16 +34,17 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { PanelLeftOpen } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
 
-import type { CommitteeScope } from "../committeeScope";
+import { singleCommitteeScope } from "../committeeScope";
 import type {
   CommitteeDetailResponse,
   MemberSearchHit,
 } from "~/lib/validations/committee";
+import { ListDetailLayout } from "~/components/layout/ListDetailLayout";
 import { GlobalContext } from "~/components/providers/GlobalContext";
+import { useIsDesktop } from "~/hooks/useIsDesktop";
 import { hasPrivilegeFor } from "~/lib/utils";
 import type { CommitteeAction, CommitteeActionHandler } from "./committeeAction";
 import { CommitteeDetailPane } from "./CommitteeDetailPane";
@@ -52,14 +59,16 @@ import {
   groupRollupsByTown,
   legDistrictsForTown,
   reconcileUrlState,
+  reportScopeOnScreen,
+  scopedUrlFilters,
   type CommitteeGridFilters,
 } from "./gridModel";
 import { useCommitteeDetail } from "./useCommitteeDetail";
 import { useCommitteeGridData } from "./useCommitteeGridData";
 import { useGridRefresh } from "./useGridRefresh";
 import { rosterRowKey } from "./tabs/roster/rowActions";
-import { useIsDesktop } from "./useIsDesktop";
 import { useMemberSearch } from "./useMemberSearch";
+import { settledDetail, type CommitteeWorkspaceSeed } from "./workspaceSeed";
 import {
   buildWorkspaceHref,
   parseWorkspaceUrlState,
@@ -71,13 +80,19 @@ export type CommitteeWorkspaceProps = {
   /** Active term label for the header. */
   termLabel: string;
   /**
-   * Leader single-scope shortcut (`singleCommitteeScope`): applied as the
-   * town/LD filters when the URL carries neither. Null for everyone else.
+   * The first view's data. Null when the server couldn't load it: the grid and
+   * detail then load from the API. Later values are ignored.
    */
-  initialScope: CommitteeScope | null;
+  seed?: CommitteeWorkspaceSeed | null;
 };
 
-const COLLAPSE_LIST_ID = "committee-list-collapse";
+/**
+ * Seeds a workspace has already shown. Browser Back to this page can remount it
+ * with the payload Next kept from the first visit, which may predate the user's
+ * own changes, so a seed is used once and a remount loads fresh data.
+ */
+const usedSeeds = new WeakSet<CommitteeWorkspaceSeed>();
+
 const DETAIL_PANE_ID = "committee-detail-pane";
 /** How long a completed action waits for the refreshed detail before closing anyway. */
 export const COMPLETION_REFRESH_WAIT_MS = 12_000;
@@ -85,7 +100,6 @@ export const COMPLETION_REFRESH_WAIT_MS = 12_000;
 /** The committee's `h2` (script-focusable): where focus goes when its row is gone. */
 const focusDetailHeading = () =>
   document.querySelector<HTMLElement>(`#${DETAIL_PANE_ID} h2`);
-const EXPAND_LIST_ID = "committee-list-expand";
 
 type LocalFilters = Pick<
   CommitteeGridFilters,
@@ -94,20 +108,30 @@ type LocalFilters = Pick<
 
 export function CommitteeWorkspace({
   termLabel,
-  initialScope,
+  seed = null,
 }: CommitteeWorkspaceProps) {
-  const router = useRouter();
   const pathname = usePathname() ?? "/committees";
   const searchParams = useSearchParams();
   const isDesktop = useIsDesktop();
-  const rawGrid = useCommitteeGridData();
+  const [firstView] = useState(() =>
+    seed !== null && !usedSeeds.has(seed)
+      ? {
+          grid: seed.grid,
+          detail: seed.detail ? settledDetail(seed.detail) : null,
+        }
+      : { grid: null, detail: null },
+  );
+  useEffect(() => {
+    if (seed !== null) usedSeeds.add(seed);
+  }, [seed]);
+  const rawGrid = useCommitteeGridData(firstView.grid);
 
   const url = parseWorkspaceUrlState(searchParams);
 
   // --- URL writes ----------------------------------------------------------
   // Writes build on the latest params we know of — including writes whose
   // echo through useSearchParams has not landed yet — so two writes in one
-  // commit (e.g. the Leader shortcut and a recovery) do not clobber each other.
+  // commit (e.g. the single-scope shortcut and a recovery) do not clobber each other.
   const latestParams = useRef(new URLSearchParams(searchParams?.toString()));
   useEffect(() => {
     latestParams.current = new URLSearchParams(searchParams?.toString());
@@ -117,23 +141,11 @@ export function CommitteeWorkspace({
     (patch: WorkspaceUrlPatch, mode: "push" | "replace") => {
       const href = buildWorkspaceHref(pathname, latestParams.current, patch);
       latestParams.current = new URL(href, "http://workspace.local").searchParams;
-      router[mode](href, { scroll: false });
+      if (mode === "push") window.history.pushState(null, "", href);
+      else window.history.replaceState(null, "", href);
     },
-    [pathname, router],
+    [pathname],
   );
-
-  // Leader single-scope shortcut: once, on arrival without town/LD filters.
-  const appliedInitialScope = useRef(false);
-  useEffect(() => {
-    if (appliedInitialScope.current) return;
-    appliedInitialScope.current = true;
-    if (initialScope && url.town === null && url.ld === null) {
-      writeUrl(
-        { town: initialScope.cityTown, ld: initialScope.legDistrict },
-        "replace",
-      );
-    }
-  }, [initialScope, url.town, url.ld, writeUrl]);
 
   // --- Filters -------------------------------------------------------------
   const [localFilters, setLocalFilters] = useState<LocalFilters>(EMPTY_GRID_FILTERS);
@@ -144,17 +156,27 @@ export function CommitteeWorkspace({
   );
   const scope = grid.scopeFilters;
 
+  // Single-scope shortcut: once, on arrival without town/LD filters, so the user
+  // can still clear them. Decided from the loaded scope, so it also works when
+  // the grid came from the API.
+  const singleScopeChecked = useRef(false);
+  useEffect(() => {
+    if (!scope || singleScopeChecked.current) return;
+    singleScopeChecked.current = true;
+    const only = singleCommitteeScope(scope.legDistricts);
+    if (only && url.town === null && url.ld === null) {
+      writeUrl({ town: only.cityTown, ld: only.legDistrict }, "replace");
+    }
+  }, [scope, url.town, url.ld, writeUrl]);
+
   // URL filters outside the caller's scope are ignored now and cleared below.
-  const town =
-    scope && url.town !== null && !scope.towns.includes(url.town)
-      ? null
-      : url.town;
+  const { town, ld } = scope
+    ? scopedUrlFilters(url, scope)
+    : { town: url.town, ld: url.ld };
   const ldOptions = useMemo(
     () => (scope ? legDistrictsForTown(scope, town) : []),
     [scope, town],
   );
-  const ld =
-    scope && url.ld !== null && !ldOptions.includes(url.ld) ? null : url.ld;
 
   const visible = useMemo(
     () =>
@@ -241,7 +263,10 @@ export function CommitteeWorkspace({
   );
 
   // --- Detail ----------------------------------------------------------------
-  const loadedDetail = useCommitteeDetail(selectedCommitteeId);
+  const loadedDetail = useCommitteeDetail(
+    selectedCommitteeId,
+    firstView.detail,
+  );
   // A tab's `onRefresh` (and Retry) refreshes the detail, the grid row, and
   // member search, so a removed or resigned member leaves the results.
   const { reload: reloadDetail } = loadedDetail;
@@ -381,62 +406,44 @@ export function CommitteeWorkspace({
       ?.focus();
   }, [showingDetailOnMobile]);
 
-  // Desktop list collapse (a toggle, not a drag handle). Focus follows the
-  // toggle so keyboard users are not dropped on <body>.
-  const [listCollapsed, setListCollapsed] = useState(false);
-  const toggledList = useRef(false);
-  const toggleList = useCallback(() => {
-    toggledList.current = true;
-    setListCollapsed((c) => !c);
-  }, []);
-  useEffect(() => {
-    if (!toggledList.current) return;
-    toggledList.current = false;
-    document
-      .getElementById(listCollapsed ? EXPAND_LIST_ID : COLLAPSE_LIST_ID)
-      ?.focus();
-  }, [listCollapsed]);
-
   if (gridComplete && grid.rollups.length === 0) {
     return (
-      <div className="flex h-[calc(100dvh-var(--app-bar-height))] w-full flex-col overflow-hidden">
-        <CommitteeWorkspaceHeader termLabel={termLabel} summary={grid.summary} />
+      <div className="flex h-[calc(100dvh-var(--app-bar-height))] max-sm:h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] w-full flex-col overflow-hidden">
+        <CommitteeWorkspaceHeader
+          termLabel={termLabel}
+          summary={grid.summary}
+          hasCommittees={false}
+        />
         <CommitteeEmptyScope termLabel={termLabel} />
       </div>
     );
   }
 
   return (
-    <div className="flex h-[calc(100dvh-var(--app-bar-height))] w-full flex-col overflow-hidden">
-      <CommitteeWorkspaceHeader termLabel={termLabel} summary={grid.summary} />
-      <div className="flex min-h-0 flex-1">
-        {listCollapsed && (
-          <div className="hidden shrink-0 border-r md:flex">
-            <button
-              id={EXPAND_LIST_ID}
-              type="button"
-              onClick={toggleList}
-              aria-label="Show committee list"
-              aria-expanded={false}
-              aria-controls="committee-list-pane"
-              title="Show committee list"
-              className="flex h-full w-12 items-start justify-center pt-3 text-slate-500 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
-            >
-              <PanelLeftOpen className="h-5 w-5" aria-hidden />
-            </button>
-          </div>
-        )}
-        <aside
-          id="committee-list-pane"
-          aria-label="Committee list"
-          className={`${showingDetailOnMobile ? "hidden" : "flex"} ${
-            listCollapsed ? "md:hidden" : "md:flex"
-          } min-h-0 w-full min-w-0 flex-col border-r md:w-[38%] md:min-w-[320px] md:max-w-[460px]`}
-        >
+    <div className="flex h-[calc(100dvh-var(--app-bar-height))] max-sm:h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] w-full flex-col overflow-hidden">
+      <CommitteeWorkspaceHeader
+        termLabel={termLabel}
+        summary={grid.summary}
+        reportScope={reportScopeOnScreen({
+          selected: selectedCommittee,
+          chosen: urlCommittee !== null,
+          town,
+          ld,
+          visible,
+        })}
+      />
+      <ListDetailLayout
+        idPrefix="committee-list"
+        listLabel="Committee list"
+        detailLabel="Committee detail"
+        detailId={DETAIL_PANE_ID}
+        collapseLabel="Hide committee list"
+        expandLabel="Show committee list"
+        showDetail={showingDetailOnMobile}
+        list={({ collapseButtonProps }) => (
           <CommitteeGridPane
             filters={{
-              onCollapse: toggleList,
-              collapseButtonId: COLLAPSE_LIST_ID,
+              collapseButton: collapseButtonProps,
               towns: scope?.towns ?? [],
               legDistricts: ldOptions,
               value: { ...localFilters, town, ld },
@@ -459,17 +466,10 @@ export function CommitteeWorkspace({
             selectedCommitteeId={selectedCommitteeId}
             onSelectCommittee={selectCommittee}
             status={grid.status}
-            error={grid.error}
             onRetry={grid.reload}
           />
-        </aside>
-        <section
-          id={DETAIL_PANE_ID}
-          aria-label="Committee detail"
-          className={`${
-            showingDetailOnMobile ? "flex" : "hidden md:flex"
-          } min-h-0 min-w-0 flex-1 flex-col`}
-        >
+        )}
+        detail={
           <CommitteeDetailPane
             key={selectedCommitteeId ?? "none"}
             committeeId={selectedCommitteeId}
@@ -481,8 +481,8 @@ export function CommitteeWorkspace({
             onAction={handleAction}
             focusHeadingOnMount={!isDesktop}
           />
-        </section>
-      </div>
+        }
+      />
       {drawerDetail && (
         <CommitteeActionDrawer
           action={actionMatchesSelection ? openAction.action : null}

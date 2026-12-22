@@ -19,6 +19,7 @@ import {
 } from "~/components/ui/dialog";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
+import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import type { UserWithJurisdictions, JurisdictionMeta } from "./page";
 
 type JurisdictionRow = UserWithJurisdictions["jurisdictions"][number];
@@ -82,7 +83,7 @@ export function UsersClient({
     AssignJurisdictionPayload
   >("/api/admin/jurisdictions", "POST", {
     onSuccess: (data, payload) => {
-      toast({ title: "Jurisdiction assigned" });
+      toast({ title: "Jurisdiction assigned", variant: "success" });
       const j = data.jurisdiction;
       const targetUserId = payload?.userId;
       setUsers((prev) =>
@@ -111,7 +112,11 @@ export function UsersClient({
       setAddForUserId(null);
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({
+        title: "Couldn't assign the jurisdiction",
+        description: err.message,
+        variant: "destructive",
+      });
     },
   });
 
@@ -121,7 +126,7 @@ export function UsersClient({
     {
       onSuccess: () => {
         if (!removeConfirm) return;
-        toast({ title: "Jurisdiction removed" });
+        toast({ title: "Jurisdiction removed", variant: "success" });
         setUsers((prev) =>
           prev.map((u) =>
             u.id === removeConfirm.userId
@@ -137,7 +142,11 @@ export function UsersClient({
         setRemoveConfirm(null);
       },
       onError: (err: Error) => {
-        toast({ title: "Error", description: err.message, variant: "destructive" });
+        toast({
+          title: "Couldn't remove the jurisdiction",
+          description: err.message,
+          variant: "destructive",
+        });
         setRemoveConfirm(null);
       },
     },
@@ -263,9 +272,7 @@ export function UsersClient({
                                         ? ` — LD ${j.legDistrict}`
                                         : " (all districts)"}{" "}
                                       — assigned{" "}
-                                      {new Date(
-                                        j.createdAt,
-                                      ).toLocaleDateString()}
+                                      {formatInstantDateNumeric(j.createdAt)}
                                     </span>
                                     <Button
                                       variant="ghost"

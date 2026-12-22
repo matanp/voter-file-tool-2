@@ -29,11 +29,13 @@ export function DiscrepancyUndoButton({
           title: "Discrepancy reopened",
           description:
             "Address was not changed because it was edited after acceptance.",
+          variant: "success",
         });
       } else {
         toast({
-          title: "Undone",
+          title: "Discrepancy decision undone",
           description: "Discrepancy decision was reversed.",
+          variant: "success",
         });
       }
     },
@@ -50,8 +52,9 @@ export function DiscrepancyUndoButton({
       }
 
       toast({
-        title: "Undo failed",
+        title: "Couldn't undo the decision",
         description,
+        variant: "destructive",
       });
     },
   });

@@ -86,6 +86,12 @@ const auditMetadataSchema = z
     reason: optionalString,
     meetingRecordId: optionalNullableString,
     replacementMembershipId: optionalString,
+    /**
+     * MEMBER_SUBMITTED: a replacement's outgoing member (VRCNUM). Written by
+     * requestAdd since ticket 09, and backfilled onto earlier submissions from
+     * the `submissionMetadata.removeMemberId` they used to carry.
+     */
+    removeMemberId: optionalString,
     overrideReason: optionalString,
     eligibilityWarnings: z.array(z.unknown()).optional().catch(undefined),
     /** PETITION_RECORDED (per candidate) */
@@ -183,7 +189,6 @@ export type BuildHistoryOptions = {
 
 const submissionMetadataSchema = z
   .object({
-    removeMemberId: optionalString,
     requestNotes: optionalString,
   })
   .catch({});
@@ -249,7 +254,10 @@ function toIsoDate(value: string | undefined): string | null {
  *
  * - `MEMBER_CONFIRMED` + `MEMBER_ACTIVATED` from one accept collapse into one
  *   `confirmed` event keyed on the CONFIRMED row; the ACTIVATED sibling is
- *   recognised by its `meetingRecordId` (only accept writes it).
+ *   recognised by the `meetingRecordId` in its after-value (only accept
+ *   writes it there).
+ * - `MEMBER_ACTIVATED` from an Admin's direct add may name a meeting in its
+ *   metadata; it stays an `activated` event carrying that meeting.
  * - `MEMBER_ACTIVATED` from a petition win is folded into `petition_outcome`
  *   for Admins. Non-Admins never see petition results: `PETITION_RECORDED`
  *   rows are dropped, and that ACTIVATED row becomes a plain `activated`
@@ -314,8 +322,8 @@ export function buildHistoryEvents(
         const submission = submissionMetadataSchema.parse(
           membership?.submissionMetadata ?? {},
         );
-        const target = submission.removeMemberId
-          ? membershipsByVoterRecordId.get(submission.removeMemberId)
+        const target = metadata.removeMemberId
+          ? membershipsByVoterRecordId.get(metadata.removeMemberId)
           : undefined;
         events.push({
           ...base,
@@ -350,7 +358,7 @@ export function buildHistoryEvents(
         break;
       case "MEMBER_ACTIVATED":
         // Sibling of a CONFIRMED row (accept) or of a PETITION_RECORDED row.
-        if (meetingRecordId != null) break;
+        if (after.meetingRecordId != null) break;
         if (metadata.source === "petition_outcome") {
           if (isAdmin) break; // Admins see the petition_outcome event instead.
           // POLICY: petition results are Admin-only. A Leader sees that the
@@ -366,6 +374,7 @@ export function buildHistoryEvents(
         events.push({
           ...base,
           kind: "activated",
+          meeting,
           membershipType: after.membershipType,
           overrideReason: adminOnly(isAdmin, metadata.overrideReason),
           eligibilityWarnings: adminOnly(isAdmin, metadata.eligibilityWarnings),
@@ -382,6 +391,9 @@ export function buildHistoryEvents(
             letter = { membershipId: membership.id, fileName: onRow.fileName };
           }
         }
+        const incoming = metadata.replacementMembershipId
+          ? membershipsById.get(metadata.replacementMembershipId)
+          : undefined;
         events.push({
           ...base,
           kind: "resigned",
@@ -393,6 +405,10 @@ export function buildHistoryEvents(
             after.removalReason ?? after.resignationReason,
           ),
           notes: adminOnly(isAdmin, after.removalNotes),
+          replacedBy: adminOnly(
+            isAdmin,
+            incoming ? memberFor(incoming, {}, incoming.seatNumber) : undefined,
+          ),
         });
         break;
       }

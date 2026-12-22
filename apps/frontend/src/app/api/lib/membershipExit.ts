@@ -1,6 +1,6 @@
 /**
- * Every write that moves a CommitteeMembership out of ACTIVE into RESIGNED or
- * REMOVED, plus the Exit Report writes (file, reject) that live on the same
+ * Every write that moves a CommitteeMembership out of ACTIVE or out of
+ * SUBMITTED, plus the Exit Report writes (file, reject) that live on the same
  * columns. See docs/adr/0002-exit-reports-on-the-membership-row.md.
  *
  * The rules this module holds in one place:
@@ -19,16 +19,38 @@
  * - The Resignation Letter columns (ticket 08) are cleared by every write
  *   here unless the exit says otherwise (`letter`). A cleared letter's file
  *   stays in R2 under `resignation-letters/<membershipId>/`.
+ * - A replacement pairs a candidate's Submission with the outgoing member's
+ *   report through `replacementMembershipId` on the outgoing row (ticket 09).
+ *   It is part of the report: every write that clears the report clears it,
+ *   and a CHECK constraint allows it only while the report is pending.
+ * - Every write that moves a row out of SUBMITTED goes through
+ *   `writeMembershipLeavingSubmitted`, which unpairs it, so the pairing only
+ *   ever points at a SUBMITTED candidate.
+ * - A write that moves a row out of ACTIVE resolves the member's pending
+ *   eligibility flags, with an audit row each, so a flag never outlives the
+ *   membership it questions.
  */
 
-import type {
-  CommitteeMembership,
-  ExitReportKind,
-  Prisma,
-  RemovalReason,
-  ResignationMethod,
+import {
+  type CommitteeMembership,
+  type ExitReportKind,
+  type MembershipStatus,
+  type Prisma,
+  PrivilegeLevel,
+  type RemovalReason,
+  type ResignationMethod,
 } from "@prisma/client";
 import { ACTIVE_MEMBERSHIP_STATUS } from "~/app/api/lib/committeeValidation";
+import { pendingExitReportAuditValue } from "~/app/api/lib/exitReportInput";
+import {
+  logAuditEventOrThrow,
+  logAuditEventsOrThrow,
+  SYSTEM_USER_ID,
+} from "~/lib/auditLog";
+import {
+  type AuditMembershipSubject,
+  mergeAuditMetadata,
+} from "~/lib/auditMembershipSubject";
 import {
   CLEARED_LETTER_FIELDS,
   letterColumns,
@@ -53,7 +75,8 @@ type ExitOwnedColumn =
   | "status"
   | "exitReportedAt"
   | "exitReportedById"
-  | "exitReportedKind";
+  | "exitReportedKind"
+  | "replacementMembershipId";
 
 export type MembershipExit = MembershipExitFields & {
   status: "RESIGNED" | "REMOVED";
@@ -94,10 +117,12 @@ export type MembershipExitResult =
    */
   | { kind: "changed" };
 
+/** The report fields, and the replacement pairing that belongs to the report. */
 export const CLEARED_EXIT_REPORT_FIELDS = {
   exitReportedAt: null,
   exitReportedById: null,
   exitReportedKind: null,
+  replacementMembershipId: null,
 } as const satisfies Prisma.CommitteeMembershipUncheckedUpdateManyInput;
 
 export const CLEARED_EXIT_FIELDS = {
@@ -106,6 +131,26 @@ export const CLEARED_EXIT_FIELDS = {
   removalReason: null,
   removalNotes: null,
 } as const satisfies MembershipExitFields;
+
+/**
+ * Everything an earlier cycle (activation, confirmation, exit, rejection,
+ * petition, letter, meeting) left on a row that is starting a new one: a
+ * resubmit, or a petition outcome on a row that wasn't ACTIVE. The caller
+ * spreads it first and sets the new cycle's values after it.
+ */
+export const CLEARED_CYCLE_FIELDS = {
+  activatedAt: null,
+  confirmedAt: null,
+  resignedAt: null,
+  removedAt: null,
+  rejectedAt: null,
+  rejectionNote: null,
+  ...CLEARED_EXIT_FIELDS,
+  petitionVoteCount: null,
+  petitionPrimaryDate: null,
+  meetingRecordId: null,
+  ...CLEARED_LETTER_FIELDS,
+} as const satisfies Prisma.CommitteeMembershipUncheckedUpdateManyInput;
 
 /**
  * The row as the caller read it. Every caller has already loaded the
@@ -161,6 +206,26 @@ function isRecordNotFound(error: unknown): boolean {
 async function updateIfUnchanged(
   tx: Prisma.TransactionClient,
   state: ExitReportState,
+  data: Prisma.CommitteeMembershipUncheckedUpdateInput & {
+    status: MembershipStatus;
+  },
+  mode: "exact" | "supersede",
+  decidingFlagId?: string,
+): Promise<MembershipExitResult> {
+  const result = await writeIfUnchanged(tx, state, data, mode);
+  if (result.kind === "written") {
+    await resolvePendingFlagsOfEndedMembership(
+      tx,
+      { id: state.id, status: data.status },
+      decidingFlagId,
+    );
+  }
+  return result;
+}
+
+async function writeIfUnchanged(
+  tx: Prisma.TransactionClient,
+  state: ExitReportState,
   data: Prisma.CommitteeMembershipUncheckedUpdateInput,
   mode: "exact" | "supersede",
 ): Promise<MembershipExitResult> {
@@ -214,6 +279,89 @@ async function updateIfUnchanged(
   }
 }
 
+function isJsonObject(
+  value: Prisma.JsonValue | null,
+): value is Prisma.JsonObject {
+  return value != null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * Resolves the pending eligibility flags of a membership that has just left
+ * ACTIVE: the question they ask ("should this member be removed?") has no
+ * subject any more. They end as `RESOLVED_BY_RESCAN` ("Auto-resolved"), the
+ * state a rescan would later move them to, with `resolution:
+ * "MEMBERSHIP_ENDED"` in their details, and one system audit row each.
+ * `decidingFlagId` is the flag whose confirmation is this exit; its caller
+ * records that decision itself.
+ */
+async function resolvePendingFlagsOfEndedMembership(
+  tx: Prisma.TransactionClient,
+  membership: { id: string; status: MembershipStatus },
+  decidingFlagId: string | undefined,
+): Promise<void> {
+  const pending = await tx.eligibilityFlag.findMany({
+    where: {
+      membershipId: membership.id,
+      status: "PENDING",
+      ...(decidingFlagId ? { id: { not: decidingFlagId } } : {}),
+    },
+    select: { id: true, reason: true, details: true },
+  });
+  if (pending.length === 0) return;
+
+  const resolvedAt = new Date();
+  const resolution = {
+    resolution: "MEMBERSHIP_ENDED",
+    resolutionTimestamp: resolvedAt.toISOString(),
+    resolvedByActor: SYSTEM_USER_ID,
+    membershipStatus: membership.status,
+  };
+  const resolved: typeof pending = [];
+  for (const flag of pending) {
+    const details = isJsonObject(flag.details)
+      ? { ...flag.details, ...resolution }
+      : flag.details != null
+        ? { previousDetails: flag.details, ...resolution }
+        : resolution;
+    // The membership row is locked by the write above; the PENDING guard
+    // still skips a flag a reviewer decided since the read.
+    const { count } = await tx.eligibilityFlag.updateMany({
+      where: { id: flag.id, status: "PENDING" },
+      data: {
+        status: "RESOLVED_BY_RESCAN",
+        reviewedById: SYSTEM_USER_ID,
+        reviewedAt: resolvedAt,
+        details,
+      },
+    });
+    if (count > 0) resolved.push(flag);
+  }
+
+  await logAuditEventsOrThrow(
+    resolved.map((flag) => ({
+      userId: SYSTEM_USER_ID,
+      userRole: PrivilegeLevel.Developer,
+      action: "DISCREPANCY_RESOLVED" as const,
+      entityType: "EligibilityFlag",
+      entityId: flag.id,
+      before: { status: "PENDING", reason: flag.reason },
+      after: { status: "RESOLVED_BY_RESCAN", reason: flag.reason },
+      metadata: {
+        source: "membership_exit",
+        decision: "auto_resolve",
+        actorType: "system",
+        actorUserId: SYSTEM_USER_ID,
+        flagId: flag.id,
+        reason: flag.reason,
+        resolution: "MEMBERSHIP_ENDED",
+        membershipId: membership.id,
+        membershipStatus: membership.status,
+      },
+    })),
+    tx,
+  );
+}
+
 /**
  * Audit metadata for an exit that wasn't the confirmation of the report it
  * cleared (decision 15): `{ supersededExitReport }`, or nothing.
@@ -238,7 +386,14 @@ export async function writeMembershipExit(
   tx: Prisma.TransactionClient,
   state: ExitReportState,
   exit: MembershipExit,
-  options: { expectedExitReportedAt?: Date } = {},
+  options: {
+    expectedExitReportedAt?: Date;
+    /**
+     * The eligibility flag whose confirmation this exit is. The exit resolves
+     * the member's other pending flags and leaves this one to the caller.
+     */
+    decidingFlagId?: string;
+  } = {},
 ): Promise<MembershipExitResult> {
   if (
     options.expectedExitReportedAt !== undefined &&
@@ -266,6 +421,7 @@ export async function writeMembershipExit(
       ...letterUpdate(exit.letter),
     },
     mode,
+    options.decidingFlagId,
   );
 }
 
@@ -291,8 +447,10 @@ export async function writeMembershipLeavingActive(
     | "exitReportedAt"
     | "exitReportedById"
     | "exitReportedKind"
+    | "replacementMembershipId"
+    | "status"
     | keyof typeof CLEARED_LETTER_FIELDS
-  >,
+  > & { status: MembershipStatus },
 ): Promise<MembershipExitResult> {
   if (data.status === "RESIGNED" || data.status === "REMOVED") {
     throw new Error("Exit statuses must be written with writeMembershipExit");
@@ -313,18 +471,37 @@ export type ExitReportInput = MembershipExitFields & {
 };
 
 /**
+ * Every report field, exit field and letter column, as a report writes them.
+ * A report without a letter clears any letter the row had.
+ */
+function reportData(report: ExitReportInput, reportedAt: Date) {
+  if (report.letter && report.kind !== "RESIGNATION") {
+    throw new Error("Only a resignation report can carry a letter");
+  }
+  return {
+    exitReportedAt: reportedAt,
+    exitReportedById: report.reportedById,
+    exitReportedKind: report.kind,
+    resignationDateReceived: report.resignationDateReceived,
+    resignationMethod: report.resignationMethod,
+    removalReason: report.removalReason,
+    removalNotes: report.removalNotes,
+    ...(report.letter ? letterColumns(report.letter) : CLEARED_LETTER_FIELDS),
+  } satisfies Prisma.CommitteeMembershipUncheckedUpdateManyInput;
+}
+
+/**
  * Files an Exit Report on an ACTIVE row with no pending report. The member
- * stays ACTIVE and seated. Returns the stored `exitReportedAt`, or null when
- * the row isn't ACTIVE or already has a report.
+ * stays ACTIVE and seated. With `replacementMembershipId`, the report is the
+ * outgoing half of a replacement. Returns the stored `exitReportedAt`, or null
+ * when the row isn't ACTIVE or already has a report.
  */
 export async function fileExitReport(
   tx: Prisma.TransactionClient,
   membershipId: string,
   report: ExitReportInput,
+  options: { replacementMembershipId?: string } = {},
 ): Promise<Date | null> {
-  if (report.letter && report.kind !== "RESIGNATION") {
-    throw new Error("Only a resignation report can carry a letter");
-  }
   const reportedAt = new Date();
   const { count } = await tx.committeeMembership.updateMany({
     where: {
@@ -333,22 +510,158 @@ export async function fileExitReport(
       exitReportedAt: null,
     },
     data: {
-      exitReportedAt: reportedAt,
-      exitReportedById: report.reportedById,
-      exitReportedKind: report.kind,
-      resignationDateReceived: report.resignationDateReceived,
-      resignationMethod: report.resignationMethod,
-      removalReason: report.removalReason,
-      removalNotes: report.removalNotes,
-      ...(report.letter ? letterColumns(report.letter) : CLEARED_LETTER_FIELDS),
+      ...reportData(report, reportedAt),
+      replacementMembershipId: options.replacementMembershipId ?? null,
     },
   });
   return count === 0 ? null : reportedAt;
 }
 
 /**
+ * Pairs a replacement candidate with the pending report the Leader saw, and,
+ * with `report`, rewrites that report: every report and exit field (a
+ * resignation keeps its letter, `rewriteData`), with a new
+ * `exitReportedAt`, so an Admin looking at the old report can't confirm the
+ * new one. Conditional on the row still being ACTIVE with that report and
+ * unpaired. Returns the row's `exitReportedAt` afterwards, or null when it
+ * changed.
+ */
+export async function pairExitReportWithReplacement(
+  tx: Prisma.TransactionClient,
+  membershipId: string,
+  {
+    expectedExitReportedAt,
+    replacementMembershipId,
+    report,
+  }: {
+    expectedExitReportedAt: Date;
+    replacementMembershipId: string;
+    report?: ExitReportInput;
+  },
+): Promise<Date | null> {
+  const reportedAt = report ? new Date() : expectedExitReportedAt;
+  const { count } = await tx.committeeMembership.updateMany({
+    where: {
+      id: membershipId,
+      status: ACTIVE_MEMBERSHIP_STATUS,
+      exitReportedAt: expectedExitReportedAt,
+      replacementMembershipId: null,
+    },
+    data: {
+      ...(report ? rewriteData(report, reportedAt) : {}),
+      replacementMembershipId,
+    },
+  });
+  return count === 0 ? null : reportedAt;
+}
+
+/**
+ * A rewrite of the pending report the Leader saw: every report and exit field.
+ * A rewrite that is still a resignation and brings no letter keeps the one
+ * the report has (the Replace flow has no upload); one that becomes a removal
+ * clears it, since a letter belongs only to a resignation.
+ */
+function rewriteData(report: ExitReportInput, reportedAt: Date) {
+  const data = reportData(report, reportedAt);
+  if (report.kind !== "RESIGNATION" || report.letter) return data;
+  const {
+    resignationLetterKey: _key,
+    resignationLetterContentType: _contentType,
+    resignationLetterFileName: _fileName,
+    ...withoutLetter
+  } = data;
+  return withoutLetter;
+}
+
+/** Statuses a row can leave SUBMITTED for. RESIGNED and REMOVED are exits from ACTIVE. */
+export type StatusLeavingSubmitted = Exclude<
+  MembershipStatus,
+  "SUBMITTED" | "RESIGNED" | "REMOVED"
+>;
+
+export type LeftSubmitted = {
+  /** The row after the write. */
+  membership: CommitteeMembership;
+  /**
+   * The outgoing member's row whose Exit Report was paired with this one, as
+   * read before it was unpaired; its report is still pending. Null when the
+   * row wasn't a replacement candidate.
+   */
+  unpairedReport: CommitteeMembership | null;
+};
+
+type LeavingSubmittedData = Omit<
+  Prisma.CommitteeMembershipUncheckedUpdateInput,
+  | "status"
+  | "exitReportedAt"
+  | "exitReportedById"
+  | "exitReportedKind"
+  | "replacementMembershipId"
+> & { status: StatusLeavingSubmitted };
+
+/**
+ * Moves a membership row out of SUBMITTED: an accept or activation (ACTIVE), a
+ * reject, a lost or tied petition. Every such write goes through here, so a
+ * replacement candidate is always unpaired: whatever report points at the row
+ * loses its `replacementMembershipId` and stays pending as an ordinary report.
+ * (When the candidate is accepted, the outgoing member's exit has already
+ * cleared the pairing.) The pairing therefore only ever points at a SUBMITTED
+ * row.
+ *
+ * Callers that read `row` without a lock pass whatever they read, which may
+ * not be SUBMITTED (a REJECTED row reactivated by a bulk import) or may be
+ * stale. The write is unconditional, and the unpair always runs after it: the
+ * write locks the row, so a concurrent resubmit that pairs it either lands
+ * first (and is unpaired here) or waits and then misses its conditional
+ * write. With `onlyIfSubmitted`, the write requires the row to still be
+ * SUBMITTED and returns null, writing nothing, when it isn't.
+ */
+export async function writeMembershipLeavingSubmitted(
+  tx: Prisma.TransactionClient,
+  row: { id: string },
+  data: LeavingSubmittedData,
+): Promise<LeftSubmitted>;
+export async function writeMembershipLeavingSubmitted(
+  tx: Prisma.TransactionClient,
+  row: { id: string },
+  data: LeavingSubmittedData,
+  options: { onlyIfSubmitted: true },
+): Promise<LeftSubmitted | null>;
+export async function writeMembershipLeavingSubmitted(
+  tx: Prisma.TransactionClient,
+  row: { id: string },
+  data: LeavingSubmittedData,
+  options: { onlyIfSubmitted?: boolean } = {},
+): Promise<LeftSubmitted | null> {
+  let membership: CommitteeMembership;
+  try {
+    membership = await tx.committeeMembership.update({
+      where: {
+        id: row.id,
+        ...(options.onlyIfSubmitted ? { status: "SUBMITTED" as const } : {}),
+      },
+      data,
+    });
+  } catch (error) {
+    if (options.onlyIfSubmitted && isRecordNotFound(error)) return null;
+    throw error;
+  }
+  const unpairedReport = await tx.committeeMembership.findUnique({
+    where: { replacementMembershipId: row.id },
+  });
+  if (unpairedReport) {
+    await tx.committeeMembership.updateMany({
+      where: { replacementMembershipId: row.id },
+      data: { replacementMembershipId: null },
+    });
+  }
+  return { membership, unpairedReport };
+}
+
+/**
  * Rejects the pending report the Admin saw: clears the report, the four exit
- * fields and the letter, leaving the member ACTIVE. False when the row changed.
+ * fields, the letter and any replacement pairing, leaving the member ACTIVE.
+ * False when the row changed.
  */
 export async function clearRejectedExitReport(
   tx: Prisma.TransactionClient,
@@ -368,4 +681,126 @@ export async function clearRejectedExitReport(
     },
   });
   return count > 0;
+}
+
+/** The pending report as read, which the rejection's audit row records. */
+export type PendingExitReportRow = {
+  id: string;
+  exitReportedAt: Date;
+  exitReportedById: string | null;
+  exitReportedKind: ExitReportKind | null;
+  removalReason: RemovalReason | null;
+  removalNotes: string | null;
+  resignationDateReceived: Date | null;
+  resignationMethod: ResignationMethod | null;
+  replacementMembershipId: string | null;
+};
+
+/**
+ * Rejects exactly the pending report `row` was read with
+ * (`clearRejectedExitReport`) and audits it as `MEMBER_EXIT_REPORT_REJECTED`:
+ * the Admin's reject, and a replacement candidate's reject taking its paired
+ * report with it. `metadata` is the path's own (reason, note, …); the
+ * reporter and report time are added here. False, with nothing audited, when
+ * the row changed.
+ */
+export async function rejectExitReport(
+  tx: Prisma.TransactionClient,
+  row: PendingExitReportRow,
+  actor: { userId: string; userRole: PrivilegeLevel },
+  metadata: Record<string, unknown>,
+  subject: AuditMembershipSubject,
+): Promise<boolean> {
+  if (!(await clearRejectedExitReport(tx, row.id, row.exitReportedAt))) {
+    return false;
+  }
+  await logAuditEventOrThrow(
+    actor.userId,
+    actor.userRole,
+    "MEMBER_EXIT_REPORT_REJECTED",
+    "CommitteeMembership",
+    row.id,
+    pendingExitReportAuditValue(row),
+    { status: ACTIVE_MEMBERSHIP_STATUS },
+    mergeAuditMetadata(
+      {
+        ...metadata,
+        reportedById: row.exitReportedById,
+        reportedAt: row.exitReportedAt.toISOString(),
+      },
+      subject,
+    ),
+    tx,
+  );
+  return true;
+}
+
+type ReportedExitRow = MembershipExitFields & {
+  exitReportedKind: ExitReportKind | null;
+};
+
+/**
+ * The exit a pending report records when an Admin confirms it (or accepts the
+ * replacement it is paired with), exactly as reported, letter included, with
+ * the audit's after-values. `incomplete` for a report filed
+ * before the kind's details were required (SRS §6.5): it can only be rejected.
+ */
+export function reportedExit(
+  row: ReportedExitRow,
+):
+  | { kind: "ok"; exit: MembershipExit; afterValue: Record<string, unknown> }
+  | { kind: "incomplete"; message: string } {
+  const notes = row.removalNotes;
+  if (row.exitReportedKind === "RESIGNATION") {
+    const { resignationDateReceived, resignationMethod } = row;
+    if (!resignationDateReceived || !resignationMethod) {
+      return {
+        kind: "incomplete",
+        message:
+          "This report is missing the date received or the method. Reject it so the Leader can report it again.",
+      };
+    }
+    return {
+      kind: "ok",
+      exit: {
+        status: "RESIGNED",
+        resignationDateReceived,
+        resignationMethod,
+        removalReason: null,
+        removalNotes: notes,
+        // The report's letter becomes the recorded one (ticket 08).
+        letter: "keepReported",
+      },
+      afterValue: {
+        status: "RESIGNED",
+        // "YYYY-MM-DD", as the Admin's Record resignation audit stores it.
+        resignationDateReceived: resignationDateReceived.toISOString().slice(0, 10),
+        resignationMethod,
+        ...(notes ? { removalNotes: notes } : {}),
+      },
+    };
+  }
+  const { removalReason } = row;
+  if (!removalReason) {
+    return {
+      kind: "incomplete",
+      message:
+        "This report has no reason. Reject it so the Leader can report it again.",
+    };
+  }
+  return {
+    kind: "ok",
+    exit: {
+      status: "REMOVED",
+      resignationDateReceived: null,
+      resignationMethod: null,
+      removalReason,
+      removalNotes: notes,
+    },
+    afterValue: {
+      status: "REMOVED",
+      removalReason,
+      ...(notes ? { removalNotes: notes } : {}),
+    },
+  };
 }

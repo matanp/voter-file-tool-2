@@ -1,6 +1,6 @@
 ---
 name: adding-reports
-description: Add or extend report types in voter-file-tool (API schema, registry, UI page, grid card, report-server worker). Use when adding a new report, wiring generateReport, scoped report pages, ReportType enum migrations, or report-server processJob handlers.
+description: Add or extend report types in voter-file-tool (API schema, registry, drawer form, New report menu entry, report-server worker). Use when adding a new report, wiring generateReport, the Generate report drawer, scoped report URLs, ReportType enum migrations, or report-server processJob handlers.
 ---
 
 # Adding Reports
@@ -30,8 +30,8 @@ Use when the report has `scope: "jurisdiction" | "countywide"` and Leader jurisd
 - [ ] 3. Zod schema variant
 - [ ] 4. Frontend UI registry + form messages
 - [ ] 5. ScopedReportForm extras (if any)
-- [ ] 6. Page route
-- [ ] 7. Grid card (via UI registry order)
+- [ ] 6. Deep-link route
+- [ ] 7. New report menu entry (via UI registry order)
 - [ ] 8. Report-server worker branch
 - [ ] 9. Tests + illegible-bug checklist
 ```
@@ -87,53 +87,46 @@ Add parse/reject tests in [schemas/report.test.ts](../../packages/shared-validat
 
 ```ts
 myNewReport: {
-  title: 'My New Report',              // page H1
-  gridTitle: 'My New Report',          // reports grid card
-  href: '/my-new-reports',
-  pageDescription: '...',
-  gridDescription: '...',
-  minPrivilege: PrivilegeLevel.Leader, // display/filter ONLY — not page auth
+  gridTitle: 'My New Report',          // menu item and drawer title
+  gridDescription: '...',              // under both; Leaders read it, so no "(admins)"
+  minPrivilege: PrivilegeLevel.Leader, // display/filter ONLY — not authorization
   defaultNamePrefix: 'My New Report',
 },
 ```
 
 Append the key to `SCOPE_REPORT_UI_ORDER`.
 
-**Copy/messaging** — [scopeReportFormSpecs.ts](../../apps/frontend/src/components/reports/scopeReportFormSpecs.ts): toast strings, loading message, submit label.
+**Copy/messaging** — [scopeReportFormSpecs.ts](../../apps/frontend/src/components/reports/scopeReportFormSpecs.ts): toast strings, error text, submit label.
 
-Page auth gate stays `hasPrivilegeFor(..., PrivilegeLevel.Leader)` in [loadScopedReportPageData.ts](../../apps/frontend/src/lib/loadScopedReportPageData.ts) — do not derive page access from `minPrivilege`. An Admin-only scoped report (e.g. `petitionOutcomesReport`) passes `loadScopedReportPageData({ minPagePrivilege: PrivilegeLevel.Admin })` in its page and adds a type-specific Admin check in `generateReport` (`ADMIN_ONLY_PETITION_REPORT_TYPES`).
+The form's choices come from `GET /api/reports/formOptions` (`withPrivilege` Leader), which calls [loadScopedReportFormData.ts](../../apps/frontend/src/lib/loadScopedReportFormData.ts) with the actual privilege. An Admin-only scoped report (e.g. `petitionOutcomesReport`) passes `PrivilegeLevel.Admin` to `reportDeepLinkPage` in its route and adds a type-specific Admin check in `generateReport` (`ADMIN_ONLY_PETITION_REPORT_TYPES`). Don't derive either from `minPrivilege`.
 
 ### 5. `ScopedReportForm` extras
 
-[ScopedReportForm.tsx](../../apps/frontend/src/components/reports/ScopedReportForm.tsx) owns shared scope/city/LD/format/submit UI. For report-specific fields:
+[ScopedReportForm.tsx](../../apps/frontend/src/components/reports/ScopedReportForm.tsx) owns shared scope/city/LD/format/submit UI. It is the body and footer of [GenerateReportDrawer.tsx](../../apps/frontend/src/components/reports/GenerateReportDrawer.tsx), which toasts, closes and follows the job; there is no page version. For report-specific fields:
 
 - Add state + JSX block guarded by `type === "myNewReport"`
-- Extend `validate()` for extra required fields
+- Extend `validate()` and `ERROR_FIELDS` for extra required fields, and spread `errors.fieldProps(...)` on the control
 - Extend `buildPayload()` switch with typed `ScopedReportData` branch
 
 Format control: driven by `SCOPE_REPORT_REGISTRY[type].format` (select or hidden fixed PDF).
 
-### 6. Page route
+### 6. Deep-link route
 
 Add [apps/frontend/src/app/my-new-reports/page.tsx](../../apps/frontend/src/app):
 
 ```tsx
-import { loadScopedReportPageData } from "~/lib/loadScopedReportPageData";
-import { ScopedReportPageShell } from "~/components/reports/ScopedReportPageShell";
+import { reportDeepLinkPage } from "~/components/reports/reportDeepLinkPage";
 
-const MyNewReportsPage = async () => {
-  const pageData = await loadScopedReportPageData();
-  return <ScopedReportPageShell type="myNewReport" pageData={pageData} />;
-};
-
-export default MyNewReportsPage;
+export default reportDeepLinkPage("myNewReport");
 ```
 
-No custom jurisdiction filtering in the page — loader handles it.
+It checks the actual privilege (Leader by default), then redirects to `/reports?new=myNewReport`, which opens the drawer. Add the path to `REPORT_PATH_PREFIXES` in [header.tsx](../../apps/frontend/src/app/components/header.tsx).
 
-### 7. Grid card
+### 7. New report menu entry
 
-Scoped cards are derived from `SCOPE_REPORT_UI` + `SCOPE_REPORT_UI_ORDER` in [GenerateReportGrid.tsx](../../apps/frontend/src/components/reports/GenerateReportGrid.tsx). No manual card entry needed if UI registry is updated.
+[NewReportMenu.tsx](../../apps/frontend/src/components/reports/NewReportMenu.tsx) lists `SCOPE_REPORT_UI_ORDER` on `/reports` and, for Admins, in the committees workspace, so the UI registry is enough. Leaders get only `MEETING_MATERIALS` in the workspace; add a type there if they print it for a meeting. [reportTypeLinks.ts](../../apps/frontend/src/components/reports/reportTypeLinks.ts) maps each Prisma `ReportType` to its form, for a failed row's "Try again".
+
+To open the drawer from another place, use `useReportDrawer` + `GenerateReportDrawer`, and pass the place's town and LD as `scope`. It's only a default: the server checks the submitted scope.
 
 ### 8. Report-server worker
 
@@ -155,7 +148,8 @@ Worker-only types (e.g. `boeEligibilityFlagging`) go in `enrichedReportDataSchem
 | --- | --- |
 | `shared-validators` | Registry alignment; schema parse/reject; jurisdiction without `cityTown` |
 | `POST /api/generateReport` | 400 missing `cityTown`; Leader cross-jurisdiction 403; happy path |
-| Page loader | Leader empty jurisdictions fail-closed; DB-side filter ([loadScopedReportPageData.test.ts](../../apps/frontend/src/__tests__/lib/loadScopedReportPageData.test.ts)) |
+| Form choices | Leader empty jurisdictions fail-closed; DB-side filter ([loadScopedReportFormData.test.ts](../../apps/frontend/src/__tests__/lib/loadScopedReportFormData.test.ts)) |
+| Deep-link route | Opens for its roles, denied below ([reportDeepLinkPage.test.tsx](../../apps/frontend/src/__tests__/components/reports/reportDeepLinkPage.test.tsx)) |
 | Form | Payload/validation via `ScopedReportForm` parametrized test |
 | report-server | Fetch/transform unit tests; HTML snapshot before large refactors |
 
@@ -180,7 +174,7 @@ Use when the report does **not** use jurisdiction scope (search-based, file uplo
 - [ ] 2. Zod variant in generateReportVariants
 - [ ] 3. REPORT_TYPE_MAPPINGS entry in reportTypeMapping.ts (non-scope section)
 - [ ] 4. Dedicated form/page (no ScopedReportForm)
-- [ ] 5. GenerateReportGrid entry in NON_SCOPE_REPORT_TYPES (or admin-only block)
+- [ ] 5. `FULL_PAGE_REPORT_LINKS` and `REPORT_FORMS` entries in reportTypeLinks.ts
 - [ ] 6. report-server processJob branch
 - [ ] 7. Tests
 ```
@@ -204,7 +198,7 @@ flowchart LR
 - Request body: `generateReportSchema`
 - Worker payload: `enrichedReportDataSchema` (+ `reportAuthor`, `jobId`)
 - Filename: `generateReportFilename()` + `getFilenameReportType()`
-- Analytics: a new form requests its job with `useGenerateReport` (`~/hooks/useGenerateReport`), not `useApiMutation`, so the job records `report_requested`. Its status display uses `ReportStatusTracker`, which records `report_completed` / `report_failed`. `useGenerateReport.test.ts` fails if any other code posts to `/api/generateReport`.
+- Analytics: a new form requests its job with `useGenerateReport` (`~/hooks/useGenerateReport`), not `useApiMutation`, so the job records `report_requested`. Its status display uses `ReportStatusTracker` (the drawer mounts it for scoped reports), which records `report_completed` / `report_failed`. `useGenerateReport.test.ts` fails if any other code posts to `/api/generateReport`.
 
 ---
 
@@ -212,10 +206,10 @@ flowchart LR
 
 | Concern | Rule |
 | --- | --- |
-| API / page loader | Actual session privilege from `auth()` |
-| Form scope defaults / grid visibility | `GlobalContext.actingPrivilege` |
-| Leader data scope | `loadScopedReportPageData` + `validateReportJurisdictionAccess` |
-| Grid `minPrivilege` | Display only — never authorization source |
+| API / deep-link route | Actual session privilege from `auth()` |
+| Form scope defaults / menu visibility | `GlobalContext.actingPrivilege` |
+| Leader data scope | `loadScopedReportFormData` + `validateReportJurisdictionAccess` |
+| Menu `minPrivilege` | Display only — never authorization source |
 
 Leaders with no jurisdictions or missing `user.id` → fail closed (empty committee list).
 

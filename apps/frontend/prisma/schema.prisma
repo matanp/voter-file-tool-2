@@ -412,8 +412,9 @@ model Seat {
   // The seat was won by petition this term. Set when a PETITIONED member is first seated, or
   // returns to their previous seat (activateMembershipInSeat), and by the petition-outcomes
   // recorder when the outcome has a winner. One petition win flags one seat: a returning winner
-  // reseated elsewhere doesn't flag the new seat. Never cleared, so a seat stays petitioned
-  // after its winner leaves and someone is appointed.
+  // reseated elsewhere doesn't flag the new seat. A seat stays petitioned after its winner
+  // leaves and someone is appointed. Cleared only when a discrepancy accept that set it is
+  // undone, and not once the outcome is recorded (clearSeatPetitionedByUndoneAccept).
   isPetitioned    Boolean       @default(false)
   // When an Admin recorded this seat's petition/primary outcome. Null until then. This, not
   // isPetitioned, is the recorder's "outcome already recorded" latch.
@@ -476,7 +477,8 @@ model CommitteeMembership {
 
   submittedById   String?
   submittedBy     User?            @relation("SubmittedMemberships", fields: [submittedById], references: [id])
-  // submissionMetadata.removeMemberId stores the intended replacement target for leader requests
+  // Leader request context: notes, contact, eligibility warnings. A replacement's outgoing
+  // member is not here: it is the row whose replacementMembershipId points at this one.
   submissionMetadata Json?
 
   meetingRecord   MeetingRecord? @relation(fields: [meetingRecordId], references: [id])
@@ -517,6 +519,15 @@ model CommitteeMembership {
   resignationLetterContentType String?
   // The original name, sanitized; for display only.
   resignationLetterFileName    String?
+
+  // A replacement: set on the outgoing member's row, alongside its Exit Report, pointing at
+  // the candidate's SUBMITTED row. Cleared with the report fields (writeMembershipExit and
+  // friends). NOTE: a CHECK constraint in
+  // prisma/migrations/20261202000000_replacements_use_exit_reports/migration.sql allows it
+  // only while status = 'ACTIVE' and exitReportedAt is set.
+  replacementMembershipId String?              @unique
+  replacementMembership   CommitteeMembership? @relation("ReplacementOf", fields: [replacementMembershipId], references: [id], onDelete: SetNull)
+  replacedMember          CommitteeMembership? @relation("ReplacementOf")
 
   petitionVoteCount   Int?
   petitionPrimaryDate DateTime?

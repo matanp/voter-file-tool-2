@@ -109,7 +109,7 @@ describe("SearchRow", () => {
       render(<SearchRow {...props} />);
 
       const removeButton = screen.getByRole("button", {
-        name: "Remove search criteria 1",
+        name: "Remove this filter",
       });
       expect(removeButton).toBeInTheDocument();
       expect(removeButton).not.toBeDisabled();
@@ -120,7 +120,7 @@ describe("SearchRow", () => {
       render(<SearchRow {...props} />);
 
       expect(
-        screen.queryByRole("button", { name: "Remove search criteria 1" }),
+        screen.queryByRole("button", { name: "Remove this filter" }),
       ).not.toBeInTheDocument();
     });
   });
@@ -235,7 +235,7 @@ describe("SearchRow", () => {
       render(<SearchRow {...props} />);
 
       const removeButton = screen.getByRole("button", {
-        name: "Remove search criteria 1",
+        name: "Remove this filter",
       });
       await user.click(removeButton);
 
@@ -358,9 +358,9 @@ describe("SearchRow", () => {
       render(<SearchRow {...props} />);
 
       const removeButton = screen.getByRole("button", {
-        name: "Remove search criteria 1",
+        name: "Remove this filter",
       });
-      expect(removeButton).toHaveAttribute("title", "Remove Search Criteria");
+      expect(removeButton).toHaveAttribute("title", "Remove filter");
     });
 
     it("has correct input labels", () => {

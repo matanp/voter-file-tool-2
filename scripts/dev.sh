@@ -15,7 +15,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMPOSE_FILE="$ROOT/apps/frontend/docker-compose.yml"
+COMPOSE_FILE="$ROOT/compose.yaml"
+# Passed explicitly, so worktrees without the root .env link work too.
+COMPOSE=(docker compose -f "$COMPOSE_FILE" --env-file "$ROOT/apps/frontend/.env")
 
 WEB_PORT=3000
 REPORT_PORT=
@@ -88,7 +90,7 @@ else
 fi
 
 if $START_DB; then
-  # docker compose reads these from apps/frontend/.env; without them it fails with an unclear error.
+  # compose.yaml reads these from apps/frontend/.env; without them it fails with an unclear error.
   for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB POSTGRES_PORT; do
     if ! grep -q "^$var=" "$ROOT/apps/frontend/.env" 2>/dev/null; then
       echo "dev: $var isn't set in apps/frontend/.env (see scripts/README.md, or use --no-db)" >&2
@@ -108,17 +110,28 @@ if $START_DB; then
     done
     docker info >/dev/null 2>&1 || { echo "dev: Docker didn't start within 90s" >&2; exit 1; }
   fi
+  # frontend-postgres-1 comes from the old apps/frontend/docker-compose.yml. Without vft_pgdata it
+  # probably holds the only local data, so stop before creating an empty database beside it.
+  if docker container inspect frontend-postgres-1 >/dev/null 2>&1; then
+    if ! docker volume inspect vft_pgdata >/dev/null 2>&1; then
+      echo "dev: your local database is still in the old container frontend-postgres-1." >&2
+      echo "dev: move it first: docs/LOCAL_DEVELOPMENT.md, \"Moving from the old container\"" >&2
+      exit 1
+    fi
+    echo "dev: the old container frontend-postgres-1 still exists and may hold data or take the database port." >&2
+    echo "dev: see docs/LOCAL_DEVELOPMENT.md, \"Moving from the old container\", before removing it" >&2
+  fi
   # Same project as scripts/setup-dev-db.sh, so this reuses the existing container and data.
-  docker compose -f "$COMPOSE_FILE" up -d
+  "${COMPOSE[@]}" up -d
   db_ready=false
   for _ in $(seq 30); do
-    if docker compose -f "$COMPOSE_FILE" exec -T postgres pg_isready -q; then
+    if "${COMPOSE[@]}" exec -T postgres pg_isready -q; then
       db_ready=true
       break
     fi
     sleep 1
   done
-  $db_ready || echo "dev: Postgres isn't ready after 30s; starting anyway (docker compose -f $COMPOSE_FILE logs postgres)" >&2
+  $db_ready || echo "dev: Postgres isn't ready after 30s; starting anyway (docker logs vft-postgres-1)" >&2
 fi
 
 # The apps import workspace packages from dist/, which is gitignored. Checks the same packages

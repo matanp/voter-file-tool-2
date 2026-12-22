@@ -49,11 +49,18 @@ const mockUrl = (() => {
 
 const mockPush = jest.fn((href: string) => mockUrl.set(href));
 const mockReplace = jest.fn((href: string) => mockUrl.set(href));
+// Next syncs `useSearchParams` with these; the workspace never uses the router,
+// which would re-run the page on the server.
+jest
+  .spyOn(window.history, "pushState")
+  .mockImplementation((_state, _unused, href) => mockPush(String(href)));
+jest
+  .spyOn(window.history, "replaceState")
+  .mockImplementation((_state, _unused, href) => mockReplace(String(href)));
 
 jest.mock("next/navigation", () => {
   const { useSyncExternalStore } = jest.requireActual<typeof React>("react");
   return {
-    useRouter: () => ({ push: mockPush, replace: mockReplace }),
     usePathname: () => "/committees",
     useSearchParams: () =>
       useSyncExternalStore(mockUrl.subscribe, mockUrl.get, mockUrl.get),
@@ -103,6 +110,7 @@ function submission(membershipId: string, firstName: string): PendingMembership 
     submittedAt: "2026-03-02T15:00:00.000Z",
     isOwnSubmission: false,
     replacementFor: null,
+    replacementExitReport: null,
     submittedBy: { id: "u-1", name: "Lee Leader" },
     eligibilityWarnings: [],
     contact: { email: null, phone: null },
@@ -241,7 +249,7 @@ function renderWorkspace(query: string) {
     <GlobalContext.Provider
       value={{ actingPrivilege: PrivilegeLevel.Admin, setActingPrivilege: () => undefined }}
     >
-      <CommitteeWorkspace termLabel="2024–2026" initialScope={null} />
+      <CommitteeWorkspace termLabel="2024–2026" />
     </GlobalContext.Provider>,
   );
 }
@@ -404,7 +412,8 @@ describe("Pending tab cross-pane refresh", () => {
     // Page 1 of the refresh loaded, page 2 failed.
     await waitFor(() => expect(rosterCalls(fetchMock)).toBe(rosterBefore + 2));
     const alert = await within(committeeList()).findByRole("alert");
-    expect(alert).toHaveTextContent("Could not load committees: Gateway timeout");
+    expect(alert).toHaveTextContent("Couldn't load committees.");
+    expect(alert).not.toHaveTextContent("Gateway timeout");
     expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect([1, 2, 3, 4].map((id) => queryRow(id) !== null)).toEqual([true, true, true, true]);
     expect(selectedRowIds()).toEqual([3]);

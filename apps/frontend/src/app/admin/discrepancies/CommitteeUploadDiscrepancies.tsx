@@ -248,7 +248,6 @@ export const CommitteeUploadDiscrepancies: React.FC = () => {
                           <VoterRecordTable
                             records={records}
                             fieldsList={[]}
-                            paginated={false}
                             seeMoreDetailsText="Saved Voter Record Details"
                             extraHeaders={[
                               "Discrepancies: Committee Upload value vs. Voter Record value",

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApiQuery } from "~/hooks/useApiQuery";
-import { format } from "date-fns";
+import { formatInstantDateTime } from "~/lib/dateUtils";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import {
@@ -324,7 +324,7 @@ export function AuditTrailClient() {
             <Table className={refreshing ? "opacity-60" : undefined}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[180px]">Timestamp</TableHead>
+                  <TableHead className="w-[220px]">Timestamp</TableHead>
                   <TableHead className="w-[150px]">User</TableHead>
                   <TableHead className="w-[150px]">Action</TableHead>
                   <TableHead className="w-[120px]">Record type</TableHead>
@@ -341,15 +341,14 @@ export function AuditTrailClient() {
                     afterValue: row.afterValue as Record<string, unknown> | null,
                     metadata: row.metadata as Record<string, unknown> | null,
                   });
-                  const ts = new Date(row.timestamp);
                   return (
                     <TableRow
                       key={row.id}
                       className="cursor-pointer"
                       onClick={() => setSelectedId(row.id)}
                     >
-                      <TableCell className="w-[180px] text-muted-foreground">
-                        {format(ts, "MMM d, yyyy, h:mm a")}
+                      <TableCell className="w-[220px] text-muted-foreground">
+                        {formatInstantDateTime(row.timestamp)}
                       </TableCell>
                       <TableCell className="w-[150px]" title={row.user.email}>
                         {row.user.name ?? row.user.email}

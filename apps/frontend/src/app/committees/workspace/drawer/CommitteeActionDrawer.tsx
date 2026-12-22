@@ -6,7 +6,7 @@
  * form state and errors stay in here, and endpoint URLs stay in
  * `../adapters.ts`.
  *
- * Right-hand sheet on desktop, full screen below `md`. Radix supplies the
+ * An `ActionDrawer`: right-hand sheet on desktop, full screen below `md`. Radix supplies the
  * focus trap and Escape; on close, focus goes back to `returnFocusTo` (the
  * row's menu trigger, which outlives the menu item that opened the drawer).
  * Each new action mounts a fresh flow, so nothing carries over between
@@ -22,12 +22,9 @@ import { PrivilegeLevel } from "@prisma/client";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { Button } from "~/components/ui/button";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "~/components/ui/sheet";
+  ActionDrawer,
+  ActionDrawerFooter,
+} from "~/components/ui/action-drawer";
 import { toast } from "~/components/ui/use-toast";
 import { committeeLabel } from "~/lib/committees/committeeRef";
 import { hasPrivilegeFor } from "~/lib/utils";
@@ -35,7 +32,7 @@ import type { CommitteeDetailResponse } from "~/lib/validations/committee";
 import { candidateSubmissionMode, type CandidateSubmissionMode } from "../adapters";
 import type { CommitteeAction } from "../committeeAction";
 import { AddMemberFlow } from "./AddMemberFlow";
-import { DrawerFooter, occupantLabel, occupantRow } from "./drawerParts";
+import { occupantLabel, occupantRow } from "./drawerParts";
 import { ReportExitForm } from "./ExitReportForms";
 import { RecordResignationForm, RemoveMemberForm } from "./MemberExitForms";
 import { VoterDetailsView } from "./VoterDetailsView";
@@ -82,6 +79,27 @@ function drawerTitle(
   }
 }
 
+/** The success toast's title for a completed action. */
+function successTitle(
+  action: CommitteeAction | null,
+  mode: CandidateSubmissionMode | null,
+): string {
+  switch (action?.kind) {
+    case "add-member":
+      return mode === "submit" ? "Candidate submitted" : "Member added";
+    case "replace-member":
+      return mode === "submit" ? "Candidate submitted" : "Member replaced";
+    case "remove-member":
+      return "Member removed";
+    case "record-resignation":
+      return "Resignation recorded";
+    case "report-exit":
+      return "Exit reported";
+    default:
+      return "Saved";
+  }
+}
+
 export function CommitteeActionDrawer({
   action,
   detail,
@@ -122,26 +140,35 @@ export function CommitteeActionDrawer({
   // Set by a completed mutation, read once when the sheet finishes closing.
   const focusOnClose = useRef<HTMLElement | null>(null);
 
+  // How an add or replace is carried out (direct add or a submitted candidate);
+  // it picks the flow below and the success toast's title.
+  const mode: CandidateSubmissionMode | null =
+    current?.kind === "add-member" || current?.kind === "replace-member"
+      ? candidateSubmissionMode(current, actingPrivilege)
+      : null;
+
   // The data changed either way, so always refresh. Close only the opening
   // this mutation came from: if the user closed it mid-flight and opened
   // another action, leave that one alone.
   const handleSuccess = async (message: string, seatedMemberId?: string) => {
     const focusTarget = (await onComplete(seatedMemberId)) ?? null;
-    toast({ title: "Success", description: message });
+    toast({
+      title: successTitle(current, mode),
+      description: message,
+      variant: "success",
+    });
     if (live.current.open && live.current.generation === generation) {
       focusOnClose.current = focusTarget;
       onClose();
     }
   };
 
-  let mode: CandidateSubmissionMode | null = null;
   let flow: React.ReactNode = null;
   if (current) {
     const isAdmin = hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin);
     switch (current.kind) {
       case "add-member":
       case "replace-member":
-        mode = candidateSubmissionMode(current, actingPrivilege);
         flow = mode ? (
           <AddMemberFlow
             key={generation}
@@ -208,52 +235,37 @@ export function CommitteeActionDrawer({
         <p className="flex-1 px-4 py-4 text-sm text-slate-600">
           Your role can&apos;t change this committee.
         </p>
-        <DrawerFooter>
+        <ActionDrawerFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Close
           </Button>
-        </DrawerFooter>
+        </ActionDrawerFooter>
       </>
     );
   }
 
   return (
-    <Sheet
+    <ActionDrawer
       open={action !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onClose={onClose}
+      title={current ? drawerTitle(current, mode) : null}
+      description={current ? committeeLabel(current.committee) : null}
+      onCloseAutoFocus={(event) => {
+        const completed = focusOnClose.current;
+        focusOnClose.current = null;
+        const trigger = shown?.returnFocusTo;
+        const target = completed?.isConnected
+          ? completed
+          : trigger?.isConnected
+            ? trigger
+            : fallbackFocus?.();
+        if (target) {
+          event.preventDefault();
+          target.focus();
+        }
       }}
     >
-      <SheetContent
-        side="right"
-        // A form people fill in on phones: 40px controls (at every width) instead of the compact 36px default.
-        data-density="comfortable"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-none md:w-[34rem] md:max-w-[34rem]"
-        onCloseAutoFocus={(event) => {
-          const completed = focusOnClose.current;
-          focusOnClose.current = null;
-          const trigger = shown?.returnFocusTo;
-          const target = completed?.isConnected
-            ? completed
-            : trigger?.isConnected
-              ? trigger
-              : fallbackFocus?.();
-          if (target) {
-            event.preventDefault();
-            target.focus();
-          }
-        }}
-      >
-        {current && (
-          <>
-            <SheetHeader className="border-b px-4 py-3 pr-12 text-left">
-              <SheetTitle>{drawerTitle(current, mode)}</SheetTitle>
-              <SheetDescription>{committeeLabel(current.committee)}</SheetDescription>
-            </SheetHeader>
-            {flow}
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
+      {flow}
+    </ActionDrawer>
   );
 }
