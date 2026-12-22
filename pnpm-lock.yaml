@@ -246,9 +246,6 @@ importers:
       '@prisma/client':
         specifier: ^5.15.0
         version: 5.15.0(prisma@5.15.0)
-      '@types/async':
-        specifier: ^3.2.25
-        version: 3.2.25
       '@voter-file-tool/shared-prisma':
         specifier: workspace:^
         version: link:../../packages/shared-prisma
@@ -288,10 +285,10 @@ importers:
       xlsx:
         specifier: file:../../vendor/xlsx-0.20.3.tgz
         version: file:vendor/xlsx-0.20.3.tgz
-      zod:
-        specifier: ^3.22.4
-        version: 3.25.76
     devDependencies:
+      '@types/async':
+        specifier: ^3.2.25
+        version: 3.2.25
       '@types/express':
         specifier: ^4.17.21
         version: 4.17.23
@@ -5019,7 +5016,7 @@ packages:
 
   /@types/async@3.2.25:
     resolution: {integrity: sha512-O6Th/DI18XjrL9TX8LO9F/g26qAz5vynmQqlXt/qLGrskvzCKXKc5/tATz3G2N6lM8eOf3M8/StB14FncAmocg==}
-    dev: false
+    dev: true
 
   /@types/babel__core@7.20.5:
     resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
