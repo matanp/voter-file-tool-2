@@ -4,7 +4,7 @@ import { AuditAction, PrivilegeLevel } from "@prisma/client";
 import { createTermSchema } from "@voter-file-tool/shared-validators";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   HttpError,
@@ -17,7 +17,7 @@ import { parseTermDateRange } from "~/lib/dateUtils";
 const DUPLICATE_LABEL_MESSAGE = "Term with this label already exists";
 
 /** List all committee terms ordered by start date descending. */
-async function getTermsHandler(_req: NextRequest, _session: SessionWithUser) {
+async function getTermsHandler(_req: NextRequest, _session: PrivilegedSession) {
   const terms = await prisma.committeeTerm.findMany({
     orderBy: { startDate: "desc" },
   });
@@ -25,14 +25,14 @@ async function getTermsHandler(_req: NextRequest, _session: SessionWithUser) {
 }
 
 /** Handles POST /terms: validates body and creates a new CommitteeTerm. */
-async function postTermHandler(req: NextRequest, session: SessionWithUser) {
+async function postTermHandler(req: NextRequest, session: PrivilegedSession) {
   const { label, startDate, endDate } = await readJson(req, createTermSchema);
   const dates = parseTermDateRange(startDate, endDate);
   if (!dates.ok) {
     return NextResponse.json({ error: dates.error }, { status: 400 });
   }
 
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
 
   const existing = await prisma.committeeTerm.findUnique({
     where: { label },
@@ -54,22 +54,18 @@ async function postTermHandler(req: NextRequest, session: SessionWithUser) {
       });
 
       // Fail closed: roll the create back if the audit row cannot be written.
-      await logAuditEventOrThrow(
-        session.user.id,
-        userRole,
-        AuditAction.TERM_CREATED,
-        "CommitteeTerm",
-        created.id,
-        null,
-        {
+      await logAuditEventOrThrow(tx, {
+        actor: { userId: session.user.id, userRole },
+        action: AuditAction.TERM_CREATED,
+        entity: { type: "CommitteeTerm", id: created.id },
+        before: null,
+        after: {
           label: created.label,
           startDate: created.startDate.toISOString(),
           endDate: created.endDate.toISOString(),
           isActive: created.isActive,
         },
-        undefined,
-        tx,
-      );
+      });
 
       return created;
     })

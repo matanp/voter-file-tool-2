@@ -9,7 +9,7 @@ import {
 } from "~/app/api/lib/seatReconciliation";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import prisma from "~/lib/prisma";
@@ -31,7 +31,9 @@ type GovernanceConfigApiPayload = Omit<
 };
 
 function normalizePartyOptions(parties: readonly string[]): string[] {
-  return [...new Set(parties.map((party) => party.trim()).filter(Boolean))].sort();
+  return [
+    ...new Set(parties.map((party) => party.trim()).filter(Boolean)),
+  ].sort();
 }
 
 async function getPartyOptions(): Promise<string[]> {
@@ -65,7 +67,7 @@ function validationErrorResponse(fieldErrors: FieldErrors): NextResponse {
   return errorJson(422, "Validation failed", { fieldErrors });
 }
 
-async function getHandler(_req: NextRequest, _session: SessionWithUser) {
+async function getHandler(_req: NextRequest, _session: PrivilegedSession) {
   const [config, partyOptions] = await Promise.all([
     prisma.committeeGovernanceConfig.findFirst({
       orderBy: { updatedAt: "desc" },
@@ -90,7 +92,7 @@ async function getHandler(_req: NextRequest, _session: SessionWithUser) {
   );
 }
 
-async function patchHandler(req: NextRequest, session: SessionWithUser) {
+async function patchHandler(req: NextRequest, session: PrivilegedSession) {
   const input = await readJson(req, governanceConfigUpdateSchema);
 
   const partyOptions = await getPartyOptions();
@@ -112,9 +114,11 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
     });
   }
 
-  const currentConfigPreview = await prisma.committeeGovernanceConfig.findFirst({
-    orderBy: { updatedAt: "desc" },
-  });
+  const currentConfigPreview = await prisma.committeeGovernanceConfig.findFirst(
+    {
+      orderBy: { updatedAt: "desc" },
+    },
+  );
   const maxSeatsChanged =
     currentConfigPreview != null &&
     currentConfigPreview.maxSeatsPerLted !== input.maxSeatsPerLted;
@@ -161,14 +165,12 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
             : {}),
         };
 
-        const beforePayload = currentConfig ? toApiPayload(currentConfig) : null;
+        const beforePayload = currentConfig
+          ? toApiPayload(currentConfig)
+          : null;
 
         let reconciliationSummary: SeatReconciliationSummary | null = null;
-        if (
-          maxSeatsChanged &&
-          activeTermId != null &&
-          currentConfig != null
-        ) {
+        if (maxSeatsChanged && activeTermId != null && currentConfig != null) {
           reconciliationSummary = await reconcileSeatsForMaxSeatsChange(tx, {
             termId: activeTermId,
             oldMaxSeats: currentConfig.maxSeatsPerLted,
@@ -189,22 +191,22 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
             });
 
         const afterPayload = toApiPayload(persisted);
-        await logAuditEventOrThrow(
-          session.user.id,
-          session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-          AuditAction.GOVERNANCE_CONFIG_UPDATED,
-          "CommitteeGovernanceConfig",
-          persisted.id,
-          beforePayload,
-          afterPayload,
-          {
+        await logAuditEventOrThrow(tx, {
+          actor: {
+            userId: session.user.id,
+            userRole: session.user.privilegeLevel,
+          },
+          action: AuditAction.GOVERNANCE_CONFIG_UPDATED,
+          entity: { type: "CommitteeGovernanceConfig", id: persisted.id },
+          before: beforePayload,
+          after: afterPayload,
+          metadata: {
             source: "admin_governance_config",
             ...(reconciliationSummary
               ? { reconciliation: reconciliationSummary }
               : {}),
           },
-          tx,
-        );
+        });
 
         return persisted;
       },

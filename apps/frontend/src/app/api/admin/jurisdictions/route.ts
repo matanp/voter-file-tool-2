@@ -15,14 +15,14 @@ import {
 import { readJson } from "~/app/api/lib/routeErrors";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   formatJurisdictionNotFoundMessage,
   jurisdictionExistsInCommitteeList,
 } from "~/app/api/lib/committeeValidation";
 
-async function postHandler(req: NextRequest, session: SessionWithUser) {
+async function postHandler(req: NextRequest, session: PrivilegedSession) {
   const { userId, cityTown, legDistrict, termId } = await readJson(
     req,
     assignJurisdictionSchema,
@@ -33,14 +33,14 @@ async function postHandler(req: NextRequest, session: SessionWithUser) {
     select: { id: true, privilegeLevel: true },
   });
   if (!user) {
-    return NextResponse.json(
-      { error: "User not found" },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "User not found" }, { status: 400 });
   }
   if (user.privilegeLevel !== PrivilegeLevel.Leader) {
     return NextResponse.json(
-      { error: "User must have Leader privilege to receive jurisdiction assignments" },
+      {
+        error:
+          "User must have Leader privilege to receive jurisdiction assignments",
+      },
       { status: 400 },
     );
   }
@@ -50,10 +50,7 @@ async function postHandler(req: NextRequest, session: SessionWithUser) {
     select: { id: true },
   });
   if (!term) {
-    return NextResponse.json(
-      { error: "Term not found" },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "Term not found" }, { status: 400 });
   }
 
   const legDistrictForDb: number | null = legDistrict ?? null;
@@ -109,27 +106,22 @@ async function postHandler(req: NextRequest, session: SessionWithUser) {
     },
   });
 
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
   // Fail-open: jurisdiction assignment is reference/config data, not membership compliance state.
-  await logAuditEvent(
-    session.user.id,
-    userRole,
-    AuditAction.JURISDICTION_ASSIGNED,
-    "UserJurisdiction",
-    jurisdiction.id,
-    null,
-    {
+  await logAuditEvent(prisma, {
+    actor: { userId: session.user.id, userRole },
+    action: AuditAction.JURISDICTION_ASSIGNED,
+    entity: { type: "UserJurisdiction", id: jurisdiction.id },
+    before: null,
+    after: {
       userId,
       cityTown,
       legDistrict: legDistrictForDb,
       termId,
     },
-  );
+  });
 
-  return NextResponse.json(
-    { success: true, jurisdiction },
-    { status: 201 },
-  );
+  return NextResponse.json({ success: true, jurisdiction }, { status: 201 });
 }
 
 async function getHandler(req: NextRequest) {

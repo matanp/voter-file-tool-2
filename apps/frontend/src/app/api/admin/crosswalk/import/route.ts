@@ -8,10 +8,7 @@ import { NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { logAuditEvent } from "~/lib/auditLog";
-import {
-  normalizeTownCode,
-  parseDistrictValue,
-} from "~/lib/lted/digitParsing";
+import { normalizeTownCode, parseDistrictValue } from "~/lib/lted/digitParsing";
 import { lookupCityTown } from "~/lib/lted/monroeTownCodes";
 import {
   getRowValue,
@@ -20,7 +17,7 @@ import {
 } from "~/lib/lted/xlsxUpload";
 import type { XlsxRow } from "~/lib/lted/xlsxUpload";
 import type { NextRequest } from "next/server";
-import type { SessionWithUser } from "~/app/api/lib/withPrivilege";
+import type { PrivilegedSession } from "~/app/api/lib/withPrivilege";
 
 const MAX_ERROR_REPORT = 50;
 
@@ -75,8 +72,7 @@ function parseRow(
   const stsenRaw = getRowValue(row, "stsen_dist");
   const congRaw = getRowValue(row, "cong_dist");
   const othrRaw = getRowValue(row, "othr_dist1");
-  const stsenDist =
-    stsenRaw !== "" ? String(stsenRaw).trim() : null;
+  const stsenDist = stsenRaw !== "" ? String(stsenRaw).trim() : null;
   const congDist = congRaw !== "" ? String(congRaw).trim() : null;
   const othrDist1 = othrRaw !== "" ? String(othrRaw).trim() : null;
 
@@ -110,7 +106,7 @@ function hasDistrictChanges(existing: ParsedRow, incoming: ParsedRow): boolean {
   );
 }
 
-async function importHandler(req: NextRequest, session: SessionWithUser) {
+async function importHandler(req: NextRequest, session: PrivilegedSession) {
   const formData = await req.formData();
   const file = formData.get("file");
 
@@ -213,21 +209,16 @@ async function importHandler(req: NextRequest, session: SessionWithUser) {
   };
 
   // Fail-open: crosswalk import summary is reference/config telemetry, not membership state.
-  await logAuditEvent(
-    session.user.id,
-    session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-    "CROSSWALK_IMPORTED",
-    "LtedDistrictCrosswalk",
-    `import-${Date.now()}`,
-    null,
-    summary,
-    { importType: "crosswalk" },
-  );
+  await logAuditEvent(prisma, {
+    actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+    action: "CROSSWALK_IMPORTED",
+    entity: { type: "LtedDistrictCrosswalk", id: `import-${Date.now()}` },
+    before: null,
+    after: summary,
+    metadata: { importType: "crosswalk" },
+  });
 
-  return NextResponse.json(
-    { success: true, summary },
-    { status: 200 },
-  );
+  return NextResponse.json({ success: true, summary }, { status: 200 });
 }
 
 export const POST = withPrivilege(PrivilegeLevel.Admin, importHandler);

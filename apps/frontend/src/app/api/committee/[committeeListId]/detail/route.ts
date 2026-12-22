@@ -22,7 +22,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import { loadCommitteeDetail } from "~/app/api/lib/committeeDetail";
@@ -37,7 +37,7 @@ async function resolveRouteParams(context: unknown): Promise<unknown> {
 
 async function getCommitteeDetail(
   _req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const params = committeeDetailParamsSchema.safeParse(

@@ -11,7 +11,7 @@ import { pendingSubmissionMetadataSchema } from "~/app/api/lib/committeeDetail";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { personName, VOTER_NAME_SELECT } from "~/lib/personName";
 import type { MeetingSubmission } from "~/lib/validations/committee";
@@ -20,7 +20,7 @@ type RouteContext = { params?: Promise<{ meetingId: string }> };
 
 async function getSubmissionsHandler(
   _req: NextRequest,
-  _session: SessionWithUser,
+  _session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const context = contextArgs[0] as RouteContext | undefined;
