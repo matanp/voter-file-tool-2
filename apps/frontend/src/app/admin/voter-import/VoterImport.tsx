@@ -195,8 +195,14 @@ export const VoterImport = ({
         router.refresh();
       }}
       // The server may have refused because another import finished meanwhile:
-      // load the new latest version, so the form shows what to confirm.
-      onSubmitError={() => router.refresh()}
+      // load the new latest version, so the form shows what to confirm. Keep the
+      // submitted version, or the fields would move on to the next suggestion
+      // and a second click would import this file under the wrong number.
+      onSubmitError={() => {
+        setYearText(String(year));
+        setEntryText(String(recordEntryNumber));
+        router.refresh();
+      }}
     />
   );
 };
