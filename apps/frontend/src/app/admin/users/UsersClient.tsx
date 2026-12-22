@@ -22,7 +22,7 @@ import { useApiMutation } from "~/hooks/useApiMutation";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import type { UserWithJurisdictions, JurisdictionMeta } from "./page";
 import { readableErrorMessage } from "~/lib/apiError";
-import { areaDistrictChoice, type AreaLink } from "./areaLink";
+import { areaDistrictChoice, coversArea, type AreaLink } from "./areaLink";
 import type { SavedGrant } from "./AreaLinkPanel";
 import {
   DISTRICT_NEEDED_MESSAGE,
@@ -39,6 +39,7 @@ interface UsersClientProps {
   /** Fills in the form each time a Leader is opened. */
   prefillArea?: AreaLink | null;
   onSaved?: (grant: SavedGrant) => void;
+  onRemoved?: (jurisdictionId: string) => void;
 }
 
 type AssignJurisdictionPayload = {
@@ -79,6 +80,7 @@ export function UsersClient({
   jurisdictionMeta: { cityTowns, legDistrictsByCity },
   prefillArea = null,
   onSaved,
+  onRemoved,
 }: UsersClientProps) {
   const { toast } = useToast();
   const [users, setUsers] = useState<UserWithJurisdictions[]>(initialUsers);
@@ -120,12 +122,15 @@ export function UsersClient({
             : u,
         ),
       );
-      setAddCity("");
-      setAddLegDistrict("");
-      setAddForUserId(null);
+      const areaLeft =
+        prefillArea && !coversArea([j], prefillArea) ? prefillArea : null;
+      setAddCity(areaLeft?.cityTown ?? "");
+      setAddLegDistrict(areaDistrictChoice(areaLeft));
+      setAddForUserId(areaLeft ? (targetUserId ?? null) : null);
       const recipient = users.find((u) => u.id === targetUserId);
       if (recipient) {
         onSaved?.({
+          id: j.id,
           recipient: recipient.name ?? recipient.email,
           kind: "assigned",
           jurisdictions: [
@@ -162,6 +167,7 @@ export function UsersClient({
               : u,
           ),
         );
+        onRemoved?.(removeConfirm.jurisdiction.id);
         setRemoveConfirm(null);
       },
       onError: (err: Error) => {

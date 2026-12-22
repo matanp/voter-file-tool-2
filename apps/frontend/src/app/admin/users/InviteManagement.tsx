@@ -33,7 +33,7 @@ import {
 } from "~/lib/invites/display";
 import type { JurisdictionMeta, TermOption } from "./page";
 import { readableErrorMessage } from "~/lib/apiError";
-import type { AreaLink } from "./areaLink";
+import { coversArea, type AreaLink } from "./areaLink";
 import type { SavedGrant } from "./AreaLinkPanel";
 import {
   DISTRICT_NEEDED_MESSAGE,
@@ -90,6 +90,7 @@ interface InviteManagementProps {
   /** Puts the list first and limits it to this area's open Leader invites. */
   openInvitesFor?: AreaLink | null;
   onSaved?: (grant: SavedGrant) => void;
+  onRemoved?: (inviteId: string) => void;
 }
 
 const EMPTY_FORM = (): {
@@ -116,13 +117,9 @@ function isOpenLeaderInviteFor(
     invite.privilegeLevel === "Leader" &&
     !invite.usedAt &&
     new Date(invite.expiresAt) > new Date() &&
-    invite.jurisdictions.some(
-      (j) =>
-        j.termId === termId &&
-        j.cityTown === area.cityTown &&
-        (area.legDistrict === null ||
-          j.legDistrict === null ||
-          j.legDistrict === area.legDistrict),
+    coversArea(
+      invite.jurisdictions.filter((j) => j.termId === termId),
+      area,
     )
   );
 }
@@ -134,10 +131,12 @@ export function InviteManagement({
   prefillArea = null,
   openInvitesFor = null,
   onSaved,
+  onRemoved,
 }: InviteManagementProps) {
   const { toast } = useToast();
   const [invites, setInvites] = useState<SerializedInvite[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [areaOnly, setAreaOnly] = useState(true);
   const [emailError, setEmailError] = useState<string | null>(null);
 
@@ -192,25 +191,30 @@ export function InviteManagement({
 
   // API mutation hooks
   const createInviteMutation = useApiMutation<
-    SerializedInvite,
+    { invite: { id: string } },
     CreateInviteData
   >("/api/admin/invites", "POST", {
-    onSuccess: (_invite, payload) => {
+    onSuccess: (data, payload) => {
       toast({
         title: "Invite created",
         variant: "success",
       });
-      const jurisdictions = payload?.jurisdictions ?? [];
-      // An invite for another role leaves the link's area still to be given out.
-      resetForm(jurisdictions.length > 0 ? null : prefillArea);
+      const jurisdictions = (payload?.jurisdictions ?? []).map((j) => ({
+        cityTown: j.cityTown,
+        legDistrict: j.legDistrict ?? null,
+      }));
+      // An invite for another role or area leaves the link's area still to be given out.
+      resetForm(
+        prefillArea && !coversArea(jurisdictions, prefillArea)
+          ? prefillArea
+          : null,
+      );
       if (payload && jurisdictions.length > 0) {
         onSaved?.({
+          id: data.invite.id,
           recipient: payload.email,
           kind: "invited",
-          jurisdictions: jurisdictions.map((j) => ({
-            cityTown: j.cityTown,
-            legDistrict: j.legDistrict ?? null,
-          })),
+          jurisdictions,
         });
       }
       void fetchInvites(); // Refresh the list
@@ -276,7 +280,9 @@ export function InviteManagement({
       if (response.ok) {
         const data = (await response.json()) as unknown as InvitesResponse;
         setInvites(data.invites);
+        setLoadFailed(false);
       } else {
+        setLoadFailed(true);
         toast({
           title: "Couldn't load invites",
           description: "Please try again.",
@@ -285,6 +291,7 @@ export function InviteManagement({
       }
     } catch (error) {
       console.error("Error fetching invites:", error);
+      setLoadFailed(true);
       toast({
         title: "Couldn't load invites",
         description: "Please try again.",
@@ -408,6 +415,7 @@ export function InviteManagement({
       undefined, // No payload needed since ID is in URL
       `/api/admin/invites?id=${inviteId}`,
     );
+    onRemoved?.(inviteId);
   };
 
   const cityItems = (jurisdictionMeta?.cityTowns ?? []).map((c) => ({
@@ -455,7 +463,7 @@ export function InviteManagement({
     <Card>
       <CardHeader>
         <CardTitle>
-          {loading ? "Invites" : `Invites (${shownInvites.length})`}
+          {loading || loadFailed ? "Invites" : `Invites (${shownInvites.length})`}
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           You can send invitees the invite URL, or they can login directly
@@ -483,6 +491,17 @@ export function InviteManagement({
       <CardContent>
         {loading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : loadFailed ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>Couldn&apos;t load invites.</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void fetchInvites()}
+            >
+              Try again
+            </Button>
+          </div>
         ) : shownInvites.length === 0 ? (
           <p className="text-muted-foreground">
             {openInvitesFor && areaOnly

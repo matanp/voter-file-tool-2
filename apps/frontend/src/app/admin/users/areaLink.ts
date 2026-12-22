@@ -68,6 +68,20 @@ export function parseAreaLink(
   };
 }
 
+/** Whether any of these gives a Leader the link's area; with no district in the link, any part of the town counts. */
+export function coversArea(
+  jurisdictions: Array<{ cityTown: string; legDistrict: number | null }>,
+  area: AreaLink,
+): boolean {
+  return jurisdictions.some(
+    (j) =>
+      j.cityTown === area.cityTown &&
+      (area.legDistrict === null ||
+        j.legDistrict === null ||
+        j.legDistrict === area.legDistrict),
+  );
+}
+
 /** The district picker's value for a link's area; "" asks for a district. */
 export function areaDistrictChoice(area: AreaLink | null): string {
   return area?.legDistrict == null ? "" : String(area.legDistrict);
