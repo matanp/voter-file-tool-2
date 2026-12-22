@@ -65,6 +65,26 @@ apps/frontend/.claude/skills/run-frontend/session.sh --db vft_synthetic --user s
 - Set `POSTGRES_PRISMA_URL` in both `apps/frontend/.env` and `apps/report-server/.env` to your prod or remote DB connection string.
 - No Docker required. Prefer a read-only or dev copy of the DB when possible; avoid writing to production from local.
 
+### Migrating production
+
+`pnpm db:deploy:prod` applies this checkout's pending migrations to the production database. The maintainer runs it by hand; agents don't. It fetches `main`, shows the host, branch, commit and the SQL of each pending migration, and applies them only after you type `prod`. It then prints the UTC time to use as a Neon restore point. `apps/frontend/.env` plays no part, so leave production URLs out of it.
+
+When to run it:
+
+- **Additive migrations** (new table, nullable column, enum value): from the PR branch, up to date with `main`, just before merging.
+- **Drops and renames:** first ship code that no longer uses the old column, then migrate.
+
+It reads the credentials from two macOS Keychain items. Create each once; the command prompts for the value:
+
+```sh
+security add-generic-password -a "$USER" -s vft-prod-db-host -w           # direct Neon host, without "-pooler"
+security add-generic-password -a neondb_owner -s vft-prod-db -T "" -w     # password for neondb_owner
+```
+
+`-T ""` makes macOS ask before every read of the password. Choose **Allow**, never **Always Allow**, which would let any process running as you read it. To replace a value, run `security delete-generic-password -s <name>`, then create it again.
+
+It stops without changing anything if the checkout lacks a migration that is on `main`, has uncommitted migrations, or the database has a failed migration or one the checkout lacks.
+
 ## R2 (object storage)
 
 Use a **separate dev R2 instance** in the cloud (different bucket/credentials from production).
