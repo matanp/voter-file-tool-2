@@ -670,6 +670,7 @@ export const setupDatabaseMocks = (
 ) => {
   prismaMock.voterRecord.findMany.mockResolvedValue(records);
   prismaMock.voterRecord.count.mockResolvedValue(totalRecords);
+  prismaMock.voterValueAlias.findMany.mockResolvedValue([]);
 };
 
 // Prisma call verification helpers

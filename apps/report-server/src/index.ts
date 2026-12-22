@@ -43,6 +43,7 @@ import {
   type VoterRecordField,
   type SearchQueryField,
   convertPrismaVoterRecordToAPI,
+  applyValueAliases,
   buildPrismaWhereClause,
   normalizeSearchQuery,
   generateReportFilename,
@@ -174,8 +175,11 @@ app.post(
  */
 async function fetchVoterRecords(searchQuery: SearchQueryField[]) {
   try {
-    const normalized = normalizeSearchQuery(searchQuery);
-    const whereClause = buildPrismaWhereClause(normalized);
+    const expanded = await applyValueAliases(
+      prisma,
+      normalizeSearchQuery(searchQuery)
+    );
+    const whereClause = buildPrismaWhereClause(expanded);
 
     // First check the count to warn about large datasets
     const count = await prisma.voterRecord.count({

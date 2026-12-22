@@ -3,6 +3,7 @@ import prisma from "~/lib/prisma";
 import { fetchFilteredDataSchema } from "../lib/utils";
 import { readJson } from "../lib/routeErrors";
 import {
+  applyValueAliases,
   convertPrismaVoterRecordToAPI,
   buildPrismaWhereClause,
   normalizeSearchQuery,
@@ -31,10 +32,13 @@ async function fetchFilteredDataHandler(
     req,
     fetchFilteredDataSchema,
   );
-  const normalized = normalizeSearchQuery(searchQuery);
+  const expanded = await applyValueAliases(
+    prisma,
+    normalizeSearchQuery(searchQuery),
+  );
 
   const query: Prisma.VoterRecordWhereInput =
-    buildPrismaWhereClause(normalized);
+    buildPrismaWhereClause(expanded);
 
   // use cursor based pagination if performance becomes a problem
   const records = await prisma.voterRecord.findMany({
