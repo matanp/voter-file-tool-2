@@ -174,6 +174,22 @@ export function InviteManagement({
     builderCityForArea(prefillArea),
   );
   const [builderLeg, setBuilderLeg] = useState<string>("");
+  // An undo can free the link's area. Put it back, but keep anything typed since, and
+  // leave a draft alone once it has its own role or areas.
+  const [lastPrefillArea, setLastPrefillArea] = useState(prefillArea);
+  if (prefillArea !== lastPrefillArea) {
+    setLastPrefillArea(prefillArea);
+    const draftIsOpen =
+      formData.jurisdictions.length === 0 &&
+      !builderCity &&
+      (formData.privilegeLevel === EMPTY_FORM().privilegeLevel ||
+        formData.privilegeLevel === "Leader");
+    if (prefillArea && draftIsOpen) {
+      const { privilegeLevel, jurisdictions } = formForArea(prefillArea);
+      setFormData((prev) => ({ ...prev, privilegeLevel, jurisdictions }));
+      setBuilderCity(builderCityForArea(prefillArea));
+    }
+  }
   // Forces the comboboxes to remount (clearing their internal state) after an add.
   const [builderKey, setBuilderKey] = useState(0);
 

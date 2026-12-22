@@ -63,20 +63,20 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function openPage(query: string) {
+const leader = (id: string, name: string) => ({
+  id,
+  name,
+  email: `${id}@example.test`,
+  privilegeLevel: PrivilegeLevel.Leader,
+  jurisdictions: [],
+});
+
+function openPage(query: string, users = [leader("leader-1", "Lee Leader")]) {
   render(
     <UsersManagementClient
       areaLink={parse(query)}
       activeTermId="term-1"
-      users={[
-        {
-          id: "leader-1",
-          name: "Lee Leader",
-          email: "lee@example.test",
-          privilegeLevel: PrivilegeLevel.Leader,
-          jurisdictions: [],
-        },
-      ]}
+      users={users}
       jurisdictionMeta={jurisdictionMeta}
       terms={[{ id: "term-1", label: "2026-2028", isActive: true }]}
     />,
@@ -184,7 +184,9 @@ describe("the Users page opened for an area", () => {
     await pick(districtPicker(), "50");
     await click("Add");
     await click("Create Invite");
-    await screen.findByRole("region", { name: "Leader invited" });
+    expect(
+      await screen.findByRole("region", { name: "Leader invited" }),
+    ).toHaveFocus();
     expect(
       screen.getByText("Assign a Leader to ROCHESTER — LD 17"),
     ).toBeInTheDocument();
@@ -208,6 +210,78 @@ describe("the Users page opened for an area", () => {
     expect(
       screen.queryByRole("region", { name: "Leader assigned" }),
     ).not.toBeInTheDocument();
+    expect(cityPicker()).toHaveTextContent("ROCHESTER");
+    expect(districtPicker()).toHaveTextContent("17");
+  });
+
+  it("doesn't fill in a form opened for someone else while a save was running", async () => {
+    openPage("town=ROCHESTER&ld=17", [
+      leader("leader-1", "Lee Leader"),
+      leader("leader-2", "Mo Leader"),
+    ]);
+    const manage = (name: RegExp) =>
+      userEvent.click(
+        within(screen.getByRole("row", { name })).getByRole("button", {
+          name: "Manage",
+        }),
+      );
+    await manage(/Lee Leader/);
+    await pick(cityPicker(), "GREECE");
+    await pick(districtPicker(), "50");
+
+    let finishSave: () => void = () => undefined;
+    const respond = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementationOnce(async (...args: FetchArgs) => {
+      await new Promise<void>((resolve) => (finishSave = resolve));
+      return respond(...args) as unknown;
+    });
+    await click("Add");
+    await manage(/Mo Leader/);
+    await pick(cityPicker(), "GREECE");
+    finishSave();
+    await screen.findByRole("region", { name: "Leader assigned" });
+
+    expect(cityPicker()).toHaveTextContent("GREECE");
+    expect(districtPicker()).toHaveTextContent("Select district");
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+  });
+
+  it("offers the area again when its invite is deleted, keeping what was typed", async () => {
+    const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(true);
+    openPage("town=ROCHESTER&ld=17");
+    await openInviteForm();
+    invites = [
+      {
+        id: "invite-1",
+        email: "new@example.test",
+        token: "token",
+        privilegeLevel: "Leader",
+        customMessage: null,
+        expiresAt: "2999-01-01T00:00:00.000Z",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        usedAt: null,
+        jurisdictions: [],
+      },
+    ];
+    await click("Create Invite");
+    await screen.findByRole("region", { name: "Leader invited" });
+    await userEvent.type(
+      screen.getByLabelText("Email Address"),
+      "right@example.test",
+    );
+    await userEvent.click(await screen.findByTitle("Delete invite"));
+
+    expect(
+      await screen.findByText("Assign a Leader to ROCHESTER — LD 17"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Leader invited" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Email Address")).toHaveValue(
+      "right@example.test",
+    );
+    expect(screen.getByRole("button", { name: "Create Invite" })).toBeEnabled();
+    confirmSpy.mockRestore();
   });
 
   it("invites a new Leader without picking the area again", async () => {
@@ -336,10 +410,15 @@ describe("the open invites for an area", () => {
     expect(screen.getByText("Invites (6)")).toBeInTheDocument();
   });
 
-  it("doesn't claim there are none when they fail to load", async () => {
-    fetchMock.mockImplementationOnce(() =>
-      Promise.resolve(mockJsonResponse({ error: "down" }, { status: 500 })),
-    );
+  it.each([
+    [
+      "the server fails",
+      () =>
+        Promise.resolve(mockJsonResponse({ error: "down" }, { status: 500 })),
+    ],
+    ["the network fails", () => Promise.reject(new Error("offline"))],
+  ])("doesn't claim there are none when %s", async (_why, respond) => {
+    fetchMock.mockImplementationOnce(respond);
     invites = [invite("lee@example.test", 17)];
     openPage("town=ROCHESTER&ld=17&invites=open");
     await screen.findByText("Couldn't load invites.");

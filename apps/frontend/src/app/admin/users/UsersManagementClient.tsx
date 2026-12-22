@@ -107,8 +107,6 @@ export function UsersManagementClient({
       </TabsContent>
       <TabsContent value="invite-new-users">
         <InviteManagement
-          // Starts the form over when the area is given out, or free again after an undo.
-          key={String(areaGiven)}
           terms={terms}
           jurisdictionMeta={jurisdictionMeta}
           activeTermId={activeTermId}
