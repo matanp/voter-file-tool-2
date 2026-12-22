@@ -1,4 +1,9 @@
 import { PrismaClient, PrivilegeLevel } from "@prisma/client";
+import {
+  LOCAL_ADMIN,
+  SEED_LOCAL_ADMIN_FLAG,
+  seedLocalAdmin,
+} from "./seedLocalAdmin";
 
 const prisma = new PrismaClient();
 
@@ -62,6 +67,15 @@ async function main() {
     systemUser.id,
     `(${systemUser.email})`,
   );
+
+  // Only with SEED_LOCAL_ADMIN=1 (local and persona databases); never in a deployed environment.
+  if (await seedLocalAdmin(prisma)) {
+    console.log(
+      `✓ Seeded local Admin (${SEED_LOCAL_ADMIN_FLAG}=1):`,
+      LOCAL_ADMIN.id,
+      `(${LOCAL_ADMIN.email})`,
+    );
+  }
 
   // LtedDistrictCrosswalk: Run `pnpm --filter voter-file-tool db:seed-lted-crosswalk [path/to/2024 LTED Matrix.xlsx]`
   // when MCDC Matrix file is available. Empty table acceptable; set requireAssemblyDistrictMatch=false to run without AD validation.
