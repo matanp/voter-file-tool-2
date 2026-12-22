@@ -1,13 +1,24 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Alert, AlertDescription } from "~/components/ui/alert";
+import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import {
   PresignedUploadReportForm,
   type PresignedUploadReportFormSpec,
 } from "~/components/admin/PresignedUploadReportForm";
-import { type ReportTypeKey } from "@voter-file-tool/shared-validators";
+import {
+  checkImportVersion,
+  formatImportVersion,
+  importYearRange,
+  isImportYear,
+  nextEntryNumber,
+  type ImportVersion,
+  type ReportTypeKey,
+} from "@voter-file-tool/shared-validators";
 
 const VOTER_IMPORT_TYPE: ReportTypeKey = "voterImport";
 
@@ -46,51 +57,130 @@ export const voterImportSpec: PresignedUploadReportFormSpec = {
   }),
 };
 
-export const VoterImport = () => {
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [recordEntryNumber, setRecordEntryNumber] = useState(1);
+type VoterImportProps = {
+  /** The newest version any voter was saved from, or null before the first import. */
+  latestImport: ImportVersion | null;
+  /** This year in the App Time Zone. */
+  currentYear: number;
+};
+
+export const VoterImport = ({
+  latestImport,
+  currentYear,
+}: VoterImportProps) => {
+  const router = useRouter();
+  // What the user typed, or null while a field still shows its suggestion.
+  const [yearText, setYearText] = useState<string | null>(null);
+  const [entryText, setEntryText] = useState<string | null>(null);
+  // The version and warnings the box was ticked for; any change unticks it.
+  const [confirmedKey, setConfirmedKey] = useState<string | null>(null);
+
+  const suggestedYear = Math.max(currentYear, latestImport?.year ?? 0);
+  const year = yearText === null ? suggestedYear : Number(yearText);
+  const yearValid = Number.isInteger(year) && isImportYear(year, currentYear);
+  const suggestedEntry = nextEntryNumber(
+    latestImport,
+    yearValid ? year : suggestedYear,
+  );
+  const recordEntryNumber =
+    entryText === null ? suggestedEntry : Number(entryText);
+  const entryValid =
+    Number.isInteger(recordEntryNumber) && recordEntryNumber >= 1;
+
+  const { refusal, warnings } =
+    yearValid && entryValid
+      ? checkImportVersion(
+          { year, recordEntryNumber },
+          latestImport,
+          currentYear,
+        )
+      : { refusal: null, warnings: [] };
+  const warningCodes = warnings.map(({ code }) => code);
+  const warningKey = [year, recordEntryNumber, ...warningCodes].join("/");
+  const confirmed = confirmedKey === warningKey;
 
   return (
     <PresignedUploadReportForm
       spec={voterImportSpec}
       renderExtraFields={() => (
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="year">Year</Label>
-            <Input
-              id="year"
-              type="number"
-              min="2000"
-              max="2100"
-              value={year}
-              onChange={(e) =>
-                setYear(parseInt(e.target.value) || new Date().getFullYear())
-              }
-              required
-            />
-          </div>
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="year">Year</Label>
+              <Input
+                id="year"
+                type="number"
+                min={importYearRange(currentYear).min}
+                max={importYearRange(currentYear).max}
+                value={yearText ?? String(suggestedYear)}
+                onChange={(e) => setYearText(e.target.value)}
+                aria-describedby="latestImport"
+                required
+              />
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="recordEntryNumber">Record Entry Number</Label>
-            <Input
-              id="recordEntryNumber"
-              type="number"
-              min="1"
-              value={recordEntryNumber}
-              onChange={(e) =>
-                setRecordEntryNumber(parseInt(e.target.value) || 1)
-              }
-              required
-            />
+            <div className="space-y-2">
+              <Label htmlFor="recordEntryNumber">Record Entry Number</Label>
+              <Input
+                id="recordEntryNumber"
+                type="number"
+                min="1"
+                value={entryText ?? String(suggestedEntry)}
+                onChange={(e) => setEntryText(e.target.value)}
+                aria-describedby="latestImport"
+                required
+              />
+            </div>
           </div>
+          <p id="latestImport" className="text-sm text-muted-foreground">
+            {latestImport
+              ? `Latest import: ${formatImportVersion(latestImport)}. If it failed partway, enter its number again.`
+              : "No voter file has been imported yet."}
+          </p>
+
+          {refusal && (
+            <Alert variant="destructive">
+              <AlertDescription>{refusal}</AlertDescription>
+            </Alert>
+          )}
+          {warnings.length > 0 && (
+            <Alert variant="warning">
+              <AlertDescription className="space-y-3">
+                {warnings.map(({ code, message }) => (
+                  <p key={code}>{message}</p>
+                ))}
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="confirmImportVersion"
+                    className="border-amber-700"
+                    checked={confirmed}
+                    onCheckedChange={(checked) =>
+                      setConfirmedKey(checked === true ? warningKey : null)
+                    }
+                  />
+                  <Label htmlFor="confirmImportVersion">
+                    {warningCodes.includes("sameEntry")
+                      ? "Import this entry again"
+                      : `Import it as ${formatImportVersion({ year, recordEntryNumber })}`}
+                  </Label>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
         </div>
       )}
       validateExtra={() => {
-        if (year < 2000 || year > 2100) {
-          return "Year must be between 2000 and 2100";
+        if (!yearValid) {
+          return "Year must be last year, this year or next year";
         }
-        if (recordEntryNumber < 1) {
+        if (!entryValid) {
           return "Record entry number must be at least 1";
+        }
+        if (refusal) {
+          return "Change the year or entry number: it can't be older than the latest import.";
+        }
+        if (warnings.length > 0 && !confirmed) {
+          return "Check the year and entry number, then tick the box to confirm them.";
         }
         return null;
       }}
@@ -98,10 +188,22 @@ export const VoterImport = () => {
         ...base,
         year,
         recordEntryNumber,
+        confirmedWarnings: warningCodes,
       })}
       onSuccessReset={() => {
-        setYear(new Date().getFullYear());
-        setRecordEntryNumber(1);
+        setYearText(null);
+        setEntryText(null);
+        setConfirmedKey(null);
+        router.refresh();
+      }}
+      // The server may have refused because another import finished meanwhile:
+      // load the new latest version, so the form shows what to confirm. Keep the
+      // submitted version, or the fields would move on to the next suggestion
+      // and a second click would import this file under the wrong number.
+      onSubmitError={() => {
+        setYearText(String(year));
+        setEntryText(String(recordEntryNumber));
+        router.refresh();
       }}
     />
   );

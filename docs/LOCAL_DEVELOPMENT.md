@@ -60,10 +60,48 @@ apps/frontend/.claude/skills/run-frontend/session.sh --db vft_synthetic --user s
 - When the build finishes it writes a JSON marker as the database comment (`select shobj_description(oid, 'pg_database') from pg_database where datname = current_database()`). A database with no marker is a half-finished build.
 - Voters go through the real import (`parseVoterFileFromPath`, twice, so the archive has two versions) and flags through `runBoeEligibilityFlagging`. Committee members are seeded as imported rows with no history.
 
-### Option B – Connect to production (or remote) database
+### Option B – Connect to a remote database
 
-- Set `POSTGRES_PRISMA_URL` in both `apps/frontend/.env` and `apps/report-server/.env` to your prod or remote DB connection string.
-- No Docker required. Prefer a read-only or dev copy of the DB when possible; avoid writing to production from local.
+- Set `POSTGRES_PRISMA_URL` in both `apps/frontend/.env` and `apps/report-server/.env` to the connection string of a remote dev copy, not production.
+- No Docker required.
+
+### Migrating production
+
+`pnpm db:deploy:prod` applies this checkout's pending migrations to the production database. The maintainer runs it by hand; agents don't. It fetches `main`, shows the host, branch, commit and the SQL of each pending migration, and applies them only after you type `prod`. It then prints the UTC time to use as a Neon restore point. `apps/frontend/.env` plays no part, so leave production URLs out of it.
+
+When to run it:
+
+- **Additive migrations** (new table, nullable column, enum value): from the PR branch, up to date with `main`, just before merging.
+- **Drops and renames:** first ship code that no longer uses the old column, then migrate.
+
+It reads the credentials from two macOS Keychain items. Create each once; the command prompts for the value.
+
+The direct Neon host, without `-pooler`:
+
+```sh
+security add-generic-password -a "$USER" -s vft-prod-db-host -w
+```
+
+The password for `neondb_owner`:
+
+```sh
+security add-generic-password -a neondb_owner -s vft-prod-db -T "" -w
+```
+
+`-T ""` makes macOS ask before every read of the password. Choose **Allow**, never **Always Allow**, which would let any process running as you read it. To replace a value, run `security delete-generic-password -s <name>`, then create it again.
+
+It stops without changing anything if the checkout lacks a migration that is on `main`, has uncommitted migrations, or the database has a failed migration or one the checkout lacks.
+
+While it applies migrations, Prisma briefly puts the database URL, password included, in a process's arguments, where any user on the Mac can read it with `ps`.
+
+**If a deploy fails,** Prisma refuses to run again until the failed migration is resolved. In Neon's SQL editor, check whether any of its changes were applied and undo them. Then mark it as rolled back, which is what `prisma migrate resolve --rolled-back` does:
+
+```sql
+UPDATE _prisma_migrations SET rolled_back_at = now()
+WHERE migration_name = '<name>' AND finished_at IS NULL AND rolled_back_at IS NULL;
+```
+
+Fix the migration, commit it, and run `pnpm db:deploy:prod` again.
 
 ## R2 (object storage)
 

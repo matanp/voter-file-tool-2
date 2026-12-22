@@ -1,3 +1,4 @@
+import { refusalMetadata } from "~/lib/reportRefusal";
 import { JobStatus, type Report } from "@prisma/client";
 import { POST } from "~/app/api/reportComplete/route";
 import { reportCompleteVerifier } from "~/app/api/reportComplete/reportCompleteVerifier";
@@ -200,6 +201,19 @@ describe("POST /api/reportComplete", () => {
       expect(await res.json()).toEqual({ received: true, skipped: true });
       expect(prismaMock.report.update).not.toHaveBeenCalled();
     });
+  });
+
+  it.each([
+    ["the reason for a refusal", "Too old.", refusalMetadata("Too old.")],
+    ["no reason for any other error", undefined, undefined],
+  ])("saves %s", async (_name, refusal, metadata) => {
+    await POST(
+      signedRequest({ success: false, jobId: JOB_ID, error: "boom", refusal }),
+    );
+
+    const [args] = prismaMock.report.update.mock.calls[0]!;
+    expect(args.data.status).toBe(JobStatus.FAILED);
+    expect(args.data.metadata).toEqual(metadata);
   });
 
   it("answers a payload that fails the schema with a 422 and saves nothing", async () => {
