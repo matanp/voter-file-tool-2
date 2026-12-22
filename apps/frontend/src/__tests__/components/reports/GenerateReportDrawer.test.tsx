@@ -111,6 +111,7 @@ const NEW_JOB: HubReport = {
   author: null,
   requestedAt: "2026-12-19T15:00:00.000Z",
   importStats: null,
+  lost: false,
 };
 
 /** Every request the drawer and the hub make; each test overrides what it needs. */

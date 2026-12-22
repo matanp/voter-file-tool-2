@@ -22,6 +22,9 @@ import type { EdRollup } from "~/lib/validations/committee";
 import { mockRealPrivilegeHierarchy, prismaMock } from "../../utils/mocks";
 import { selectedRow } from "../../utils/testUtils";
 
+jest.mock("~/lib/lostReports", () => ({
+  failLostReports: jest.fn(() => Promise.resolve()),
+}));
 jest.mock("~/app/api/lib/committeeRollups", () => ({
   loadCommitteeRollups: jest.fn(),
 }));
