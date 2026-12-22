@@ -18,7 +18,10 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   session's changes. Leave them for that session, or for wrap-up to report.
 - **Hooks (every machine, once):** in the main checkout, `cp scripts/git-hooks/post-checkout
   scripts/git-hooks/pre-push .git/hooks/`. Git shares them with every worktree. Re-copy after either file changes.
-- **Fresh clone:** also `git clone <private tracker repo> .scratch` in the main checkout (needs access).
+- **Fresh clone:** also `git clone <private tracker repo> .scratch` in the main checkout (needs access), then turn on
+  its format check: `git -C .scratch config core.hooksPath .githooks`.
+- **The format check** refuses a tracker commit that adds a malformed `Status:`, `PR:` or `## Reviews and QA` line, or a
+  ticket number already taken. Fix the lines it names and commit again; don't use `--no-verify`.
 - **Missing symlink?** Run `scripts/link-scratch.sh` from the worktree. With the hook installed, a new worktree
   gets it automatically. A real `.scratch` folder in a worktree means its branch predates the untrack and its copy is
   stale. Don't trust it; rebase the branch onto `main`, resolve `.scratch` delete conflicts with `git rm`, then run
