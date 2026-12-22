@@ -530,7 +530,7 @@ These complement Finding 3 (durable queue) and tickets 09, 12, 24 and 27. **Firs
 | B8 | Two encodings for "no leg district"; document now, model a `scope` enum later | F-14 |
 | B9 | `CommitteeUploadDiscrepancy` keyed per voter across terms; soft-pointer columns without FKs; reopen overwrites history | F-12 |
 | B10 | `Seat.weight` denormalisation; drop it or derive it (see Finding 9) | F-13 |
-| B11 | `apps/frontend/next.config.ts` `output: "standalone"`, `i18n` and unguarded PostHog rewrites; cleanup only | G-13 |
+| B11 | `apps/frontend/next.config.ts` `output: "standalone"` and unguarded PostHog rewrites; cleanup only. The `i18n` part is done (PR #237) | G-13 |
 | B12 | Chrome apt package list partly obsolete; fold into ticket 12 | G-14 |
 | B13 | nginx: three near-duplicate configs, deprecated directives, no `client_max_body_size` (a 413 is theoretical) | G-8 |
 | B14 | `ldCommittees` legacy report and `ScopedReportForm` switch; decide whether to fold into `committeeRoster` xlsx | C-14 |
