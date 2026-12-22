@@ -75,29 +75,46 @@ const sameCriteria = (a: string[], b: string[]) =>
 export const RecordsList: React.FC<RecordsListProps> = ({ dropdownList }) => {
   const { setSearchQuery: setContextSearchQuery, clearSearchQuery } =
     useVoterSearch();
-  const [restored, setRestored] = React.useState<SavedRecordSearch | null>(
-    null,
+  const [{ visit, restored }, setView] = React.useState<{
+    visit: number;
+    restored: SavedRecordSearch | null;
+  }>({ visit: 0, restored: null });
+  const openWith = React.useCallback(
+    (search: SavedRecordSearch | null) => {
+      // Export and the rows' searched fields read the context.
+      if (search) setContextSearchQuery(search.rows, search.query);
+      setView((prev) => ({ visit: prev.visit + 1, restored: search }));
+    },
+    [setContextSearchQuery],
   );
   // Before paint, so the blank form never shows. Not during render: see
   // `savedSearchForHistoryEntry`.
   React.useLayoutEffect(() => {
     const search = savedSearchForHistoryEntry();
-    if (!search) return;
-    // Export and the rows' searched fields read the context.
-    setContextSearchQuery(search.rows, search.query);
-    setRestored(search);
-  }, [setContextSearchQuery]);
+    if (search) openWith(search);
+  }, [openWith]);
+  // A jump between two Voters entries (long-press Back) keeps this component mounted.
+  React.useEffect(() => {
+    const { pathname } = window.location;
+    const onPopState = () => {
+      if (window.location.pathname === pathname) {
+        openWith(savedSearchForHistoryEntry());
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [openWith]);
 
   const handleAccessLost = React.useCallback(() => {
     clearSavedRecordSearch();
     clearSearchQuery();
-    setRestored(null);
-  }, [clearSearchQuery]);
+    openWith(null);
+  }, [clearSearchQuery, openWith]);
 
   return (
     <RecordSearchPage
       // A new instance, so everything restored is simply its initial state.
-      key={restored?.id ?? "new"}
+      key={visit}
       dropdownList={dropdownList}
       restored={restored}
       onAccessLost={handleAccessLost}
