@@ -6,6 +6,7 @@
 
 import { JobStatus, PrivilegeLevel, ReportType } from "@prisma/client";
 import prisma from "~/lib/prisma";
+import { failLostReports } from "~/lib/lostReports";
 import {
   buildJurisdictionWhere,
   findActiveTerm,
@@ -99,6 +100,7 @@ export function reportDisplayTitle(title: string | null): string {
 }
 
 async function loadRecentReports(userId: string): Promise<HomeReport[]> {
+  await failLostReports(userId);
   const reports = await prisma.report.findMany({
     where: {
       generatedById: userId,

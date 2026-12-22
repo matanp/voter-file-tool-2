@@ -161,6 +161,8 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
   const [draftCriteria, setDraftCriteria] = React.useState<string[] | null>(
     null,
   );
+  // What the form says about blank filters after a search.
+  const [blankNote, setBlankNote] = React.useState("");
   const [page, setPage] = React.useState(restored?.results?.page ?? 1);
   const [hasSearched, setHasSearched] = React.useState(
     Boolean(restored?.results),
@@ -551,7 +553,7 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
       <div
         ref={formRef}
         id={SEARCH_FORM_ID}
-        className={cn("border-b px-4 py-3", !formVisible && "hidden")}
+        className={cn("px-4 py-3", !formVisible && "hidden")}
       >
         {searchModeReady && (
           <VoterRecordSearch
@@ -567,9 +569,23 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
             initialQuickName={urlQuickName}
             restoredRows={restored?.rows}
             onCriteriaChange={setDraftCriteria}
+            onBlankNoteChange={setBlankNote}
           />
         )}
       </div>
+      {/* Outside the form, which folds away on phones. Always rendered, so screen readers announce
+          a note that appears. */}
+      <p
+        role="status"
+        className={cn(
+          "text-sm text-slate-600",
+          (formVisible || blankNote) && "border-b",
+          blankNote && "px-4 pb-2",
+          blankNote && !formVisible && "pt-2",
+        )}
+      >
+        {blankNote}
+      </p>
 
       {searching ? (
         // The header's live stat line says "Searching…".

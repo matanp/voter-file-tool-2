@@ -18,8 +18,6 @@ export * from './compoundFieldUtils';
 export * from './committeeUtils';
 export * from './searchQueryUtils';
 export * from './searchQueryFieldGuards';
-export * from './searchQueryErrors';
-export * from './searchQueryFieldValidators';
 export * from './searchQueryNormalizers';
 export * from './fileUtils';
 export * from './emailIdentity';
