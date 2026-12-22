@@ -11,8 +11,10 @@ const ToastProvider = ToastPrimitives.Provider
 
 /**
  * Bottom of the screen: full width on phones, so a toast never covers the app bar
- * (the phone's only navigation); bottom-right from `sm` up. The viewport lets taps
- * through (`pointer-events-none`); only the toasts themselves catch them.
+ * (the phone's only navigation); bottom-right from `sm` up. While an `ActionDrawer` is
+ * open, bottom-left from `md` up: the drawer's buttons are bottom-right, and a toast
+ * arriving there takes the click meant for them. The viewport lets taps through
+ * (`pointer-events-none`); only the toasts themselves catch them.
  */
 const ToastViewport = React.forwardRef<
   React.ElementRef<typeof ToastPrimitives.Viewport>,
@@ -22,6 +24,7 @@ const ToastViewport = React.forwardRef<
     ref={ref}
     className={cn(
       "pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex max-h-screen flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 sm:left-auto sm:w-full sm:max-w-[400px] sm:p-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]",
+      "md:[body:has([data-action-drawer][data-state=open])_&]:left-0 md:[body:has([data-action-drawer][data-state=open])_&]:right-auto",
       className
     )}
     {...props}
