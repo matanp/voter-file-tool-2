@@ -35,6 +35,11 @@ export function posthogEnabled(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY);
 }
 
+/** This machine's hosts, `ust.localhost` included. No deployed site uses one. */
+export function isLocalHost(hostname: string): boolean {
+  return /^(localhost|.+\.localhost|127\.0\.0\.1|\[::1\])$/.test(hostname);
+}
+
 const posthogKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 if (typeof window !== "undefined" && posthogKey) {
   posthog.init(posthogKey, {
@@ -101,7 +106,10 @@ export function CSPostHogProvider({ children }: { children: React.ReactNode }) {
     }
     if (status !== "authenticated" || !session.user?.id) return;
 
-    const isDev = process.env.NODE_ENV === "development";
+    // The host too: a production build can run locally (serve.sh --prod).
+    const isDev =
+      process.env.NODE_ENV === "development" ||
+      isLocalHost(window.location.hostname);
     const properties = {
       name: isDev ? `DEV - ${session.user.name}` : session.user.name,
       email: isDev ? `DEV - ${session.user.email}` : session.user.email,

@@ -16,7 +16,7 @@ RUN= OUT= FORCE=
 for a in "$@"; do
   case $a in
     --force) FORCE=1 ;;
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) ust_help; exit 0 ;;
     *) if [[ -z $RUN ]]; then RUN=$a; elif [[ -z $OUT ]]; then OUT=$a; else ust_die "too many arguments"; fi ;;
   esac
 done
