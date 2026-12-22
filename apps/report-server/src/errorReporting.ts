@@ -71,14 +71,20 @@ export function captureFailure(
     Sentry.captureException(
       isError(error) ? error : new Error('A non-Error value was thrown'),
       {
-        level,
-        tags: {
-          failure,
-          job_type: job?.type,
-          // A scan has no Report row, so its job id would lead nowhere.
-          report_id: isScan ? undefined : job?.jobId,
-          source_report_id: job?.sourceReportId,
-          error_code: errorCode(error),
+        mechanism:
+          failure === 'uncaught'
+            ? { type: 'uncaught', handled: false }
+            : undefined,
+        captureContext: {
+          level,
+          tags: {
+            failure,
+            job_type: job?.type,
+            // A scan has no Report row, so its job id would lead nowhere.
+            report_id: isScan ? undefined : job?.jobId,
+            source_report_id: job?.sourceReportId,
+            error_code: errorCode(error),
+          },
         },
       }
     );
@@ -140,19 +146,22 @@ export function startScanCheckIn(
 }
 
 /**
- * Sends an uncaught exception, then exits so PM2 restarts the server. Unhandled rejections come
- * here too: Node raises them as uncaught exceptions when nothing listens for them.
+ * Sends an uncaught exception or unhandled rejection, then exits so PM2 restarts the server.
+ * Rejections need their own listener: Node raises them as uncaught exceptions only when nothing
+ * listens for them, and PM2 does.
  */
 export function exitOnUncaughtException(): void {
   let exiting = false;
-  process.on('uncaughtException', (error) => {
+  const onCrash = (error: unknown) => {
     console.error('Uncaught exception:', error);
     if (exiting) return;
     exiting = true;
     captureFailure(error, { failure: 'uncaught', level: 'fatal' });
     const exit = () => process.exit(1);
     Sentry.close(FLUSH_TIMEOUT_MS).then(exit, exit);
-  });
+  };
+  process.on('uncaughtException', onCrash);
+  process.on('unhandledRejection', onCrash);
 }
 
 /** Builds the event again from the fields that can't hold voter data. */
@@ -242,7 +251,7 @@ const parseStackFramesOnly: typeof Sentry.defaultStackParser = (
     stack
       .split('\n')
       .map((line) =>
-        /^ {4}at (?:[^"'`]+ \()?(?:\/|file:|node:)[^"'`]*:\d+:\d+\)?$/.test(line)
+        /^ {4}at (?:async )?(?:[^"'`]+ \()?(?:\/|file:|node:)[^"'`]*:\d+:\d+\)?$/.test(line)
           ? line
           : ''
       )
