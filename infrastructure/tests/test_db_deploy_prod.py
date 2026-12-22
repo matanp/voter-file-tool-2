@@ -240,6 +240,21 @@ class DbDeployProdTests(unittest.TestCase):
         self.assert_stopped(self.run_script("prod", before_answer=undo_second), "pending migrations changed")
         self.assertFalse(self.table_exists("third"))
 
+    def test_escape_sequences_in_the_commit_subject_are_not_printed(self):
+        self.git("commit", "-q", "--allow-empty", "-m", "subject \x1b[8mhidden")
+        self.assertIn("subject \ufffd[8mhidden", self.run_script("no")[1])
+
+    def test_stray_schema_does_not_change_which_migrations_run(self):
+        stray = self.repo / "apps/frontend/migrations/20260109000000_stray"
+        stray.mkdir(parents=True)
+        (stray / "migration.sql").write_text("CREATE TABLE stray (id int);\n")
+        shutil.copy(self.migrations / "migration_lock.toml", stray.parent)
+        (self.repo / "apps/frontend/schema.prisma").write_text(SCHEMA)
+        code, output = self.run_script("prod")
+        self.assertEqual(code, 0, output)
+        self.assertTrue(self.table_exists("first"))
+        self.assertFalse(self.table_exists("stray"))
+
     def test_checkout_changed_while_the_prompt_was_open(self):
         def switch():
             self.add_migration("20260102000000_second", "CREATE TABLE second (id int);")
