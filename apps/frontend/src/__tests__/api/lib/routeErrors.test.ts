@@ -55,6 +55,31 @@ describe("routeErrorResponse", () => {
     });
   });
 
+  it("answers a ZodError from another copy of zod with a 422 and fieldErrors", async () => {
+    // In the built app, shared-validators loads its own copy of zod.
+    let otherZod: typeof z | undefined;
+    jest.isolateModules(() => {
+      otherZod = jest.requireActual<{ z: typeof z }>("zod").z;
+    });
+    const parsed = otherZod!.object({ name: otherZod!.string() }).safeParse({});
+    if (parsed.success) throw new Error("expected a parse failure");
+    expect(parsed.error).not.toBeInstanceOf(z.ZodError);
+
+    const { status, body } = await reply(parsed.error);
+    expect(status).toBe(422);
+    expect(body).toEqual({
+      error: "Invalid request data",
+      fieldErrors: { name: ["Required"] },
+    });
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("answers an error that is only named ZodError with a 500", async () => {
+    const error = new Error("boom");
+    error.name = "ZodError";
+    expect((await reply(error)).status).toBe(500);
+  });
+
   it("answers NoActiveTermError with a 409", async () => {
     const { status, body } = await reply(new NoActiveTermError());
     expect(status).toBe(409);
