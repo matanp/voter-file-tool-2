@@ -32,7 +32,8 @@ async function reportCompleteHandler(
   }
 
   // The caller is our own report server and doesn't retry, so a payload that
-  // fails the schema leaves the report in PROCESSING. Record exactly what failed:
+  // fails the schema leaves the report in PROCESSING until `failLostReports` fails
+  // it. Record exactly what failed:
   // the wrapper's plain 422 is unlogged and flattens errors inside `metadata`.
   const parsed = reportCompleteWebhookPayloadSchema.safeParse(body);
   if (!parsed.success) {

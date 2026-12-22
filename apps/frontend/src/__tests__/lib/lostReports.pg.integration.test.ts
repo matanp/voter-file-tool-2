@@ -8,6 +8,7 @@
  */
 import {
   JobStatus,
+  PrivilegeLevel,
   ReportType,
   type Prisma,
   type PrismaClient,
@@ -16,6 +17,7 @@ import * as Sentry from "@sentry/nextjs";
 import type { NextRequest } from "next/server";
 import type * as LostReports from "~/lib/lostReports";
 import type * as ReportsHub from "~/lib/reportsHub";
+import type * as HomeSummary from "~/components/home/loadHomeSummary";
 import type * as ReportCompleteRoute from "~/app/api/reportComplete/route";
 import { createWebhookSignature } from "~/lib/webhookUtils";
 
@@ -25,6 +27,7 @@ jest.mock("~/auth", () => ({ auth: jest.fn() }));
 jest.mock("@sentry/nextjs", () => ({
   captureMessage: jest.fn(),
   captureException: jest.fn(),
+  flush: jest.fn(() => Promise.resolve(true)),
 }));
 
 const canRunPg = Boolean(process.env.POSTGRES_PRISMA_URL_TEST);
@@ -44,6 +47,7 @@ describePg("lost reports (PostgreSQL)", () => {
   let prisma: PrismaClient;
   let lost: typeof LostReports;
   let hub: typeof ReportsHub;
+  let home: typeof HomeSummary;
   let route: typeof ReportCompleteRoute;
   const originalEnv = process.env;
 
@@ -89,6 +93,7 @@ describePg("lost reports (PostgreSQL)", () => {
     prisma = (await import("~/lib/prisma")).default;
     lost = await import("~/lib/lostReports");
     hub = await import("~/lib/reportsHub");
+    home = await import("~/components/home/loadHomeSummary");
     route = await import("~/app/api/reportComplete/route");
   });
 
@@ -155,6 +160,15 @@ describePg("lost reports (PostgreSQL)", () => {
     );
   });
 
+  it("shows them as failed on the home page, on the load that finds them", async () => {
+    await makeReport("old", 61);
+
+    expect(await home.loadHomeSummary(ME, PrivilegeLevel.ReadAccess)).toEqual({
+      kind: "basic",
+      reports: [expect.objectContaining({ id: "old", status: "FAILED" })],
+    });
+  });
+
   it("sends the report's id, type and age, and not its title", async () => {
     await makeReport("old", 90);
 
@@ -166,10 +180,12 @@ describePg("lost reports (PostgreSQL)", () => {
       expect.objectContaining({
         level: "error",
         tags: { report_type: "SignInSheet" },
+        fingerprint: ["report-job-lost", "old"],
         extra: { reportId: "old", ageMinutes: 90 },
       }),
     ]);
     expect(JSON.stringify(call)).not.toContain("Jane");
+    expect(Sentry.flush).toHaveBeenCalledTimes(1);
   });
 
   it("sends one event when several reads overlap", async () => {
@@ -181,6 +197,14 @@ describePg("lost reports (PostgreSQL)", () => {
 
     expect(await statusOf("old")).toBe("FAILED");
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't wait for Sentry when nothing is lost", async () => {
+    await makeReport("recent", 5);
+
+    await lost.failLostReports(ME);
+
+    expect(Sentry.flush).not.toHaveBeenCalled();
   });
 
   it("leaves a report completed when it finishes just as the check runs", async () => {
