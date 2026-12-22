@@ -353,6 +353,7 @@ model CommitteeTerm {
   endDate   DateTime
   isActive  Boolean  @default(false) // Only one term active at a time
   createdAt DateTime @default(now())
+  boundaryFile String? // File name in public/boundaries. Null = no map for this term.
 
   committeeLists   CommitteeList[]
   memberships      CommitteeMembership[]

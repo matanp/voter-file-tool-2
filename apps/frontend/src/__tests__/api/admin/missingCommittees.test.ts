@@ -87,6 +87,7 @@ describe("missing-committee preview validation", () => {
       startDate: new Date("2026-01-01"),
       endDate: new Date("2028-01-01"),
       createdAt: new Date("2026-01-01"),
+      boundaryFile: null,
     });
     const response = await POST(createMockRequest({ termId: "old-term" }));
     expect(response.status).toBe(409);
