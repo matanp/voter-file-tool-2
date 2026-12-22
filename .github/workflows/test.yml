@@ -74,3 +74,8 @@ jobs:
           POSTGRES_PRISMA_URL: postgresql://postgres:postgres@localhost:5432/voter_file_test
           POSTGRES_PRISMA_URL_TEST: postgresql://postgres:postgres@localhost:5432/voter_file_test
         run: pnpm test:pg
+
+      - name: Statewide loader Postgres tests
+        env:
+          POSTGRES_PRISMA_URL_TEST: postgresql://postgres:postgres@localhost:5432/voter_file_test
+        run: pnpm --filter @voter-file-tool/voter-import-processor test:pg
