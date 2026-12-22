@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -15,42 +16,28 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from "~/components/ui/dialog";
+import { StatusPanel } from "~/components/ui/status-panel";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
+import { EligibilityWarningsAlert } from "~/app/committees/workspace/tabs/pending/EligibilityWarningsAlert";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import { parseApiResponse, readableErrorMessage } from "~/lib/apiError";
-
-type Submission = {
-  id: string;
-  voterRecordId: string;
-  voterRecord: {
-    VRCNUM: string;
-    firstName: string | null;
-    lastName: string | null;
-    middleInitial: string | null;
-    suffixName: string | null;
-  };
-  committeeListId: number;
-  committeeList: {
-    id: number;
-    cityTown: string;
-    legDistrict: number;
-    electionDistrict: number;
-  };
-  membershipType: string | null;
-  submittedAt: string;
-  submissionMetadata: Record<string, unknown> | null;
-};
+import { personName } from "~/lib/personName";
+import { RequestTimeoutError } from "~/lib/requestTimeoutError";
+import type { MeetingSubmission } from "~/lib/validations/committee";
 
 type DecisionResult = {
   membershipId: string;
   decision: "confirm" | "reject";
   success: boolean;
   error?: string;
+  /** The confirm failed and rejected the candidate (committee full). */
+  autoRejected?: true;
 };
 
 type DecisionPayload = {
@@ -61,6 +48,65 @@ type DecisionPayload = {
   }>;
 };
 
+/** The candidate's full name, or their VRCNUM when the record has none. */
+function candidateName({ voterRecord: v }: MeetingSubmission): string {
+  return (
+    [personName(v), v.suffixName?.trim()].filter(Boolean).join(" ") || v.VRCNUM
+  );
+}
+
+function committeeLabel({ committeeList: c }: MeetingSubmission): string {
+  return `${c.cityTown} · ED ${String(c.electionDistrict)} · Leg ${String(c.legDistrict)}`;
+}
+
+/**
+ * The candidate's name, plus the committee when the same voter has another
+ * pending row, so labels and messages say which row they mean.
+ */
+function rowName(s: MeetingSubmission, all: MeetingSubmission[]): string {
+  const repeated = all.some(
+    (other) => other.id !== s.id && other.voterRecordId === s.voterRecordId,
+  );
+  return repeated
+    ? `${candidateName(s)} (${committeeLabel(s)})`
+    : candidateName(s);
+}
+
+/** One line per failed decision, saying what happened to the request. */
+function failureLine(
+  failure: DecisionResult,
+  all: MeetingSubmission[],
+): string {
+  const s = all.find((x) => x.id === failure.membershipId);
+  const who = s
+    ? `${candidateName(s)} (${committeeLabel(s)})`
+    : "Unknown candidate";
+  const why = (failure.error ?? "Unknown error").replace(/\.$/, "");
+  if (!failure.autoRejected) return `${who}: ${why}.`;
+  return s?.replaces
+    ? `${who}: ${why}, so the request was rejected. ${s.replaces.name}'s exit report is still pending.`
+    : `${who}: ${why}, so the request was rejected.`;
+}
+
+/** Failures shown in the toast before "and N more", so it fits on screen. */
+const SHOWN_FAILURES = 5;
+
+function failureSummary(
+  failures: DecisionResult[],
+  all: MeetingSubmission[],
+): string {
+  const lines = failures
+    .slice(0, SHOWN_FAILURES)
+    .map((f) => failureLine(f, all));
+  const more = failures.length - SHOWN_FAILURES;
+  if (more > 0) {
+    lines.push(
+      `And ${String(more)} more; the list shows which requests are still pending.`,
+    );
+  }
+  return lines.join(" ");
+}
+
 interface PendingSubmissionsTableProps {
   meetingId: string;
   activeTermId: string;
@@ -70,8 +116,18 @@ export function PendingSubmissionsTable({
   meetingId,
 }: PendingSubmissionsTableProps) {
   const { toast } = useToast();
-  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  /** Null until the first successful load. */
+  const [submissions, setSubmissions] = useState<MeetingSubmission[] | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  /** Identifies the newest load, so an older or unmounted one is ignored. */
+  const latestLoad = useRef(0);
+  /** Stays mounted through every state, so focus has somewhere to go. */
+  const regionRef = useRef<HTMLDivElement>(null);
+  /** The button that opened the dialog, or the region once a batch is sent. */
+  const focusAfterDialog = useRef<HTMLElement | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [rejectionNotes, setRejectionNotes] = useState<Record<string, string>>(
     {},
@@ -81,77 +137,80 @@ export function PendingSubmissionsTable({
     "confirm" | "reject" | null
   >(null);
 
-  // Fetch submissions
-  useEffect(() => {
-    let cancelled = false;
-    async function fetchSubmissions() {
-      try {
-        const res = await fetch(
-          `/api/admin/meetings/${meetingId}/submissions`,
-        );
-        const data = (await parseApiResponse(res)) as {
-          submissions: Submission[];
-        };
-        if (!cancelled) {
-          setSubmissions(data.submissions);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          toast({
-            title: "Couldn't load submissions",
-            description: readableErrorMessage(err),
-            variant: "destructive",
-          });
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+  const loadSubmissions = useCallback(async () => {
+    const load = ++latestLoad.current;
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/admin/meetings/${meetingId}/submissions`);
+      const data = (await parseApiResponse(res)) as {
+        submissions: MeetingSubmission[];
+      };
+      if (load !== latestLoad.current) return;
+      const ids = new Set(data.submissions.map((s) => s.id));
+      setSubmissions(data.submissions);
+      setSelected((prev) => new Set([...prev].filter((id) => ids.has(id))));
+      setLoadFailed(false);
+    } catch {
+      if (load !== latestLoad.current) return;
+      setLoadFailed(true);
     }
-    void fetchSubmissions();
+    setLoading(false);
+  }, [meetingId]);
+
+  useEffect(() => {
+    const loadCounter = latestLoad;
+    void loadSubmissions();
     return () => {
-      cancelled = true;
+      loadCounter.current++;
     };
-  }, [meetingId, toast]);
+  }, [loadSubmissions]);
 
   const decisionMutation = useApiMutation<
     { results: DecisionResult[] },
     DecisionPayload
   >(`/api/admin/meetings/${meetingId}/decisions`, "POST", {
     onSuccess: (data) => {
-      const successes = data.results.filter((r) => r.success);
+      const succeeded = data.results.filter((r) => r.success).length;
       const failures = data.results.filter((r) => !r.success);
 
-      if (successes.length > 0) {
+      // One toast: only one shows at a time, so a second would hide the first.
+      if (failures.length === 0) {
         toast({
-          title: `${String(successes.length)} decision(s) processed`,
+          title: `${String(succeeded)} decision(s) processed`,
           variant: "success",
         });
-      }
-      if (failures.length > 0) {
+      } else {
         toast({
-          title: "Some decisions failed",
-          description: failures
-            .map((f) => `${f.membershipId}: ${f.error ?? "Unknown error"}`)
-            .join("; "),
+          title:
+            succeeded > 0
+              ? `${String(succeeded)} decision(s) processed, ${String(failures.length)} failed`
+              : `${String(failures.length)} decision(s) failed`,
+          description: failureSummary(failures, submissions ?? []),
           variant: "destructive",
         });
       }
 
-      // Remove successfully processed from the list
-      const successIds = new Set(successes.map((s) => s.membershipId));
-      setSubmissions((prev) =>
-        prev.filter((s) => !successIds.has(s.id)),
-      );
       setSelected(new Set());
       setShowConfirm(false);
-      setPendingAction(null);
+      // A failed decision can still change the list: a confirm on a full
+      // committee rejects the candidate.
+      void loadSubmissions();
     },
     onError: (err: Error) => {
+      // The server carries on after the client gives up waiting.
+      const timedOut = err instanceof RequestTimeoutError;
       toast({
-        title: "Couldn't process the decisions",
-        description: readableErrorMessage(err),
+        title: timedOut
+          ? "This is taking longer than expected"
+          : "Couldn't process the decisions",
+        description: timedOut
+          ? "Some decisions may have gone through. Check the list before trying again."
+          : readableErrorMessage(err),
         variant: "destructive",
       });
+      if (timedOut) setSelected(new Set());
+      setShowConfirm(false);
+      void loadSubmissions();
     },
   });
 
@@ -166,14 +225,14 @@ export function PendingSubmissionsTable({
 
   const toggleSelectAll = useCallback(() => {
     setSelected((prev) =>
-      prev.size === submissions.length
+      prev.size === submissions?.length
         ? new Set()
-        : new Set(submissions.map((s) => s.id)),
+        : new Set(submissions?.map((s) => s.id)),
     );
   }, [submissions]);
 
   const openConfirmDialog = useCallback(
-    (action: "confirm" | "reject") => {
+    (action: "confirm" | "reject", opener: HTMLElement) => {
       if (selected.size === 0) {
         toast({
           title: "Nothing selected",
@@ -182,6 +241,7 @@ export function PendingSubmissionsTable({
         });
         return;
       }
+      focusAfterDialog.current = opener;
       setPendingAction(action);
       setShowConfirm(true);
     },
@@ -197,37 +257,92 @@ export function PendingSubmissionsTable({
         ? { rejectionNote: rejectionNotes[membershipId] }
         : {}),
     }));
-    void decisionMutation.mutate({ decisions });
+    // The opener may be disabled once the list reloads, so focus the list.
+    focusAfterDialog.current = regionRef.current;
+    // onError already reported the failure.
+    decisionMutation.mutate({ decisions }).catch(() => undefined);
   }, [pendingAction, selected, rejectionNotes, decisionMutation]);
 
-  if (loading) {
-    return <p className="text-sm text-muted-foreground">Loading submissions...</p>;
-  }
+  const region = (content: React.ReactNode) => (
+    <div
+      ref={regionRef}
+      role="region"
+      aria-label="Pending submissions"
+      tabIndex={-1}
+      className="outline-none"
+    >
+      {content}
+    </div>
+  );
 
-  if (submissions.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        No pending submissions for the active term.
-      </p>
+  if (loadFailed) {
+    return region(
+      <StatusPanel
+        size="section"
+        icon={TriangleAlert}
+        tone="danger"
+        role="alert"
+        title="Couldn't load submissions"
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              // Leave the error state so a second failure re-mounts the
+              // alert and is announced again.
+              setLoadFailed(false);
+              setSubmissions(null);
+              regionRef.current?.focus();
+              void loadSubmissions();
+            }}
+            disabled={loading}
+          >
+            {loading ? "Retrying..." : "Retry"}
+          </Button>
+        }
+      >
+        There may be submissions waiting for a decision.
+      </StatusPanel>,
     );
   }
 
-  return (
+  if (submissions === null) {
+    return region(
+      <p className="text-sm text-muted-foreground">Loading submissions...</p>,
+    );
+  }
+
+  if (submissions.length === 0) {
+    return region(
+      <p className="text-sm text-muted-foreground">
+        No pending submissions for the active term.
+      </p>,
+    );
+  }
+
+  const busy = loading || decisionMutation.loading;
+  const selectedReplacements = submissions.flatMap((s) =>
+    s.replaces && selected.has(s.id)
+      ? [{ id: s.id, candidate: candidateName(s), replaces: s.replaces }]
+      : [],
+  );
+
+  return region(
     <>
-      <div className="space-y-4">
+      <div className="space-y-4" aria-busy={busy}>
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            onClick={() => openConfirmDialog("confirm")}
-            disabled={decisionMutation.loading || selected.size === 0}
+            onClick={(e) => openConfirmDialog("confirm", e.currentTarget)}
+            disabled={busy || selected.size === 0}
           >
             Confirm selected ({selected.size})
           </Button>
           <Button
             size="sm"
             variant="destructive"
-            onClick={() => openConfirmDialog("reject")}
-            disabled={decisionMutation.loading || selected.size === 0}
+            onClick={(e) => openConfirmDialog("reject", e.currentTarget)}
+            disabled={busy || selected.size === 0}
           >
             Reject selected ({selected.size})
           </Button>
@@ -243,6 +358,7 @@ export function PendingSubmissionsTable({
                     submissions.length > 0
                   }
                   onCheckedChange={toggleSelectAll}
+                  aria-label="Select all submissions"
                 />
               </TableHead>
               <TableHead>Name</TableHead>
@@ -259,32 +375,33 @@ export function PendingSubmissionsTable({
                   <Checkbox
                     checked={selected.has(s.id)}
                     onCheckedChange={() => toggleSelect(s.id)}
+                    aria-label={`Select ${rowName(s, submissions)}`}
                   />
                 </TableCell>
-                <TableCell>
-                  {[
-                    s.voterRecord.firstName,
-                    s.voterRecord.middleInitial,
-                    s.voterRecord.lastName,
-                    s.voterRecord.suffixName,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
+                <TableCell className="min-w-48 space-y-1">
+                  <p>{candidateName(s)}</p>
+                  {s.replaces && (
+                    <p className="font-medium">
+                      Replaces {s.replaces.name} (member ID{" "}
+                      {s.replaces.voterRecordId})
+                    </p>
+                  )}
+                  {s.requestNotes && (
+                    <p className="whitespace-pre-line break-words text-muted-foreground">
+                      Notes: {s.requestNotes}
+                    </p>
+                  )}
+                  <EligibilityWarningsAlert warnings={s.eligibilityWarnings} />
                 </TableCell>
                 <TableCell className="font-mono text-xs">
                   {s.voterRecord.VRCNUM}
                 </TableCell>
-                <TableCell>
-                  {s.committeeList.cityTown} · ED{" "}
-                  {s.committeeList.electionDistrict} · Leg{" "}
-                  {s.committeeList.legDistrict}
-                </TableCell>
-                <TableCell>
-                  {formatInstantDateNumeric(s.submittedAt)}
-                </TableCell>
+                <TableCell>{committeeLabel(s)}</TableCell>
+                <TableCell>{formatInstantDateNumeric(s.submittedAt)}</TableCell>
                 <TableCell>
                   <Input
                     placeholder="Rejection note (optional)"
+                    aria-label={`Rejection note for ${rowName(s, submissions)}`}
                     value={rejectionNotes[s.id] ?? ""}
                     onChange={(e) =>
                       setRejectionNotes((prev) => ({
@@ -292,7 +409,7 @@ export function PendingSubmissionsTable({
                         [s.id]: e.target.value,
                       }))
                     }
-                    className="h-8 text-xs"
+                    className="h-8 min-w-40 text-xs"
                   />
                 </TableCell>
               </TableRow>
@@ -301,8 +418,21 @@ export function PendingSubmissionsTable({
         </Table>
       </div>
 
-      <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
-        <DialogContent>
+      <Dialog
+        open={showConfirm}
+        onOpenChange={(open) => {
+          // Stay open while the batch is sending; it closes when it settles.
+          if (!open && decisionMutation.loading) return;
+          setShowConfirm(open);
+        }}
+      >
+        <DialogContent
+          hideClose={decisionMutation.loading}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            focusAfterDialog.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>
               {pendingAction === "confirm"
@@ -310,21 +440,47 @@ export function PendingSubmissionsTable({
                 : "Reject selected members"}
             </DialogTitle>
           </DialogHeader>
-          <p className="text-sm">
-            Are you sure you want to{" "}
-            <strong>{pendingAction}</strong>{" "}
-            {selected.size} submission(s)?
-            {pendingAction === "confirm" &&
-              " Members will be immediately activated and assigned seats."}
-          </p>
+          <DialogDescription asChild className="text-foreground">
+            <div className="space-y-4">
+              <p>
+                Are you sure you want to <strong>{pendingAction}</strong>{" "}
+                {selected.size} submission(s)?
+                {pendingAction === "confirm" &&
+                  " Members will be immediately activated and assigned seats."}
+              </p>
+              {selectedReplacements.length > 0 && (
+                <div className="space-y-2">
+                  <p>
+                    {pendingAction === "confirm"
+                      ? "Confirming a replacement also ends the replaced member's membership, as reported:"
+                      : "Rejecting a replacement also rejects the replaced member's exit report, so they stay on the committee:"}
+                  </p>
+                  <ul
+                    aria-label="Replacements"
+                    className="max-h-60 list-inside list-disc space-y-1 overflow-y-auto"
+                  >
+                    {selectedReplacements.map((r) => (
+                      <li key={r.id}>
+                        {r.candidate} replaces{" "}
+                        <strong>{r.replaces.name}</strong> (member ID{" "}
+                        {r.replaces.voterRecordId})
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </DialogDescription>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowConfirm(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setShowConfirm(false)}
+              disabled={decisionMutation.loading}
+            >
               Cancel
             </Button>
             <Button
-              variant={
-                pendingAction === "reject" ? "destructive" : "default"
-              }
+              variant={pendingAction === "reject" ? "destructive" : "default"}
               onClick={handleSubmitDecisions}
               disabled={decisionMutation.loading}
             >
@@ -337,6 +493,6 @@ export function PendingSubmissionsTable({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </>,
   );
 }

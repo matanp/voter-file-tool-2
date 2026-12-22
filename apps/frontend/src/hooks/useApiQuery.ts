@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { parseApiResponse, RequestTimeoutError } from "~/lib/apiError";
+import { parseApiResponse } from "~/lib/apiError";
+import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 
 export interface ApiQueryOptions<TData = unknown> {
   enabled?: boolean;
