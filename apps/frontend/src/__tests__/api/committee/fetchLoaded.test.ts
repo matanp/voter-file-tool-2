@@ -210,7 +210,7 @@ describe("/api/committee/fetchLoaded", () => {
       const request = createMockRequest({});
       const response = await POST(request);
 
-      await expectErrorResponse(response, 500, "Error processing discrepancies");
+      await expectErrorResponse(response, 500, "Internal server error");
     });
   });
 });

@@ -232,7 +232,7 @@ describe("/api/admin/terms", () => {
       );
 
       const response = await POST(createMockRequest(validPayload));
-      await expectErrorResponse(response, 500, "Internal Server Error");
+      await expectErrorResponse(response, 500, "Internal server error");
     });
 
     it("returns 422 on invalid payload", async () => {
@@ -333,7 +333,7 @@ describe("/api/admin/terms/[id]", () => {
         createMockRequest(undefined, {}, { method: "PATCH" }),
         routeContext(TERM_ID),
       );
-      await expectErrorResponse(response, 500, "Internal Server Error");
+      await expectErrorResponse(response, 500, "Internal server error");
     });
 
     it("returns 404 when the term does not exist", async () => {
@@ -463,7 +463,7 @@ describe("/api/admin/terms/[id]", () => {
         createMockRequest(updatedPayload, {}, { method: "PUT" }),
         routeContext(TERM_ID),
       );
-      await expectErrorResponse(response, 500, "Internal Server Error");
+      await expectErrorResponse(response, 500, "Internal server error");
     });
 
     it("returns 404 when the term does not exist", async () => {

@@ -29,6 +29,7 @@ import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { useDebouncedValue } from "~/hooks/useDebouncedValue";
 import { useIsDesktop } from "~/hooks/useIsDesktop";
+import { readableErrorMessage } from "~/lib/apiError";
 import { cn } from "~/lib/utils";
 import {
   FLAG_LIST_MAX_LIMIT,
@@ -124,7 +125,7 @@ export function EligibilityFlagsWorkspace({
       onError: (error: Error) => {
         toast({
           title: "Couldn't run the eligibility check",
-          description: error.message,
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },

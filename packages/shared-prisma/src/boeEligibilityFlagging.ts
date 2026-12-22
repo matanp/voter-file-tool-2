@@ -14,6 +14,7 @@ import {
   isPartyMismatch,
   normalizeEligibilityText,
 } from "./eligibilityPredicates";
+import { NoActiveTermError } from "./noActiveTermError";
 
 export type MostRecentImportVersion = {
   year: number;
@@ -361,7 +362,7 @@ export async function runBoeEligibilityFlagging(
     )?.id;
 
   if (!targetTermId) {
-    throw new Error("No active CommitteeTerm found for BOE eligibility flagging");
+    throw new NoActiveTermError();
   }
 
   const governanceConfig = await db.committeeGovernanceConfig.findFirst({

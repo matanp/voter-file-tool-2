@@ -1,5 +1,5 @@
 /**
- * POST /api/fetchFilteredData with Prisma mocked: the `activeCommittee` field
+ * POST /api/fetchFilteredData with Prisma mocked: the committee fields
  * added to record search results (ticket 08). Only a request with
  * `includeCommittee: true` (the record search page) gets it. Who gets it is
  * decided from the real session role: Admin/Developer for any committee, a
@@ -17,7 +17,10 @@ import { z } from "zod";
 import { searchableFieldEnum } from "@voter-file-tool/shared-validators";
 import { POST } from "~/app/api/fetchFilteredData/route";
 import type { RECORD_SEARCH_MEMBERSHIP_SELECT } from "~/app/api/lib/recordSearchCommittees";
-import type { RecordSearchCommittee } from "~/lib/recordSearch";
+import type {
+  RecordSearchCommittee,
+  RecordSearchHomeCommittee,
+} from "~/lib/recordSearch";
 import {
   createMockRequest,
   createMockSession,
@@ -45,6 +48,9 @@ const committeeSchema = z.object({
   legDistrict: z.number().int(),
   electionDistrict: z.number().int(),
 }) satisfies z.ZodType<RecordSearchCommittee>;
+const homeSchema = committeeSchema.extend({
+  openSeats: z.number().int(),
+}) satisfies z.ZodType<RecordSearchHomeCommittee>;
 
 const responseSchema = z.object({
   data: z.array(
@@ -52,7 +58,8 @@ const responseSchema = z.object({
       .object({
         VRCNUM: z.string(),
         activeCommittee: committeeSchema.optional(),
-        homeCommittee: committeeSchema.optional(),
+        pendingCommittees: z.array(committeeSchema).optional(),
+        homeCommittee: homeSchema.optional(),
       })
       .passthrough(),
   ),
@@ -66,6 +73,7 @@ const RECORDS = [
 
 const GREECE_1_5: MembershipRow = {
   voterRecordId: "V1",
+  status: "ACTIVE",
   committeeList: {
     id: 11,
     cityTown: "GREECE",
@@ -146,7 +154,7 @@ describe("POST /api/fetchFilteredData activeCommittee", () => {
       expect(membershipQuery().where).toEqual({
         voterRecordId: { in: ["V1", "V2"] },
         termId: DEFAULT_ACTIVE_TERM_ID,
-        status: "ACTIVE",
+        status: { in: ["ACTIVE", "SUBMITTED"] },
         committeeList: { termId: DEFAULT_ACTIVE_TERM_ID },
       });
       expect(prismaMock.userJurisdiction.findMany).not.toHaveBeenCalled();
@@ -188,7 +196,7 @@ describe("POST /api/fetchFilteredData activeCommittee", () => {
       signIn(level);
       const body = await search();
       expect(body.data).toHaveLength(2);
-      expect(JSON.stringify(body)).not.toContain("activeCommittee");
+      expect(JSON.stringify(body)).not.toMatch(/activeCommittee|pendingCommittees/);
       expect(prismaMock.committeeMembership.findMany).not.toHaveBeenCalled();
       expect(prismaMock.userJurisdiction.findMany).not.toHaveBeenCalled();
       expect(prismaMock.committeeTerm.findFirst).not.toHaveBeenCalled();
@@ -245,8 +253,28 @@ describe("POST /api/fetchFilteredData activeCommittee", () => {
   });
 });
 
+describe("POST /api/fetchFilteredData pendingCommittees", () => {
+  it("lists every committee the voter is submitted for, apart from the one they serve on", async () => {
+    signIn(PrivilegeLevel.Admin);
+    const pending = (id: number, electionDistrict: number): MembershipRow => ({
+      voterRecordId: "V1",
+      status: "SUBMITTED",
+      committeeList: { ...GREECE_1_5.committeeList, id, electionDistrict },
+    });
+    serveMemberships([pending(12, 6), GREECE_1_5, pending(13, 7)]);
+    const body = await search();
+
+    expect(body.data[0]?.activeCommittee?.committeeListId).toBe(11);
+    expect(
+      body.data[0]?.pendingCommittees?.map((c) => c.committeeListId),
+    ).toEqual([12, 13]);
+    expect(body.data[1]).not.toHaveProperty("pendingCommittees");
+  });
+});
+
 describe("POST /api/fetchFilteredData homeCommittee", () => {
   const ROCHESTER_17_6 = {
+    _count: { memberships: 1 },
     id: 42,
     cityTown: "ROCHESTER",
     legDistrict: 17,
@@ -257,6 +285,7 @@ describe("POST /api/fetchFilteredData homeCommittee", () => {
     cityTown: "ROCHESTER",
     legDistrict: 17,
     electionDistrict: 6,
+    openSeats: 3,
   };
   /** Lives in ROCHESTER LD 17 ED 6; the county leg. district is a different number. */
   const RESIDENT = createMockVoterRecord({
@@ -305,6 +334,13 @@ describe("POST /api/fetchFilteredData homeCommittee", () => {
         },
       ],
     });
+  });
+
+  it.each([4, 5])("has no open seats with %i of 4 filled", async (memberships) => {
+    signIn(PrivilegeLevel.Admin);
+    serveCommittees([{ ...ROCHESTER_17_6, _count: { memberships } }]);
+    const body = await search();
+    expect(body.data[0]?.homeCommittee?.openSeats).toBe(0);
   });
 
   it("asks once per ED and reads unpadded codes", async () => {

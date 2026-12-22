@@ -309,7 +309,6 @@ describe("/api/committee/requestAdd", () => {
       expect(response.status).toBe(409);
       const body = await parseJsonResponse(response);
       expect(body).toEqual({
-        success: false,
         error:
           "Already pending for this committee: submitted Nov 18, 2026, waiting for an Admin to review it.",
       });
@@ -350,7 +349,6 @@ describe("/api/committee/requestAdd", () => {
       expect(response.status).toBe(409);
       const body = await parseJsonResponse(response);
       expect(body).toEqual({
-        success: false,
         error:
           "Already pending for this committee: submitted Nov 17, 2026, waiting for an Admin to review it.",
       });
@@ -779,7 +777,6 @@ describe("/api/committee/requestAdd", () => {
       expect(
         validationErrorResponseSchema.parse(await parseJsonResponse(response)),
       ).toEqual({
-        success: false,
         error: "Invalid request data",
         fieldErrors: { phone: [MEMBER_PHONE_MESSAGE] },
       });
@@ -1323,7 +1320,6 @@ describe("/api/committee/requestAdd", () => {
       const expectIdempotent = async (response: Response) => {
         expect(response.status).toBe(409);
         expect(await parseJsonResponse(response)).toEqual({
-          success: false,
           error: expect.stringMatching(
             /^Already pending for this committee: submitted /,
           ) as unknown,

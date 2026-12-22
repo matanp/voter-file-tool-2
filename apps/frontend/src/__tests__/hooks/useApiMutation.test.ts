@@ -71,6 +71,30 @@ describe("useApiMutation", () => {
       expect(result.current.error).toBeNull();
     });
 
+    it("doesn't report a saved request as failed when onSuccess throws", async () => {
+      globalThis.fetch = jest.fn().mockResolvedValue(mockJsonResponse({ id: 1 }));
+      const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      const bug = new TypeError("x is undefined");
+      const onError = jest.fn();
+      const { result } = renderHook(() =>
+        useApiMutation("/api/test", "POST", {
+          onSuccess: () => {
+            throw bug;
+          },
+          onError,
+        }),
+      );
+
+      await act(async () => {
+        await expect(result.current.mutate({})).resolves.toEqual({ id: 1 });
+      });
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(result.current.error).toBeNull();
+      expect(consoleError).toHaveBeenCalledWith(expect.any(String), bug);
+      consoleError.mockRestore();
+    });
+
     it("sends FormData payload without forcing a JSON Content-Type header", async () => {
       const mockData = { success: true };
       globalThis.fetch = jest.fn().mockResolvedValue(

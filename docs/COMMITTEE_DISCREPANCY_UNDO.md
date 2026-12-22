@@ -213,11 +213,10 @@ Key facts that shape the design:
 Applies to §2 and §3. Follow project rules (`.cursorrules`, `AGENTS.md`).
 
 **Request validation.** Add Zod schemas in
-`packages/shared-validators/src/schemas/`. Parse the body with `await req.json()`,
-then validate the parsed value with the existing `validateRequest(body, schema)`
-helper — do not cast `(await req.json()) as ...`. Unless the helper is changed
-globally, invalid request bodies return its standard **`422`** response; tests
-should expect `422`, not route-local `400`, for schema failures.
+`packages/shared-validators/src/schemas/`. Read the body with
+`readJson(req, schema)` from `~/app/api/lib/routeErrors`, never `req.json()`.
+The route wrapper answers a schema failure with **`422`** and `fieldErrors`, and
+a body that isn't JSON with **`400`**.
 
 | Route | Schema fields |
 |---|---|
@@ -421,7 +420,7 @@ Migration: `prisma migrate dev --name discrepancy_undo`.
 
 ## 2. Resolve path — `handleCommitteeDiscrepancy/route.ts`
 
-**Validate** request with shared Zod schema (`validateRequest`). Handler typed as
+**Validate** request with shared Zod schema (`readJson`). Handler typed as
 `SessionWithUser`; use `session.user.id` directly (no `"system"` fallback).
 
 Wrap the **entire** resolution in one transaction. **Lock order** (consistent

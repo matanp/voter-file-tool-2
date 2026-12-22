@@ -28,7 +28,7 @@ import {
   type BulkLoadCommitteesError,
   type BulkLoadCommitteesResponse,
 } from "@voter-file-tool/shared-validators";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { errorJson, readJson } from "~/app/api/lib/routeErrors";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import type { DiscrepanciesAndCommittee } from "~/app/api/lib/utils";
 import type { NextRequest } from "next/server";
@@ -92,7 +92,7 @@ function describeApplied(applied: AppliedSummary, plan: ImportPlan): string {
 }
 
 function invalidRequest(error: string): NextResponse {
-  return NextResponse.json({ success: false, error }, { status: 422 });
+  return errorJson(422, error);
 }
 
 /**
@@ -234,13 +234,10 @@ async function bulkLoadCommitteesHandler(
       return NextResponse.json({ error: "Not available in this environment" });
     }
 
-    const body = (await req.json()) as unknown;
-    const validation = validateRequest(body, bulkLoadCommitteesSchema);
-    if (!validation.success) {
-      return validation.response;
-    }
-
-    const { format, fileName, dryRun } = validation.data;
+    const { format, fileName, dryRun } = await readJson(
+      req,
+      bulkLoadCommitteesSchema,
+    );
 
     // An archived format describes a Committee Term that is already loaded: firing its
     // parser at the active term is exactly the mass-removal mistake this endpoint guards.
@@ -257,25 +254,12 @@ async function bulkLoadCommitteesHandler(
       );
     }
 
-    let activeTermId: string;
-    try {
-      activeTermId = await getActiveTermId();
-    } catch {
-      return NextResponse.json(
-        {
-          error: "No active committee term. Create one in Admin > Terms first.",
-        },
-        { status: 503 },
-      );
-    }
+    const activeTermId = await getActiveTermId();
 
     if (!fs.existsSync(filePath)) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: `File not found in the ${DATA_DIRECTORY} directory: "${fileName}"`,
-        },
-        { status: 404 },
+      return errorJson(
+        404,
+        `File not found in the ${DATA_DIRECTORY} directory: "${fileName}"`,
       );
     }
 
@@ -348,7 +332,6 @@ async function bulkLoadCommitteesHandler(
     if (error instanceof RosterCapacityError) {
       return NextResponse.json(
         {
-          success: false,
           error: error.message,
           capacityFailures: error.capacityFailures,
         } satisfies BulkLoadCommitteesError,
@@ -356,12 +339,7 @@ async function bulkLoadCommitteesHandler(
       );
     }
 
-    console.error("Error loading committee lists:", error);
-
-    return NextResponse.json(
-      { error: "Error loading committee lists" },
-      { status: 500 },
-    );
+    throw error;
   }
 }
 

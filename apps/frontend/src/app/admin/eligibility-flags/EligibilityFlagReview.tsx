@@ -10,6 +10,7 @@ import { StatusBadge } from "~/components/ui/status-badge";
 import { Textarea } from "~/components/ui/textarea";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
+import { readableErrorMessage } from "~/lib/apiError";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import {
   decisionEffects,
@@ -81,7 +82,7 @@ export function EligibilityFlagReview({
       onError: (error: Error) => {
         toast({
           title: "Couldn't review the flag",
-          description: error.message,
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
         onReviewFailed();

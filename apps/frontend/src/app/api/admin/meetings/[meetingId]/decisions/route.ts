@@ -14,7 +14,7 @@ import { PrivilegeLevel, type Prisma } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "~/lib/prisma";
 import { bulkDecisionSchema } from "~/lib/validations/committee";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import { getGovernanceConfig } from "~/app/api/lib/committeeValidation";
 import {
   confirmSubmittedMembership,
@@ -91,127 +91,115 @@ async function bulkDecisionsHandler(
   }
   const { meetingId } = await params;
 
-  const body = (await req.json()) as unknown;
-  const validation = validateRequest(body, bulkDecisionSchema);
-  if (!validation.success) return validation.response;
-
-  const { decisions } = validation.data;
+  const { decisions } = await readJson(req, bulkDecisionSchema);
   const userId = session.user.id;
   const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
   const actor = { userId, userRole };
 
-  try {
-    const meeting = await prisma.meetingRecord.findUnique({
-      where: { id: meetingId },
-    });
-    if (!meeting) {
-      return NextResponse.json(
-        { error: "Meeting not found" },
-        { status: 404 },
-      );
-    }
-
-    const config = await getGovernanceConfig();
-    const maxSeats = config.maxSeatsPerLted;
-
-    const results = await prisma.$transaction(async (tx) => {
-      const decisionResults: DecisionResult[] = [];
-
-      for (const { membershipId, decision, rejectionNote } of decisions) {
-        const membership = await tx.committeeMembership.findUnique({
-          where: { id: membershipId },
-        });
-
-        if (!membership) {
-          decisionResults.push({
-            membershipId,
-            decision,
-            success: false,
-            error: "Membership not found",
-          });
-          continue;
-        }
-
-        if (membership.status !== "SUBMITTED") {
-          decisionResults.push({
-            membershipId,
-            decision,
-            success: false,
-            error: `Membership status is ${membership.status}, expected SUBMITTED`,
-          });
-          continue;
-        }
-
-        if (decision === "confirm") {
-          const replacing = await findReplacedMembershipId(membershipId, tx);
-          const eligibility = await validateEligibility(
-            membership.voterRecordId,
-            membership.committeeListId,
-            membership.termId,
-            replacing,
-          );
-          if (eligibility.validationError) {
-            decisionResults.push({
-              membershipId,
-              decision,
-              success: false,
-              error: eligibility.validationError,
-            });
-            continue;
-          }
-          if (!eligibility.eligible) {
-            decisionResults.push({
-              membershipId,
-              decision,
-              success: false,
-              error: `Ineligible at decision time: ${eligibility.hardStops.join(", ")}`,
-            });
-            continue;
-          }
-
-          decisionResults.push({
-            membershipId,
-            decision,
-            ...(await runDecision(tx, () =>
-              confirmSubmittedMembership(tx, {
-                membershipId,
-                replacing,
-                meetingRecordId: meetingId,
-                actor,
-                maxSeats,
-                membershipType: membership.membershipType ?? "APPOINTED",
-                auditMetadata: { meetingRecordId: meetingId },
-              }),
-            )),
-          });
-        } else {
-          decisionResults.push({
-            membershipId,
-            decision,
-            ...(await runDecision(tx, () =>
-              rejectSubmittedMembership(tx, {
-                membershipId,
-                actor,
-                meetingRecordId: meetingId,
-                rejectionNote: rejectionNote ?? null,
-                auditMetadata: { meetingRecordId: meetingId },
-              }),
-            )),
-          });
-        }
-      }
-
-      return decisionResults;
-    });
-
-    return NextResponse.json({ results }, { status: 200 });
-  } catch (error) {
-    console.error("Error processing bulk decisions:", error);
+  const meeting = await prisma.meetingRecord.findUnique({
+    where: { id: meetingId },
+  });
+  if (!meeting) {
     return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
+      { error: "Meeting not found" },
+      { status: 404 },
     );
   }
+
+  const config = await getGovernanceConfig();
+  const maxSeats = config.maxSeatsPerLted;
+
+  const results = await prisma.$transaction(async (tx) => {
+    const decisionResults: DecisionResult[] = [];
+
+    for (const { membershipId, decision, rejectionNote } of decisions) {
+      const membership = await tx.committeeMembership.findUnique({
+        where: { id: membershipId },
+      });
+
+      if (!membership) {
+        decisionResults.push({
+          membershipId,
+          decision,
+          success: false,
+          error: "Membership not found",
+        });
+        continue;
+      }
+
+      if (membership.status !== "SUBMITTED") {
+        decisionResults.push({
+          membershipId,
+          decision,
+          success: false,
+          error: `Membership status is ${membership.status}, expected SUBMITTED`,
+        });
+        continue;
+      }
+
+      if (decision === "confirm") {
+        const replacing = await findReplacedMembershipId(membershipId, tx);
+        const eligibility = await validateEligibility(
+          membership.voterRecordId,
+          membership.committeeListId,
+          membership.termId,
+          replacing,
+        );
+        if (eligibility.validationError) {
+          decisionResults.push({
+            membershipId,
+            decision,
+            success: false,
+            error: eligibility.validationError,
+          });
+          continue;
+        }
+        if (!eligibility.eligible) {
+          decisionResults.push({
+            membershipId,
+            decision,
+            success: false,
+            error: `Ineligible at decision time: ${eligibility.hardStops.join(", ")}`,
+          });
+          continue;
+        }
+
+        decisionResults.push({
+          membershipId,
+          decision,
+          ...(await runDecision(tx, () =>
+            confirmSubmittedMembership(tx, {
+              membershipId,
+              replacing,
+              meetingRecordId: meetingId,
+              actor,
+              maxSeats,
+              membershipType: membership.membershipType ?? "APPOINTED",
+              auditMetadata: { meetingRecordId: meetingId },
+            }),
+          )),
+        });
+      } else {
+        decisionResults.push({
+          membershipId,
+          decision,
+          ...(await runDecision(tx, () =>
+            rejectSubmittedMembership(tx, {
+              membershipId,
+              actor,
+              meetingRecordId: meetingId,
+              rejectionNote: rejectionNote ?? null,
+              auditMetadata: { meetingRecordId: meetingId },
+            }),
+          )),
+        });
+      }
+    }
+
+    return decisionResults;
+  });
+
+  return NextResponse.json({ results }, { status: 200 });
 }
 
 export const POST = withPrivilege(

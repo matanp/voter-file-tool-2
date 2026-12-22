@@ -13,7 +13,6 @@ import {
   withPrivilege,
   type SessionWithUser,
 } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
 import { findReportFile } from "~/lib/reportsHub";
 import {
   getPresignedReadUrl,
@@ -51,36 +50,23 @@ async function getReportFileHandler(
   }
   const { id: reportId } = await params;
 
-  const validation = validateRequest(
-    {
-      disposition: req.nextUrl.searchParams.get("disposition") ?? undefined,
-    },
-    reportFileQuerySchema,
-  );
-  if (!validation.success) return validation.response;
-  const { disposition } = validation.data;
+  const { disposition } = reportFileQuerySchema.parse({
+    disposition: req.nextUrl.searchParams.get("disposition") ?? undefined,
+  });
 
-  try {
-    const file = await findReportFile(session.user.id, reportId);
-    if (!file) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-    const url = await getPresignedReadUrl(
-      file.key,
-      ON_DEMAND_READ_URL_TTL_SECONDS,
-      {
-        contentDisposition: contentDisposition(disposition, file.fileName),
-        ...(file.contentType ? { contentType: file.contentType } : {}),
-      },
-    );
-    return NextResponse.redirect(url, { status: 302 });
-  } catch (error) {
-    console.error(`Error serving the file of report ${reportId}:`, error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
+  const file = await findReportFile(session.user.id, reportId);
+  if (!file) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+  const url = await getPresignedReadUrl(
+    file.key,
+    ON_DEMAND_READ_URL_TTL_SECONDS,
+    {
+      contentDisposition: contentDisposition(disposition, file.fileName),
+      ...(file.contentType ? { contentType: file.contentType } : {}),
+    },
+  );
+  return NextResponse.redirect(url, { status: 302 });
 }
 
 export const GET = withPrivilege("Authenticated", getReportFileHandler);

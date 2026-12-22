@@ -169,7 +169,7 @@ describe("POST /api/admin/officeNames/bulk", () => {
     expect(prismaMock.auditLog.create).not.toHaveBeenCalled();
   });
 
-  it("rejects more than MAX_BULK_ROWS names with 400", async () => {
+  it("rejects more than MAX_BULK_ROWS names with 422", async () => {
     asAdmin();
     const names = Array.from(
       { length: MAX_BULK_ROWS + 1 },
@@ -178,18 +178,23 @@ describe("POST /api/admin/officeNames/bulk", () => {
 
     const response = await POST(createMockRequest({ names }));
 
-    expect(response.status).toBe(400);
-    const json = await parseJsonResponse<ErrorResponseBody>(response);
-    expect(json.error).toBe("Invalid input");
+    expect(response.status).toBe(422);
+    const json = await parseJsonResponse<
+      ErrorResponseBody & { fieldErrors?: Record<string, string[]> }
+    >(response);
+    expect(json.error).toBe("Invalid request data");
+    expect(json.fieldErrors?.names).toEqual([
+      `At most ${MAX_BULK_ROWS} names per request`,
+    ]);
     expect(officeNameMock().createManyAndReturn).not.toHaveBeenCalled();
   });
 
-  it("rejects a blank name with 400", async () => {
+  it("rejects a blank name with 422", async () => {
     asAdmin();
 
     const response = await POST(createMockRequest({ names: ["Mayor", "   "] }));
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(422);
     expect(officeNameMock().createManyAndReturn).not.toHaveBeenCalled();
   });
 
@@ -220,5 +225,7 @@ describe("POST /api/admin/officeNames/bulk", () => {
     const response = await POST(createMockRequest({ names: ["Mayor"] }));
 
     expect(response.status).toBe(500);
+    const json = await parseJsonResponse<ErrorResponseBody>(response);
+    expect(json.error).toBe("Internal server error");
   });
 });

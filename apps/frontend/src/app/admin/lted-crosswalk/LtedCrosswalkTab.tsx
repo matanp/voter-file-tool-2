@@ -47,6 +47,7 @@ import { IMPORT_TIMEOUT_MS, XlsxUploadCard } from "~/components/admin/XlsxUpload
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { useApiQuery } from "~/hooks/useApiQuery";
+import { readableErrorMessage } from "~/lib/apiError";
 
 type LtedDistrictCrosswalk = {
   id: string;
@@ -153,7 +154,7 @@ export const LtedCrosswalkTab = () => {
       onError: (error) => {
         toast({
           title: "Couldn't save the crosswalk entry",
-          description: error.message,
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },
@@ -172,7 +173,7 @@ export const LtedCrosswalkTab = () => {
       onError: (error) => {
         toast({
           title: "Couldn't delete the crosswalk entry",
-          description: error.message,
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },

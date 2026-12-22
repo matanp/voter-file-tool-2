@@ -82,7 +82,7 @@ describe("GET /api/reports/formOptions", () => {
     await expectErrorResponse(
       await GET(request()),
       500,
-      "Internal Server Error",
+      "Internal server error",
     );
   });
 });

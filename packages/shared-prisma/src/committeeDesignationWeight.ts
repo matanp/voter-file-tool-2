@@ -68,8 +68,22 @@ function normalizeMembershipType(
 }
 
 /**
+ * Stored data breaks an invariant the schema can't enforce, such as two active
+ * memberships on one seat. Routes answer it with a 409 and report it to Sentry.
+ */
+export class DataIntegrityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DataIntegrityError';
+    // The package compiles to ES5, where extending Error loses the prototype
+    // and `instanceof` fails without this.
+    Object.setPrototypeOf(this, DataIntegrityError.prototype);
+  }
+}
+
+/**
  * Indexes active memberships by seat number, throwing a deterministic
- * "Data integrity error" when two active memberships claim the same seat.
+ * DataIntegrityError when two active memberships claim the same seat.
  * Shared so no caller rebuilds (and risks diverging) this mapping or its
  * integrity check. Members with a null seatNumber (unassigned) are skipped.
  */
@@ -85,7 +99,7 @@ export function indexActiveMembershipsBySeat<
           ? ` for committee ${String(context.committeeListId)}`
           : '';
       const forTerm = context.termId != null ? ` term ${context.termId}` : '';
-      throw new Error(
+      throw new DataIntegrityError(
         `Data integrity error: duplicate active memberships on seat ${String(
           m.seatNumber,
         )}${forCommittee}${forTerm}`,

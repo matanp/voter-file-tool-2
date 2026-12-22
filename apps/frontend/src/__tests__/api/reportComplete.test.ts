@@ -3,6 +3,7 @@ import { POST } from "~/app/api/reportComplete/route";
 import { reportCompleteVerifier } from "~/app/api/reportComplete/reportCompleteVerifier";
 import { createWebhookSignature } from "~/lib/webhookUtils";
 import type { NextRequest } from "next/server";
+import * as Sentry from "@sentry/nextjs";
 import { prismaMock } from "../utils/mocks";
 import { selectedRow } from "../utils/testUtils";
 
@@ -23,12 +24,14 @@ jest.mock("ably", () => ({
 
 const TEST_SECRET = "test-webhook-secret";
 
-/** Creates a minimal request-like object for testing the verifier (text + headers.get). */
+/** Creates a minimal request-like object for testing the verifier (text, headers.get) and the route label (method, url). */
 function createVerifierRequest(
   rawBody: string,
   signature: string | null,
 ): NextRequest {
   return {
+    method: "POST",
+    url: "http://localhost/api/reportComplete",
     text: () => Promise.resolve(rawBody),
     headers: {
       get: (name: string) =>
@@ -157,6 +160,46 @@ describe("POST /api/reportComplete", () => {
     );
     expect(prismaMock.report.update.mock.invocationCallOrder[0]).toBeLessThan(
       mockPublish.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("answers a payload that fails the schema with a 422 and saves nothing", async () => {
+    const res = await POST(signedRequest({ success: true }));
+
+    expect(res.status).toBe(422);
+    await expect(res.json()).resolves.toEqual({
+      error: "Invalid request data",
+      details: [expect.objectContaining({ path: ["jobId"] })],
+    });
+    expect(prismaMock.report.update).not.toHaveBeenCalled();
+  });
+
+  it("logs, reports and returns which metadata field was wrong", async () => {
+    jest.mocked(Sentry.captureException).mockClear();
+    const res = await POST(
+      signedRequest({
+        success: true,
+        jobId: JOB_ID,
+        metadata: {
+          recordsProcessed: "3",
+          recordsCreated: 1,
+          recordsUpdated: 2,
+          dropdownsUpdated: false,
+        },
+      }),
+    );
+
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(await res.json())).toContain(
+      '"path":["metadata","recordsProcessed"]',
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "Report callback failed validation:",
+      expect.objectContaining({ name: "ZodError" }),
+    );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "ZodError" }),
+      { tags: { route: "POST /api/reportComplete" } },
     );
   });
 

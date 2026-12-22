@@ -23,6 +23,7 @@ import {
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import type { MeetingSummary } from "./MeetingsManagement";
+import { readableErrorMessage } from "~/lib/apiError";
 
 interface CreateMeetingDialogProps {
   open: boolean;
@@ -78,7 +79,7 @@ export function CreateMeetingDialog({
     onError: (err: Error) => {
       toast({
         title: "Couldn't create the meeting",
-        description: err.message,
+        description: readableErrorMessage(err),
         variant: "destructive",
       });
     },

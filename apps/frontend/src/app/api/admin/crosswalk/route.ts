@@ -7,7 +7,7 @@
 import { PrivilegeLevel } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "~/lib/prisma";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import { withPrivilege, type SessionWithUser } from "~/app/api/lib/withPrivilege";
 import {
   crosswalkUpsertSchema,
@@ -15,17 +15,7 @@ import {
 } from "~/lib/validations/crosswalk";
 
 async function postHandler(req: NextRequest, _session: SessionWithUser) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const validation = validateRequest(body, crosswalkUpsertSchema);
-  if (!validation.success) return validation.response;
-
-  const data = validation.data;
+  const data = await readJson(req, crosswalkUpsertSchema);
   const cityTown = data.cityTown.trim().toUpperCase();
 
   const record = await prisma.ltedDistrictCrosswalk.upsert({

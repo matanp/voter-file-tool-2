@@ -7,10 +7,9 @@ import { z } from 'zod';
 export const fieldErrorsSchema = z.record(z.string().array());
 export type FieldErrors = z.infer<typeof fieldErrorsSchema>;
 
-/** The 422 body `validateRequest` sends when a request fails its schema. */
+/** The 422 body a route sends when a request fails its schema. */
 export const validationErrorResponseSchema = z
   .object({
-    success: z.literal(false),
     error: z.string(),
     fieldErrors: fieldErrorsSchema.optional(),
   })
