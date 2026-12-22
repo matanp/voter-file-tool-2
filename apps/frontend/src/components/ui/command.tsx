@@ -11,9 +11,16 @@ import { Dialog, DialogContent } from "~/components/ui/dialog";
 const Command = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive>
->(({ className, ...props }, ref) => (
+>(({ className, onKeyDown, ...props }, ref) => (
   <CommandPrimitive
     ref={ref}
+    onKeyDown={(event) => {
+      onKeyDown?.(event);
+      // Ctrl/Cmd+Enter is a page shortcut (Search). cmdk would also pick the highlighted item.
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+      }
+    }}
     className={cn(
       "flex h-full w-full flex-col overflow-hidden rounded-md bg-white text-slate-950 dark:bg-slate-950 dark:text-slate-50",
       className,

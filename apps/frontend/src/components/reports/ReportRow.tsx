@@ -86,6 +86,13 @@ function RowGlyph({
   return <FileText className="h-4 w-4 text-muted-foreground" aria-hidden />;
 }
 
+/** Why a lost report failed and what to do. An import may have saved some rows. */
+function lostReportMessage(type: ReportType): string {
+  return type === ReportType.VoterImport
+    ? "This import didn't finish, and part of the file may already be saved. Please import the file again."
+    : "This report didn't finish. Please try again.";
+}
+
 export type RowHandlers = {
   /** Turns the row's title into an input holding `value`. */
   onRenameStart: (report: HubReport, value: string) => void;
@@ -275,101 +282,108 @@ export function ReportRow({
         />
       ) : (
         <>
-          <div className="min-w-0 flex-1 md:flex md:items-center md:gap-4">
-            <div className="flex min-w-0 items-center gap-2 md:flex-1">
-              {canOpenFile ? (
-                <a
-                  {...fileLink}
-                  title={fullTitle}
-                  className="truncate text-sm font-medium underline-offset-2 hover:underline"
-                >
-                  {title}
-                </a>
-              ) : (
-                <p className="truncate text-sm font-medium" title={fullTitle}>
-                  {title}
-                </p>
-              )}
-              {showType && (
-                <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">
-                  {typeLabel}
-                </span>
-              )}
-              {report.public && (
-                <StatusBadge tone="neutral">Public</StatusBadge>
-              )}
-              {report.author && (
-                <span className="hidden truncate text-xs text-muted-foreground md:inline">
-                  by {report.author}
-                </span>
-              )}
-              {canRename(report) && (
-                // A shortcut for the mouse; keyboard and touch have the menu. Only where
-                // there is hover, or a tablet could tap it while it's invisible.
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-hidden
-                  title="Rename"
-                  onClick={() =>
-                    handlers.onRenameStart(report, renameStartValue(report))
-                  }
-                  className="hidden shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-slate-200 hover:text-foreground group-hover:opacity-100 [@media(hover:hover)]:md:block"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-            {/* Fixed height so badge rows match plain ones; on phones the type or author goes last, where it can truncate. */}
-            <div className="mt-0.5 flex h-5 min-w-0 items-center gap-x-2 text-xs text-muted-foreground md:mt-0 md:h-auto md:shrink-0">
-              {report.status === "COMPLETED" ? (
-                isImport ? (
-                  report.importStats && (
-                    <>
-                      <span
-                        className={cn(
-                          "shrink-0 tabular-nums",
-                          // Phones have room for one of the count and the badge.
-                          noVotersUpdated && "max-md:hidden",
-                        )}
-                        title={`${report.importStats.recordsCreated.toLocaleString()} created, ${report.importStats.recordsUpdated.toLocaleString()} updated`}
-                      >
-                        {report.importStats.recordsProcessed.toLocaleString()}{" "}
-                        records
-                      </span>
-                      {noVotersUpdated && (
-                        <StatusBadge
-                          tone="warning"
-                          title="The file has voters who were already saved, and none of them were updated. Check the import's year and entry number."
-                        >
-                          No voters updated
-                        </StatusBadge>
-                      )}
-                    </>
-                  )
+          <div className="min-w-0 flex-1">
+            <div className="md:flex md:items-center md:gap-4">
+              <div className="flex min-w-0 items-center gap-2 md:flex-1">
+                {canOpenFile ? (
+                  <a
+                    {...fileLink}
+                    title={fullTitle}
+                    className="truncate text-sm font-medium underline-offset-2 hover:underline"
+                  >
+                    {title}
+                  </a>
                 ) : (
-                  report.fileType && (
-                    <span className="shrink-0 md:w-9">{report.fileType}</span>
+                  <p className="truncate text-sm font-medium" title={fullTitle}>
+                    {title}
+                  </p>
+                )}
+                {showType && (
+                  <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">
+                    {typeLabel}
+                  </span>
+                )}
+                {report.public && (
+                  <StatusBadge tone="neutral">Public</StatusBadge>
+                )}
+                {report.author && (
+                  <span className="hidden truncate text-xs text-muted-foreground md:inline">
+                    by {report.author}
+                  </span>
+                )}
+                {canRename(report) && (
+                  // A shortcut for the mouse; keyboard and touch have the menu. Only where
+                  // there is hover, or a tablet could tap it while it's invisible.
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-hidden
+                    title="Rename"
+                    onClick={() =>
+                      handlers.onRenameStart(report, renameStartValue(report))
+                    }
+                    className="hidden shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-slate-200 hover:text-foreground group-hover:opacity-100 [@media(hover:hover)]:md:block"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              {/* Fixed height so badge rows match plain ones; on phones the type or author goes last, where it can truncate. */}
+              <div className="mt-0.5 flex h-5 min-w-0 items-center gap-x-2 text-xs text-muted-foreground md:mt-0 md:h-auto md:shrink-0">
+                {report.status === "COMPLETED" ? (
+                  isImport ? (
+                    report.importStats && (
+                      <>
+                        <span
+                          className={cn(
+                            "shrink-0 tabular-nums",
+                            // Phones have room for one of the count and the badge.
+                            noVotersUpdated && "max-md:hidden",
+                          )}
+                          title={`${report.importStats.recordsCreated.toLocaleString()} created, ${report.importStats.recordsUpdated.toLocaleString()} updated`}
+                        >
+                          {report.importStats.recordsProcessed.toLocaleString()}{" "}
+                          records
+                        </span>
+                        {noVotersUpdated && (
+                          <StatusBadge
+                            tone="warning"
+                            title="The file has voters who were already saved, and none of them were updated. Check the import's year and entry number."
+                          >
+                            No voters updated
+                          </StatusBadge>
+                        )}
+                      </>
+                    )
+                  ) : (
+                    report.fileType && (
+                      <span className="shrink-0 md:w-9">{report.fileType}</span>
+                    )
                   )
-                )
-              ) : report.status === "FAILED" ? (
-                <StatusBadge tone="danger">Failed</StatusBadge>
-              ) : (
-                <StatusBadge tone="info">Generating…</StatusBadge>
-              )}
-              {/* "Today" depends on the clock: filled in after hydration, the column keeps its width meanwhile. */}
-              <span className="shrink-0 whitespace-nowrap tabular-nums md:w-36 md:text-right">
-                {hasMounted
-                  ? formatRecentInstant(report.requestedAt, new Date())
-                  : null}
-              </span>
-              {/* Phones have room for one of type and author; who made it matters more. */}
-              {(report.author ?? showType) && (
-                <span className="truncate md:hidden">
-                  {report.author ? `by ${report.author}` : typeLabel}
+                ) : report.status === "FAILED" ? (
+                  <StatusBadge tone="danger">Failed</StatusBadge>
+                ) : (
+                  <StatusBadge tone="info">Generating…</StatusBadge>
+                )}
+                {/* "Today" depends on the clock: filled in after hydration, the column keeps its width meanwhile. */}
+                <span className="shrink-0 whitespace-nowrap tabular-nums md:w-36 md:text-right">
+                  {hasMounted
+                    ? formatRecentInstant(report.requestedAt, new Date())
+                    : null}
                 </span>
-              )}
+                {/* Phones have room for one of type and author; who made it matters more. */}
+                {(report.author ?? showType) && (
+                  <span className="truncate md:hidden">
+                    {report.author ? `by ${report.author}` : typeLabel}
+                  </span>
+                )}
+              </div>
             </div>
+            {report.lost && (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {lostReportMessage(report.reportType)}
+              </p>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {canOpenFile ? (

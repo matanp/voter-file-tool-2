@@ -8,6 +8,20 @@ Before running or adding simulated user tests (`user-stories/`, the `ux-persona`
 
 When you ship a performance fix, add its before-and-after numbers to `.scratch/performance-history/README.md`. Take the "before" ahead of the merge.
 
+## Code comments
+
+Leave most code uncommented. A comment earns its place by telling the reader what the code can't: a rule, an invariant, an outside quirk, a measured reason, or what a plausible edit would break.
+
+- **Reason in words, inline.** A path to a tracked file may follow it. Ticket, plan, decision, PR and bare SRS numbers belong in the PR or commit message; `.scratch` is private, so they lead readers of this public repo nowhere.
+- **Once, where it applies.** Repeat a rule only where someone could break it without seeing the first place.
+- **Docs on functions, fields and types** state a unit, format, null meaning, limit or consequence that the name and type don't show. Otherwise leave the doc out, `@param` and `@returns` included.
+- **Present tense.** Describe what the code does today; history lives in git.
+- **Check the claim.** "Atomic", "idempotent", "only", "always" and "never" must hold with two concurrent callers and at every call site.
+- **Unknown reason:** ask the user or say so in the PR. Write only reasons you can source.
+- **Suppressions and surprising casts** carry a short reason. A `TODO` says what is wrong and when it matters.
+
+When you change code, update or delete the comments that describe it. Leave the comments as they are in applied migrations (Prisma checksums them), and in `main.tf`'s `user_data` block and the files templated into it (a change there can replace the production report server).
+
 ## Browser QA on deployed sites
 
 When driving a browser against production or a Vercel preview, open every new tab's first URL with `?qa_agent=1` (e.g. `https://opensourcepolitics.online/?qa_agent=1`). The flag tags that tab's PostHog events so the project's test-account filter drops them from analytics. It sticks to the tab across navigations, so you don't need it on every URL, only the first one in each new tab.

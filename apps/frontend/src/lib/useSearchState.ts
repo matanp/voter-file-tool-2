@@ -5,14 +5,8 @@ import type {
   SearchFieldValue,
 } from "~/types/searchFields";
 import type { SearchQueryField } from "@voter-file-tool/shared-validators";
-import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
 import { SearchFieldProcessor } from "./searchFieldProcessor";
-import {
-  addIdsIfMissing,
-  filterMeaningfulRows,
-  isSearchableRow,
-  EMPTY_FIELD,
-} from "./searchHelpers";
+import { filterMeaningfulRows, isSearchableRow } from "./searchHelpers";
 import { useAnnouncementHandlers } from "./searchEventHandlers";
 import {
   isBaseSearchField,
@@ -163,23 +157,10 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
   );
 
   /**
-   * Adds `row` (usually an empty one, about to be filled in) after the rows that would be
-   * searched. Rows that wouldn't be searched are dropped first, so their fields are free to pick.
+   * Adds a row, after the others.
    */
-  const addRowReplacingEmpty = useCallback((row: SearchField) => {
-    setSearchRows((prev) => [...prev.filter(isSearchableRow), row]);
-  }, []);
-
-  /**
-   * Drops the rows that wouldn't be searched (no field picked, or no value), except `keepId`'s.
-   */
-  const dropEmptyRows = useCallback((keepId?: string) => {
-    setSearchRows((prev) => {
-      const kept = prev.filter(
-        (row) => isSearchableRow(row) || (keepId && row.id === keepId),
-      );
-      return kept.length === prev.length ? prev : kept;
-    });
+  const addSearchRow = useCallback((row: SearchField) => {
+    setSearchRows((prev) => [...prev, row]);
   }, []);
 
   /**
@@ -190,7 +171,7 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
       setSearchRows((prev) => {
         if (prev.length === 1) {
           announcementHandlers.announceCriteriaCleared();
-          return [addIdsIfMissing(EMPTY_FIELD)];
+          return [];
         }
 
         const updatedRows = [...prev];
@@ -200,34 +181,6 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
       });
     },
     [announcementHandlers],
-  );
-
-  /**
-   * Changes the field type for a specific search row.
-   */
-  const changeField = useCallback(
-    (index: number, fieldName: (typeof SEARCH_FIELDS)[number]["name"]) => {
-      setSearchRows((prev) => {
-        const updatedRows = [...prev];
-        const template = SEARCH_FIELDS.find((f) => f.name === fieldName);
-
-        if (template) {
-          // Use structuredClone if available, fallback to JSON for compatibility
-          const newField =
-            typeof structuredClone === "function"
-              ? structuredClone(template)
-              : (JSON.parse(JSON.stringify(template)) as SearchField);
-
-          updatedRows[index] = addIdsIfMissing(
-            newField,
-            updatedRows[index]?.id,
-          );
-        }
-
-        return updatedRows;
-      });
-    },
-    [],
   );
 
   /**
@@ -270,11 +223,11 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
   );
 
   /**
-   * Submits the search by filtering meaningful rows.
+   * The rows a search uses: the filled ones, without their blank sub-fields.
    */
   const submitSearch = useCallback(
     (rows: SearchField[] = searchRows) => {
-      return filterMeaningfulRows(rows);
+      return filterMeaningfulRows(rows.filter(isSearchableRow));
     },
     [searchRows],
   );
@@ -283,7 +236,7 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
    * Clears all search criteria.
    */
   const clearSearch = useCallback(() => {
-    setSearchRows([addIdsIfMissing(EMPTY_FIELD)]);
+    setSearchRows([]);
     announcementHandlers.announceCriteriaCleared();
   }, [announcementHandlers]);
 
@@ -301,10 +254,8 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
 
     // Actions
     updateSearchRow,
-    addRowReplacingEmpty,
-    dropEmptyRows,
+    addSearchRow,
     removeSearchRow,
-    changeField,
     changeValue,
     submitSearch,
     clearSearch,

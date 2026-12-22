@@ -3,16 +3,6 @@ import type { SearchQueryField } from "@voter-file-tool/shared-validators";
 import {
   searchableFieldEnum,
   convertPrismaVoterRecordToAPI,
-  isNumberFieldName,
-  isDateFieldName,
-  isStringFieldName,
-  isComputedBooleanFieldName,
-} from "@voter-file-tool/shared-validators";
-import type {
-  NUMBER_FIELDS,
-  COMPUTED_BOOLEAN_FIELDS,
-  DATE_FIELDS,
-  STRING_FIELDS,
 } from "@voter-file-tool/shared-validators";
 import {
   fetchFilteredDataSchema,
@@ -616,97 +606,6 @@ type PrismaFindManyArgs = {
 // Search query builders
 export const createEmptySearchQuery = (): SearchQueryField[] => {
   return [];
-};
-
-// Use shared type guard functions to determine field types from discriminated union
-
-const createNumberField = (
-  field: (typeof NUMBER_FIELDS)[number],
-  values: Array<number | null>,
-): Extract<SearchQueryField, { field: (typeof NUMBER_FIELDS)[number] }> => ({
-  field,
-  values,
-});
-
-const createComputedBooleanField = (
-  field: (typeof COMPUTED_BOOLEAN_FIELDS)[number],
-  value: true | null,
-): Extract<
-  SearchQueryField,
-  { field: (typeof COMPUTED_BOOLEAN_FIELDS)[number] }
-> => ({
-  field,
-  value,
-});
-
-const createDateField = (
-  field: (typeof DATE_FIELDS)[number],
-  values: Array<string | null>,
-): Extract<SearchQueryField, { field: (typeof DATE_FIELDS)[number] }> => ({
-  field,
-  values,
-});
-
-const createStringField = (
-  field: (typeof STRING_FIELDS)[number],
-  values: Array<string | null>,
-): Extract<SearchQueryField, { field: (typeof STRING_FIELDS)[number] }> => ({
-  field,
-  values,
-});
-
-export const createSearchQuery = (
-  fields: Array<{
-    field: keyof typeof searchableFieldEnum.enum;
-    value: string | number | true | null | Array<string | number | null>;
-  }>,
-): SearchQueryField[] => {
-  return fields.map(({ field, value }) => {
-    const fieldEnum = searchableFieldEnum.enum[field];
-
-    // Use type guards to determine field type and create appropriate structure
-    if (isNumberFieldName(field)) {
-      const values = Array.isArray(value) ? value : [value];
-      if (values.some((entry) => entry !== null && typeof entry !== "number")) {
-        throw new Error(`Expected number or null for field ${field}`);
-      }
-      return createNumberField(
-        fieldEnum as (typeof NUMBER_FIELDS)[number],
-        values as Array<number | null>,
-      );
-    } else if (isComputedBooleanFieldName(field)) {
-      // Type-safe: we know field is a computed boolean field and value should be boolean | null
-      if (typeof value !== "boolean" && value !== null) {
-        throw new Error(
-          `Expected boolean or null for field ${field}, got ${typeof value}`,
-        );
-      }
-      return createComputedBooleanField(
-        fieldEnum as (typeof COMPUTED_BOOLEAN_FIELDS)[number],
-        value,
-      );
-    } else if (isDateFieldName(field)) {
-      const values = Array.isArray(value) ? value : [value];
-      if (values.some((entry) => entry !== null && typeof entry !== "string")) {
-        throw new Error(`Expected ISO date string or null for field ${field}`);
-      }
-      return createDateField(
-        fieldEnum as (typeof DATE_FIELDS)[number],
-        values as Array<string | null>,
-      );
-    } else if (isStringFieldName(field)) {
-      const values = Array.isArray(value) ? value : [value];
-      if (values.some((entry) => entry !== null && typeof entry !== "string")) {
-        throw new Error(`Expected string or null for field ${field}`);
-      }
-      return createStringField(
-        fieldEnum as (typeof STRING_FIELDS)[number],
-        values as Array<string | null>,
-      );
-    } else {
-      throw new Error(`Unknown field type: ${String(field)}`);
-    }
-  });
 };
 
 // Type-safe request data builders

@@ -1,5 +1,6 @@
 import { JobStatus, ReportType, type Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma";
+import { failLostReports, isLostReport } from "~/lib/lostReports";
 import { formatReportType } from "~/components/reports/reportUtils";
 import {
   isVoterImportMetadata,
@@ -36,6 +37,8 @@ export type HubReport = {
   author: string | null;
   requestedAt: string;
   importStats: VoterImportMetadata | null;
+  /** Failed because its job was lost, not because the job reported an error. */
+  lost: boolean;
 };
 
 export type ReportsHubData = {
@@ -79,14 +82,20 @@ export type ReportJobsStatus = {
   failed: number;
 };
 
-/**
- * The user's job status, without loading any rows or files. Both the list
- * (`loadReportsHub`) and the poll (GET /api/reports/status) use this one
- * function, so their signatures can't disagree.
- */
+/** The user's job status for the poll (GET /api/reports/status). */
 export async function loadReportJobsStatus(
   userId: string,
 ): Promise<ReportJobsStatus> {
+  await failLostReports(userId);
+  return readReportJobsStatus(userId);
+}
+
+/**
+ * The user's job status, without loading any rows or files. Both the list
+ * (`loadReportsHub`) and the poll (`loadReportJobsStatus`) use this one
+ * function, after `failLostReports`, so their signatures can't disagree.
+ */
+async function readReportJobsStatus(userId: string): Promise<ReportJobsStatus> {
   const [runningRows, failed] = await Promise.all([
     prisma.report.findMany({
       where: { generatedById: userId, deleted: false, status: { in: RUNNING } },
@@ -227,6 +236,7 @@ function toHubReport(report: ReportWithAuthor, userId: string): HubReport {
     importStats: isVoterImportMetadata(report.metadata, report.ReportType)
       ? report.metadata
       : null,
+    lost: isLostReport(report),
   };
 }
 
@@ -248,6 +258,9 @@ export async function loadReportsHub(
     pageSize = REPORTS_HUB_PAGE_SIZE,
   }: { filter: ReportsHubFilter; page: number; pageSize?: number },
 ): Promise<ReportsHubData> {
+  // First, so the counts and rows below all see the same statuses.
+  await failLostReports(userId);
+
   const where = listWhere(filter, userId);
 
   const mineWhere = { generatedById: userId, deleted: false };
@@ -267,7 +280,7 @@ export async function loadReportsHub(
       },
     }),
     prisma.report.count({ where }),
-    loadReportJobsStatus(userId),
+    readReportJobsStatus(userId),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(reportCount / pageSize));
