@@ -243,6 +243,9 @@ importers:
       '@prisma/client':
         specifier: ^5.15.0
         version: 5.15.0(prisma@5.15.0)
+      '@sentry/node':
+        specifier: ^8
+        version: 8.55.0
       '@voter-file-tool/shared-prisma':
         specifier: workspace:^
         version: link:../../packages/shared-prisma
