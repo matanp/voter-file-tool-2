@@ -69,6 +69,7 @@ const MEMBER: RecordSearchResult = {
     cityTown: "GREECE",
     legDistrict: 1,
     electionDistrict: 8,
+    openSeats: 1,
   },
 };
 const SPOKEN =

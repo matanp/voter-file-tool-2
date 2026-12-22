@@ -12,6 +12,9 @@
  * role's primary action (**Add member** / **Submit candidate**). A replacement
  * shows the Exit Report instructions before it is sent.
  *
+ * When the action names its `candidate` (opened from a voter's details), there is
+ * no step 1: the flow starts at Review, and Cancel takes Back's place there.
+ *
  * Eligibility is server-decided throughout: the preflight shows what the
  * server would say, and the mutation endpoint has the final word (its hard
  * stops come back into the confirm step, and the drawer stays open).
@@ -175,10 +178,12 @@ export function AddMemberFlow({
   onSuccess,
 }: AddMemberFlowProps) {
   const id = useId();
-  const [step, setStep] = useState<Step>("find");
+  const fixedCandidate =
+    action.kind === "add-member" ? (action.candidate ?? null) : null;
+  const [step, setStep] = useState<Step>(fixedCandidate ? "review" : "find");
   const [moved, setMoved] = useState(false);
   const [search, setSearch] = useState<CandidateSearchState>(EMPTY_CANDIDATE_SEARCH);
-  const [candidate, setCandidate] = useState<CandidateRecord | null>(null);
+  const [candidate, setCandidate] = useState<CandidateRecord | null>(fixedCandidate);
   const [override, setOverride] = useState(false);
   const [details, setDetails] = useState<Details>(EMPTY_DETAILS);
   const detailErrors = useFieldErrors(DETAIL_FIELDS);
@@ -198,7 +203,9 @@ export function AddMemberFlow({
   const isReplace = action.kind === "replace-member";
   const steps: Step[] = isReplace
     ? ["find", "review", "details", "exit", "confirm"]
-    : ["find", "review", "details", "confirm"];
+    : fixedCandidate
+      ? ["review", "details", "confirm"]
+      : ["find", "review", "details", "confirm"];
   // A pending report on the member being replaced: the replacement pairs with
   // it instead of filing a second one.
   const existingReport = isReplace
@@ -357,7 +364,10 @@ export function AddMemberFlow({
     const pendingSince = pendingSubmittedAt.get(candidate.VRCNUM);
     // Submitting a pending voter again would only be refused.
     const blockedAsPending = pendingSince !== undefined && !isAdd;
+    // Step 1 never offers a member; a candidate chosen elsewhere may be one by now.
+    const alreadyMember = existingMemberIds.has(candidate.VRCNUM);
     const canContinue =
+      !alreadyMember &&
       !blockedAsPending &&
       eligibility.status === "ready" &&
       (hardStops.length === 0 || overriding);
@@ -369,6 +379,14 @@ export function AddMemberFlow({
             {[`ID ${candidate.VRCNUM}`, candidateAddress(candidate)].filter(Boolean).join(" · ")}
           </p>
         </div>
+        {alreadyMember && (
+          <Alert variant="destructive">
+            <AlertTitle>Already on this committee</AlertTitle>
+            <AlertDescription>
+              {candidateName} is already a member of this committee.
+            </AlertDescription>
+          </Alert>
+        )}
         {pendingSince !== undefined && (
           <Alert variant={isAdd ? "warning" : "destructive"}>
             <AlertTitle>Already pending</AlertTitle>
@@ -410,8 +428,12 @@ export function AddMemberFlow({
     );
     footer = (
       <>
-        <Button type="button" variant="outline" onClick={() => goToStep("find")}>
-          Back
+        <Button
+          type="button"
+          variant="outline"
+          onClick={fixedCandidate ? onCancel : () => goToStep("find")}
+        >
+          {fixedCandidate ? "Cancel" : "Back"}
         </Button>
         <Button type="button" disabled={!canContinue} onClick={() => goToStep("details")}>
           Continue
