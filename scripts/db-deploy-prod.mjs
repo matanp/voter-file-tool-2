@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FRONTEND = join(ROOT, "apps", "frontend");
 const PRISMA = join(FRONTEND, "node_modules", ".bin", "prisma");
+// Explicit, because Prisma prefers a stray apps/frontend/schema.prisma and the migrations folder beside it.
+const SCHEMA_ARGS = ["--schema", "prisma/schema.prisma"];
 const MIGRATIONS = "apps/frontend/prisma/migrations/";
 
 const HOST_ITEM = "vft-prod-db-host";
@@ -131,7 +133,7 @@ function readPendingMigrations(url) {
       END IF;
       RAISE EXCEPTION 'db-deploy-prod:%', json_build_object('failed', failed, 'missing', missing, 'pending', pending);
     END $check$;`;
-  const result = prisma(url, ["db", "execute", "--stdin", "--schema", "prisma/schema.prisma"], { input: sql });
+  const result = prisma(url, ["db", "execute", "--stdin", ...SCHEMA_ARGS], { input: sql });
   const report = result.stderr?.match(/db-deploy-prod:(\{.*\})/);
   if (!report) throw new Stop(`Couldn't read the migration history:\n${result.stderr || result.error}`);
   const { failed, missing, pending } = JSON.parse(report[1]);
@@ -196,7 +198,7 @@ async function main() {
 
   console.log(`\nNeon restore point: ${new Date().toISOString()} (UTC)\n`);
   // Prisma's own connection check puts the URL in a process's arguments for a moment here.
-  if (prisma(url, ["migrate", "deploy"], { stdio: "inherit" }).status !== 0) {
+  if (prisma(url, ["migrate", "deploy", ...SCHEMA_ARGS], { stdio: "inherit" }).status !== 0) {
     throw new Stop('prisma migrate deploy failed. See "If a deploy fails" in docs/LOCAL_DEVELOPMENT.md.');
   }
   const left = readPendingMigrations(url);
