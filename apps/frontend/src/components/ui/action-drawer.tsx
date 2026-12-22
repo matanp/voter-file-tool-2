@@ -69,8 +69,6 @@ export function ActionDrawer({
     >
       <SheetContent
         side="right"
-        // `ToastViewport` looks for this to keep toasts off the drawer's buttons.
-        data-action-drawer=""
         // A form people fill in on phones: 40px controls (at every width) instead of the compact 36px default.
         data-density="comfortable"
         className="flex w-full flex-col gap-0 p-0 sm:max-w-none md:w-[34rem] md:max-w-[34rem]"
