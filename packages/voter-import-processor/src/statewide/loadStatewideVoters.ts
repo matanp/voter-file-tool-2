@@ -58,6 +58,9 @@ export class BadDateValuesError extends Error {
 /** The file has no rows, so loading it would only empty the table. */
 export class EmptyFileError extends Error {}
 
+/** The server is too old for the date check (`pg_input_is_valid`). */
+export class UnsupportedPostgresError extends Error {}
+
 const SNAPSHOT_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -99,6 +102,14 @@ export async function loadStatewideVoters(
     return result;
   };
 
+  // Checked first: otherwise an old server fails only after the whole file is staged.
+  const { rows: versionRows } = await client.query<{ version: number }>(
+    `SELECT current_setting('server_version_num')::int AS version`,
+  );
+  if (versionRows[0].version < 160000) {
+    throw new UnsupportedPostgresError("The statewide load needs Postgres 16 or later");
+  }
+
   const { rows: lockRows } = await client.query<{ locked: boolean }>(
     `SELECT pg_try_advisory_lock($1) AS locked`,
     [LOAD_LOCK_KEY],
@@ -125,6 +136,7 @@ async function loadUnderLock(
 
   await client.query(`DROP TABLE IF EXISTS ${STAGING_TABLE}`);
   await client.query(createStagingTableSql());
+  let stagingDropped = false;
   try {
     const rowsStaged = await timed("copy into staging", async () => {
       await client.query("SET client_encoding = 'LATIN1'");
@@ -158,6 +170,7 @@ async function loadUnderLock(
     log(`rows loaded: ${rowsLoaded}`);
 
     await client.query(`DROP TABLE ${STAGING_TABLE}`);
+    stagingDropped = true;
     // The rows are committed by now; a failed ANALYZE only leaves planner stats stale.
     await timed("analyze", () => client.query(`ANALYZE "StatewideVoter"`)).catch(
       (error: { message?: string }) =>
@@ -165,12 +178,14 @@ async function loadUnderLock(
     );
     return { importId, rowsStaged, rowsLoaded, seconds };
   } finally {
-    await client.query(`DROP TABLE IF EXISTS ${STAGING_TABLE}`).catch(() =>
-      log(
-        `warning: couldn't drop ${STAGING_TABLE}, so it may still hold the whole file; ` +
-          `re-run the load, or run DROP TABLE IF EXISTS ${STAGING_TABLE}`,
-      ),
-    );
+    if (!stagingDropped) {
+      await client.query(`DROP TABLE IF EXISTS ${STAGING_TABLE}`).catch(() =>
+        log(
+          `warning: couldn't drop ${STAGING_TABLE}, so it may still hold the whole file; ` +
+            `re-run the load, or run DROP TABLE IF EXISTS ${STAGING_TABLE}`,
+        ),
+      );
+    }
   }
 }
 
