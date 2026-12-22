@@ -20,6 +20,7 @@ export * from './committeeUtils';
 export * from './searchQueryUtils';
 export * from './searchQueryFieldGuards';
 export * from './searchQueryNormalizers';
+export * from './valueAliases';
 export * from './fileUtils';
 export * from './emailIdentity';
 
