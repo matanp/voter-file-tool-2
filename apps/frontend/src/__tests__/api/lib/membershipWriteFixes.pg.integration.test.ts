@@ -22,6 +22,18 @@ jest.mock("~/auth", () => ({
   }),
 }));
 
+// The remove route imports letter storage, whose module reads R2 env at load. No letter is
+// stored here, so stub it rather than need R2 credentials in CI.
+jest.mock("~/lib/s3Utils", () => ({
+  copyObject: jest.fn(),
+  deleteObject: jest.fn(),
+  getPresignedReadUrl: jest.fn(),
+  getPresignedSizedUploadUrl: jest.fn(),
+  headObject: jest.fn(),
+  readObjectPrefix: jest.fn(),
+  ON_DEMAND_READ_URL_TTL_SECONDS: 300,
+}));
+
 // Voter-file eligibility (party, district, import recency) isn't under test.
 jest.mock("~/lib/eligibility", () => {
   const actual = jest.requireActual<typeof Eligibility>("~/lib/eligibility");
