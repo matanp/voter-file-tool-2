@@ -353,7 +353,7 @@ export function EligibilityFlagsWorkspace({
         <SheetContent
           side="bottom"
           // The inset lets the end of the review scroll clear of an open toast.
-          className="flex max-h-[85dvh] flex-col gap-0 overflow-y-auto rounded-t-lg p-0 max-sm:pb-[var(--toast-inset,0px)]"
+          className="flex max-h-[85dvh] flex-col gap-0 overflow-y-auto rounded-t-lg p-0 pb-[var(--toast-inset,0px)]"
           // The default is the notes box, which opens a phone's keyboard over
           // the reason and the decisions.
           tabIndex={-1}

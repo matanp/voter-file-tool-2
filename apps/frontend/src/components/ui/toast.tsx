@@ -11,8 +11,11 @@ const ToastProvider = ToastPrimitives.Provider
 
 /**
  * Bottom of the screen: full width on phones, so a toast never covers the app bar
- * (the phone's only navigation); bottom-right from `sm` up. The viewport lets taps
- * through (`pointer-events-none`); only the toasts themselves catch them.
+ * (the phone's only navigation); bottom-left from `sm` up. Drawers open on the right with
+ * their buttons at the bottom right, and a toast arriving there takes the click meant for
+ * them. It stays left with no drawer open too: moving back as a drawer closes would put
+ * it under the pointer. The viewport lets taps through (`pointer-events-none`); only the
+ * toasts themselves catch them.
  */
 const ToastViewport = React.forwardRef<
   React.ElementRef<typeof ToastPrimitives.Viewport>,
@@ -21,7 +24,7 @@ const ToastViewport = React.forwardRef<
   <ToastPrimitives.Viewport
     ref={ref}
     className={cn(
-      "pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex max-h-screen flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 sm:left-auto sm:w-full sm:max-w-[400px] sm:p-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]",
+      "pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex max-h-screen flex-col gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 sm:right-auto sm:w-full sm:max-w-[400px] sm:p-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]",
       className
     )}
     {...props}
@@ -30,7 +33,7 @@ const ToastViewport = React.forwardRef<
 ToastViewport.displayName = ToastPrimitives.Viewport.displayName
 
 const toastVariants = cva(
-  "group pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-lg border bg-white p-3 pr-10 text-sm text-foreground shadow-lg transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:slide-in-from-bottom-full",
+  "group pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-lg border bg-white p-3 pr-10 text-sm text-foreground shadow-lg transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full sm:data-[state=closed]:slide-out-to-left-full data-[state=open]:slide-in-from-bottom-full",
   {
     variants: {
       variant: {
@@ -49,11 +52,15 @@ const Toast = React.forwardRef<
   React.ElementRef<typeof ToastPrimitives.Root>,
   React.ComponentPropsWithoutRef<typeof ToastPrimitives.Root> &
     VariantProps<typeof toastVariants>
->(({ className, variant, ...props }, ref) => {
+>(({ className, variant, style, ...props }, ref) => {
   return (
     <ToastPrimitives.Root
       ref={ref}
       className={cn(toastVariants({ variant }), className)}
+      // When a modal opens over a toast already showing, Radix sets inline
+      // `pointer-events: none` on the toast, which beats the class. A click on the
+      // toast would then fall through to the overlay and close the modal.
+      style={{ ...style, pointerEvents: "auto" }}
       {...props}
     />
   )
