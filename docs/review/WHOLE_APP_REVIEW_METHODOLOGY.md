@@ -200,7 +200,7 @@ questions to ask. Same lettering everywhere so parallel reviewers and drafts lin
 
 | Lane | Surfaces |
 | --- | --- |
-| **A** | API route contracts & trust boundaries: `withPrivilege`/`withBackendCheck`/`withPublic`; `validateRequest` + shared Zod vs ad-hoc validation; response envelopes; data scope (owner, jurisdiction, PII); transactions, P2002, audit writes. |
+| **A** | API route contracts & trust boundaries: `withPrivilege`/`withBackendCheck`/`withPublic`; `readJson` + shared Zod vs ad-hoc validation; response envelopes; data scope (owner, jurisdiction, PII); transactions, P2002, audit writes. |
 | **B** | Domain services & business rules: membership request/confirm/reject/remove/replace; eligibility/BOE flagging; seats, roster, designation weight; petitions; report job lifecycle; import normalization. |
 | **C** | Reports & report-server extensibility: UI cards/forms/labels; Zod unions; `scopeReportRegistry`; API route maps; report-server fetch/transform/HTML/XLSX; shared registries. |
 | **D** | Upload/import & discrepancy flows: presigned uploads, import normalization, discrepancy resolution/undo; repeated upload state, validation, submit, toast patterns. |
@@ -349,7 +349,7 @@ added, include it in `find` roots and Appendix B.
 | `apps/frontend/src/auth.ts` | NextAuth, session/privilege callbacks |
 | `apps/frontend/src/app/api/auth/[...nextauth]/route.ts` | Auth route entry |
 | `apps/frontend/src/app/api/lib/withPrivilege.ts` | API trust-boundary wrappers |
-| `apps/frontend/src/app/api/lib/validateRequest.ts` | Shared request-body/query validation |
+| `apps/frontend/src/app/api/lib/routeErrors.ts` | Shared request-body parsing (`readJson`) and error replies |
 | `apps/frontend/src/env.js` | Env validation |
 | `apps/frontend/next.config.ts` | Transpilation, monorepo resolution |
 | `apps/frontend/package.json`, `apps/report-server/package.json` | Workspace deps |

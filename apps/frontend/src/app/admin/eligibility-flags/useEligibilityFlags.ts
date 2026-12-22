@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useToast } from "~/components/ui/use-toast";
+import {
+  fetchApi,
+  parseApiResponse,
+  readableErrorMessage,
+} from "~/lib/apiError";
 import type { EligibilityFlagsResponse } from "./eligibilityFlagModel";
 
 /**
@@ -40,13 +45,12 @@ export function useEligibilityFlags(
     const request = ++latestRequest.current;
     setLoading(true);
     try {
-      const response = await fetch(
+      const response = await fetchApi(
         `/api/admin/eligibility-flags?${filterQuery}&limit=${limit}`,
       );
-      if (!response.ok) {
-        throw new Error(`Failed to fetch flags (${response.status})`);
-      }
-      const data = (await response.json()) as EligibilityFlagsResponse;
+      const data = (await parseApiResponse(
+        response,
+      )) as EligibilityFlagsResponse;
       if (request !== latestRequest.current) return;
       setAnswer({ filterQuery, data });
       setFailed(false);
@@ -55,8 +59,7 @@ export function useEligibilityFlags(
       setFailed(true);
       toast({
         title: "Couldn't load eligibility flags",
-        description:
-          error instanceof Error ? error.message : "Failed to fetch flags",
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     }

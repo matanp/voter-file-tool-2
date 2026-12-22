@@ -49,7 +49,7 @@ Senior full-stack 10x developer: balances speed, clarity, and maintainability.
 ## Architecture
 
 - **Server/Client split**: Server Components fetch from Prisma; Client Components (`"use client"`) receive props and use `useApiMutation` for mutations
-- **API routes**: Always use `withPrivilege(level, handler)` and `validateRequest(req, zodSchema)`; never raw `auth()` or inline Zod
+- **API routes**: Always use `withPrivilege(level, handler)` and `readJson(req, zodSchema)`; never raw `auth()`, `req.json()` or inline Zod. Throw `HttpError` for error replies (`app/api/lib/routeErrors.ts`)
 - **Client API calls**: Use `useApiMutation` hook, not raw `fetch`
 - **Stale closures**: For callbacks/effects, use `useRef` when a dependency has unstable identity (e.g. `toastRef.current = toast`). `useApiMutation.mutate` is now stable; no `mutateRef` needed.
 - **Enums**: Use `PrivilegeLevel.Admin` not `"Admin"`

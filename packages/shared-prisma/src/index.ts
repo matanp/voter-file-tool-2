@@ -56,6 +56,8 @@ export {
   type BoeEligibilityFlaggingRunResult,
 } from './boeEligibilityFlagging';
 
+export { NoActiveTermError } from './noActiveTermError';
+
 export {
   normalizeEligibilityText,
   isPartyMismatch,
@@ -77,6 +79,7 @@ export {
 
 export {
   computeDesignationWeight,
+  DataIntegrityError,
   indexActiveMembershipsBySeat,
   type ComputeDesignationWeightInput,
   type DesignationMembershipInput,

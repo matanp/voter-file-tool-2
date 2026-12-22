@@ -75,7 +75,7 @@ describe("DELETE /api/admin/jurisdictions/[id]", () => {
       routeContext("nonexistent"),
     );
     expect(response.status).toBe(404);
-    const data = await parseJsonResponse<{ success: false; error: string }>(response);
+    const data = await parseJsonResponse<{ error: string }>(response);
     expect(data.error).toContain("not found");
     expect(userJurisdictionMock.delete).not.toHaveBeenCalled();
   });

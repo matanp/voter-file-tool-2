@@ -117,7 +117,7 @@ describe("POST /api/admin/jurisdictions", () => {
     };
     const response = await POST(createMockRequest(body));
     expect(response.status).toBe(400);
-    const data = await parseJsonResponse<{ success: false; error: string }>(response);
+    const data = await parseJsonResponse<{ error: string }>(response);
     expect(data.error).toContain("Leader");
     expect(userJurisdictionMock.create).not.toHaveBeenCalled();
   });
@@ -156,7 +156,7 @@ describe("POST /api/admin/jurisdictions", () => {
     };
     const response = await POST(createMockRequest(body));
     expect(response.status).toBe(400);
-    const data = await parseJsonResponse<{ success: false; error: string }>(response);
+    const data = await parseJsonResponse<{ error: string }>(response);
     expect(data.error).toContain("already assigned");
     expect(userJurisdictionMock.create).not.toHaveBeenCalled();
   });
@@ -170,7 +170,7 @@ describe("POST /api/admin/jurisdictions", () => {
     };
     const response = await POST(createMockRequest(body));
     expect(response.status).toBe(400);
-    const data = await parseJsonResponse<{ success: false; error: string }>(response);
+    const data = await parseJsonResponse<{ error: string }>(response);
     expect(data.error).toContain("already assigned");
     expect(userJurisdictionMock.create).not.toHaveBeenCalled();
   });
@@ -192,7 +192,7 @@ describe("POST /api/admin/jurisdictions", () => {
     };
     const response = await POST(createMockRequest(body));
     expect(response.status).toBe(400);
-    const data = await parseJsonResponse<{ success: false; error: string }>(response);
+    const data = await parseJsonResponse<{ error: string }>(response);
     expect(data.error).toContain("No committee found");
     expect(userJurisdictionMock.create).not.toHaveBeenCalled();
     expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalled();

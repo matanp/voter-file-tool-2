@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from "react";
-
+import * as Sentry from "@sentry/nextjs";
+import { fetchApi, parseApiResponse } from "~/lib/apiError";
 import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 
 export interface ApiMutationOptions<TData = unknown, TPayload = unknown> {
@@ -19,7 +20,11 @@ export interface ApiMutationResult<TData = unknown, TPayload = unknown> {
 
 /**
  * Custom hook for handling API mutations (POST, PUT, PATCH, DELETE)
- * Centralizes common patterns for API calls with loading states and error handling
+ * Centralizes common patterns for API calls with loading states and error handling.
+ * A failed call rejects with an ApiError (non-2xx reply, with the reply's
+ * `body`), a NetworkError or a RequestTimeoutError; show it with
+ * `readableErrorMessage`. An error thrown by `onSuccess` is reported, not
+ * treated as a failed call.
  *
  * @param endpoint - The API endpoint URL
  * @param method - HTTP method (defaults to 'POST')
@@ -65,7 +70,7 @@ export const useApiMutation = <TData = unknown, TPayload = unknown>(
               ? (payload as FormData)
               : JSON.stringify(payload);
 
-        const response = await fetch(url, {
+        const response = await fetchApi(url, {
           method,
           headers,
           body: requestBody,
@@ -74,57 +79,17 @@ export const useApiMutation = <TData = unknown, TPayload = unknown>(
 
         clearTimeout(timeoutId);
 
-        if (!response.ok) {
-          let errorMessage = `Request failed with status ${response.status}`;
-          let errorBody: {
-            error?: string;
-            message?: string;
-            reasons?: string[];
-            reason?: string;
-          } | undefined;
-
-          try {
-            errorBody = (await response.json()) as {
-              error?: string;
-              message?: string;
-              reasons?: string[];
-              reason?: string;
-            };
-            errorMessage =
-              errorBody.error ?? errorBody.message ?? errorMessage;
-          } catch {
-            // If response is not JSON, use the status text
-            errorMessage = response.statusText.trim() || errorMessage;
-          }
-
-          const err = new Error(errorMessage) as Error & {
-            apiErrorBody?: { error?: string; reasons?: string[]; reason?: string };
-          };
-          if (errorBody) {
-            err.apiErrorBody = {
-              error: errorBody.error,
-              reasons: errorBody.reasons,
-              reason: errorBody.reason,
-            };
-          }
-          throw err;
-        }
-
-        let result: TData;
-        const contentType = response.headers.get("content-type");
-        if (contentType?.includes("application/json")) {
-          result = (await response.json()) as TData;
-        } else if (response.status === 204 || !response.body) {
-          // Handle empty responses (e.g., 204 No Content)
-          result = null as TData;
-        } else {
-          throw new Error(
-            "Expected JSON response but received: " + contentType,
-          );
-        }
+        const result = (await parseApiResponse(response)) as TData;
         setData(result);
 
-        optionsRef.current?.onSuccess?.(result, payload);
+        try {
+          optionsRef.current?.onSuccess?.(result, payload);
+        } catch (callbackError) {
+          // The request succeeded, so a bug in the callback must not say it
+          // failed: the person would send it again.
+          Sentry.captureException(callbackError);
+          console.error("onSuccess failed after a successful request", callbackError);
+        }
         return result;
       } catch (err) {
         // Clear timeout in case of error

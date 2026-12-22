@@ -5,6 +5,7 @@ import "@testing-library/jest-dom";
 
 import {
   ListCollapseButton,
+  ListDetailBackButton,
   ListDetailLayout,
 } from "~/components/layout/ListDetailLayout";
 
@@ -93,5 +94,31 @@ describe("ListDetailLayout", () => {
     );
     expect(screen.getByRole("region")).toHaveClass("flex");
     expect(screen.getByRole("region")).not.toHaveClass("hidden");
+  });
+
+  it("switches the hide-list and Back buttons at lg too", () => {
+    render(
+      <ListDetailLayout
+        idPrefix="things"
+        listLabel="Thing list"
+        detailLabel="Thing detail"
+        showDetail={false}
+        splitAt="lg"
+        list={({ collapseButtonProps }) => (
+          <ListCollapseButton splitAt="lg" {...collapseButtonProps} />
+        )}
+        detail={
+          <ListDetailBackButton splitAt="lg" onClick={() => undefined}>
+            Back to things
+          </ListDetailBackButton>
+        }
+      />,
+    );
+    const hide = screen.getByRole("button", { name: "Hide list" });
+    expect(hide).toHaveClass("hidden", "lg:block");
+    expect(hide).not.toHaveClass("md:block");
+    const back = screen.getByRole("button", { name: "Back to things" });
+    expect(back).toHaveClass("lg:hidden");
+    expect(back).not.toHaveClass("md:hidden");
   });
 });

@@ -206,7 +206,7 @@ describe("/api/getCsvUploadUrl", () => {
       await expectErrorResponse(
         response,
         500,
-        "Failed to generate upload URL",
+        "Internal server error",
       );
     });
   });

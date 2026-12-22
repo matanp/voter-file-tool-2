@@ -11,20 +11,12 @@ import { loadScopedReportFormData } from "~/lib/loadScopedReportFormData";
 export const GET = withPrivilege(
   PrivilegeLevel.Leader,
   async (_req: NextRequest, session) => {
-    try {
-      return NextResponse.json(
-        await loadScopedReportFormData({
-          id: session.user.id,
-          privilegeLevel:
-            session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess,
-        }),
-      );
-    } catch (error) {
-      console.error("Error loading report form options:", error);
-      return NextResponse.json(
-        { error: "Internal Server Error" },
-        { status: 500 },
-      );
-    }
+    return NextResponse.json(
+      await loadScopedReportFormData({
+        id: session.user.id,
+        privilegeLevel:
+          session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess,
+      }),
+    );
   },
 );

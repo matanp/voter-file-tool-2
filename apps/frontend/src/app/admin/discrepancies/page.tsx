@@ -11,12 +11,7 @@ const DiscrepanciesPage = async () => {
     return <AdminPageAccessDenied />;
   }
 
-  return (
-    <div className="w-full p-6">
-      <h1 className="primary-header mb-6">Discrepancies</h1>
-      <CommitteeUploadDiscrepancies />
-    </div>
-  );
+  return <CommitteeUploadDiscrepancies />;
 };
 
 export default DiscrepanciesPage;

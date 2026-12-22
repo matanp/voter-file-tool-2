@@ -20,6 +20,7 @@ import { EligibilityWarningsAlert } from "~/app/committees/workspace/tabs/pendin
 import { personName } from "~/app/committees/workspace/tabs/pending/PendingSubmissionItem";
 import type { MembershipRequestWithDetails } from "./page";
 import { REQUESTS_HEADING_ID } from "./requestsHeading";
+import { readableErrorMessage } from "~/lib/apiError";
 
 type RequestRowProps = {
   request: MembershipRequestWithDetails;
@@ -76,7 +77,7 @@ export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
     onError: (error) => {
       toast({
         title: "Couldn't reject the submission",
-        description: error.message || "Something went wrong with your request",
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },

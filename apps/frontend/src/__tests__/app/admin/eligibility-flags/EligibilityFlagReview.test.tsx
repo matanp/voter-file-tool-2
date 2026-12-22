@@ -114,6 +114,27 @@ describe("EligibilityFlagReview", () => {
     );
   });
 
+  it("doesn't show a server error's own text", async () => {
+    const user = userEvent.setup();
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(
+        mockJsonResponse({ error: "Internal server error" }, { status: 500 }),
+      );
+    renderReview(buildFlag());
+
+    await user.click(screen.getByRole("button", { name: "Dismiss flag" }));
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't review the flag",
+          description: "Please try again.",
+        }),
+      ),
+    );
+  });
+
   it("shows who decided a reviewed flag, with their notes and no buttons", () => {
     renderReview(
       buildFlag({

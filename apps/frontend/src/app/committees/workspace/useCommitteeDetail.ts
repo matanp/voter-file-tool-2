@@ -53,7 +53,7 @@ export function committeeDetailUrl(committeeId: number): string {
   return `/api/committee/${committeeId}/detail`;
 }
 
-async function fetchCommitteeDetail(
+export async function fetchCommitteeDetail(
   committeeId: number,
   signal: AbortSignal,
 ): Promise<CommitteeDetailResponse> {

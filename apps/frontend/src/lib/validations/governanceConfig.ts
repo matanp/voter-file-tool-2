@@ -38,17 +38,17 @@ export const EXIT_REPORT_INSTRUCTIONS_MAX = 4000;
 
 export const governanceConfigUpdateSchema = z
   .object({
-    requiredPartyCode: z.string().trim().min(1, "requiredPartyCode is required"),
+    requiredPartyCode: z.string().trim().min(1, "Choose a required party"),
     maxSeatsPerLted: z.coerce
-      .number()
-      .int("maxSeatsPerLted must be an integer")
+      .number({ invalid_type_error: "Max seats must be a number" })
+      .int("Max seats must be a whole number")
       .min(
         GOVERNANCE_MAX_SEATS_GUARDRAILS.minMaxSeatsPerLted,
-        `maxSeatsPerLted must be at least ${String(GOVERNANCE_MAX_SEATS_GUARDRAILS.minMaxSeatsPerLted)}`,
+        `Max seats must be at least ${String(GOVERNANCE_MAX_SEATS_GUARDRAILS.minMaxSeatsPerLted)}`,
       )
       .max(
         GOVERNANCE_MAX_SEATS_GUARDRAILS.maxMaxSeatsPerLted,
-        `maxSeatsPerLted must be at most ${String(GOVERNANCE_MAX_SEATS_GUARDRAILS.maxMaxSeatsPerLted)}`,
+        `Max seats must be at most ${String(GOVERNANCE_MAX_SEATS_GUARDRAILS.maxMaxSeatsPerLted)}`,
       ),
     requireAssemblyDistrictMatch: z.boolean({
       invalid_type_error: "requireAssemblyDistrictMatch must be boolean",
@@ -67,7 +67,7 @@ export const governanceConfigUpdateSchema = z
       .string()
       .max(
         EXIT_REPORT_INSTRUCTIONS_MAX,
-        `exitReportInstructions must be at most ${String(EXIT_REPORT_INSTRUCTIONS_MAX)} characters`,
+        `Exit report instructions must be at most ${String(EXIT_REPORT_INSTRUCTIONS_MAX)} characters`,
       )
       .nullable()
       .optional()

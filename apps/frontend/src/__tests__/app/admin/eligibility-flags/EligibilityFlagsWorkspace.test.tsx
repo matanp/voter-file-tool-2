@@ -356,6 +356,42 @@ describe("EligibilityFlagsWorkspace", () => {
     ).toBeDisabled();
   });
 
+  it("says in plain words why the flags or the check failed", async () => {
+    let offline = true;
+    onList = () =>
+      offline
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : buildResponse([jane]);
+    onRun = () =>
+      Promise.resolve(
+        mockJsonResponse({ error: "Internal server error" }, { status: 500 }),
+      );
+    const user = renderWorkspace();
+    await screen.findByText("The flags didn't load.");
+    expect(mockToast).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: "Couldn't load eligibility flags",
+        description:
+          "Couldn't reach the server. Check your connection and try again.",
+      }),
+    );
+
+    offline = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText(/1 pending/);
+    await user.click(
+      screen.getByRole("button", { name: "Run eligibility check" }),
+    );
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          title: "Couldn't run the eligibility check",
+          description: "Please try again.",
+        }),
+      ),
+    );
+  });
+
   it("keeps a town collapsed when a refresh fails", async () => {
     let fail = false;
     onList = () =>

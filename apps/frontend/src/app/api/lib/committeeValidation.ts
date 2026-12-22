@@ -4,6 +4,7 @@
 
 import prisma from "~/lib/prisma";
 import { PrivilegeLevel, Prisma, MembershipStatus } from "@prisma/client";
+import { NoActiveTermError } from "@voter-file-tool/shared-prisma";
 import type { ErrorResponse } from "@voter-file-tool/shared-validators";
 import type {
   CommitteeGovernanceConfig,
@@ -59,13 +60,13 @@ export async function findActiveTerm(
 
 /**
  * Fetch the active CommitteeTerm (SRS §5.1).
- * Throws if no active term exists.
+ * Throws NoActiveTermError if no active term exists.
  */
 export async function getActiveTerm(
   client: CommitteeTermClient = prisma,
 ): Promise<CommitteeTerm> {
   const term = await findActiveTerm(client);
-  if (!term) throw new Error("No active CommitteeTerm — create one in Admin > Terms");
+  if (!term) throw new NoActiveTermError();
   return term;
 }
 

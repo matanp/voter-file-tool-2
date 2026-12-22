@@ -164,15 +164,20 @@ export function ListDetailLayout({
 
 /**
  * The list pane's collapse toggle, for a filter row: give it
- * `controls.collapseButtonProps`. Desktop only.
+ * `controls.collapseButtonProps`. Desktop only. Give it the layout's `splitAt`.
  */
-export function ListCollapseButton(
-  props: ListPaneControls["collapseButtonProps"],
-) {
+export function ListCollapseButton({
+  splitAt = "md",
+  ...props
+}: ListPaneControls["collapseButtonProps"] &
+  Pick<ListDetailLayoutProps, "splitAt">) {
   return (
     <button
       {...props}
-      className="hidden shrink-0 rounded-md border px-2 text-slate-500 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 md:block"
+      className={cn(
+        "hidden shrink-0 rounded-md border px-2 text-slate-500 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600",
+        splitAt === "lg" ? "lg:block" : "md:block",
+      )}
     >
       <PanelLeftClose className="h-4 w-4" aria-hidden />
     </button>
@@ -182,12 +187,14 @@ export function ListCollapseButton(
 /**
  * The detail pane's way back to the list below `md` (hidden from `md` up,
  * where both panes show). Put it at the top of the detail; `onClick` should
- * set `showDetail` false and return focus to the row the user came from.
+ * set `showDetail` false and return focus to the row the user came from. Give it
+ * the layout's `splitAt`.
  */
 export function ListDetailBackButton({
   onClick,
+  splitAt = "md",
   children,
-}: {
+}: Pick<ListDetailLayoutProps, "splitAt"> & {
   onClick: () => void;
   /** e.g. "Back to committees". */
   children: React.ReactNode;
@@ -196,7 +203,10 @@ export function ListDetailBackButton({
     <button
       type="button"
       onClick={onClick}
-      className="-ml-1 mb-1 flex items-center rounded text-sm text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 md:hidden dark:text-slate-300"
+      className={cn(
+        "-ml-1 mb-1 flex items-center rounded text-sm text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:text-slate-300",
+        splitAt === "lg" ? "lg:hidden" : "md:hidden",
+      )}
     >
       <ChevronLeft className="h-4 w-4" aria-hidden /> {children}
     </button>

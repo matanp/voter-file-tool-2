@@ -1,49 +1,32 @@
 import { NextResponse, type NextRequest } from "next/server";
 import prisma from "~/lib/prisma";
-import { AuditAction, Prisma, PrivilegeLevel } from "@prisma/client";
+import { AuditAction, PrivilegeLevel } from "@prisma/client";
 import { createTermSchema } from "@voter-file-tool/shared-validators";
 import {
   withPrivilege,
   type SessionWithUser,
 } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import {
+  HttpError,
+  prismaErrorCode,
+  readJson,
+} from "~/app/api/lib/routeErrors";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import { parseTermDateRange } from "~/lib/dateUtils";
 
+const DUPLICATE_LABEL_MESSAGE = "Term with this label already exists";
+
 /** List all committee terms ordered by start date descending. */
 async function getTermsHandler(_req: NextRequest, _session: SessionWithUser) {
-  try {
-    const terms = await prisma.committeeTerm.findMany({
-      orderBy: { startDate: "desc" },
-    });
-    return NextResponse.json(terms);
-  } catch (error) {
-    console.error("Error fetching terms:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
-  }
+  const terms = await prisma.committeeTerm.findMany({
+    orderBy: { startDate: "desc" },
+  });
+  return NextResponse.json(terms);
 }
 
 /** Handles POST /terms: validates body and creates a new CommitteeTerm. */
 async function postTermHandler(req: NextRequest, session: SessionWithUser) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON in request body" },
-      { status: 400 },
-    );
-  }
-  const validation = validateRequest(body, createTermSchema);
-
-  if (!validation.success) {
-    return validation.response;
-  }
-
-  const { label, startDate, endDate } = validation.data;
+  const { label, startDate, endDate } = await readJson(req, createTermSchema);
   const dates = parseTermDateRange(startDate, endDate);
   if (!dates.ok) {
     return NextResponse.json({ error: dates.error }, { status: 400 });
@@ -51,19 +34,16 @@ async function postTermHandler(req: NextRequest, session: SessionWithUser) {
 
   const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
 
-  try {
-    const existing = await prisma.committeeTerm.findUnique({
-      where: { label },
-    });
+  const existing = await prisma.committeeTerm.findUnique({
+    where: { label },
+  });
 
-    if (existing) {
-      return NextResponse.json(
-        { error: "Term with this label already exists" },
-        { status: 409 },
-      );
-    }
+  if (existing) {
+    throw new HttpError(409, DUPLICATE_LABEL_MESSAGE);
+  }
 
-    const term = await prisma.$transaction(async (tx) => {
+  const term = await prisma
+    .$transaction(async (tx) => {
       const created = await tx.committeeTerm.create({
         data: {
           label,
@@ -92,25 +72,15 @@ async function postTermHandler(req: NextRequest, session: SessionWithUser) {
       );
 
       return created;
+    })
+    .catch((error: unknown) => {
+      if (prismaErrorCode(error) === "P2002") {
+        throw new HttpError(409, DUPLICATE_LABEL_MESSAGE);
+      }
+      throw error;
     });
 
-    return NextResponse.json(term, { status: 201 });
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      return NextResponse.json(
-        { error: "Term with this label already exists" },
-        { status: 409 },
-      );
-    }
-    console.error("Error creating term:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
-  }
+  return NextResponse.json(term, { status: 201 });
 }
 
 export const GET = withPrivilege(PrivilegeLevel.Admin, getTermsHandler);
