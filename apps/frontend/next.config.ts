@@ -5,6 +5,7 @@
 import "./src/env.js";
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
+import { isLowMemoryBuild, withLowMemoryBuild } from "./lowMemoryBuild";
 
 const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST;
 const POSTHOG_ASSETS_HOST = process.env.NEXT_PUBLIC_POSTHOG_ASSETS_HOST;
@@ -105,6 +106,9 @@ const sentryConfig = {
   automaticVercelMonitors: true,
 };
 
-const config = withSentryConfig(nextConfig, sentryConfig);
+const config = withSentryConfig(
+  withLowMemoryBuild(nextConfig, isLowMemoryBuild(process.env)),
+  sentryConfig,
+);
 
 export default config;
