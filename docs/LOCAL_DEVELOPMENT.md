@@ -60,10 +60,10 @@ apps/frontend/.claude/skills/run-frontend/session.sh --db vft_synthetic --user s
 - When the build finishes it writes a JSON marker as the database comment (`select shobj_description(oid, 'pg_database') from pg_database where datname = current_database()`). A database with no marker is a half-finished build.
 - Voters go through the real import (`parseVoterFileFromPath`, twice, so the archive has two versions) and flags through `runBoeEligibilityFlagging`. Committee members are seeded as imported rows with no history.
 
-### Option B – Connect to production (or remote) database
+### Option B – Connect to a remote database
 
-- Set `POSTGRES_PRISMA_URL` in both `apps/frontend/.env` and `apps/report-server/.env` to your prod or remote DB connection string.
-- No Docker required. Prefer a read-only or dev copy of the DB when possible; avoid writing to production from local.
+- Set `POSTGRES_PRISMA_URL` in both `apps/frontend/.env` and `apps/report-server/.env` to the connection string of a remote dev copy, not production.
+- No Docker required.
 
 ### Migrating production
 

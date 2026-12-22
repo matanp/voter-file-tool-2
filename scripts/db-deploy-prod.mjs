@@ -137,7 +137,14 @@ function readPendingMigrations(url) {
   if (status !== 1 || stderr.trim() || !list) {
     throw new Stop(`prisma migrate status failed:\n${stderr || error || ""}`);
   }
-  return list[1].trim().split("\n");
+  const pending = list[1].trim().split("\n");
+  // Prisma also counts folders `git status` doesn't show: empty ones, and ones hidden by an ignore rule.
+  const committed = new Set(migrationFolders("HEAD"));
+  const uncommitted = pending.filter((name) => !committed.has(name));
+  if (uncommitted.length > 0) {
+    throw new Stop(`Not committed, so remove or commit them first:\n${uncommitted.join("\n")}`);
+  }
+  return pending;
 }
 
 function printMigrationSql(name) {
