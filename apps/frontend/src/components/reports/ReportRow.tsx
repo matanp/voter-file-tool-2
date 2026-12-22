@@ -379,9 +379,9 @@ export function ReportRow({
                 )}
               </div>
             </div>
-            {report.lost && (
+            {(report.lost || report.refusal) && (
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {lostReportMessage(report.reportType)}
+                {report.refusal ?? lostReportMessage(report.reportType)}
               </p>
             )}
           </div>

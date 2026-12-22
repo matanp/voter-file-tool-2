@@ -61,6 +61,7 @@ function report(overrides: Partial<HubReport>): HubReport {
     requestedAt: "2026-11-18T15:00:00.000Z",
     importStats: null,
     lost: false,
+    refusal: null,
     ...overrides,
   };
 }
@@ -328,6 +329,23 @@ describe("ReportsHub rows", () => {
     expect(
       within(untitled!).queryByText("Vacancy Report"),
     ).not.toBeInTheDocument();
+  });
+
+  it("says why the report server refused a job", () => {
+    const data = hubData({
+      pinned: [
+        report({
+          reportType: "VoterImport",
+          status: "FAILED",
+          refusal: "2026 entry 1 is older than the latest import.",
+        }),
+      ],
+    });
+    render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={data} />));
+
+    expect(
+      screen.getByText("2026 entry 1 is older than the latest import."),
+    ).toBeInTheDocument();
   });
 
   it("says what happened to a lost report, and differently for an import", () => {

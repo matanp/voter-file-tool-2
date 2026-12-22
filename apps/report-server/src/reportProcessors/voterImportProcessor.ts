@@ -14,6 +14,7 @@ import {
   type ImportVersion,
   type ImportVersionWarningCode,
 } from "@voter-file-tool/shared-validators";
+import { JobRefusedError } from "../jobRefusedError";
 import { prisma } from "../lib/prisma";
 
 /**
@@ -30,18 +31,33 @@ async function assertVersionStillCurrent(
   if (!latest) return;
   const order = compareImportVersions(requested, latest);
   if (order < 0) {
-    throw new Error(olderImportMessage(requested, latest));
+    throw new JobRefusedError(olderImportMessage(requested, latest));
   }
   if (order === 0 && !confirmedWarnings.includes("sameEntry")) {
-    throw new Error(sameImportMessage(requested));
+    throw new JobRefusedError(sameImportMessage(requested));
   }
+}
+
+let previousImport: Promise<unknown> = Promise.resolve();
+
+/**
+ * Runs voter imports one at a time, though the queue runs two jobs at once. An
+ * import counts as the latest only once it has saved voters, so two overlapping
+ * ones could both pass the version check.
+ */
+export function processVoterImport(
+  ...args: Parameters<typeof runVoterImport>
+): Promise<ParseResult> {
+  const run = previousImport.then(() => runVoterImport(...args));
+  previousImport = run.catch(() => undefined);
+  return run;
 }
 
 /**
  * Process voter import job
  * Streams the voter file from R2 and processes it using the shared processor
  */
-export async function processVoterImport(
+async function runVoterImport(
   fileKey: string,
   year: number,
   recordEntryNumber: number,

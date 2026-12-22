@@ -27,6 +27,7 @@ import {
 import { buildCommitteeRosterReportConfig } from './committeeRosterConfig';
 import { processAbsenteeReport } from './reportProcessors';
 import { processPetitionJob } from './petitionJob';
+import { JobRefusedError } from './jobRefusedError';
 import { processVoterImport } from './reportProcessors/voterImportProcessor';
 import { createWebhookSignature, postReportCallback } from './webhookUtils';
 import {
@@ -494,6 +495,7 @@ async function processJob(jobData: EnrichedReportData) {
     const errorCallbackPayloadData: ReportCompleteWebhookPayload = {
       success: false,
       error: (error as Error).message,
+      ...(error instanceof JobRefusedError ? { refusal: error.message } : {}),
       jobId: jobData.jobId,
     };
     const errorCallbackPayload = JSON.stringify(errorCallbackPayloadData);

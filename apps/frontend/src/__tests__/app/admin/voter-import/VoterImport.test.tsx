@@ -1,5 +1,11 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VoterImport } from "~/app/admin/voter-import/VoterImport";
 
@@ -52,7 +58,9 @@ describe("VoterImport", () => {
 
     expect(year()).toHaveValue(2026);
     expect(entry()).toHaveValue(2);
-    expect(screen.getByText("Latest import: 2026 entry 1")).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Latest import: 2026 entry 1\. If it failed/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 
     submit();
@@ -131,6 +139,22 @@ describe("VoterImport", () => {
     expect(screen.getByRole("checkbox")).toBeChecked();
 
     type(entry(), "21");
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+  });
+
+  it("goes back to the suggested version after a successful submit", async () => {
+    render(<VoterImport latestImport={latest} currentYear={2026} />);
+    type(year(), "2027");
+    type(entry(), "5");
+    await userEvent.click(screen.getByRole("checkbox"));
+
+    act(() => mockOptions.onSuccess());
+
+    expect(year()).toHaveValue(2026);
+    expect(entry()).toHaveValue(2);
+    expect(mockRefresh).toHaveBeenCalled();
+    type(year(), "2027");
+    type(entry(), "5");
     expect(screen.getByRole("checkbox")).not.toBeChecked();
   });
 

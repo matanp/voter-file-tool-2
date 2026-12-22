@@ -1,5 +1,6 @@
 import { getMostRecentImportVersion } from '@voter-file-tool/shared-prisma';
 import { parseVoterFileFromStream } from '@voter-file-tool/voter-import-processor';
+import { JobRefusedError } from '../jobRefusedError';
 import { processVoterImport } from '../reportProcessors/voterImportProcessor';
 import { streamFileFromR2 } from '../s3Utils';
 
@@ -54,6 +55,49 @@ describe('processVoterImport', () => {
     await expect(
       processVoterImport('key', 2026, 2, 'job', ['sameEntry']),
     ).resolves.toEqual(stats);
+  });
+
+  it('marks a refusal as one, so the user is told why', async () => {
+    latestIs({ year: 2026, recordEntryNumber: 3 });
+
+    await expect(
+      processVoterImport('key', 2026, 2, 'job', []),
+    ).rejects.toBeInstanceOf(JobRefusedError);
+  });
+
+  it('checks an import only after the one before it has finished', async () => {
+    latestIs({ year: 2026, recordEntryNumber: 1 });
+    let finishFirst = () => {};
+    parse.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishFirst = () => {
+            latestIs({ year: 2026, recordEntryNumber: 3 });
+            resolve(stats);
+          };
+        }),
+    );
+
+    const newer = processVoterImport('key', 2026, 3, 'job-1', ['skipsEntry']);
+    const older = processVoterImport('key', 2026, 2, 'job-2', []);
+    const refused = expect(older).rejects.toBeInstanceOf(JobRefusedError);
+    await new Promise(setImmediate);
+    expect(getMostRecentImportVersion).toHaveBeenCalledTimes(1);
+
+    finishFirst();
+    await expect(newer).resolves.toEqual(stats);
+    await refused;
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the next import after one fails', async () => {
+    latestIs(null);
+    parse.mockRejectedValueOnce(new Error('bad row'));
+
+    const failed = processVoterImport('key', 2026, 1, 'job-1', []);
+    const next = processVoterImport('key', 2026, 1, 'job-2', []);
+    await expect(failed).rejects.toThrow('bad row');
+    await expect(next).resolves.toEqual(stats);
   });
 
   it.each([
