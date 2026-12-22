@@ -20,7 +20,7 @@ import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { readJson } from "~/app/api/lib/routeErrors";
 import {
@@ -36,9 +36,15 @@ function failure(status: number, message: string) {
   return NextResponse.json({ error: message }, { status });
 }
 
-async function uploadUrlHandler(req: NextRequest, session: SessionWithUser) {
-  const { cityTown, legDistrict, electionDistrict, memberId, contentType, size } =
-    await readJson(req, letterUploadSchema);
+async function uploadUrlHandler(req: NextRequest, session: PrivilegedSession) {
+  const {
+    cityTown,
+    legDistrict,
+    electionDistrict,
+    memberId,
+    contentType,
+    size,
+  } = await readJson(req, letterUploadSchema);
   const privilegeLevel = session.user.privilegeLevel;
 
   const activeTermId = await getActiveTermId();
@@ -61,7 +67,10 @@ async function uploadUrlHandler(req: NextRequest, session: SessionWithUser) {
     committee,
   });
   if (!allowed) {
-    return failure(403, "You do not have jurisdiction access for this committee");
+    return failure(
+      403,
+      "You do not have jurisdiction access for this committee",
+    );
   }
 
   const membership = await prisma.committeeMembership.findUnique({
@@ -76,7 +85,10 @@ async function uploadUrlHandler(req: NextRequest, session: SessionWithUser) {
   });
   if (!membership) return failure(404, "Member not found in this committee");
   if (membership.status !== ACTIVE_MEMBERSHIP_STATUS) {
-    return failure(400, "Member does not have an active membership in this committee");
+    return failure(
+      400,
+      "Member does not have an active membership in this committee",
+    );
   }
   // A Leader attaches a letter only while filing; a filed report isn't edited.
   if (!isActualAdmin(privilegeLevel) && membership.exitReportedAt !== null) {
@@ -91,4 +103,7 @@ async function uploadUrlHandler(req: NextRequest, session: SessionWithUser) {
   return NextResponse.json(grant, { status: 200 });
 }
 
-export const POST = withPrivilege(PrivilegeLevel.RequestAccess, uploadUrlHandler);
+export const POST = withPrivilege(
+  PrivilegeLevel.RequestAccess,
+  uploadUrlHandler,
+);

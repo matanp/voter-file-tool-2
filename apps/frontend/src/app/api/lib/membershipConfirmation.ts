@@ -271,15 +271,13 @@ export async function confirmSubmittedMembership(
         rejectionNote: "Committee already full",
       },
     );
-    await logAuditEventOrThrow(
-      userId,
-      userRole,
-      "MEMBER_REJECTED",
-      "CommitteeMembership",
-      membershipId,
-      { status: "SUBMITTED" },
-      { status: "REJECTED", rejectionNote: "Committee already full" },
-      mergeAuditMetadata(
+    await logAuditEventOrThrow(tx, {
+      actor: { userId, userRole },
+      action: "MEMBER_REJECTED",
+      entity: { type: "CommitteeMembership", id: membershipId },
+      before: { status: "SUBMITTED" },
+      after: { status: "REJECTED", rejectionNote: "Committee already full" },
+      metadata: mergeAuditMetadata(
         {
           reason: "capacity",
           ...(unpairedReport
@@ -288,8 +286,7 @@ export async function confirmSubmittedMembership(
         },
         capacityRejectSubject,
       ),
-      tx,
-    );
+    });
 
     return { kind: "atCapacity" };
   }
@@ -314,20 +311,18 @@ export async function confirmSubmittedMembership(
     if (exitResult.kind !== "written") {
       throw new PairedExitReportChanged();
     }
-    await logAuditEventOrThrow(
-      userId,
-      userRole,
-      exit.status === "RESIGNED" ? "MEMBER_RESIGNED" : "MEMBER_REMOVED",
-      "CommitteeMembership",
-      replacementTarget.id,
-      {
+    await logAuditEventOrThrow(tx, {
+      actor: { userId, userRole },
+      action: exit.status === "RESIGNED" ? "MEMBER_RESIGNED" : "MEMBER_REMOVED",
+      entity: { type: "CommitteeMembership", id: replacementTarget.id },
+      before: {
         status: ACTIVE_MEMBERSHIP_STATUS,
         ...(replacementTarget.seatNumber != null
           ? { seatNumber: replacementTarget.seatNumber }
           : {}),
       },
-      afterValue,
-      mergeAuditMetadata(
+      after: afterValue,
+      metadata: mergeAuditMetadata(
         {
           reason: "replacement",
           replacementMembershipId: submittedMembership.id,
@@ -336,8 +331,7 @@ export async function confirmSubmittedMembership(
         },
         await fetchMembershipAuditSubject(tx, replacementTarget),
       ),
-      tx,
-    );
+    });
   }
 
   const now = new Date();
@@ -398,32 +392,26 @@ export async function confirmSubmittedMembership(
     acceptedSubject,
   );
 
-  await logAuditEventOrThrow(
-    userId,
-    userRole,
-    "MEMBER_CONFIRMED",
-    "CommitteeMembership",
-    membershipId,
-    { status: "SUBMITTED" },
-    confirmedSnapshot,
-    auditMetadataWithSubject,
-    tx,
-  );
+  await logAuditEventOrThrow(tx, {
+    actor: { userId, userRole },
+    action: "MEMBER_CONFIRMED",
+    entity: { type: "CommitteeMembership", id: membershipId },
+    before: { status: "SUBMITTED" },
+    after: confirmedSnapshot,
+    metadata: auditMetadataWithSubject,
+  });
 
-  await logAuditEventOrThrow(
-    userId,
-    userRole,
-    "MEMBER_ACTIVATED",
-    "CommitteeMembership",
-    membershipId,
-    { status: "CONFIRMED" },
-    activatedSnapshot,
-    {
+  await logAuditEventOrThrow(tx, {
+    actor: { userId, userRole },
+    action: "MEMBER_ACTIVATED",
+    entity: { type: "CommitteeMembership", id: membershipId },
+    before: { status: "CONFIRMED" },
+    after: activatedSnapshot,
+    metadata: {
       ...auditMetadataWithSubject,
       ...seatActivationAuditMetadata(activation),
     },
-    tx,
-  );
+  });
 
   return { kind: "accepted" };
 }
@@ -490,22 +478,19 @@ export async function rejectSubmittedMembership(
     termId: membership.termId,
   });
 
-  await logAuditEventOrThrow(
-    userId,
-    userRole,
-    "MEMBER_REJECTED",
-    "CommitteeMembership",
-    membershipId,
-    beforeSnapshot,
-    {
+  await logAuditEventOrThrow(tx, {
+    actor: { userId, userRole },
+    action: "MEMBER_REJECTED",
+    entity: { type: "CommitteeMembership", id: membershipId },
+    before: beforeSnapshot,
+    after: {
       status: "REJECTED",
       rejectedAt: now.toISOString(),
       rejectionNote: rejectionNote ?? null,
       meetingRecordId: meetingRecordId ?? membership.meetingRecordId,
     },
-    mergeAuditMetadata(auditMetadata, rejectSubject),
-    tx,
-  );
+    metadata: mergeAuditMetadata(auditMetadata, rejectSubject),
+  });
 
   return { kind: "rejected" };
 }

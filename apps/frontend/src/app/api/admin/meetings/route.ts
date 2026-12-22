@@ -12,21 +12,21 @@ import { createMeetingSchema } from "~/lib/validations/committee";
 import { readJson } from "~/app/api/lib/routeErrors";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 
 // ── POST /api/admin/meetings ────────────────────────────────────────────────
 
 async function createMeetingHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   const { meetingDate, meetingType, notes } = await readJson(
     req,
     createMeetingSchema,
   );
   const userId = session.user.id;
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
 
   const meeting = await prisma.meetingRecord.create({
     data: {
@@ -38,19 +38,17 @@ async function createMeetingHandler(
   });
 
   // Fail-open: meeting records are operational logs, not membership compliance state.
-  await logAuditEvent(
-    userId,
-    userRole,
-    "MEETING_CREATED",
-    "MeetingRecord",
-    meeting.id,
-    null,
-    {
+  await logAuditEvent(prisma, {
+    actor: { userId, userRole },
+    action: "MEETING_CREATED",
+    entity: { type: "MeetingRecord", id: meeting.id },
+    before: null,
+    after: {
       meetingDate: meeting.meetingDate.toISOString(),
       meetingType: meeting.meetingType,
       notes: meeting.notes,
     },
-  );
+  });
 
   return NextResponse.json(
     {
@@ -65,20 +63,20 @@ async function createMeetingHandler(
   );
 }
 
-export const POST = withPrivilege(
-  PrivilegeLevel.Admin,
-  createMeetingHandler,
-);
+export const POST = withPrivilege(PrivilegeLevel.Admin, createMeetingHandler);
 
 // ── GET /api/admin/meetings ─────────────────────────────────────────────────
 
 async function listMeetingsHandler(
   req: NextRequest,
-  _session: SessionWithUser,
+  _session: PrivilegedSession,
 ) {
   const { searchParams } = new URL(req.url);
   const page = Math.max(1, Number(searchParams.get("page") ?? "1"));
-  const limit = Math.min(100, Math.max(1, Number(searchParams.get("limit") ?? "20")));
+  const limit = Math.min(
+    100,
+    Math.max(1, Number(searchParams.get("limit") ?? "20")),
+  );
   const offset = (page - 1) * limit;
 
   const [meetings, total] = await Promise.all([

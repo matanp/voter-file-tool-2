@@ -30,7 +30,7 @@ import { withSavepoint } from "~/app/api/lib/savepoint";
 import { validateEligibility } from "~/lib/eligibility";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 
 type RouteContext = { params?: Promise<{ meetingId: string }> };
@@ -81,7 +81,7 @@ async function runDecision(
 
 async function bulkDecisionsHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const context = contextArgs[0] as RouteContext | undefined;
@@ -93,7 +93,7 @@ async function bulkDecisionsHandler(
 
   const { decisions } = await readJson(req, bulkDecisionSchema);
   const userId = session.user.id;
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
   const actor = { userId, userRole };
 
   const meeting = await prisma.meetingRecord.findUnique({

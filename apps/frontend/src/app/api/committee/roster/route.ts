@@ -14,7 +14,7 @@ import { PrivilegeLevel } from "@prisma/client";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
@@ -58,7 +58,7 @@ function paginateRollups(
   return { page, nextCursor };
 }
 
-async function getRoster(req: NextRequest, session: SessionWithUser) {
+async function getRoster(req: NextRequest, session: PrivilegedSession) {
   const params = req.nextUrl.searchParams;
   const queryParams = {
     cityTown: params.get("cityTown") ?? undefined,
