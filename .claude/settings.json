@@ -18,6 +18,7 @@
       "Bash(git branch --delete *)",
       "Bash(git worktree remove .claude/worktrees/*)",
       "Bash(git worktree remove ../voter-file-tool-*)",
+      "Bash(git worktree remove ../vft-*)",
       "Bash(docker exec vft-postgres-1 sh -c 'dropdb -U \"$POSTGRES_USER\" \"$1\"' _ *_test)",
 
       "WebSearch"
