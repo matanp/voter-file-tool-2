@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { EnrichedReportData } from '@voter-file-tool/shared-validators';
+import type {
+  EnrichedReportData,
+  ImportVersionWarningCode,
+} from '@voter-file-tool/shared-validators';
 
 export type JobOrchestrationMap = Partial<
   Record<EnrichedReportData['type'], EnrichedReportData['type'][]>
@@ -163,6 +166,7 @@ type ProcessVoterImportJobOptions = BuildFollowUpJobsOptions & {
     year: number,
     recordEntryNumber: number,
     jobId: string,
+    confirmedWarnings: ImportVersionWarningCode[],
   ) => Promise<VoterImportStats>;
   enqueueJob: (job: EnrichedReportData) => void;
 };
@@ -179,6 +183,7 @@ export async function processVoterImportJob(
     jobData.year,
     jobData.recordEntryNumber,
     jobData.jobId,
+    jobData.confirmedWarnings ?? [],
   );
 
   const followUpJobs = buildFollowUpJobs(jobData, {

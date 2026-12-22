@@ -206,6 +206,11 @@ export function ReportRow({
   const showType =
     !!report.title?.trim() && title.toLowerCase() !== typeLabel.toLowerCase();
   const isImport = report.reportType === ReportType.VoterImport;
+  // Every processed row either creates a voter or belongs to one we already had.
+  const noVotersUpdated =
+    report.importStats !== null &&
+    report.importStats.recordsUpdated === 0 &&
+    report.importStats.recordsProcessed > report.importStats.recordsCreated;
   // The same rule as the file route's: a stored file, and not an import.
   const canOpenFile = report.hasFile && !isImport && report.fileType !== null;
   const opensInTab = canOpenFile && report.fileType === "PDF";
@@ -320,13 +325,27 @@ export function ReportRow({
               {report.status === "COMPLETED" ? (
                 isImport ? (
                   report.importStats && (
-                    <span
-                      className="shrink-0 tabular-nums"
-                      title={`${report.importStats.recordsCreated.toLocaleString()} created, ${report.importStats.recordsUpdated.toLocaleString()} updated`}
-                    >
-                      {report.importStats.recordsProcessed.toLocaleString()}{" "}
-                      records
-                    </span>
+                    <>
+                      <span
+                        className={cn(
+                          "shrink-0 tabular-nums",
+                          // Phones have room for one of the count and the badge.
+                          noVotersUpdated && "max-md:hidden",
+                        )}
+                        title={`${report.importStats.recordsCreated.toLocaleString()} created, ${report.importStats.recordsUpdated.toLocaleString()} updated`}
+                      >
+                        {report.importStats.recordsProcessed.toLocaleString()}{" "}
+                        records
+                      </span>
+                      {noVotersUpdated && (
+                        <StatusBadge
+                          tone="warning"
+                          title="The file has voters who were already saved, and none of them were updated. Check the import's year and entry number."
+                        >
+                          No voters updated
+                        </StatusBadge>
+                      )}
+                    </>
                   )
                 ) : (
                   report.fileType && (
