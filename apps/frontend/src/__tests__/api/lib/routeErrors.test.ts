@@ -6,6 +6,7 @@ import { DataIntegrityError } from "@voter-file-tool/shared-prisma";
 import {
   HttpError,
   readJson,
+  routeLabel,
   routeErrorResponse,
 } from "~/app/api/lib/routeErrors";
 import { NoActiveTermError } from "~/app/api/lib/committeeValidation";
@@ -109,6 +110,29 @@ describe("readJson", () => {
       body: JSON.stringify({ id: "3" }),
     });
     await expect(readJson(request, schema)).rejects.toBeInstanceOf(z.ZodError);
+  });
+
+  it("parses `emptyBody` when the request has no body", async () => {
+    const request = {
+      json: () => Promise.reject(new SyntaxError("Unexpected end of JSON")),
+    } as unknown as Request;
+    await expect(
+      readJson(request, schema, { emptyBody: { id: 7 } }),
+    ).resolves.toEqual({ id: 7 });
+  });
+});
+
+describe("routeLabel", () => {
+  it("replaces ids and tokens in the path and drops the query", () => {
+    expect(
+      routeLabel({
+        method: "POST",
+        url: "http://localhost/api/auth/invite/ab12cd34/apply?x=1",
+      }),
+    ).toBe("POST /api/auth/invite/[id]/apply");
+    expect(
+      routeLabel({ method: "GET", url: "http://localhost/api/reports/42" }),
+    ).toBe("GET /api/reports/[id]");
   });
 });
 

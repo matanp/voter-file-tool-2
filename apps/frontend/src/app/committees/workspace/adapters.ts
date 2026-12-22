@@ -697,9 +697,9 @@ async function postRecordSearch(
 }
 
 /**
- * POSTs `body` and normalizes the endpoints' failure shapes: `INELIGIBLE`
- * with `reasons` (add, requestAdd), `{ success: false, error }`, and
- * `{ status: "error", error }` (remove, which can say so with a 200).
+ * POSTs `body` and normalizes a failed reply (`{ error, ...extra }` with a
+ * non-2xx status): `INELIGIBLE` with `reasons` (add, requestAdd) becomes an
+ * ineligible outcome, anything else an error with the reply's message.
  */
 async function postJson(
   url: string,
@@ -724,8 +724,6 @@ async function postJson(
   const failure = json as {
     error?: unknown;
     reasons?: unknown;
-    success?: unknown;
-    status?: unknown;
     letterRejected?: unknown;
     fieldErrors?: unknown;
   } | null;
@@ -742,7 +740,7 @@ async function postJson(
     });
     return { ok: false, kind: "ineligible", reasons };
   }
-  if (!response.ok || failure?.success === false || failure?.status === "error") {
+  if (!response.ok) {
     track("action_failed", {
       action: actionName(url),
       error_code: errorCode(failure?.error, response.status),
