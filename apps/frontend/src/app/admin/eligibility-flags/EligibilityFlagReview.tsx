@@ -22,6 +22,7 @@ import {
   type ReviewDecision,
 } from "./eligibilityFlagModel";
 import {
+  closedByMembershipEnd,
   flagReviewNotes,
   isMissingCommitteeDistrict,
   summarizeEligibilityFlag,
@@ -39,6 +40,11 @@ interface EligibilityFlagReviewProps {
   onReviewFailed: () => void;
   /** The list is refreshing, so the flag may be about to change. */
   busy?: boolean;
+  /**
+   * A refresh came back without this flag, so its status here is out of date
+   * and it can't be decided from here.
+   */
+  outdated?: boolean;
   /** False in a sheet titled with the member's name. */
   showName?: boolean;
 }
@@ -53,6 +59,7 @@ export function EligibilityFlagReview({
   onReviewed,
   onReviewFailed,
   busy = false,
+  outdated = false,
   showName = true,
 }: EligibilityFlagReviewProps) {
   const id = useId();
@@ -93,10 +100,13 @@ export function EligibilityFlagReview({
   const disabled = busy || reviewMutation.loading;
   const effects = decisionEffects(flag);
   const reviewNotes = flagReviewNotes(flag);
-  const reviewer =
-    flag.status === "RESOLVED_BY_RESCAN"
-      ? "the eligibility check"
-      : (flag.reviewedBy?.name ?? flag.reviewedBy?.email);
+  const reviewer = flag.reviewedBy?.name ?? flag.reviewedBy?.email;
+  let reviewedHow = reviewer ? ` by ${reviewer}` : "";
+  if (flag.status === "RESOLVED_BY_RESCAN") {
+    reviewedHow = closedByMembershipEnd(flag)
+      ? " because the membership ended"
+      : " by the eligibility check";
+  }
 
   return (
     <div className="space-y-4 p-4">
@@ -107,9 +117,11 @@ export function EligibilityFlagReview({
               {flagMemberName(flag)}
             </h2>
           )}
-          <StatusBadge tone={STATUS_BADGE[flag.status].tone}>
-            {STATUS_BADGE[flag.status].label}
-          </StatusBadge>
+          {!outdated && (
+            <StatusBadge tone={STATUS_BADGE[flag.status].tone}>
+              {STATUS_BADGE[flag.status].label}
+            </StatusBadge>
+          )}
         </div>
         <p className="text-sm text-slate-600">
           <Link
@@ -137,7 +149,13 @@ export function EligibilityFlagReview({
         </p>
       </div>
 
-      {flag.status === "PENDING" ? (
+      {outdated ? (
+        <p role="status" className="text-sm text-slate-600">
+          This flag is no longer in the list shown. It may have been decided or
+          resolved already. Choose another flag, or search for this member under
+          “All”.
+        </p>
+      ) : flag.status === "PENDING" ? (
         <>
           {isMissingCommitteeDistrict(flag) && (
             <p className="text-sm text-slate-600">
@@ -193,7 +211,7 @@ export function EligibilityFlagReview({
         <div className="space-y-1 text-sm text-slate-600">
           <p>
             {STATUS_BADGE[flag.status].label}
-            {reviewer && ` by ${reviewer}`}
+            {reviewedHow}
             {flag.reviewedAt &&
               ` on ${formatInstantDateNumeric(flag.reviewedAt)}`}
           </p>

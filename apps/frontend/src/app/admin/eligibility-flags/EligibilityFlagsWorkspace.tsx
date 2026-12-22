@@ -95,9 +95,9 @@ export function EligibilityFlagsWorkspace({
     params.set("legDistrict", String(filters.legDistrict));
   if (search) params.set("q", search);
   params.set("missingCommitteeDistrict", showSharedCause ? "only" : "exclude");
-  params.set("limit", String(limit));
-  const { data, loading, failed, reload } = useEligibilityFlags(
+  const { data, loading, failed, dataIsCurrent, reload } = useEligibilityFlags(
     params.toString(),
+    limit,
   );
 
   const startOver = () => {
@@ -134,8 +134,10 @@ export function EligibilityFlagsWorkspace({
   // The search box is ahead of `search` while the user types.
   const updating = loading || filters.search.trim() !== search;
   const flags = data?.flags ?? [];
-  const selected =
-    flags.find((flag) => flag.id === chosen?.id) ?? chosen ?? flags[0] ?? null;
+  const refreshed = flags.find((flag) => flag.id === chosen?.id);
+  const selected = refreshed ?? chosen ?? flags[0] ?? null;
+  // The pinned flag was decided, resolved or moved off the page by a refresh.
+  const outdated = chosen !== null && !refreshed && !updating && !failed;
 
   const detailRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -176,10 +178,15 @@ export function EligibilityFlagsWorkspace({
     else if (next) focusDetail();
     else listRef.current?.focus();
   };
+  const handleReviewFailed = (reviewed: EligibilityFlagListItem) => {
+    // Pinned, so the refresh can't move the pane to someone else.
+    if (selected?.id === reviewed.id) setChosen(selected);
+    reload();
+  };
   // The answer can arrive after the review pane that asked has gone, so it needs
   // the current selection and filters, not the ones from when it was sent.
-  const latestHandleReviewed = useRef(handleReviewed);
-  latestHandleReviewed.current = handleReviewed;
+  const latest = useRef({ handleReviewed, handleReviewFailed });
+  latest.current = { handleReviewed, handleReviewFailed };
 
   const review = selected && (
     <EligibilityFlagReview
@@ -187,14 +194,11 @@ export function EligibilityFlagsWorkspace({
       flag={selected}
       showName={isWide}
       busy={updating}
+      outdated={outdated}
       onReviewed={(decision) =>
-        latestHandleReviewed.current(selected, decision)
+        latest.current.handleReviewed(selected, decision)
       }
-      onReviewFailed={() => {
-        // Pinned, so the refresh can't move the pane to someone else.
-        setChosen((current) => current ?? selected);
-        reload();
-      }}
+      onReviewFailed={() => latest.current.handleReviewFailed(selected)}
     />
   );
 
@@ -202,7 +206,7 @@ export function EligibilityFlagsWorkspace({
   const nextPageSize = Math.min(
     FLAG_LIST_PAGE_SIZE,
     Math.max(0, matches - flags.length),
-    FLAG_LIST_MAX_LIMIT - limit,
+    Math.max(0, FLAG_LIST_MAX_LIMIT - flags.length),
   );
 
   return (
@@ -278,6 +282,8 @@ export function EligibilityFlagsWorkspace({
                 data={data}
                 loading={updating}
                 failed={failed}
+                dataIsCurrent={dataIsCurrent}
+                onRetry={reload}
                 filtered={hasFilters(filters)}
                 sharedCauseHidden={!showSharedCause}
               >
@@ -289,7 +295,12 @@ export function EligibilityFlagsWorkspace({
                     showStatus={filters.status === null}
                     nextPageSize={nextPageSize}
                     loadingMore={loading}
-                    onLoadMore={() => setLimit(limit + nextPageSize)}
+                    onLoadMore={() => {
+                      const next = flags.length + nextPageSize;
+                      // The same limit again after a failed load.
+                      if (next === limit) reload();
+                      else setLimit(next);
+                    }}
                   />
                 )}
               </FlagListBody>
@@ -322,7 +333,8 @@ export function EligibilityFlagsWorkspace({
       >
         <SheetContent
           side="bottom"
-          className="flex max-h-[85dvh] flex-col gap-0 overflow-y-auto rounded-t-lg p-0"
+          // The inset lets the end of the review scroll clear of an open toast.
+          className="flex max-h-[85dvh] flex-col gap-0 overflow-y-auto rounded-t-lg p-0 max-sm:pb-[var(--toast-inset,0px)]"
           // The default is the notes box, which opens a phone's keyboard over
           // the reason and the decisions.
           tabIndex={-1}
@@ -403,6 +415,8 @@ function FlagListBody({
   data,
   loading,
   failed,
+  dataIsCurrent,
+  onRetry,
   filtered,
   sharedCauseHidden,
   children,
@@ -410,12 +424,14 @@ function FlagListBody({
   data: EligibilityFlagsResponse | null;
   loading: boolean;
   failed: boolean;
+  dataIsCurrent: boolean;
+  onRetry: () => void;
   filtered: boolean;
   sharedCauseHidden: boolean;
   children: React.ReactNode;
 }) {
   const hasRows = data !== null && data.flags.length > 0;
-  if (hasRows && (loading || !failed)) return children;
+  if (hasRows && (loading || !failed || dataIsCurrent)) return children;
   if (loading) {
     return (
       <LoadingRegion label="Loading eligibility flags">
@@ -423,11 +439,16 @@ function FlagListBody({
       </LoadingRegion>
     );
   }
-  // The toast has the error. Not the empty message, and not rows from the last
-  // query, which may not match the filters any more.
+  // The toast has the error. Not the empty message, and not rows for earlier
+  // filters.
   if (failed || !data) {
     return (
-      <p className="p-4 text-sm text-slate-600">The flags didn&apos;t load.</p>
+      <div className="space-y-2 p-4 text-sm text-slate-600">
+        <p>The flags didn&apos;t load.</p>
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
     );
   }
   const others = sharedCauseHidden && data.missingCommitteeDistrictCount > 0;

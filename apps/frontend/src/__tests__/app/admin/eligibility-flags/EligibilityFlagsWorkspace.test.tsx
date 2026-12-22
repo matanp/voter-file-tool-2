@@ -230,6 +230,51 @@ describe("EligibilityFlagsWorkspace", () => {
     expect(
       pane().getByRole("heading", { name: "Jane Doe" }),
     ).toBeInTheDocument();
+    // Jane's flag was decided elsewhere, so it can't be decided here.
+    expect(
+      pane().getByText(/no longer in the list shown/),
+    ).toBeInTheDocument();
+    expect(pane().queryByText("Pending")).not.toBeInTheDocument();
+    expect(pane().queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("stops offering a decision on a flag the eligibility check resolved", async () => {
+    let flags = [jane];
+    onList = () => buildResponse(flags);
+    const user = renderWorkspace();
+    await screen.findByText(/1 pending/);
+
+    flags = [];
+    await user.click(
+      screen.getByRole("button", { name: "Run eligibility check" }),
+    );
+
+    expect(
+      await pane().findByText(/no longer in the list shown/),
+    ).toBeInTheDocument();
+    expect(pane().queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("doesn't bring back a member the user left when their review fails late", async () => {
+    let answer: (response: MockResponse) => void = () => undefined;
+    onReview = () => new Promise((resolve) => (answer = resolve));
+    onList = (params) =>
+      buildResponse(params.get("status") === "DISMISSED" ? [bob] : [jane]);
+    const user = renderWorkspace();
+    await screen.findByText(/1 pending/);
+
+    await user.click(pane().getByRole("button", { name: "Confirm removal" }));
+    await user.click(screen.getByRole("button", { name: /^Dismissed/ }));
+    await pane().findByRole("heading", { name: "Bob Roe" });
+    await act(async () => {
+      answer(mockJsonResponse({ error: "No" }, { status: 409 }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalled());
+    expect(
+      pane().getByRole("heading", { name: "Bob Roe" }),
+    ).toBeInTheDocument();
   });
 
   it("keeps the flag under review when a finished check adds one before it", async () => {
@@ -278,6 +323,43 @@ describe("EligibilityFlagsWorkspace", () => {
     expect(
       screen.queryByText("No eligibility flags found"),
     ).not.toBeInTheDocument();
+  });
+
+  it("retries a failed load", async () => {
+    let fail = true;
+    onList = () =>
+      fail
+        ? Promise.resolve(mockJsonResponse({}, { status: 500 }))
+        : buildResponse([jane]);
+    const user = renderWorkspace();
+    const retry = await screen.findByRole("button", { name: "Try again" });
+
+    fail = false;
+    await user.click(retry);
+
+    expect(
+      await list().findByRole("button", { name: /Jane Doe/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the rows when loading more fails, and can try again", async () => {
+    let fail = true;
+    onList = (params) => {
+      if (params.get("limit") === "100") return buildResponse([jane], { total: 2 });
+      return fail
+        ? Promise.resolve(mockJsonResponse({}, { status: 500 }))
+        : buildResponse([jane, amy]);
+    };
+    const user = renderWorkspace();
+    await user.click(await screen.findByRole("button", { name: "Load 1 more" }));
+    await waitFor(() => expect(mockToast).toHaveBeenCalled());
+
+    expect(list().getByRole("button", { name: /Jane Doe/ })).toBeInTheDocument();
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Load 1 more" }));
+    expect(
+      await list().findByRole("button", { name: /Amy Roe/ }),
+    ).toBeInTheDocument();
   });
 
   it("loads more rows and moves focus to the first new one", async () => {

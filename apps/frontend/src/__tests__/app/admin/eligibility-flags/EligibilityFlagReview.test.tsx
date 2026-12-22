@@ -129,6 +129,20 @@ describe("EligibilityFlagReview", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it.each([
+    [{ resolution: "RESOLVED_BY_RESCAN" }, /by the eligibility check on/],
+    [{ resolution: "MEMBERSHIP_ENDED" }, /because the membership ended on/],
+  ])("says how an auto-resolved flag was closed: %j", (details, text) => {
+    renderReview(
+      buildFlag({
+        status: "RESOLVED_BY_RESCAN",
+        details,
+        reviewedAt: "2026-02-21T15:00:00.000Z",
+      }),
+    );
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
   it("explains a flag raised because the committee has no district", () => {
     renderReview(
       adFlag({ expectedAssemblyDistrict: null, voterAssemblyDistrict: "135" }),
