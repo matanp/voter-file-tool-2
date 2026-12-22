@@ -112,7 +112,8 @@ Run-id: `us<NN>-<model>-<d|m>[-<tag>]`, e.g. `us01-sonnet-m`, `us04-sonnet-d-ass
    query, writes the run file with the measured front matter, cleans sessions and releases the lock.
 7. **PostHog:** run the printed query with `execute-sql` (raw SQL: the typed query runners apply the test-account
    filter, which drops these events). Events arrive out of order over several minutes, so do this after the write-up
-   and repeat it until two results a minute apart match.
+   and repeat it until `all_events` stops rising. Raise `try_no` each time: PostHog answers a repeated query from its
+   cache, so unchanged text returns the old numbers.
 8. **Write up** the run file ([findings-template.md](findings-template.md)): the judged fields (goal by the story's
    frozen Goal rule, survey, wrong turns, workaround, env stalls, PostHog, tickets) and the body. Replace voter names.
    `python3 skills/simulated-user-testing/ust_runs.py check <file>` lists what's missing.

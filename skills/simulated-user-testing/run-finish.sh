@@ -95,7 +95,7 @@ else
 fi
 
 cat <<EOF
-== PostHog (execute-sql; events take minutes to arrive: repeat until the numbers stop changing)
+== PostHog (execute-sql; events take minutes to arrive: raise try_no and repeat until all_events stops rising)
 SELECT
   countIf(event = '\$autocapture' AND properties.\$event_type = 'click')  AS clicks,
   countIf(event = '\$autocapture' AND properties.\$event_type = 'change') AS typed_fields,
@@ -103,7 +103,9 @@ SELECT
   uniqExactIf(replaceRegexpAll(properties.\$pathname, '/[0-9a-z]{20,}|/[0-9]+', '/:id'), event = '\$pageview')
                                                                          AS distinct_surfaces,
   countIf(event = '\$rageclick')                                         AS rageclicks,
-  countIf(event = '\$exception')                                         AS exceptions
+  countIf(event = '\$exception')                                         AS exceptions,
+  count()                                                               AS all_events,
+  1                                                                     AS try_no
 FROM events
 WHERE properties.qa_run = '$RUN' AND timestamp > toDateTime('${START/T/ }') - INTERVAL 5 MINUTE
 EOF
