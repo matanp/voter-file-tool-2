@@ -43,6 +43,29 @@ describe("generateDataset", () => {
     }
   });
 
+  it("spreads voters unevenly, with each town's own party mix", () => {
+    const byEd = new Map<string, number>();
+    const byAddress = new Map<string, number>();
+    const demShare = (townCode: string) => {
+      const town = data.firstEntry.filter((v) => v.townCode === townCode);
+      return (
+        town.filter((v) => v.party === REQUIRED_PARTY).length / town.length
+      );
+    };
+    const add = (map: Map<string, number>, key: string) =>
+      map.set(key, (map.get(key) ?? 0) + 1);
+    for (const v of data.firstEntry) {
+      add(byEd, `${v.townCode}/${v.L_T}/${v.electionDistrict}`);
+      if (v.street) add(byAddress, `${v.houseNum} ${v.street} ${v.zipCode}`);
+    }
+    const sizes = [...byEd.values()];
+    expect(Math.max(...sizes)).toBeGreaterThan(1000);
+    expect(sizes.filter((n) => n < 20)).toHaveLength(2);
+    expect(Math.max(...byAddress.values())).toBeGreaterThanOrEqual(55);
+    expect(demShare("080")).toBeGreaterThan(0.5);
+    expect(demShare("060")).toBeLessThan(0.42);
+  });
+
   it("covers every party, gender, suffix and the voter edge cases", () => {
     const values = (column: (typeof VOTER_COLUMNS)[number]) =>
       new Set(data.firstEntry.map((v) => v[column]));
