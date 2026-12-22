@@ -4,8 +4,9 @@ import { WeightedTableImport } from "~/app/admin/weighted-table/WeightedTableImp
 import type { WeightedTableImportResponse } from "~/lib/lted/weightedTableImport";
 import { fetchJsonResponse, installFetchMock } from "../../utils/mocks";
 
+const mockToast = jest.fn<void, unknown[]>();
 jest.mock("~/components/ui/use-toast", () => ({
-  useToast: () => ({ toast: jest.fn() }),
+  useToast: () => ({ toast: mockToast }),
 }));
 
 async function importWith(body: unknown, status = 200) {
@@ -19,6 +20,8 @@ async function importWith(body: unknown, status = 200) {
 }
 
 describe("WeightedTableImport", () => {
+  beforeEach(() => mockToast.mockReset());
+
   it("lists skipped rows by reason, and says how many it left out", async () => {
     const body: WeightedTableImportResponse = {
       success: true,
@@ -37,6 +40,7 @@ describe("WeightedTableImport", () => {
     expect(screen.getByText("52019 (row 9)")).toBeInTheDocument();
     expect(screen.getByText("Row 12")).toBeInTheDocument();
     expect(screen.getByText("4199 (row 3), and 252 more")).toBeInTheDocument();
+    expect(mockToast).toHaveBeenCalledWith({ title: "Import completed", variant: "success" });
   });
 
   it("says so when no weight was imported", async () => {
@@ -49,6 +53,12 @@ describe("WeightedTableImport", () => {
 
     expect(await screen.findByText("No weights were imported.")).toBeInTheDocument();
     expect(screen.getByText(/Skipped 1 row\./)).toBeInTheDocument();
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(mockToast).toHaveBeenCalledWith({
+      title: "No weights were imported",
+      description: "Every row was skipped.",
+      variant: "destructive",
+    });
   });
 
   it("shows why a file was refused", async () => {

@@ -76,6 +76,11 @@ export const WeightedTableImport = () => {
       timeout={IMPORT_TIMEOUT_MS}
       noFileDescription="Please select a Weighted Table Excel file"
       description='Import LTED weights from the MCDC Weighted Table Excel file. The first sheet needs "LTED" and "Weighted Vote" columns. Matches committees by leg district and election district.'
+      nothingImported={(data) =>
+        data.matched === 0
+          ? { title: "No weights were imported", description: "Every row was skipped." }
+          : null
+      }
       renderResult={(data) => <WeightedTableImportSummary {...data} />}
     />
   );
