@@ -111,6 +111,7 @@ describe("auditUtils entity type labels", () => {
     "Seat",
     "OfficeName",
     "ElectionDate",
+    "VoterValueAlias",
   ] as const;
 
   it("formatEntityTypeLabel returns human-readable labels for known types", () => {
@@ -190,6 +191,25 @@ describe("auditUtils entity type labels", () => {
         beforeValue: { id: 4, officeName: "Mayor" },
       }),
     ).toBe("Office name deleted: Mayor");
+  });
+
+  it("buildSummary names both spellings when one is grouped or separated", () => {
+    const alias = { variant: "W HENRIETTA", preferred: "WEST HENRIETTA" };
+    const entry = { entityType: "VoterValueAlias", entityId: "1" };
+    expect(
+      buildSummary({
+        ...entry,
+        action: AuditAction.VALUE_ALIAS_CREATED,
+        afterValue: alias,
+      }),
+    ).toBe("Spelling grouped: W HENRIETTA under WEST HENRIETTA");
+    expect(
+      buildSummary({
+        ...entry,
+        action: AuditAction.VALUE_ALIAS_DELETED,
+        beforeValue: alias,
+      }),
+    ).toBe("Spelling separated: W HENRIETTA from WEST HENRIETTA");
   });
 
   it("AUDIT_ENTITY_TYPE_OPTIONS includes all currently logged entity types", () => {

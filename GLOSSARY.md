@@ -107,6 +107,10 @@ Reference List and chosen per candidate when generating a petition. Distinct fro
 is a position on the committee that a member holds.
 _Avoid_: office, position, title, seat
 
+**Value Alias**:
+An Admin's statement that one spelling in the voter file means the same as another, so a search for either finds voters under both. The voter records keep their original spelling. The Admin page calls these city spellings.
+_Avoid_: merge, correction, synonym
+
 ### Committee records
 
 **Committee History**:

@@ -36,15 +36,11 @@ import {
 import {
   enrichedReportDataSchema,
   callbackUrlSchema,
-  MAX_RECORDS_FOR_EXPORT,
   type EnrichedReportData,
   type ReportCompleteWebhookPayload,
   type CallbackUrl,
   type VoterRecordField,
-  type SearchQueryField,
   convertPrismaVoterRecordToAPI,
-  buildPrismaWhereClause,
-  normalizeSearchQuery,
   generateReportFilename,
 } from '@voter-file-tool/shared-validators';
 import { runBoeEligibilityFlagging } from '@voter-file-tool/shared-prisma';
@@ -60,6 +56,7 @@ import {
   fetchPetitionOutcomesData,
 } from './committeeMappingHelpers';
 import { prisma } from './lib/prisma';
+import { fetchVoterRecords } from './lib/fetchVoterRecords';
 import {
   processVoterImportJob,
   resolveRecurringBoeFlaggingSchedule,
@@ -190,42 +187,6 @@ app.use(
     next(error);
   }
 );
-
-/**
- * Fetches voter records based on search query
- * @param searchQuery - Array of search query fields
- * @returns Array of voter records
- */
-async function fetchVoterRecords(searchQuery: SearchQueryField[]) {
-  try {
-    const normalized = normalizeSearchQuery(searchQuery);
-    const whereClause = buildPrismaWhereClause(normalized);
-
-    // First check the count to warn about large datasets
-    const count = await prisma.voterRecord.count({
-      where: whereClause,
-    });
-
-    if (count > MAX_RECORDS_FOR_EXPORT) {
-      console.warn(
-        `Query would return ${count} records, limiting to ${MAX_RECORDS_FOR_EXPORT}`
-      );
-    }
-
-    const records = await prisma.voterRecord.findMany({
-      where: whereClause,
-      take: MAX_RECORDS_FOR_EXPORT,
-    });
-
-    return records;
-  } catch (error) {
-    console.error('Error fetching voter records:', error);
-    throw new Error(
-      `Failed to fetch voter records: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      { cause: error }
-    );
-  }
-}
 
 type XLSXReportData = Extract<
   EnrichedReportData,
