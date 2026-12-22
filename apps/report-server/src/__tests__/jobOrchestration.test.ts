@@ -68,17 +68,21 @@ describe('processVoterImportJob', () => {
     });
     const enqueueJobMock = jest.fn();
 
-    const result = await processVoterImportJob(voterImportJob, {
-      processVoterImport: processVoterImportMock,
-      enqueueJob: enqueueJobMock,
-      createJobId: () => 'follow-up-id',
-    });
+    const result = await processVoterImportJob(
+      { ...voterImportJob, confirmedWarnings: ['sameEntry'] },
+      {
+        processVoterImport: processVoterImportMock,
+        enqueueJob: enqueueJobMock,
+        createJobId: () => 'follow-up-id',
+      },
+    );
 
     expect(processVoterImportMock).toHaveBeenCalledWith(
       voterImportJob.fileKey,
       voterImportJob.year,
       voterImportJob.recordEntryNumber,
       voterImportJob.jobId,
+      ['sameEntry'],
     );
     expect(enqueueJobMock).toHaveBeenCalledTimes(1);
     expect(enqueueJobMock).toHaveBeenCalledWith(

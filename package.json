@@ -18,6 +18,7 @@
     "test": "tsx scripts/run-tests.ts",
     "prepare": "pnpm run build:packages",
     "db:setup": "./scripts/setup-dev-db.sh",
+    "db:deploy:prod": "node scripts/db-deploy-prod.mjs",
     "db:synthetic": "pnpm --filter voter-file-tool run db:synthetic",
     "db:seed-lted-crosswalk": "pnpm --filter voter-file-tool run db:seed-lted-crosswalk",
     "terraform:apply": "terraform apply -var-file=infrastructure/terraform.tfvars",
