@@ -976,6 +976,47 @@ describe("VoterRecordSearch criteria builder", () => {
       expect(onBlankNoteChange).toHaveBeenLastCalledWith("");
     });
 
+    it("drops the note in simple search, and shows it again on the way back", async () => {
+      const onBlankNoteChange = jest.fn();
+      const { user, props, rerender } = renderSearch({ onBlankNoteChange });
+      await addFilter(user, "Address");
+      await user.click(searchButton());
+      const note = "Nothing was searched: address is still blank.";
+      expect(onBlankNoteChange).toHaveBeenLastCalledWith(note);
+
+      rerender(<VoterRecordSearch {...props} mode="simple" />);
+      expect(onBlankNoteChange).toHaveBeenLastCalledWith("");
+      rerender(<VoterRecordSearch {...props} mode="advanced" />);
+      expect(onBlankNoteChange).toHaveBeenLastCalledWith(note);
+    });
+
+    it.each(["Control", "Meta"])(
+      "%s+Enter in an open list searches without picking the highlighted item",
+      async (key) => {
+        const onBlankNoteChange = jest.fn();
+        const { user, handleSubmit } = renderSearch({ onBlankNoteChange });
+        await user.click(button("Add filter"));
+        await screen.findByRole("dialog", { name: "Add filter" });
+        await user.keyboard(`{${key}>}{Enter}{/${key}}`);
+        await waitFor(noEditor);
+        expect(filterChips()).toHaveLength(0);
+        handleSubmit.mockClear();
+
+        await addFilter(user, "Party");
+        await screen.findByRole("listbox", { name: / options$/ });
+        await afterCloseFocus();
+        await user.keyboard(`{${key}>}{Enter}{/${key}}`);
+
+        await waitFor(() =>
+          expect(onBlankNoteChange).toHaveBeenLastCalledWith(
+            "Nothing was searched: party is still blank.",
+          ),
+        );
+        expect(filterChips()[0]).toHaveAccessibleName(/Party: blank/);
+        expect(handleSubmit).not.toHaveBeenCalled();
+      },
+    );
+
     it("prevents the browser's form submission", () => {
       renderSearch();
       const submitEvent = new Event("submit", {
