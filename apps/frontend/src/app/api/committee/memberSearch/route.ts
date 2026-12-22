@@ -16,8 +16,9 @@
  */
 
 import { type NextRequest, NextResponse } from "next/server";
-import { MembershipStatus, PrivilegeLevel, type Prisma } from "@prisma/client";
+import { MembershipStatus, PrivilegeLevel } from "@prisma/client";
 import prisma from "~/lib/prisma";
+import { memberNameWhere } from "~/app/api/lib/memberNameWhere";
 import {
   withPrivilege,
   type PrivilegedSession,
@@ -45,30 +46,6 @@ const SEARCHABLE_STATUSES = [
   MembershipStatus.SUBMITTED,
   MembershipStatus.CONFIRMED,
 ];
-
-/**
- * Prisma `contains` is a SQL `LIKE` / `ILIKE` pattern. `%` and `_` are
- * wildcards there, and `\` is the escape character, so each is matched
- * literally. See Prisma's filtering docs.
- */
-function escapeLikePattern(term: string): string {
-  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
-/** Every word must match the first or last name, with wildcards escaped. */
-function nameWhere(terms: string[]): Prisma.VoterRecordWhereInput {
-  return {
-    AND: terms.map((term) => {
-      const pattern = escapeLikePattern(term);
-      return {
-        OR: [
-          { firstName: { contains: pattern, mode: "insensitive" } },
-          { lastName: { contains: pattern, mode: "insensitive" } },
-        ],
-      };
-    }),
-  };
-}
 
 async function searchMembers(req: NextRequest, session: PrivilegedSession) {
   const parsed = memberSearchQuerySchema.safeParse({
@@ -101,7 +78,7 @@ async function searchMembers(req: NextRequest, session: PrivilegedSession) {
           ? buildJurisdictionWhere(jurisdictions)
           : {}),
       },
-      voterRecord: nameWhere(terms),
+      voterRecord: memberNameWhere(terms),
     },
     select: {
       id: true,

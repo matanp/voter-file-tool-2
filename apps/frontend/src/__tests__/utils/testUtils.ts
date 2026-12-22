@@ -334,6 +334,8 @@ export const RESOLVE_STALE_FLAGS_PARAMS = [
 
 /** Typed mock model accessor for eligibilityFlag. */
 type MockEligibilityFlagModel = {
+  count: jest.Mock;
+  groupBy: jest.Mock;
   findUnique: jest.Mock;
   findMany: jest.Mock;
   createMany: jest.Mock;
