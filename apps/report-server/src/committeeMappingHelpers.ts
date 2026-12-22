@@ -134,7 +134,8 @@ export async function fetchCommitteeData(): Promise<CommitteeWithMembers[]> {
       // Preserve the original stack trace by rethrowing the original error
       // with additional context in the message
       const enhancedError = new Error(
-        `Failed to fetch committee data: ${error.message}`
+        `Failed to fetch committee data: ${error.message}`,
+        { cause: error }
       );
       enhancedError.stack = error.stack;
       throw enhancedError;
