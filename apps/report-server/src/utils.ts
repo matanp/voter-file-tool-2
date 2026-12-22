@@ -527,7 +527,3 @@ export const generatePetitionOutcomesReportHTML = (
         </body>
       </html>`;
 };
-
-function sleep(arg0: number) {
-  return new Promise((resolve) => setTimeout(resolve, arg0));
-}

@@ -20,7 +20,6 @@
     "dev": "tsc --watch",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "prebuild": "pnpm clean",
-    "sync": "node ../../scripts/sync-prisma-models.js",
     "test": "jest",
     "typecheck:test": "tsc --noEmit",
     "test:watch": "jest --watch"

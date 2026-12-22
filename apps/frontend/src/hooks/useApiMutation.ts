@@ -134,16 +134,6 @@ export const useApiMutation = <TData = unknown, TPayload = unknown>(
 };
 
 /**
- * Specialized hook for POST operations
- * @param endpoint - The API endpoint URL
- * @param options - Optional callbacks
- */
-export const useApiPost = <TData = unknown, TPayload = unknown>(
-  endpoint: string,
-  options?: ApiMutationOptions<TData, TPayload>,
-) => useApiMutation<TData, TPayload>(endpoint, "POST", options);
-
-/**
  * Specialized hook for DELETE operations
  * @param endpoint - The API endpoint URL
  * @param options - Optional callbacks
@@ -162,13 +152,3 @@ export const useApiPatch = <TData = unknown, TPayload = unknown>(
   endpoint: string,
   options?: ApiMutationOptions<TData, TPayload>,
 ) => useApiMutation<TData, TPayload>(endpoint, "PATCH", options);
-
-/**
- * Specialized hook for PUT operations
- * @param endpoint - The API endpoint URL
- * @param options - Optional callbacks
- */
-export const useApiPut = <TData = unknown, TPayload = unknown>(
-  endpoint: string,
-  options?: ApiMutationOptions<TData, TPayload>,
-) => useApiMutation<TData, TPayload>(endpoint, "PUT", options);

@@ -265,34 +265,6 @@ export async function generateUnifiedXLSXAndUpload(
   await uploadXLSXBuffer(xlsxBuffer, fileName);
 }
 
-// Legacy functions - kept for backward compatibility
-// These now delegate to the unified function to reduce code duplication
-export async function generateXLSXAndUpload(
-  groupedCommittees: LDCommitteesArrayWithFields,
-  fileName: string,
-  config: XLSXGenerationConfig = {}
-): Promise<void> {
-  await generateUnifiedXLSXAndUpload(
-    groupedCommittees,
-    fileName,
-    config,
-    'ldCommittees'
-  );
-}
-
-export async function generateVoterListXLSXAndUpload(
-  voterRecords: PartialVoterRecordAPI[],
-  fileName: string,
-  config: XLSXGenerationConfig = {}
-): Promise<void> {
-  await generateUnifiedXLSXAndUpload(
-    voterRecords,
-    fileName,
-    config,
-    'voterList'
-  );
-}
-
 const WEIGHT_SUMMARY_COLUMN_WIDTHS = [15, 12, 12, 12, 12, 18, 18, 12, 18, 18, 18, 25];
 
 /**
