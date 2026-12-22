@@ -480,6 +480,11 @@ describe("withVoterPlaced", () => {
     expect(other).toBe(records[2]);
   });
 
+  it("changes nothing when the results already have the new member", () => {
+    const records = [voter(1, { activeCommittee: ED6 }), voter(2)];
+    expect(withVoterPlaced(records, "TEST1", "seated")).toEqual(records);
+  });
+
   it("a submission takes no seat", () => {
     const [placed, neighbor] = withVoterPlaced(
       [voter(1), voter(2)],

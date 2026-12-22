@@ -311,7 +311,9 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
     fetchLoadedPages({
       searchQuery: restored.query,
       pageSize: PAGE_SIZE,
-      pages: restored.results.page,
+      // Without committee details there is nothing to update, and one page shows whether the
+      // session still has access.
+      pages: includeCommittee ? restored.results.page : 1,
       includeCommittee,
       signal: refresh.signal,
     }).then(
