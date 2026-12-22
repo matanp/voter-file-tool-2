@@ -36,6 +36,9 @@ database_url = "postgresql://user:password@host:5432/database"
 
 # Node environment
 node_env = "production"
+
+# Sentry DSN for the report server (optional; empty turns Sentry off)
+sentry_dsn = ""
 ```
 
 **WEBHOOK_SECRET:** Set the same value in both `terraform.tfvars` (report-server) and your frontend environment (Vercel). A mismatch causes report callbacks to fail silently.
