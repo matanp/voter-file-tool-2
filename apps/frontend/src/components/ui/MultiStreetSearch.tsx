@@ -34,6 +34,8 @@ export function MultiStreetSearch({
   const [selectedIndex, setSelectedIndex] = React.useState(-1);
   const debouncedSearch = useDebouncedValue(inputValue);
   const baseRef = React.useRef<MultiValueInputBaseRef>(null);
+  // Set while the search shortcut is handled, so its blur adds the highlighted street.
+  const addHighlightedOnBlur = React.useRef(false);
 
   const handleInputChange = (value: string) => {
     setInputValue(value);
@@ -55,6 +57,11 @@ export function MultiStreetSearch({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const hasMatches = matches.length > 0 && inputValue !== "";
+
+    // Ctrl/Cmd+Enter searches, and the blur it causes adds the street; see resolveStreet.
+    const isSearchShortcut = e.key === "Enter" && (e.ctrlKey || e.metaKey);
+    addHighlightedOnBlur.current = isSearchShortcut && hasMatches;
+    if (isSearchShortcut) return;
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -101,12 +108,15 @@ export function MultiStreetSearch({
   };
 
   // Text left in the input is kept: as the street it names, or else as typed. Streets match
-  // exactly, so guessing the first suggestion could search a street the user didn't mean.
+  // exactly, so guessing the first suggestion could search a street the user didn't mean. The
+  // search shortcut does take a suggestion highlighted with the arrow keys.
   const resolveStreet = (typed: string) =>
+    (addHighlightedOnBlur.current ? matches[selectedIndex] : undefined) ??
     streets.find((street) => street.toLowerCase() === typed.toLowerCase()) ??
     typed;
 
   const handleBlur = () => {
+    addHighlightedOnBlur.current = false;
     setInputValue(""); // The base input clears itself; hide the suggestions too
     setSelectedIndex(-1);
   };

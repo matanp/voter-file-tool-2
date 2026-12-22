@@ -113,6 +113,9 @@ export const MultiValueInputBase = React.forwardRef<
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
       onKeyDown?.(e);
 
+      // Ctrl/Cmd+Enter is the search shortcut: it blurs the input, which adds the text, then searches.
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) return;
+
       // Only handle Enter/Comma if the event wasn't already handled by parent
       if (!e.defaultPrevented && (e.key === "Enter" || e.key === ",")) {
         e.preventDefault();
