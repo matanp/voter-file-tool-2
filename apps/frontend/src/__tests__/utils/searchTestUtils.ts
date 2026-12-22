@@ -127,6 +127,7 @@ export const createMockVoterRecordSearchProps = (
     onModeChange?: (mode: SearchMode) => void;
     initialQuickName?: QuickName | null;
     onCriteriaChange?: (criteria: string[]) => void;
+    onBlankNoteChange?: (note: string) => void;
   } = {},
 ) => ({
   handleSubmit: jest.fn().mockResolvedValue(Promise.resolve()),
@@ -144,28 +145,18 @@ export const createMockSearchRowProps = <T extends SearchField = SearchField>(
     row?: T;
     index?: number;
     dropdownList?: DropdownLists;
-    availableFields?: Array<{ label: string; value: string }>;
-    onFieldChange?: (index: number, fieldName: string) => void;
     onValueChange?: (
       index: number,
       value: SearchFieldValue,
       compoundIndex?: number,
     ) => void;
-    onRemoveRow?: (index: number) => void;
-    canRemove?: boolean;
+    listStartsOpen?: boolean;
   } = {},
 ) => ({
   row: (overrides.row ?? createMockSearchField()) as T,
   index: 0,
   dropdownList: createMockDropdownLists(),
-  availableFields: [
-    { label: "First Name", value: "firstName" },
-    { label: "Last Name", value: "lastName" },
-  ],
-  onFieldChange: jest.fn(),
   onValueChange: jest.fn(),
-  onRemoveRow: jest.fn(),
-  canRemove: true,
   ...overrides,
 });
 
@@ -284,26 +275,29 @@ export const renderWithVoterSearchProvider = (
 
 // Advanced criteria builder helpers (chips plus a filter editor).
 
-/** The open filter editor (a popover, or a bottom sheet on phones). */
+/** The open filter editor or field list (a popover, or a bottom sheet on phones). */
 export const filterEditor = () =>
-  screen.getByRole("dialog", { name: "Filter" });
+  screen.getByRole("dialog", { name: / filter$/ });
+
+export const queryFilterEditor = () =>
+  screen.queryByRole("dialog", { name: / filter$/ });
 
 /** The builder's filter chips' edit buttons, in order. */
 export const filterChips = () =>
   within(screen.getByRole("group", { name: "Search criteria" })).queryAllByRole(
     "button",
-    { name: /^Edit filter / },
+    { name: /^Edit(ing)? filter / },
   );
 
-/** Opens "Add filter" and picks `field` ("Name", "Party", …); returns the editor. */
+/**
+ * Opens "Add filter" and picks `field` ("Name", "Party", …); returns the editor. Zip Code and Party
+ * open with their list showing.
+ */
 export const addFilter = async (user: UserEvent, field: string) => {
   await user.click(screen.getByRole("button", { name: "Add filter" }));
-  await user.click(
-    within(filterEditor()).getByRole("combobox", {
-      name: /Select search field/,
-    }),
-  );
-  await user.click(screen.getByRole("option", { name: field }));
+  // It opens on a timer.
+  const list = await screen.findByRole("dialog", { name: "Add filter" });
+  await user.click(within(list).getByRole("option", { name: field }));
   return filterEditor();
 };
 
