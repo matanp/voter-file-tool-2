@@ -23,6 +23,7 @@
  * commits, so the first load peaks near 10 GB. A re-run also keeps the old rows until it
  * commits, so allow about 14 GB free.
  */
+import type { Socket } from "node:net";
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
 import { Client } from "pg";
@@ -57,6 +58,16 @@ export function connectionTarget(databaseUrl: string): {
 export function snapshotFromFileName(fileName: string): string | undefined {
   const match = /AllNYSVoters_(\d{4})(\d{2})(\d{2})/i.exec(fileName);
   return match ? `${match[1]}-${match[2]}-${match[3]}` : undefined;
+}
+
+/**
+ * Closes our socket as soon as the server closes its side. Otherwise, if the server stops
+ * reading mid-COPY and then half-closes, Node waits to flush the queued data, pg never reports
+ * the loss, and the load hangs. pg has no public way to reach its socket.
+ */
+function closeWhenServerCloses(client: Client): void {
+  const { stream } = (client as unknown as { connection: { stream: Socket } }).connection;
+  stream.once("end", () => stream.destroy());
 }
 
 async function main(): Promise<void> {
@@ -96,6 +107,7 @@ async function main(): Promise<void> {
   const started = Date.now();
   try {
     await client.connect();
+    closeWhenServerCloses(client);
     const result = await loadStatewideVoters(client, {
       source: entry.stream,
       snapshotDate,

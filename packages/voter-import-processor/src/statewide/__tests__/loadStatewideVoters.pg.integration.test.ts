@@ -7,6 +7,7 @@
  */
 import { spawn } from "node:child_process";
 import { createWriteStream, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -79,6 +80,37 @@ function fileBytes(rows: Row[]): Buffer {
     STATEWIDE_FIELDS.map((f) => `"${(row[f] ?? "").replace(/"/g, '""')}"`).join(","),
   );
   return Buffer.from(lines.map((l) => `${l}\r\n`).join(""), "latin1");
+}
+
+/** Writes the file's bytes to a zip named like the state's, and returns its path. */
+async function writeZip(dir: string, bytes: Buffer): Promise<string> {
+  const zipPath = join(dir, "AllNYSVoters_20250630.zip");
+  const zip = new ZipFile();
+  zip.addBuffer(bytes, "AllNYSVoters_20250630.txt");
+  zip.end();
+  await pipeline(zip.outputStream, createWriteStream(zipPath));
+  return zipPath;
+}
+
+/** Starts the real CLI against the test schema. `port` sends it through a proxy. */
+function startCli(zipPath: string, port?: number) {
+  const url = new URL(TEST_URL!);
+  url.searchParams.set("options", `-csearch_path=${SCHEMA}`);
+  if (port !== undefined) url.host = `127.0.0.1:${port}`;
+  const child = spawn(
+    process.execPath,
+    ["--import", "tsx", join(__dirname, "../cli.ts"), "--zip", zipPath],
+    {
+      cwd: join(__dirname, "../../.."),
+      env: { ...process.env, STATEWIDE_DATABASE_URL: url.toString() },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  let output = "";
+  child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  const exited = new Promise<number | null>((resolve) => child.on("close", resolve));
+  return { child, exited, output: () => output };
 }
 
 const describePg = TEST_URL ? describe : describe.skip;
@@ -183,6 +215,64 @@ describePg("loadStatewideVoters", () => {
       reg_text: "2000-02-29",
       imported_text: "2025-06-30",
       lastSeenImportId: result.importId,
+      missingFromLatestImport: false,
+    });
+  });
+
+  it("loads every field of a hand-written line into its own column", async () => {
+    // Written out in the layout PDF's order, not built from STATEWIDE_FIELDS, so a wrong field
+    // order or a swapped mapping fails here. Each value is distinct.
+    const line =
+      '"LAST","FIRST","MIDDLE","SFX","12","1/2","N","MAIN ST","SW","APT","4B","NONSTD","CITY",' +
+      '"14600","9999","MAIL1","MAIL2","MAIL3","MAIL4","19700102","F","OTH","GRE","28","101",' +
+      '"102","TOWN","103","104","105","106","20241105","2023","PREVCO","PREV ADDR","PREV NAME",' +
+      '"VRC1","19900304","VRSRC","IDREQ","IDMET","I","MOVED","20210506","20220708","NY1",' +
+      '"HISTORY"\r\n';
+    const { importId } = await load(Buffer.from(line, "latin1"));
+    const { rows } = await client.query<{ row: unknown }>(
+      `SELECT to_jsonb(v) AS row FROM "StatewideVoter" v`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].row).toEqual({
+      countyCode: "28",
+      VRCNUM: "VRC1",
+      sboeid: "NY1",
+      lastName: "LAST",
+      firstName: "FIRST",
+      middleName: "MIDDLE",
+      nameSuffix: "SFX",
+      houseNumber: "12",
+      halfCode: "1/2",
+      preDirection: "N",
+      streetName: "MAIN ST",
+      postDirection: "SW",
+      apartmentType: "APT",
+      apartment: "4B",
+      addressNonStandard: "NONSTD",
+      city: "CITY",
+      zip5: "14600",
+      zip4: "9999",
+      dob: "1970-01-02",
+      gender: "F",
+      enrollment: "OTH",
+      otherParty: "GRE",
+      electionDistrict: "101",
+      legDistrict: "102",
+      townCity: "TOWN",
+      ward: "103",
+      congressionalDistrict: "104",
+      senateDistrict: "105",
+      assemblyDistrict: "106",
+      status: "I",
+      reasonCode: "MOVED",
+      inactiveDate: "2021-05-06",
+      prevCounty: "PREVCO",
+      prevName: "PREV NAME",
+      prevAddress: "PREV ADDR",
+      regDate: "1990-03-04",
+      lastVoterDate: "2024-11-05",
+      importedFrom: "2025-06-30",
+      lastSeenImportId: importId,
       missingFromLatestImport: false,
     });
   });
@@ -342,18 +432,45 @@ describePg("loadStatewideVoters", () => {
     expect(await stagingExists()).toBe(false);
   });
 
+  it("doesn't warn about staging when the connection is lost after it was dropped", async () => {
+    const victim = new Client({ connectionString: TEST_URL });
+    victim.on("error", () => {});
+    await victim.connect();
+    try {
+      await victim.query(`SET search_path TO ${SCHEMA}`);
+      const { rows } = await victim.query<{ pid: number }>(`SELECT pg_backend_pid() AS pid`);
+      const query = victim.query.bind(victim) as (...args: unknown[]) => unknown;
+      // Not async: the COPY call must get its stream back, not a promise.
+      jest.spyOn(victim, "query").mockImplementation(((...args: unknown[]) =>
+        args[0] === `ANALYZE "StatewideVoter"`
+          ? client
+              .query(`SELECT pg_terminate_backend($1, 5000)`, [rows[0].pid])
+              .then(() => query(...args))
+          : query(...args)) as unknown as typeof victim.query);
+      const logs: string[] = [];
+      const result = await loadStatewideVoters(victim, {
+        source: Readable.from([fileBytes([voter()])]),
+        snapshotDate: "2025-06-30",
+        sourceFile: "synthetic.zip",
+        log: (message) => logs.push(message),
+      });
+      expect(result.rowsLoaded).toBe(1);
+      expect(logs.join("\n")).toContain("ANALYZE failed");
+      expect(logs.join("\n")).not.toContain("couldn't drop");
+      expect(await stagingExists()).toBe(false);
+    } finally {
+      await victim.end().catch(() => {});
+    }
+  });
+
   it("CLI: reports a lost connection and the leftover staging table", async () => {
     await load([voter({ countyvrnumber: "KEEP" })]);
 
     const dir = mkdtempSync(join(tmpdir(), "statewide-cli-"));
     const blocker = new Client({ connectionString: TEST_URL });
-    let cli: ReturnType<typeof spawn> | undefined;
+    let cli: ReturnType<typeof startCli>["child"] | undefined;
     try {
-      const zipPath = join(dir, "AllNYSVoters_20250630.zip");
-      const zip = new ZipFile();
-      zip.addBuffer(fileBytes([voter()]), "AllNYSVoters_20250630.txt");
-      zip.end();
-      await pipeline(zip.outputStream, createWriteStream(zipPath));
+      const zipPath = await writeZip(dir, fileBytes([voter()]));
 
       // SHARE lets the CLI read the import table but blocks its ACCESS EXCLUSIVE lock, so it
       // stops at a known point: the file is staged and its transaction is open.
@@ -362,25 +479,11 @@ describePg("loadStatewideVoters", () => {
       await blocker.query("BEGIN");
       await blocker.query(`LOCK TABLE "StatewideVoterImport" IN SHARE MODE`);
 
-      const url = new URL(TEST_URL!);
-      url.searchParams.set("options", `-csearch_path=${SCHEMA}`);
-      const child = spawn(
-        process.execPath,
-        ["--import", "tsx", join(__dirname, "../cli.ts"), "--zip", zipPath],
-        {
-          cwd: join(__dirname, "../../.."),
-          env: { ...process.env, STATEWIDE_DATABASE_URL: url.toString() },
-          stdio: ["ignore", "pipe", "pipe"],
-        },
-      );
-      cli = child;
-      let output = "";
-      child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
-      child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-      const exited = new Promise<number | null>((resolve) => child.on("close", resolve));
+      const run = startCli(zipPath);
+      cli = run.child;
 
       let terminated = false;
-      while (!terminated && child.exitCode === null) {
+      while (!terminated && run.child.exitCode === null) {
         const { rowCount } = await client.query(
           `SELECT pg_terminate_backend(a.pid)
              FROM pg_stat_activity a JOIN pg_locks l ON l.pid = a.pid
@@ -391,10 +494,10 @@ describePg("loadStatewideVoters", () => {
         if (!terminated) await new Promise((resolve) => setTimeout(resolve, 50));
       }
 
-      expect(await exited).toBe(1);
-      expect(output).toContain("[statewide] failed: 57P01");
-      expect(output).toContain("couldn't drop statewide_voter_staging");
-      expect(output).not.toContain("Unhandled");
+      expect(await run.exited).toBe(1);
+      expect(run.output()).toContain("[statewide] failed: 57P01");
+      expect(run.output()).toContain("couldn't drop statewide_voter_staging");
+      expect(run.output()).not.toContain("Unhandled");
       expect(await stagingExists()).toBe(true);
       const { rows } = await client.query(`SELECT "VRCNUM" FROM "StatewideVoter"`);
       expect(rows).toEqual([{ VRCNUM: "KEEP" }]);
@@ -407,5 +510,49 @@ describePg("loadStatewideVoters", () => {
     // The next run clears the leftover.
     await load([voter()]);
     expect(await stagingExists()).toBe(false);
+  }, 30_000);
+
+  it("CLI: fails instead of hanging when the server stalls, then half-closes", async () => {
+    // More than the socket buffers hold, so the CLI is left with data it can't send.
+    const history = "X".repeat(100_000);
+    const rows = Array.from({ length: 300 }, () => voter({ voterhistory: history }));
+
+    const target = new URL(TEST_URL!);
+    const proxy = createServer({ allowHalfOpen: true }, (down) => {
+      const up = connect(Number(target.port || 5432), target.hostname.replace(/[[\]]/g, ""));
+      let received = 0;
+      let stalled = false;
+      down.on("error", () => {});
+      up.on("error", () => {});
+      up.on("data", (chunk) => stalled || down.write(chunk));
+      down.on("data", (chunk) => {
+        if (stalled) return;
+        received += chunk.length;
+        up.write(chunk);
+        if (received < 1_000_000) return;
+        stalled = true;
+        down.pause();
+        setTimeout(() => {
+          down.end();
+          up.destroy();
+        }, 500);
+      });
+    });
+
+    const dir = mkdtempSync(join(tmpdir(), "statewide-cli-"));
+    let cli: ReturnType<typeof startCli>["child"] | undefined;
+    try {
+      const zipPath = await writeZip(dir, fileBytes(rows));
+      await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+      const run = startCli(zipPath, (proxy.address() as AddressInfo).port);
+      cli = run.child;
+      expect(await run.exited).toBe(1);
+      expect(run.output()).toContain("[statewide] failed: ");
+      expect(run.output()).toContain("couldn't drop statewide_voter_staging");
+    } finally {
+      cli?.kill();
+      proxy.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, 30_000);
 });
