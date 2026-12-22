@@ -630,18 +630,41 @@ describe("refreshing committee details", () => {
     },
   );
 
-  it("goes blank when the session turns out to have ended", async () => {
+  it("fetches one page when the user can't see committees", async () => {
+    mockUser = { id: "u1", privilegeLevel: "ReadAccess" };
+    respond = serve(voters(1, 15));
     const app = openVoters();
     await searchByLastName(app.user);
+    await app.user.click(screen.getByRole("button", { name: "Load 5 more" }));
+    await waitFor(() => expect(rows()).toHaveLength(15));
     app.leave();
-    respond = () => fetchJsonResponse({ error: "Please log in" }, 401);
+    requests = [];
     app.back();
-    await waitFor(expectBlank);
+    await settle();
 
-    app.leave();
-    app.back();
-    expectBlank();
+    expect(requests.map((r) => r.page)).toEqual([1]);
+    expect(rows()).toHaveLength(15);
   });
+
+  it.each([
+    ["the session has ended", 401],
+    ["the role may no longer search", 403],
+  ])(
+    "goes blank, Export's criteria included, when %s",
+    async (_why, status) => {
+      const app = openVoters();
+      await searchByLastName(app.user);
+      app.leave();
+      respond = () => fetchJsonResponse({ error: "No access" }, status);
+      app.back();
+      await waitFor(expectBlank);
+      expect(exportCriteria()).toBe("[]");
+
+      app.leave();
+      app.back();
+      expectBlank();
+    },
+  );
 });
 
 describe("withFreshCommittees", () => {
