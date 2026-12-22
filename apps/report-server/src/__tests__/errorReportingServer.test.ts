@@ -31,7 +31,7 @@ const absentee = {
   name: 'Voterly absentee',
   reportAuthor: 'Jane Voterly',
   jobId: REPORT_ID,
-  csvFileKey: 'Voterly.csv',
+  csvFileKey: 'csv-uploads/Voterly.csv',
 };
 const scan = {
   type: 'boeEligibilityFlagging',
