@@ -12,6 +12,7 @@ export * from './schemas/fieldErrors';
 // Export voter import types and validators
 export * from './voterImport';
 export * from './voterImportVersion';
+export * from './uploadKeys';
 
 // Export utility functions
 export * from './compoundFieldUtils';
