@@ -238,8 +238,10 @@ describe("CommitteeUploadDiscrepancies", () => {
   it("on a phone, shows the list first, then one ED, and Back returns focus to its row", async () => {
     jest.mocked(useIsDesktop).mockReturnValue(false);
     const user = await open();
+    // The Admin sidebar needs the room at `md`, so the panes split at `lg`.
+    expect(useIsDesktop).toHaveBeenCalledWith("lg");
     expect(list()).toHaveClass("flex");
-    expect(detail()).toHaveClass("hidden");
+    expect(detail()).toHaveClass("hidden", "lg:flex");
 
     await user.click(row(/Greece ED 10/));
     expect(window.history.pushState).toHaveBeenCalledTimes(1);

@@ -22,7 +22,7 @@ type PaneProps = {
   title: string;
   description: string;
   onBack: () => void;
-  /** Phones: the list just went away, so move focus to the heading. */
+  /** One pane at a time: the list just went away, so move focus to the heading. */
   focusHeadingOnMount: boolean;
 };
 
@@ -42,7 +42,7 @@ function DetailPane({
   return (
     <>
       <header className="border-b px-4 py-2">
-        <ListDetailBackButton onClick={onBack}>
+        <ListDetailBackButton splitAt="lg" onClick={onBack}>
           Back to discrepancies
         </ListDetailBackButton>
         <h2

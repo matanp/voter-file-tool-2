@@ -4,9 +4,10 @@
  * Committee upload discrepancies as a list of EDs beside the selected ED's voters.
  *
  * The URL holds the selection (`committee`: a committee id, or `no-voter-id`) and the
- * `town` filter. Choosing a row pushes a history entry, so a phone's Back returns to the
- * list. A selection that isn't in the filtered list counts as none: desktop then shows the
- * first row, and a phone shows the list.
+ * `town` filter. The Admin sidebar leaves too little room for both panes until `lg`, so
+ * phones and tablets show one at a time. Choosing a row pushes a history entry, so Back
+ * returns to the list there. A selection that isn't in the filtered list counts as none:
+ * desktop then shows the first ED, and narrower screens show the list.
  */
 import { usePathname, useSearchParams } from "next/navigation";
 import React, {
@@ -177,7 +178,7 @@ function DiscrepanciesListDetail({
   const townSelectId = useId();
   const pathname = usePathname() ?? "/admin/discrepancies";
   const searchParams = useSearchParams();
-  const isDesktop = useIsDesktop();
+  const isDesktop = useIsDesktop("lg");
 
   const discrepanciesByVoter = useMemo(
     () => new Map(data.discrepanciesMap),
@@ -224,7 +225,7 @@ function DiscrepanciesListDetail({
     if (key !== chosenKey) writeUrl("committee", key, "push");
   };
 
-  // Phones: when the detail closes (its Back button or the browser's), focus returns to
+  // One pane at a time: when the detail closes (its Back button or the browser's), focus returns to
   // the row it was opened from.
   const lastChosen = useRef(chosenKey);
   useEffect(() => {
@@ -249,6 +250,7 @@ function DiscrepanciesListDetail({
       listLabel="EDs with discrepancies"
       detailLabel="Discrepancy detail"
       showDetail={chosenKey !== null}
+      splitAt="lg"
       list={({ collapseButtonProps }) => (
         <>
           <div className="flex gap-2 border-b p-3" role="search">
@@ -270,7 +272,7 @@ function DiscrepanciesListDetail({
                 </option>
               ))}
             </select>
-            <ListCollapseButton {...collapseButtonProps} />
+            <ListCollapseButton splitAt="lg" {...collapseButtonProps} />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {unmatched.length > 0 && (
