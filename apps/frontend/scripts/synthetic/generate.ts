@@ -626,7 +626,7 @@ function generateSecondEntry(
     const place = rng.pick(places);
     const sample = rng.pick(byPlace.get(placeKey(place))!);
     const household = makeHousehold(rng, place.ed, [
-      sample.street || "MEADOWLARK LN",
+      sample.street || "MOSSBANK LN",
     ]);
     const voter = factory.voter(place, household);
     // Above every first-file VRCNUM, so the two ranges never collide.
