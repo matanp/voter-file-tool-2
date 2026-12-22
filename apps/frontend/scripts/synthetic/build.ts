@@ -429,7 +429,7 @@ async function main() {
   );
   for (const user of personas.users) {
     console.log(
-      `  .claude/skills/run-frontend/session.sh --db ${target.database} --user ${user.id} ${user.privilegeLevel}`,
+      `  apps/frontend/.claude/skills/run-frontend/session.sh --db ${target.database} --user ${user.id} ${user.privilegeLevel}`,
     );
   }
 }
