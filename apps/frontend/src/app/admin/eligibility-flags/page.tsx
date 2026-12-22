@@ -1,7 +1,7 @@
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { findActiveTerm } from "~/app/api/lib/committeeValidation";
 import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
-import { EligibilityFlagsTable } from "./EligibilityFlagsTable";
+import { EligibilityFlagsWorkspace } from "./EligibilityFlagsWorkspace";
 
 export default async function EligibilityFlagsPage() {
   const access = await getAdminPageAccess();
@@ -12,18 +12,9 @@ export default async function EligibilityFlagsPage() {
   const activeTerm = await findActiveTerm();
 
   return (
-    <div className="w-full p-6 space-y-6">
-      <div>
-        <h1 className="primary-header">Eligibility Flags</h1>
-        <p className="text-muted-foreground">
-          Review BOE-driven eligibility discrepancies and confirm or dismiss each
-          flag.
-        </p>
-      </div>
-      <EligibilityFlagsTable
-        activeTermId={activeTerm?.id}
-        activeTermLabel={activeTerm?.label}
-      />
-    </div>
+    <EligibilityFlagsWorkspace
+      activeTermId={activeTerm?.id}
+      activeTermLabel={activeTerm?.label}
+    />
   );
 }

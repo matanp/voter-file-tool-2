@@ -1,5 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { type Prisma, PrivilegeLevel, type RemovalReason } from "@prisma/client";
+import {
+  type EligibilityFlagReason,
+  type Prisma,
+  PrivilegeLevel,
+  type RemovalReason,
+} from "@prisma/client";
 import {
   withPrivilege,
   type SessionWithUser,
@@ -8,6 +13,7 @@ import { validateRequest } from "~/app/api/lib/validateRequest";
 import { reviewEligibilityFlagSchema } from "~/lib/validations/eligibilityFlags";
 import { ACTIVE_MEMBERSHIP_STATUS } from "~/app/api/lib/committeeValidation";
 import prisma from "~/lib/prisma";
+import { FLAG_REMOVAL_REASONS } from "~/lib/eligibilityFlagRemoval";
 import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
 import {
   EXIT_REPORT_STATE_SELECT,
@@ -54,38 +60,20 @@ function buildUpdatedDetails(
 }
 
 function mapFlagReasonToRemoval(
-  reason: "PARTY_MISMATCH" | "ASSEMBLY_DISTRICT_MISMATCH" | "POSSIBLY_INACTIVE" | "VOTER_NOT_FOUND",
+  reason: EligibilityFlagReason,
   notes?: string,
 ): { removalReason: RemovalReason; removalNotes?: string } {
-  if (reason === "PARTY_MISMATCH") {
-    return {
-      removalReason: "PARTY_CHANGE",
-      ...(notes?.trim() ? { removalNotes: notes.trim() } : {}),
-    };
-  }
-  if (reason === "ASSEMBLY_DISTRICT_MISMATCH") {
-    return {
-      removalReason: "MOVED_OUT_OF_DISTRICT",
-      ...(notes?.trim() ? { removalNotes: notes.trim() } : {}),
-    };
-  }
-  if (reason === "POSSIBLY_INACTIVE") {
-    return {
-      removalReason: "INACTIVE_REGISTRATION",
-      ...(notes?.trim() ? { removalNotes: notes.trim() } : {}),
-    };
-  }
+  const removalReason = FLAG_REMOVAL_REASONS[reason];
+  const trimmedNotes = notes?.trim();
   if (reason === "VOTER_NOT_FOUND") {
-    const normalizedNotes = notes?.trim();
     return {
-      removalReason: "OTHER",
-      removalNotes: normalizedNotes
-        ? `${VOTER_NOT_FOUND_DEFAULT_NOTE}. ${normalizedNotes}`
+      removalReason,
+      removalNotes: trimmedNotes
+        ? `${VOTER_NOT_FOUND_DEFAULT_NOTE}. ${trimmedNotes}`
         : VOTER_NOT_FOUND_DEFAULT_NOTE,
     };
   }
-
-  return { removalReason: "OTHER", ...(notes?.trim() ? { removalNotes: notes.trim() } : {}) };
+  return { removalReason, ...(trimmedNotes ? { removalNotes: trimmedNotes } : {}) };
 }
 
 async function reviewEligibilityFlagHandler(
