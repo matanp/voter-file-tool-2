@@ -90,13 +90,13 @@ describe("auditUtils entity type labels", () => {
    * Every entityType any code path writes to `AuditLog.entityType`.
    *
    * This list is maintained by hand, so it only catches drift if you update it —
-   * re-derive it whenever you add audit logging. Note that `entityType` is the 4th
-   * *positional* argument to the helpers, and that some writes bypass the helpers
+   * re-derive it whenever you add audit logging. The helpers take it as
+   * `entity: { type }`, and some writes bypass the helpers
    * entirely (`packages/shared-prisma/src/boeEligibilityFlagging.ts` calls
    * `db.auditLog.create` directly), so the search has to cover both:
    *
    *   grep -rn --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=dist -A8 \
-   *     -E 'logAuditEvent\(|logAuditEventOrThrow\(|auditLog\.create\(' apps packages
+   *     -E 'logAuditEvent\(|logAuditEvents?OrThrow\(|auditLog\.create\(' apps packages
    */
   const LOGGED_ENTITY_TYPES = [
     "CommitteeList",
@@ -111,6 +111,7 @@ describe("auditUtils entity type labels", () => {
     "Seat",
     "OfficeName",
     "ElectionDate",
+    "VoterValueAlias",
   ] as const;
 
   it("formatEntityTypeLabel returns human-readable labels for known types", () => {
@@ -190,6 +191,25 @@ describe("auditUtils entity type labels", () => {
         beforeValue: { id: 4, officeName: "Mayor" },
       }),
     ).toBe("Office name deleted: Mayor");
+  });
+
+  it("buildSummary names both spellings when one is grouped or separated", () => {
+    const alias = { variant: "W HENRIETTA", preferred: "WEST HENRIETTA" };
+    const entry = { entityType: "VoterValueAlias", entityId: "1" };
+    expect(
+      buildSummary({
+        ...entry,
+        action: AuditAction.VALUE_ALIAS_CREATED,
+        afterValue: alias,
+      }),
+    ).toBe("Spelling grouped: W HENRIETTA under WEST HENRIETTA");
+    expect(
+      buildSummary({
+        ...entry,
+        action: AuditAction.VALUE_ALIAS_DELETED,
+        beforeValue: alias,
+      }),
+    ).toBe("Spelling separated: W HENRIETTA from WEST HENRIETTA");
   });
 
   it("AUDIT_ENTITY_TYPE_OPTIONS includes all currently logged entity types", () => {

@@ -19,8 +19,7 @@ apps/
 packages/
 ├── shared-prisma/  # Prisma types
 ├── shared-validators/
-├── voter-import-processor/
-└── xlsx-tester/
+└── voter-import-processor/
 ```
 
 ## Documentation
@@ -52,7 +51,7 @@ Settings that are made in a dashboard rather than in this repo. Variable names a
 - **Vercel** (project `voter-file-tool-2`): root directory `apps/frontend`, Node 24.x, install command `cd ../.. && pnpm install --filter=./apps/frontend --filter=./packages/shared-prisma --filter=./packages/shared-validators`, build command `pnpm run build`; production env vars; domains. Could move to `apps/frontend/vercel.json`.
 - **Neon**: production Postgres; its connection string is `POSTGRES_PRISMA_URL` in Vercel and on the report-server.
 - **Cloudflare R2**: buckets and API tokens (`R2_*` in both apps).
-- **AWS Lightsail**: the instance, ports and static IP are in Terraform (`main.tf`); the report-server's `.env` on the instance is generated from `infrastructure/terraform.tfvars` when the instance is created, so change secrets there rather than on the box.
+- **AWS Lightsail**: the instance, ports and static IP are in Terraform (`main.tf`); the report-server's `.env` on the instance is generated from `infrastructure/terraform.tfvars` when the instance is created, and only then. To change a value on the running box, edit its `.env` and save the same value in `terraform.tfvars` for the next rebuild. Don't run `terraform apply` just for that: it destroys the instance and builds a new one (see [DEPLOYMENT_SETUP.md](infrastructure/DEPLOYMENT_SETUP.md)).
 - **Google Cloud**: OAuth client (`AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`) and its authorized redirect URIs, including each local port in use.
 - **Ably**, **Resend**, **PostHog**: API keys (`ABLY_API_KEY`, `RESEND_API_KEY`, `NEXT_PUBLIC_POSTHOG_KEY`); Resend sending domain.
 - **Sentry**: org `matan-co`, project `voter-file-tool` (named in `apps/frontend/next.config.ts`); alerts and auth token.

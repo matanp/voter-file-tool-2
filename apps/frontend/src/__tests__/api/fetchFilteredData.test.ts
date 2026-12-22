@@ -1218,7 +1218,11 @@ describe("/api/fetchFilteredData", () => {
 
         const response = await POST(request);
 
-        await expectErrorResponse(response, 400, "Invalid JSON body");
+        await expectErrorResponse(
+          response,
+          400,
+          "The request body isn't valid JSON",
+        );
         expect(prismaMock.voterRecord.findMany).not.toHaveBeenCalled();
       });
     });

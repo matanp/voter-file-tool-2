@@ -7,7 +7,13 @@ import {
   DATE_FIELDS,
   STRING_FIELDS,
 } from '../constants';
-import { voterImportJobDataSchema } from '../voterImport';
+import {
+  CSV_UPLOAD_PREFIX,
+  VOTER_FILE_UPLOAD_PREFIX,
+  isUploadKey,
+} from '../uploadKeys';
+import { isImportYear } from '../voterImport';
+import { importVersionWarningCodeSchema } from '../voterImportVersion';
 
 // Discriminated union schemas for each field type
 const numberFieldSchema = z.object({
@@ -231,24 +237,32 @@ const absenteeReportSchema = z.object({
   type: z.literal('absenteeReport'),
   format: z.literal('xlsx'),
   ...baseApiSchema.shape,
-  csvFileKey: z.string().min(1, 'CSV file key is required'),
+  csvFileKey: z
+    .string()
+    .refine((key) => isUploadKey(key, CSV_UPLOAD_PREFIX), 'Not an uploaded CSV file'),
 });
 
 const voterImportReportSchema = z.object({
   type: z.literal('voterImport'),
   format: z.literal('txt'),
   ...baseApiSchema.shape,
-  fileKey: z.string().min(1, 'File key is required'),
+  fileKey: z
+    .string()
+    .refine(
+      (key) => isUploadKey(key, VOTER_FILE_UPLOAD_PREFIX),
+      'Not an uploaded voter file',
+    ),
   fileName: z.string().min(1, 'File name is required'),
   year: z
     .number()
     .int()
-    .min(2000)
-    .max(2100, 'Year must be between 2000 and 2100'),
+    .refine((year) => isImportYear(year), 'Year must be last year, this year or next year'),
   recordEntryNumber: z
     .number()
     .int()
     .min(1, 'Record entry number must be at least 1'),
+  // The version warnings the user confirmed (see checkImportVersion).
+  confirmedWarnings: z.array(importVersionWarningCodeSchema).optional(),
 });
 
 // Internal worker job schema (2.8). Not exposed in generateReportSchema.
@@ -360,6 +374,8 @@ export const reportCompleteWebhookPayloadSchema = z.object({
   type: z.string().optional(),
   url: z.string().optional(),
   error: z.string().optional(),
+  // Set when the worker declined the job. Shown to the user, unlike `error`.
+  refusal: z.string().optional(),
   metadata: z
     .union([voterImportMetadataSchema, reportWarningsMetadataSchema])
     .optional(),

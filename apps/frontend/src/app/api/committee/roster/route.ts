@@ -11,11 +11,10 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
-import * as Sentry from "@sentry/nextjs";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
@@ -59,7 +58,7 @@ function paginateRollups(
   return { page, nextCursor };
 }
 
-async function getRoster(req: NextRequest, session: SessionWithUser) {
+async function getRoster(req: NextRequest, session: PrivilegedSession) {
   const params = req.nextUrl.searchParams;
   const queryParams = {
     cityTown: params.get("cityTown") ?? undefined,
@@ -77,100 +76,73 @@ async function getRoster(req: NextRequest, session: SessionWithUser) {
 
   const { cityTown, legDistrict, cursor, limit, includeRows } = parsed.data;
 
-  try {
-    const activeTermId = await getActiveTermId();
-    const privilegeLevel =
-      session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess;
-    const includeContact = canSeeMemberContact(privilegeLevel);
+  const activeTermId = await getActiveTermId();
+  const privilegeLevel =
+    session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess;
+  const includeContact = canSeeMemberContact(privilegeLevel);
 
-    const { where, rollups, maxSeatsPerLted, filters, summary } =
-      await loadCommitteeGrid({
-        userId: session.user.id,
-        privilegeLevel,
-        termId: activeTermId,
-        cityTown,
-        legDistrict,
-      });
-    const rollupOptions = { termId: activeTermId, maxSeatsPerLted };
-
-    const paged = paginateRollups(rollups, cursor, limit);
-    if (paged === null) {
-      return NextResponse.json(
-        { error: "cursor is not in scope; restart from the first page" },
-        { status: 400 },
-      );
-    }
-    const { page, nextCursor } = paged;
-
-    const response: RosterResponse = {
-      scope: {
-        ...(cityTown !== undefined ? { cityTown } : {}),
-        ...(legDistrict !== undefined ? { legDistrict } : {}),
-      },
-      filters,
-      edRollups: page,
-      summary,
-      nextCursor,
-    };
-
-    if (includeRows && page.length > 0) {
-      // Seat rows only for the page: this is the only query that touches
-      // voter records, and thus the only place contact can enter the response.
-      const pendingByCommittee = new Map(
-        page.map((r) => [r.committeeListId, r.pendingCount]),
-      );
-      const pageCommittees = await prisma.committeeList.findMany({
-        where: { ...where, id: { in: page.map((r) => r.committeeListId) } },
-        include: {
-          seats: { orderBy: { seatNumber: "asc" } },
-          memberships: {
-            where: { status: ACTIVE_MEMBERSHIP_STATUS, termId: activeTermId },
-            include: { voterRecord: true },
-          },
-        },
-        orderBy: ROSTER_ORDER,
-      });
-      const { rows } = buildSeatRosterRows(
-        pageCommittees.map(
-          (c): RosterCommittee => ({
-            ...c,
-            pendingCount: pendingByCommittee.get(c.id) ?? 0,
-          }),
-        ),
-        { ...rollupOptions, includeContact },
-      );
-      response.rows = rows;
-    } else if (includeRows) {
-      response.rows = [];
-    }
-
-    return NextResponse.json(response, { status: 200 });
-  } catch (error) {
-    const extra = {
-      cityTown: cityTown ?? null,
-      legDistrict: legDistrict ?? null,
-    };
-    if (
-      error instanceof Error &&
-      error.message.startsWith("Data integrity error")
-    ) {
-      Sentry.captureException(error, {
-        tags: { route: "committee/roster" },
-        extra,
-      });
-      console.error("[committee/roster]", error.message);
-      return NextResponse.json({ error: error.message }, { status: 409 });
-    }
-    Sentry.captureException(error, {
-      tags: { route: "committee/roster" },
-      extra,
+  const { where, rollups, maxSeatsPerLted, filters, summary } =
+    await loadCommitteeGrid({
+      userId: session.user.id,
+      privilegeLevel,
+      termId: activeTermId,
+      cityTown,
+      legDistrict,
     });
-    console.error("[committee/roster]", error);
+  const rollupOptions = { termId: activeTermId, maxSeatsPerLted };
+
+  const paged = paginateRollups(rollups, cursor, limit);
+  if (paged === null) {
     return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
+      { error: "cursor is not in scope; restart from the first page" },
+      { status: 400 },
     );
   }
+  const { page, nextCursor } = paged;
+
+  const response: RosterResponse = {
+    scope: {
+      ...(cityTown !== undefined ? { cityTown } : {}),
+      ...(legDistrict !== undefined ? { legDistrict } : {}),
+    },
+    filters,
+    edRollups: page,
+    summary,
+    nextCursor,
+  };
+
+  if (includeRows && page.length > 0) {
+    // Seat rows only for the page: this is the only query that touches
+    // voter records, and thus the only place contact can enter the response.
+    const pendingByCommittee = new Map(
+      page.map((r) => [r.committeeListId, r.pendingCount]),
+    );
+    const pageCommittees = await prisma.committeeList.findMany({
+      where: { ...where, id: { in: page.map((r) => r.committeeListId) } },
+      include: {
+        seats: { orderBy: { seatNumber: "asc" } },
+        memberships: {
+          where: { status: ACTIVE_MEMBERSHIP_STATUS, termId: activeTermId },
+          include: { voterRecord: true },
+        },
+      },
+      orderBy: ROSTER_ORDER,
+    });
+    const { rows } = buildSeatRosterRows(
+      pageCommittees.map(
+        (c): RosterCommittee => ({
+          ...c,
+          pendingCount: pendingByCommittee.get(c.id) ?? 0,
+        }),
+      ),
+      { ...rollupOptions, includeContact },
+    );
+    response.rows = rows;
+  } else if (includeRows) {
+    response.rows = [];
+  }
+
+  return NextResponse.json(response, { status: 200 });
 }
 
 export const GET = withPrivilege(PrivilegeLevel.Leader, getRoster);

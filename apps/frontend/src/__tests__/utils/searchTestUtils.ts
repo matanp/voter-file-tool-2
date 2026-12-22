@@ -1,7 +1,13 @@
 import type { QuickName } from "~/lib/quickNameSearch";
 import type { SearchMode } from "~/lib/useSearchModePreference";
 import React, { type ReactElement } from "react";
-import { render, type RenderOptions } from "@testing-library/react";
+import {
+  render,
+  screen,
+  within,
+  type RenderOptions,
+} from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import type {
   SearchField,
   SearchFieldValue,
@@ -120,6 +126,8 @@ export const createMockVoterRecordSearchProps = (
     mode?: SearchMode;
     onModeChange?: (mode: SearchMode) => void;
     initialQuickName?: QuickName | null;
+    onCriteriaChange?: (criteria: string[]) => void;
+    onBlankNoteChange?: (note: string) => void;
   } = {},
 ) => ({
   handleSubmit: jest.fn().mockResolvedValue(Promise.resolve()),
@@ -137,28 +145,18 @@ export const createMockSearchRowProps = <T extends SearchField = SearchField>(
     row?: T;
     index?: number;
     dropdownList?: DropdownLists;
-    availableFields?: Array<{ label: string; value: string }>;
-    onFieldChange?: (index: number, fieldName: string) => void;
     onValueChange?: (
       index: number,
       value: SearchFieldValue,
       compoundIndex?: number,
     ) => void;
-    onRemoveRow?: (index: number) => void;
-    canRemove?: boolean;
+    listStartsOpen?: boolean;
   } = {},
 ) => ({
   row: (overrides.row ?? createMockSearchField()) as T,
   index: 0,
   dropdownList: createMockDropdownLists(),
-  availableFields: [
-    { label: "First Name", value: "firstName" },
-    { label: "Last Name", value: "lastName" },
-  ],
-  onFieldChange: jest.fn(),
   onValueChange: jest.fn(),
-  onRemoveRow: jest.fn(),
-  canRemove: true,
   ...overrides,
 });
 
@@ -275,172 +273,32 @@ export const renderWithVoterSearchProvider = (
   return render(ui, { wrapper: Wrapper, ...renderOptions });
 };
 
-// Test helpers for common assertions
-export const expectFieldToHaveValue = (
-  field: SearchField,
-  expectedValue: SearchFieldValue,
-) => {
-  if (field.compoundType) {
-    expect(field.fields).toBeDefined();
-    expect(field.fields.length).toBeGreaterThan(0);
-  } else {
-    expect(field.value).toBe(expectedValue);
-  }
-};
+// Advanced criteria builder helpers (chips plus a filter editor).
 
-export const expectFieldToHaveType = (
-  field: BaseSearchField,
-  expectedType: string,
-) => {
-  expect(field.type).toBe(expectedType);
-};
+/** The open filter editor or field list (a popover, or a bottom sheet on phones). */
+export const filterEditor = () =>
+  screen.getByRole("dialog", { name: / filter$/ });
 
-export const expectFieldToHaveDisplayName = (
-  field: SearchField,
-  expectedDisplayName: string,
-) => {
-  expect(field.displayName).toBe(expectedDisplayName);
-};
+export const queryFilterEditor = () =>
+  screen.queryByRole("dialog", { name: / filter$/ });
 
-// Mock event factories
-export const createMockFormEvent = (
-  overrides: Partial<React.FormEvent<HTMLFormElement>> = {},
-): React.FormEvent<HTMLFormElement> => {
-  const preventDefault = jest.fn();
-  const stopPropagation = jest.fn();
+/** The builder's filter chips' edit buttons, in order. */
+export const filterChips = () =>
+  within(screen.getByRole("group", { name: "Search criteria" })).queryAllByRole(
+    "button",
+    { name: /^Edit(ing)? filter / },
+  );
 
-  return {
-    preventDefault,
-    stopPropagation,
-    currentTarget: null as unknown as HTMLFormElement,
-    target: null as unknown as HTMLFormElement,
-    type: "submit",
-    timeStamp: Date.now(),
-    bubbles: true,
-    cancelable: true,
-    defaultPrevented: false,
-    isTrusted: true,
-    nativeEvent: null as unknown as Event,
-    eventPhase: Event.NONE,
-    isDefaultPrevented: () => preventDefault.mock.calls.length > 0,
-    isPropagationStopped: () => stopPropagation.mock.calls.length > 0,
-    persist: jest.fn(),
-    ...overrides,
-  } as React.FormEvent<HTMLFormElement>;
-};
-
-export const createMockChangeEvent = (
-  value: string,
-): React.ChangeEvent<HTMLInputElement> => {
-  const preventDefault = jest.fn();
-  const stopPropagation = jest.fn();
-
-  // Create a mock input element with minimal required properties
-  const targetElement = {
-    value,
-    name: "test-input",
-    type: "text",
-    checked: false,
-    tagName: "INPUT",
-    nodeName: "INPUT",
-    nodeType: 1,
-    ownerDocument: null as unknown as Document,
-    style: {} as CSSStyleDeclaration,
-    className: "",
-    id: "",
-    innerHTML: "",
-    outerHTML: "",
-    textContent: "",
-    attributes: {} as NamedNodeMap,
-    childNodes: {} as NodeList,
-    firstChild: null,
-    lastChild: null,
-    nextSibling: null,
-    previousSibling: null,
-    parentNode: null,
-    parentElement: null,
-    children: {} as HTMLCollection,
-    focus: jest.fn(),
-    blur: jest.fn(),
-    click: jest.fn(),
-    select: jest.fn(),
-    setSelectionRange: jest.fn(),
-    setRangeText: jest.fn(),
-    addEventListener: jest.fn(),
-    removeEventListener: jest.fn(),
-    dispatchEvent: jest.fn(),
-  } as unknown as HTMLInputElement;
-
-  return {
-    target: targetElement,
-    preventDefault,
-    stopPropagation,
-    currentTarget: targetElement,
-    type: "change",
-    timeStamp: Date.now(),
-    bubbles: true,
-    cancelable: true,
-    defaultPrevented: false,
-    isTrusted: true,
-    nativeEvent: null as unknown as Event,
-    eventPhase: Event.NONE,
-    isDefaultPrevented: () => preventDefault.mock.calls.length > 0,
-    isPropagationStopped: () => stopPropagation.mock.calls.length > 0,
-    persist: jest.fn(),
-  } as React.ChangeEvent<HTMLInputElement>;
-};
-
-// Test data for different field types
-export const fieldTypeTestData = {
-  string: {
-    validValues: ["John", "Doe", "123 Main St"],
-    invalidValues: [null, undefined],
-    emptyValues: ["", "   "],
-  },
-  number: {
-    validValues: [123, 0, -1, 1.5],
-    invalidValues: ["abc", null, undefined],
-    emptyValues: [""],
-  },
-  boolean: {
-    validValues: [true, false],
-    invalidValues: [null, undefined, "true", "false"],
-    emptyValues: [undefined],
-  },
-  date: {
-    validValues: [new Date("1990-01-01"), new Date()],
-    invalidValues: ["invalid-date", null, undefined],
-    emptyValues: [undefined],
-  },
-  dropdown: {
-    validValues: ["DEM", "REP", "IND"],
-    invalidValues: [null, undefined],
-    emptyValues: [""],
-  },
-};
-
-// Accessibility test helpers
-export const expectAriaLabel = (
-  element: HTMLElement,
-  expectedLabel: string,
-) => {
-  expect(element.getAttribute("aria-label")).toBe(expectedLabel);
-};
-
-export const expectAriaRole = (element: HTMLElement, expectedRole: string) => {
-  expect(element.getAttribute("role")).toBe(expectedRole);
-};
-
-export const expectAriaLive = (element: HTMLElement, expectedLive: string) => {
-  expect(element.getAttribute("aria-live")).toBe(expectedLive);
-};
-
-// Performance test helpers
-export const measureRenderTime = async (renderFn: () => void) => {
-  const start = performance.now();
-  renderFn();
-  const end = performance.now();
-  return end - start;
+/**
+ * Opens "Add filter" and picks `field` ("Name", "Party", …); returns the editor. Zip Code and Party
+ * open with their list showing.
+ */
+export const addFilter = async (user: UserEvent, field: string) => {
+  await user.click(screen.getByRole("button", { name: "Add filter" }));
+  // It opens on a timer.
+  const list = await screen.findByRole("dialog", { name: "Add filter" });
+  await user.click(within(list).getByRole("option", { name: field }));
+  return filterEditor();
 };
 
 // Cleanup helpers
@@ -448,150 +306,3 @@ export const cleanupMocks = () => {
   jest.clearAllMocks();
   jest.resetAllMocks();
 };
-
-// Enhanced type guards for testing with better type safety
-export const isBaseSearchField = (
-  field: SearchField,
-): field is BaseSearchField => {
-  return !field.compoundType;
-};
-
-export const isCompoundSearchField = (
-  field: SearchField,
-): field is CompoundSearchField => {
-  return field.compoundType === true;
-};
-
-// Type-safe field type validators
-export const isValidFieldType = (
-  type: string,
-): type is BaseSearchField["type"] => {
-  const validTypes: readonly BaseSearchField["type"][] = [
-    "String",
-    "Number",
-    "Boolean",
-    "DateTime",
-    "Dropdown",
-    "Street",
-    "CityTown",
-  ] as const;
-  return validTypes.includes(type as BaseSearchField["type"]);
-};
-
-// Type-safe assertion helpers
-export const assertIsBaseSearchField = (
-  field: SearchField,
-): asserts field is BaseSearchField => {
-  if (!isBaseSearchField(field)) {
-    throw new Error(
-      `Expected BaseSearchField, got CompoundSearchField: ${field.name}`,
-    );
-  }
-};
-
-export const assertIsCompoundSearchField = (
-  field: SearchField,
-): asserts field is CompoundSearchField => {
-  if (!isCompoundSearchField(field)) {
-    throw new Error(
-      `Expected CompoundSearchField, got BaseSearchField: ${field.name}`,
-    );
-  }
-};
-
-// Type-safe mock event creators
-export const createMockFormSubmitEvent =
-  (): React.FormEvent<HTMLFormElement> => {
-    const preventDefault = jest.fn();
-    const stopPropagation = jest.fn();
-
-    return {
-      preventDefault,
-      stopPropagation,
-      currentTarget: null as unknown as HTMLFormElement,
-      target: null as unknown as HTMLFormElement,
-      type: "submit",
-      timeStamp: Date.now(),
-      bubbles: true,
-      cancelable: true,
-      defaultPrevented: false,
-      isTrusted: true,
-      nativeEvent: null as unknown as Event,
-      // Add missing properties required by FormEvent
-      eventPhase: Event.NONE,
-      isDefaultPrevented: () => preventDefault.mock.calls.length > 0,
-      isPropagationStopped: () => stopPropagation.mock.calls.length > 0,
-      persist: jest.fn(),
-    } as React.FormEvent<HTMLFormElement>;
-  };
-
-export const createMockKeyboardEvent = (
-  key: string,
-  options: {
-    ctrlKey?: boolean;
-    metaKey?: boolean;
-    shiftKey?: boolean;
-    altKey?: boolean;
-  } = {},
-): KeyboardEvent => {
-  const preventDefault = jest.fn();
-  const stopPropagation = jest.fn();
-
-  const event = new KeyboardEvent("keydown", {
-    key,
-    ctrlKey: options.ctrlKey ?? false,
-    metaKey: options.metaKey ?? false,
-    shiftKey: options.shiftKey ?? false,
-    altKey: options.altKey ?? false,
-    bubbles: true,
-    cancelable: true,
-  });
-
-  // Add jest spy methods and required properties
-  Object.assign(event, {
-    preventDefault,
-    stopPropagation,
-    eventPhase: Event.NONE,
-    isDefaultPrevented: () => preventDefault.mock.calls.length > 0,
-    isPropagationStopped: () => stopPropagation.mock.calls.length > 0,
-    persist: jest.fn(),
-  });
-
-  return event;
-};
-
-// Type-safe test data validators
-export const validateSearchField = (field: SearchField): boolean => {
-  if (field.compoundType) {
-    return (
-      Array.isArray(field.fields) &&
-      field.fields.length > 0 &&
-      field.fields.every((f) => validateBaseSearchField(f))
-    );
-  }
-  return validateBaseSearchField(field);
-};
-
-export const validateBaseSearchField = (field: BaseSearchField): boolean => {
-  return (
-    typeof field.name === "string" &&
-    typeof field.displayName === "string" &&
-    typeof field.type === "string" &&
-    isValidFieldType(field.type) &&
-    (field.value === undefined ||
-      typeof field.value === "string" ||
-      typeof field.value === "number" ||
-      typeof field.value === "boolean" ||
-      field.value instanceof Date ||
-      Array.isArray(field.value))
-  );
-};
-
-// Test constants
-export const TEST_CONSTANTS = {
-  DEFAULT_TIMEOUT: 5000,
-  ANIMATION_DELAY: 100,
-  DEBOUNCE_DELAY: 300,
-  MAX_SEARCH_ROWS: 10,
-  MIN_SEARCH_ROWS: 1,
-} as const;

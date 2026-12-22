@@ -138,65 +138,6 @@ describe("SearchRow Real Component Integration", () => {
     });
   });
 
-  describe("Field Type Switching", () => {
-    it("correctly switches from string field to dropdown field", async () => {
-      const user = userEvent.setup();
-      const mockOnFieldChange = jest.fn();
-      const props = createMockSearchRowProps({
-        onFieldChange: mockOnFieldChange,
-        availableFields: [
-          { label: "Voter ID", value: "VRCNUM" },
-          { label: "Party", value: "party" },
-          { label: "Name", value: "name" },
-        ],
-        row: testSearchFields.stringField,
-      });
-      render(<SearchRow {...props} />);
-
-      // Initially shows string input for VRCNUM
-      const stringInput = screen.getByRole("textbox", {
-        name: /Enter Voter ID/,
-      });
-      expect(stringInput).toBeInTheDocument();
-
-      // Change to party field (dropdown)
-      const fieldSelector = screen.getByRole("combobox", {
-        name: /Select search field for criteria 1/,
-      });
-      await user.selectOptions(fieldSelector, "party");
-
-      expect(mockOnFieldChange).toHaveBeenCalledWith(0, "party");
-    });
-
-    it("correctly switches from string field to compound field", async () => {
-      const user = userEvent.setup();
-      const mockOnFieldChange = jest.fn();
-      const props = createMockSearchRowProps({
-        onFieldChange: mockOnFieldChange,
-        availableFields: [
-          { label: "Voter ID", value: "VRCNUM" },
-          { label: "Name", value: "name" },
-        ],
-        row: testSearchFields.stringField,
-      });
-      render(<SearchRow {...props} />);
-
-      // Initially shows string input
-      const stringInput = screen.getByRole("textbox", {
-        name: /Enter Voter ID/,
-      });
-      expect(stringInput).toBeInTheDocument();
-
-      // Change to name field (compound)
-      const fieldSelector = screen.getByRole("combobox", {
-        name: /Select search field for criteria 1/,
-      });
-      await user.selectOptions(fieldSelector, "name");
-
-      expect(mockOnFieldChange).toHaveBeenCalledWith(0, "name");
-    });
-  });
-
   describe("Value Changes", () => {
     it("calls onValueChange with each character typed in string input", async () => {
       const user = userEvent.setup();
@@ -321,78 +262,7 @@ describe("SearchRow Real Component Integration", () => {
     });
   });
 
-  describe("Field Selector Integration", () => {
-    it("renders field selector with correct options and accessibility", () => {
-      const props = createMockSearchRowProps({
-        availableFields: [
-          { label: "First Name", value: "firstName" },
-          { label: "Last Name", value: "lastName" },
-          { label: "Voter ID", value: "VRCNUM" },
-        ],
-      });
-      render(<SearchRow {...props} />);
-
-      const fieldSelector = screen.getByRole("combobox", {
-        name: /Select search field for criteria 1/,
-      });
-      expect(fieldSelector).toBeInTheDocument();
-
-      // Check that options are available
-      expect(screen.getByText("First Name")).toBeInTheDocument();
-      expect(screen.getByText("Last Name")).toBeInTheDocument();
-      expect(screen.getByText("Voter ID")).toBeInTheDocument();
-    });
-
-    it("calls onFieldChange when field selector option is selected", async () => {
-      const user = userEvent.setup();
-      const mockOnFieldChange = jest.fn();
-      const props = createMockSearchRowProps({
-        onFieldChange: mockOnFieldChange,
-        availableFields: [
-          { label: "First Name", value: "firstName" },
-          { label: "Last Name", value: "lastName" },
-        ],
-      });
-      render(<SearchRow {...props} />);
-
-      const fieldSelector = screen.getByRole("combobox", {
-        name: /Select search field for criteria 1/,
-      });
-      await user.selectOptions(fieldSelector, "lastName");
-
-      expect(mockOnFieldChange).toHaveBeenCalledTimes(1);
-      expect(mockOnFieldChange).toHaveBeenCalledWith(0, "lastName");
-    });
-  });
-
   describe("Component Validation", () => {
-    it("validates field type switching from string to dropdown to compound", async () => {
-      const user = userEvent.setup();
-      const mockOnFieldChange = jest.fn();
-      const props = createMockSearchRowProps({
-        onFieldChange: mockOnFieldChange,
-        availableFields: [
-          { label: "Voter ID", value: "VRCNUM" },
-          { label: "Party", value: "party" },
-          { label: "Name", value: "name" },
-        ],
-        row: testSearchFields.stringField,
-      });
-      render(<SearchRow {...props} />);
-
-      const fieldSelector = screen.getByRole("combobox", {
-        name: /Select search field for criteria 1/,
-      });
-
-      // Test switching from string to dropdown
-      await user.selectOptions(fieldSelector, "party");
-      expect(mockOnFieldChange).toHaveBeenCalledWith(0, "party");
-
-      // Test switching from dropdown to compound
-      await user.selectOptions(fieldSelector, "name");
-      expect(mockOnFieldChange).toHaveBeenCalledWith(0, "name");
-    });
-
     it("validates checkbox accessibility attributes and label association", () => {
       const props = createMockSearchRowProps({
         row: testSearchFields.booleanField,
@@ -421,11 +291,6 @@ describe("SearchRow Real Component Integration", () => {
 
       const group = screen.getByRole("group", { name: "Search criteria 2" });
       expect(group).toBeInTheDocument();
-
-      const fieldSelector = screen.getByRole("combobox", {
-        name: "Select search field for criteria 2",
-      });
-      expect(fieldSelector).toBeInTheDocument();
 
       const input = screen.getByRole("textbox", { name: /Enter Voter ID/ });
       expect(input).toBeInTheDocument();

@@ -750,7 +750,7 @@ describe("/api/committee/handleRequest", () => {
 
       const response = await POST(createMockRequest(mockRequestData));
 
-      await expectErrorResponse(response, 422, "Invalid meetingRecordId");
+      await expectErrorResponse(response, 422, "This meeting record no longer exists.");
     });
 
     // Audit log tests (SRS 1.5c)

@@ -165,25 +165,6 @@ export class SearchFieldProcessor {
   }
 
   /**
-   * Gets the appropriate input type for HTML input elements.
-   */
-  static getInputType(fieldType: BaseFieldType): string {
-    switch (fieldType) {
-      case "Number":
-        return "number";
-      case "DateTime":
-        return "date";
-      case "String":
-      case "Dropdown":
-      case "Street":
-      case "CityTown":
-      case "Boolean":
-      default:
-        return "text";
-    }
-  }
-
-  /**
    * Gets the appropriate placeholder text for a field.
    */
   static getPlaceholder(

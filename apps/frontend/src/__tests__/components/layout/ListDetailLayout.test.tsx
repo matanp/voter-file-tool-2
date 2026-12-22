@@ -5,6 +5,7 @@ import "@testing-library/jest-dom";
 
 import {
   ListCollapseButton,
+  ListDetailBackButton,
   ListDetailLayout,
 } from "~/components/layout/ListDetailLayout";
 
@@ -30,6 +31,23 @@ function Layout({ showDetail = false }: { showDetail?: boolean }) {
 }
 
 describe("ListDetailLayout", () => {
+  it("can split at lg instead of md", () => {
+    render(
+      <ListDetailLayout
+        idPrefix="things"
+        listLabel="Thing list"
+        detailLabel="Thing detail"
+        showDetail={false}
+        splitAt="lg"
+        list={<p>rows</p>}
+        detail={<p>detail body</p>}
+      />,
+    );
+    const detail = screen.getByRole("region", { name: "Thing detail" });
+    expect(detail).toHaveClass("hidden", "lg:flex");
+    expect(detail).not.toHaveClass("md:flex");
+  });
+
   it("labels both panes and wires the collapse toggle to the list", () => {
     render(<Layout />);
     const list = screen.getByRole("complementary", { name: "Thing list" });
@@ -76,5 +94,31 @@ describe("ListDetailLayout", () => {
     );
     expect(screen.getByRole("region")).toHaveClass("flex");
     expect(screen.getByRole("region")).not.toHaveClass("hidden");
+  });
+
+  it("switches the hide-list and Back buttons at lg too", () => {
+    render(
+      <ListDetailLayout
+        idPrefix="things"
+        listLabel="Thing list"
+        detailLabel="Thing detail"
+        showDetail={false}
+        splitAt="lg"
+        list={({ collapseButtonProps }) => (
+          <ListCollapseButton splitAt="lg" {...collapseButtonProps} />
+        )}
+        detail={
+          <ListDetailBackButton splitAt="lg" onClick={() => undefined}>
+            Back to things
+          </ListDetailBackButton>
+        }
+      />,
+    );
+    const hide = screen.getByRole("button", { name: "Hide list" });
+    expect(hide).toHaveClass("hidden", "lg:block");
+    expect(hide).not.toHaveClass("md:block");
+    const back = screen.getByRole("button", { name: "Back to things" });
+    expect(back).toHaveClass("lg:hidden");
+    expect(back).not.toHaveClass("md:hidden");
   });
 });

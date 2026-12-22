@@ -21,6 +21,12 @@ import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import type { UserWithJurisdictions, JurisdictionMeta } from "./page";
+import { readableErrorMessage } from "~/lib/apiError";
+import {
+  DISTRICT_NEEDED_MESSAGE,
+  districtItems,
+  parseDistrictChoice,
+} from "./districtChoice";
 
 type JurisdictionRow = UserWithJurisdictions["jurisdictions"][number];
 
@@ -114,7 +120,7 @@ export function UsersClient({
     onError: (err: Error) => {
       toast({
         title: "Couldn't assign the jurisdiction",
-        description: err.message,
+        description: readableErrorMessage(err),
         variant: "destructive",
       });
     },
@@ -144,7 +150,7 @@ export function UsersClient({
       onError: (err: Error) => {
         toast({
           title: "Couldn't remove the jurisdiction",
-          description: err.message,
+          description: readableErrorMessage(err),
           variant: "destructive",
         });
         setRemoveConfirm(null);
@@ -155,15 +161,12 @@ export function UsersClient({
   const handleAddJurisdiction = useCallback(
     (userId: string) => {
       if (!addCity.trim()) return;
-      const legDistrictNum =
-        addLegDistrict.trim() === ""
-          ? undefined
-          : Number(addLegDistrict);
-      if (addLegDistrict.trim() !== "" && Number.isNaN(legDistrictNum)) return;
+      const legDistrict = parseDistrictChoice(addLegDistrict);
+      if (legDistrict === undefined) return;
       void assignMutation.mutate({
         userId,
         cityTown: addCity.trim(),
-        legDistrict: legDistrictNum,
+        legDistrict: legDistrict ?? undefined,
         termId: activeTermId,
       });
     },
@@ -187,12 +190,12 @@ export function UsersClient({
 
   const cityItems = cityTowns.map((c) => ({ value: c, label: c }));
   const selectedUser = addForUserId ? users.find((u) => u.id === addForUserId) : null;
-  const legDistrictOptions = selectedUser && addCity
-    ? (legDistrictsByCity[addCity] ?? []).map((n) => ({
-        value: String(n),
-        label: String(n),
-      }))
-    : [];
+  const addLegDistrictValue = parseDistrictChoice(addLegDistrict);
+  const districtNeeded = !!addCity && addLegDistrictValue === undefined;
+  const alreadyAssigned =
+    selectedUser?.jurisdictions.some(
+      (j) => j.cityTown === addCity && j.legDistrict === addLegDistrictValue,
+    ) ?? false;
 
   return (
     <div className="space-y-4">
@@ -309,12 +312,11 @@ export function UsersClient({
                                 </div>
                                 {addCity && (
                                   <div className="space-y-1">
-                                    <Label>Leg district (optional)</Label>
+                                    <Label>Leg district</Label>
                                     <ComboboxDropdown
-                                      items={[
-                                        { value: "", label: "All districts" },
-                                        ...legDistrictOptions,
-                                      ]}
+                                      items={districtItems(
+                                        legDistrictsByCity[addCity] ?? [],
+                                      )}
                                       initialValue={addForUserId === user.id ? addLegDistrict : ""}
                                       displayLabel="Select district"
                                       onSelect={(v) => {
@@ -329,52 +331,33 @@ export function UsersClient({
                                   size="sm"
                                   disabled={
                                     !addCity ||
-                                    assignMutation.loading ||
-                                    (() => {
-                                      const legVal =
-                                        addLegDistrict.trim() === ""
-                                          ? null
-                                          : Number(addLegDistrict);
-                                      if (
-                                        addLegDistrict.trim() !== "" &&
-                                        Number.isNaN(Number(addLegDistrict))
-                                      )
-                                        return true;
-                                      const exists = user.jurisdictions.some(
-                                        (j) =>
-                                          j.cityTown === addCity &&
-                                          (j.legDistrict === legVal ||
-                                            (j.legDistrict == null &&
-                                              legVal === null)),
-                                      );
-                                      return exists;
-                                    })()
+                                    districtNeeded ||
+                                    alreadyAssigned ||
+                                    assignMutation.loading
+                                  }
+                                  aria-describedby={
+                                    districtNeeded
+                                      ? "add-jurisdiction-disabled-reason"
+                                      : undefined
                                   }
                                   onClick={() => handleAddJurisdiction(user.id)}
                                 >
                                   Add
                                 </Button>
                               </div>
-                              {(() => {
-                                const legVal =
-                                  addLegDistrict.trim() === ""
-                                    ? null
-                                    : Number(addLegDistrict);
-                                const exists =
-                                  addCity &&
-                                  user.jurisdictions.some(
-                                    (j) =>
-                                      j.cityTown === addCity &&
-                                      (j.legDistrict === legVal ||
-                                        (j.legDistrict == null &&
-                                          legVal === null)),
-                                  );
-                                return exists ? (
-                                  <p className="text-sm text-amber-600 mt-2">
-                                    This jurisdiction is already assigned.
-                                  </p>
-                                ) : null;
-                              })()}
+                              {districtNeeded && (
+                                <p
+                                  id="add-jurisdiction-disabled-reason"
+                                  className="text-sm text-muted-foreground mt-2"
+                                >
+                                  {DISTRICT_NEEDED_MESSAGE}
+                                </p>
+                              )}
+                              {alreadyAssigned && (
+                                <p className="text-sm text-amber-600 mt-2">
+                                  This jurisdiction is already assigned.
+                                </p>
+                              )}
                             </div>
                           </CardContent>
                         </Card>

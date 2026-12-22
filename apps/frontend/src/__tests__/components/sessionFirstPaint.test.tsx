@@ -19,9 +19,10 @@ import {
   GlobalContext,
   GlobalContextProvider,
 } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
-import { mockAuthSession } from "~/__tests__/utils/mocks";
+import {
+  mockAuthSession,
+  mockRealPrivilegeHierarchy,
+} from "~/__tests__/utils/mocks";
 import { createMockSession } from "~/__tests__/utils/testUtils";
 
 jest.mock("next-auth/react", () => {
@@ -110,11 +111,7 @@ const navLinks = (html: HTMLElement) =>
   Array.from(html.querySelectorAll("a")).map((a) => a.textContent);
 
 beforeEach(() => {
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
+  mockRealPrivilegeHierarchy();
 });
 
 describe("first paint with the server's session", () => {

@@ -17,15 +17,14 @@
  */
 
 import { type NextRequest, NextResponse } from "next/server";
-import * as Sentry from "@sentry/nextjs";
 import { PrivilegeLevel } from "@prisma/client";
 import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
   getActiveTermId,
@@ -49,20 +48,7 @@ import {
 } from "~/lib/auditMembershipSubject";
 import { reportExitDataSchema } from "~/lib/validations/committee";
 
-async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      { success: false, error: "Invalid JSON format" },
-      { status: 400 },
-    );
-  }
-
-  const validation = validateRequest(body, reportExitDataSchema);
-  if (!validation.success) return validation.response;
-
+async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
   const {
     cityTown,
     legDistrict,
@@ -70,7 +56,7 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
     memberId,
     letter: stagedLetter,
     ...fields
-  } = validation.data;
+  } = await readJson(req, reportExitDataSchema);
   const userId = session.user.id;
   const userRole = session.user.privilegeLevel;
   // A copy made for this report; deleted again if the report doesn't land.
@@ -92,7 +78,7 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
     });
     if (!committee) {
       return NextResponse.json(
-        { success: false, error: "Committee not found in the active term" },
+        { error: "Committee not found in the active term" },
         { status: 404 },
       );
     }
@@ -106,7 +92,6 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
     if (!allowed) {
       return NextResponse.json(
         {
-          success: false,
           error: "You do not have jurisdiction access for this committee",
         },
         { status: 403 },
@@ -134,14 +119,13 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
     });
     if (!membership) {
       return NextResponse.json(
-        { success: false, error: "Member not found in this committee" },
+        { error: "Member not found in this committee" },
         { status: 404 },
       );
     }
     if (membership.status !== ACTIVE_MEMBERSHIP_STATUS) {
       return NextResponse.json(
         {
-          success: false,
           error: "Member does not have an active membership in this committee",
         },
         { status: 400 },
@@ -150,7 +134,6 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
     if (membership.exitReportedAt !== null) {
       return NextResponse.json(
         {
-          success: false,
           error: "An exit has already been reported for this member",
         },
         { status: 409 },
@@ -161,7 +144,7 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
       const result = await promoteStagedLetter(stagedLetter, membership.id);
       if (!result.ok) {
         return NextResponse.json(
-          { success: false, error: result.error, letterRejected: true },
+          { error: result.error, letterRejected: true },
           { status: result.status },
         );
       }
@@ -174,15 +157,13 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
       const at = await fileExitReport(tx, membership.id, reported);
       if (at === null) return null;
 
-      await logAuditEventOrThrow(
-        userId,
-        userRole,
-        "MEMBER_EXIT_REPORTED",
-        "CommitteeMembership",
-        membership.id,
-        { status: ACTIVE_MEMBERSHIP_STATUS },
-        exitReportedAuditValue(at, reported),
-        mergeAuditMetadata(
+      await logAuditEventOrThrow(tx, {
+        actor: { userId, userRole },
+        action: "MEMBER_EXIT_REPORTED",
+        entity: { type: "CommitteeMembership", id: membership.id },
+        before: { status: ACTIVE_MEMBERSHIP_STATUS },
+        after: exitReportedAuditValue(at, reported),
+        metadata: mergeAuditMetadata(
           promoted
             ? {
                 resignationLetterKey: promoted.key,
@@ -196,8 +177,7 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
             seatNumber: membership.seatNumber,
           }),
         ),
-        tx,
-      );
+      });
       return at;
     });
 
@@ -206,7 +186,6 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
       // Lost a race: another report landed, or the member left, since the read.
       return NextResponse.json(
         {
-          success: false,
           error:
             "This member changed, refresh. An exit may already have been reported.",
         },
@@ -221,16 +200,9 @@ async function reportExitHandler(req: NextRequest, session: SessionWithUser) {
       { status: 201 },
     );
   } catch (error) {
+    // Don't leave a promoted letter behind for a report that didn't land.
     await discardPromotedLetter(promoted);
-    Sentry.captureException(error, {
-      tags: { operation: "reportExit" },
-      extra: { cityTown, legDistrict, electionDistrict, memberId },
-    });
-    console.error(error);
-    return NextResponse.json(
-      { success: false, error: "Internal server error" },
-      { status: 500 },
-    );
+    throw error;
   }
 }
 

@@ -2,6 +2,7 @@
  * Tests for loadReportsHub, the /reports list loader: which rows each filter
  * asks for, the pinned order, the header counts and the row shape.
  */
+import { refusalMetadata } from "~/lib/reportRefusal";
 import { JobStatus, ReportType } from "@prisma/client";
 import {
   PINNED_FAILED_LIMIT,
@@ -10,7 +11,8 @@ import {
 } from "~/lib/reportsHub";
 import { reportsHubQuerySchema } from "~/lib/validations/reports";
 import { prismaMock } from "../utils/mocks";
-import { getFileMetadata, getPresignedReadUrl } from "~/lib/s3Utils";
+import * as s3Utils from "~/lib/s3Utils";
+import type * as LostReports from "~/lib/lostReports";
 
 jest.mock("~/lib/s3Utils", () => ({
   getPresignedReadUrl: jest.fn(() =>
@@ -19,6 +21,12 @@ jest.mock("~/lib/s3Utils", () => ({
   getFileMetadata: jest.fn(() =>
     Promise.resolve({ size: 2048, contentType: "application/pdf" }),
   ),
+}));
+
+// Which reports count as lost is tested in lostReports.pg.integration.test.ts.
+jest.mock("~/lib/lostReports", () => ({
+  ...jest.requireActual<typeof LostReports>("~/lib/lostReports"),
+  failLostReports: jest.fn(() => Promise.resolve()),
 }));
 
 const USER = "user-1";
@@ -216,6 +224,33 @@ describe("loadReportsHub", () => {
     );
   });
 
+  it("tells lost, refused and other failed reports apart", async () => {
+    mockCounts({ failed: 3 });
+    mockRows({
+      failed: [
+        row({
+          id: "lost",
+          status: JobStatus.FAILED,
+          metadata: { failureReason: "job_lost" },
+        }),
+        row({ id: "errored", status: JobStatus.FAILED }),
+        row({
+          id: "refused",
+          status: JobStatus.FAILED,
+          metadata: refusalMetadata("Too old."),
+        }),
+      ],
+    });
+
+    const data = await loadReportsHub(USER, { filter: "all", page: 1 });
+
+    expect(data.pinned.map((r) => [r.id, r.lost, r.refusal])).toEqual([
+      ["lost", true, null],
+      ["errored", false, null],
+      ["refused", false, "Too old."],
+    ]);
+  });
+
   it("pins nothing past the first page", async () => {
     mockCounts({ mine: 32, failed: 1, list: 30 });
     mockRows({
@@ -270,7 +305,7 @@ describe("loadReportsHub", () => {
     );
   });
 
-  it("gives a finished row its type and size, and no author when it is the user's", async () => {
+  it("gives a finished row its type, and no author when it is the user's", async () => {
     mockCounts({ mine: 1, list: 1 });
     mockRows({ finished: [row({ id: "done", fileKey: "reports/done.pdf" })] });
 
@@ -279,32 +314,16 @@ describe("loadReportsHub", () => {
     expect(data.reports[0]).toMatchObject({
       id: "done",
       fileType: "PDF",
-      fileSize: 2048,
       hasFile: true,
       mine: true,
       author: null,
       requestedAt: "2026-11-18T15:00:00.000Z",
     });
     expect(data.reports[0]).not.toHaveProperty("presignedUrl");
-    // Files are signed on click by GET /api/reports/[id]/file, not per load.
-    expect(getPresignedReadUrl).not.toHaveBeenCalled();
-  });
-});
-
-describe("loadReportsHub file lookups", () => {
-  it("still lists a report whose file can't be read, without a size", async () => {
-    jest.mocked(getFileMetadata).mockRejectedValueOnce(new Error("S3 error"));
-    mockCounts({ mine: 1, list: 1 });
-    mockRows({ finished: [row({ id: "done", fileKey: "reports/done.pdf" })] });
-
-    const data = await loadReportsHub(USER, { filter: "all", page: 1 });
-
-    expect(data.reports[0]).toMatchObject({
-      id: "done",
-      fileSize: null,
-      // Still known from the file name.
-      fileType: "PDF",
-    });
+    // A storage request per row would slow every load; files are signed on
+    // click by GET /api/reports/[id]/file.
+    expect(s3Utils.getFileMetadata).not.toHaveBeenCalled();
+    expect(s3Utils.getPresignedReadUrl).not.toHaveBeenCalled();
   });
 });
 

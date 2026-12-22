@@ -105,22 +105,26 @@ const NEW_JOB: HubReport = {
   reportType: "CommitteeReport",
   status: "PROCESSING",
   fileType: null,
-  fileSize: null,
   hasFile: false,
   public: false,
   mine: true,
   author: null,
   requestedAt: "2026-12-19T15:00:00.000Z",
   importStats: null,
+  lost: false,
+  refusal: null,
 };
 
 /** Every request the drawer and the hub make; each test overrides what it needs. */
 function serve({
   form = () => fetchJsonResponse(ADMIN_FORM),
   generate = () => fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 }),
+  listReady = Promise.resolve(),
 }: {
   form?: () => FetchJsonResponse | Promise<FetchJsonResponse>;
   generate?: () => FetchJsonResponse | Promise<FetchJsonResponse>;
+  /** Holds the list's answer until it resolves. */
+  listReady?: Promise<void>;
 } = {}) {
   const sent: unknown[] = [];
   const listQueries: string[] = [];
@@ -134,6 +138,7 @@ function serve({
         return generate();
       case "/api/reports":
         listQueries.push(url.search);
+        await listReady;
         return fetchJsonResponse(
           hubData({
             pinned: [NEW_JOB],
@@ -203,6 +208,171 @@ describe("on /reports", () => {
       await screen.findByRole("list", { name: "Reports" }),
     ).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Generating…");
+    expect(menuButton("New report")).toHaveFocus();
+  });
+
+  it("keeps focus on New report when the first job replaces the empty page late", async () => {
+    let release = () => undefined as void;
+    serve({ listReady: new Promise<void>((resolve) => (release = resolve)) });
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+    const dialog = await pick("New report", /^Committee Roster/);
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: "Generate Report" }),
+    );
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    // The empty page's New report has focus while the list is on its way.
+    expect(menuButton("New report")).toHaveFocus();
+
+    await act(async () => release());
+
+    await screen.findByRole("list", { name: "Reports" });
+    expect(menuButton("New report")).toHaveFocus();
+  });
+
+  it("leaves focus alone when a job from elsewhere replaces the empty page", async () => {
+    installFetchMock(async (input) => {
+      const url = new URL(input as string, "http://localhost");
+      if (url.pathname === "/api/reports/status") {
+        return fetchJsonResponse({ signature: "new-job|0" });
+      }
+      if (url.pathname === "/api/reports") {
+        return fetchJsonResponse(
+          hubData({
+            pinned: [NEW_JOB],
+            jobsSignature: "new-job|0",
+            counts: { total: 1, running: 1, failed: 0 },
+          }),
+        );
+      }
+      return new Promise<FetchJsonResponse>(() => undefined);
+    });
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+    expect(document.body).toHaveFocus();
+
+    // Coming back to the tab checks for jobs started elsewhere.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    await screen.findByRole("list", { name: "Reports" });
+    expect(document.body).toHaveFocus();
+  });
+
+  it.each([
+    ["fails", () => fetchJsonResponse({}, 500)],
+    ["comes back empty", () => fetchJsonResponse(hubData())],
+  ])(
+    "leaves focus alone on a later refill when the reload after queuing %s",
+    async (_, firstList) => {
+      let listCalls = 0;
+      installFetchMock(async (input) => {
+        const url = new URL(input as string, "http://localhost");
+        switch (url.pathname) {
+          case "/api/reports/formOptions":
+            return fetchJsonResponse(ADMIN_FORM);
+          case "/api/generateReport":
+            return fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 });
+          case "/api/reports/status":
+            return fetchJsonResponse({ signature: "new-job|0" });
+          case "/api/reports":
+            listCalls++;
+            return listCalls === 1
+              ? firstList()
+              : fetchJsonResponse(
+                  hubData({
+                    pinned: [NEW_JOB],
+                    jobsSignature: "new-job|0",
+                    counts: { total: 1, running: 1, failed: 0 },
+                  }),
+                );
+          default:
+            return new Promise<FetchJsonResponse>(() => undefined);
+        }
+      });
+      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+      const dialog = await pick("New report", /^Committee Roster/);
+      await userEvent.click(
+        await within(dialog).findByRole("button", { name: "Generate Report" }),
+      );
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      await waitFor(() => expect(listCalls).toBe(1));
+      expect(
+        screen.queryByRole("list", { name: "Reports" }),
+      ).not.toBeInTheDocument();
+      // The user clicks away from the page's buttons.
+      (document.activeElement as HTMLElement).blur();
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      await screen.findByRole("list", { name: "Reports" });
+      expect(document.body).toHaveFocus();
+    },
+  );
+
+  it("still moves focus when an older empty answer lands just after queuing", async () => {
+    let releaseOld = () => undefined as void;
+    const oldHeld = new Promise<void>((resolve) => (releaseOld = resolve));
+    let releaseQueue = () => undefined as void;
+    const queueHeld = new Promise<void>((resolve) => (releaseQueue = resolve));
+    let releaseNew = () => undefined as void;
+    const newHeld = new Promise<void>((resolve) => (releaseNew = resolve));
+    let listCalls = 0;
+    installFetchMock(async (input) => {
+      const url = new URL(input as string, "http://localhost");
+      switch (url.pathname) {
+        case "/api/reports/formOptions":
+          return fetchJsonResponse(ADMIN_FORM);
+        case "/api/generateReport":
+          await queueHeld;
+          return fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 });
+        case "/api/reports/status":
+          return fetchJsonResponse({ signature: "other|0" });
+        case "/api/reports":
+          listCalls++;
+          if (listCalls === 1) {
+            await oldHeld;
+            return fetchJsonResponse(hubData({ jobsSignature: "other|0" }));
+          }
+          await newHeld;
+          return fetchJsonResponse(
+            hubData({
+              pinned: [NEW_JOB],
+              jobsSignature: "new-job|0",
+              counts: { total: 1, running: 1, failed: 0 },
+            }),
+          );
+        default:
+          return new Promise<FetchJsonResponse>(() => undefined);
+      }
+    });
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+    const dialog = await pick("New report", /^Committee Roster/);
+    // A background reload is on its way when the report is queued.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(listCalls).toBe(1));
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: "Generate Report" }),
+    );
+
+    // The old answer passes its check, then the queue lands, before React
+    // commits the old answer.
+    await act(async () => {
+      releaseOld();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      releaseQueue();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    });
+
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(listCalls).toBe(2));
+    // The old answer has committed; now the one with the job lands.
+    await act(async () => releaseNew());
+
+    await screen.findByRole("list", { name: "Reports" });
     expect(menuButton("New report")).toHaveFocus();
   });
 

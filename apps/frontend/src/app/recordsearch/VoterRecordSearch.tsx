@@ -1,12 +1,19 @@
 import type { DropdownLists } from "@prisma/client";
 import type { SearchField } from "~/types/searchFields";
-import { SearchRow } from "~/components/search/SearchRow";
-import { getAvailableFields, canRemoveRow } from "~/lib/searchHelpers";
+import {
+  addIdsIfMissing,
+  filterMeaningfulRows,
+  isSearchableRow,
+} from "~/lib/searchHelpers";
+import { leftOutNote, nothingSearchedNote } from "~/lib/blankFilters";
 import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
+import { restoreEmptySubFields } from "~/lib/savedRecordSearch";
+import { searchCriteria } from "~/lib/searchCriteria";
+import { useIsDesktop } from "~/hooks/useIsDesktop";
+import { ADDING_FILTER, CriteriaBuilder } from "./CriteriaBuilder";
 import { SEARCH_CONFIG } from "~/lib/searchConfiguration";
 import { useSearchState } from "~/lib/useSearchState";
 import {
-  useFieldChangeHandlers,
   useKeyboardHandlers,
   useKeyboardShortcuts,
   useFormSubmission,
@@ -14,14 +21,17 @@ import {
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { focusedInputWithPendingChip } from "~/lib/pendingChip";
+import {
+  focusedInputWithPendingChip,
+  keepPendingChipFocus,
+} from "~/lib/pendingChip";
 import {
   mergeQuickNameIntoRows,
   moveQuickNameIntoRows,
   quickNameFromRows,
   type QuickName,
 } from "~/lib/quickNameSearch";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SearchMode } from "~/lib/useSearchModePreference";
 import {
   RECORD_SEARCH_FIRST_NAME_PARAM,
@@ -40,19 +50,99 @@ interface VoterRecordSearchProps {
   onModeChange: (mode: SearchMode) => void;
   /** Names to start the simple search with; the search runs once on load. */
   initialQuickName?: QuickName | null;
+  /** An already searched search to fill the form with; it isn't run, and wins over `initialQuickName`. */
+  restoredRows?: SearchField[];
+  /**
+   * The criteria a search would use now, as `searchCriteria` texts, whenever they change. The
+   * results page compares them with the searched ones to show that results are out of date.
+   */
+  onCriteriaChange?: (criteria: string[]) => void;
+  /**
+   * What the last Search said about blank filters, or "". The results page shows it, because on
+   * phones this form folds away after a search.
+   */
+  onBlankNoteChange?: (note: string) => void;
+}
+
+/**
+ * Text typed in a builder input reaches the rows as a chip, a moment after the input is blurred.
+ * Closing the filter editor blurs it, and the same click may go on to search or switch modes.
+ */
+function useChipSettling(rows: SearchField[]) {
+  const settling = useRef(false);
+  const queue = useRef<Array<() => void>>([]);
+
+  const flush = useCallback(() => {
+    if (!settling.current) return;
+    settling.current = false;
+    const runs = queue.current;
+    queue.current = [];
+    runs.forEach((run) => run());
+  }, []);
+  // The chip is in the rows.
+  useEffect(flush, [rows, flush]);
+
+  /** Runs `run` now, or once a blurred input's chip is in the rows. */
+  const whenRowsSettled = useCallback((run: () => void) => {
+    if (settling.current) queue.current.push(run);
+    else run();
+  }, []);
+
+  /**
+   * Blurs an input with typed text, then runs `run` when its chip is in the rows. Otherwise runs
+   * it on the next tick, so an input that has just been blurred (Tab) can add its chip before
+   * `run` unmounts it.
+   */
+  const settleThen = useCallback(
+    (run: () => void) => {
+      const pending = focusedInputWithPendingChip();
+      if (!pending) {
+        window.setTimeout(run, 0);
+        return;
+      }
+      settling.current = true;
+      queue.current.push(run);
+      pending.blur();
+      // Blurring adds nothing when the text repeats an existing chip, so the rows don't change.
+      window.setTimeout(flush, PENDING_CHIP_WAIT_MS);
+    },
+    [flush],
+  );
+
+  /** Runs `run` with typed text in the rows: at once if there is none. For click handlers. */
+  const commitThen = useCallback(
+    (run: () => void) => {
+      if (focusedInputWithPendingChip()) settleThen(run);
+      else whenRowsSettled(run);
+    },
+    [settleThen, whenRowsSettled],
+  );
+
+  return { whenRowsSettled, settleThen, commitThen };
 }
 
 const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
-  const searchState = useSearchState();
   const {
     handleSubmit,
     isAuthenticated,
     mode,
     onModeChange,
-    initialQuickName,
+    restoredRows,
+    onCriteriaChange,
+    onBlankNoteChange,
   } = props;
-  const [quickName, setQuickName] = useState<QuickName>(
-    () => initialQuickName ?? { firstName: "", lastName: "" },
+  const initialQuickName = restoredRows ? null : props.initialQuickName;
+  // A simple search is only the name box, so the builder starts empty.
+  const [initialRows] = useState(() =>
+    restoredRows && mode === "advanced"
+      ? restoreEmptySubFields(restoredRows)
+      : [],
+  );
+  const searchState = useSearchState(initialRows);
+  const [quickName, setQuickName] = useState<QuickName>(() =>
+    restoredRows && mode === "simple"
+      ? quickNameFromRows(restoredRows)
+      : (initialQuickName ?? { firstName: "", lastName: "" }),
   );
   const isSimple = mode === "simple";
   const { submitSearchWithContext, searchRows, setSearchRowsDirect } =
@@ -62,7 +152,99 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   const quickNameRef = useRef(quickName);
   quickNameRef.current = quickName;
 
-  const fieldHandlers = useFieldChangeHandlers(searchState);
+  // The builder row open in the filter editor, or `ADDING_FILTER`.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingIdRef = useRef(editingId);
+  editingIdRef.current = editingId;
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const modeToggleRef = useRef<HTMLButtonElement>(null);
+  // The Search button, when it was clicked with the editor open. Focusing it at once would add
+  // typed text as a chip before the submit handler sees it.
+  const focusOnSearch = useRef<HTMLElement | null>(null);
+  const asSheet = !useIsDesktop();
+  const { addSearchRow, changeValue, removeSearchRow } = searchState;
+  const { whenRowsSettled, settleThen, commitThen } =
+    useChipSettling(searchRows);
+
+  const closeEditor = useCallback(() => {
+    const closingId = editingIdRef.current;
+    settleThen(() => {
+      // Another filter may have been opened meanwhile.
+      if (editingIdRef.current === closingId) setEditingId(null);
+    });
+  }, [settleThen]);
+
+  const openNewFilter = useCallback(() => {
+    if (editingIdRef.current === ADDING_FILTER) closeEditor();
+    else settleThen(() => setEditingId(ADDING_FILTER));
+  }, [closeEditor, settleThen]);
+
+  const addFilter = useCallback(
+    (fieldName: string) => {
+      const template = SEARCH_FIELDS.find((field) => field.name === fieldName);
+      if (!template) return;
+      const row = addIdsIfMissing(template);
+      addSearchRow(row);
+      setEditingId(row.id ?? null);
+    },
+    [addSearchRow],
+  );
+
+  const editFilter = useCallback(
+    (rowId: string) => {
+      if (rowId === editingIdRef.current) closeEditor();
+      else commitThen(() => setEditingId(rowId));
+    },
+    [closeEditor, commitThen],
+  );
+
+  const removeFilter = useCallback(
+    (index: number) => {
+      commitThen(() => {
+        setEditingId(null);
+        removeSearchRow(index);
+        // The chip and its buttons are gone; keep focus in the builder.
+        addButtonRef.current?.focus();
+      });
+    },
+    [commitThen, removeSearchRow],
+  );
+
+  // What Search would search for now, in the form the results page shows.
+  const draftCriteria = useMemo(
+    () =>
+      searchCriteria(
+        filterMeaningfulRows(
+          isSimple ? mergeQuickNameIntoRows([], quickName) : searchRows,
+        ),
+      ),
+    [isSimple, quickName, searchRows],
+  );
+  const draftKey = JSON.stringify(draftCriteria);
+
+  // The blank filters the last Search named, and what it searched for. The note goes once the
+  // form would search for something else, and stops naming a filter that was removed.
+  const [searchedBlanks, setSearchedBlanks] = useState<{
+    draftKey: string;
+    ids: Array<string | undefined>;
+  } | null>(null);
+  const blankNote = useMemo(() => {
+    // The simple search has no filters to fill in.
+    if (isSimple || searchedBlanks?.draftKey !== draftKey) return "";
+    const blanks = searchRows.filter(
+      (row) => !isSearchableRow(row) && searchedBlanks.ids.includes(row.id),
+    );
+    if (blanks.length === 0) return "";
+    return draftCriteria.length > 0
+      ? leftOutNote(blanks)
+      : nothingSearchedNote(blanks);
+  }, [draftCriteria, draftKey, isSimple, searchRows, searchedBlanks]);
+  const onBlankNoteChangeRef = useRef(onBlankNoteChange);
+  onBlankNoteChangeRef.current = onBlankNoteChange;
+  useEffect(() => {
+    onBlankNoteChangeRef.current?.(blankNote);
+  }, [blankNote]);
 
   // Simple mode is the name box alone; advanced mode is the criteria builder alone. The name box
   // is plain text inputs, so whatever is typed is used on the first Search, with no chip-on-blur
@@ -70,14 +252,36 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // advanced, but never filter a simple search.
   const submitRows = useCallback(
     async (filteredRows: SearchField[]) => {
+      focusOnSearch.current?.focus();
+      focusOnSearch.current = null;
+      setEditingId(null);
+      const blanks = isSimple
+        ? []
+        : searchRows.filter((row) => !isSearchableRow(row));
+      setSearchedBlanks({ draftKey, ids: blanks.map((row) => row.id) });
+      // Only blank filters, so there is nothing to search for.
+      if (blanks.length > 0 && filteredRows.length === 0) return;
       await handleSubmit(
         submitSearchWithContext(
           isSimple ? mergeQuickNameIntoRows([], quickName) : filteredRows,
         ),
       );
     },
-    [handleSubmit, submitSearchWithContext, quickName, isSimple],
+    [
+      draftKey,
+      handleSubmit,
+      submitSearchWithContext,
+      quickName,
+      isSimple,
+      searchRows,
+    ],
   );
+
+  const onCriteriaChangeRef = useRef(onCriteriaChange);
+  onCriteriaChangeRef.current = onCriteriaChange;
+  useEffect(() => {
+    onCriteriaChangeRef.current?.(JSON.parse(draftKey) as string[]);
+  }, [draftKey]);
 
   // Runs the deep-linked name search once, as soon as the session allows searching.
   const initialSearchRunRef = useRef(false);
@@ -104,6 +308,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // Moves the name between the box and the builder, then reports the new mode.
   const applyModeChange = useCallback(
     (next: SearchMode, rows: SearchField[]) => {
+      setEditingId(null);
       if (next === "advanced") {
         setSearchRowsDirect(moveQuickNameIntoRows(rows, quickNameRef.current));
       } else {
@@ -116,39 +321,23 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   const applyModeChangeRef = useRef(applyModeChange);
   applyModeChangeRef.current = applyModeChange;
 
-  // Set while a switch to simple is waiting for a typed builder chip to reach the rows.
-  const pendingSimpleSwitchRef = useRef(false);
-
-  // Applies a deferred switch once the blurred input's chip is in the rows. The builder
-  // unmounts on that switch, so this has to run before the chip's own effect is dropped.
-  useEffect(() => {
-    if (!pendingSimpleSwitchRef.current) return;
-    pendingSimpleSwitchRef.current = false;
-    applyModeChangeRef.current("simple", searchRows);
-  }, [searchRows]);
-
-  // Carry the name across the switch. A typed builder chip is committed first: the box is
-  // plain text, so simple → advanced applies immediately.
-  const handleModeChange = useCallback((next: SearchMode) => {
-    const pending = next === "simple" ? focusedInputWithPendingChip() : null;
-    if (pending) {
-      pendingSimpleSwitchRef.current = true;
-      pending.blur();
-      window.setTimeout(() => {
-        if (!pendingSimpleSwitchRef.current) return;
-        pendingSimpleSwitchRef.current = false;
-        applyModeChangeRef.current("simple", searchRowsRef.current);
-      }, PENDING_CHIP_WAIT_MS);
-      return;
-    }
-    applyModeChangeRef.current(next, searchRowsRef.current);
-  }, []);
+  // Carry the name across the switch, including one typed in the editor this click closed.
+  const handleModeChange = useCallback(
+    (next: SearchMode) => {
+      commitThen(() => {
+        // The closing editor may still have the focus.
+        modeToggleRef.current?.focus();
+        applyModeChangeRef.current(next, searchRowsRef.current);
+      });
+    },
+    [commitThen],
+  );
 
   const keyboardHandlers = useKeyboardHandlers(
     searchState,
     submitRows,
     isAuthenticated,
-    { allowAddCriteria: !isSimple },
+    { onAddCriteria: isSimple ? undefined : openNewFilter, whenRowsSettled },
   );
 
   useKeyboardShortcuts(keyboardHandlers);
@@ -157,19 +346,49 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     submitRows,
     searchState,
     isAuthenticated,
+    whenRowsSettled,
+  );
+
+  const searchButton = (
+    <Button
+      type="submit"
+      className={isSimple ? "max-sm:col-span-2" : "sm:shrink-0"}
+      disabled={!isAuthenticated}
+      aria-label={
+        isAuthenticated
+          ? undefined
+          : SEARCH_CONFIG.ariaLabels.submitSearch(isAuthenticated)
+      }
+      title={SEARCH_CONFIG.titles.submitSearch(isAuthenticated)}
+    >
+      Search
+    </Button>
   );
 
   return (
-    <div className="flex justify-center px-4">
+    <div>
       <form
-        onSubmit={handleFormSubmit}
-        className="flex w-full min-w-0 flex-col items-stretch gap-4 sm:w-max sm:max-w-full sm:items-center"
+        ref={formRef}
+        onSubmit={(event) => {
+          // Enter in the editor submits without a submitter, and focus returns to the chip.
+          focusOnSearch.current = editingIdRef.current
+            ? ((event.nativeEvent as SubmitEvent).submitter ?? null)
+            : null;
+          handleFormSubmit(event);
+        }}
+        onMouseDown={keepPendingChipFocus}
+        // Both modes fit on one line from sm up: the inputs or chips, Search, then the mode link.
+        className={
+          isSimple
+            ? "flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end sm:gap-4"
+            : "flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:gap-4"
+        }
         role="search"
         aria-label={SEARCH_CONFIG.ariaLabels.searchForm}
       >
         {isSimple && (
           <div
-            className="grid w-full grid-cols-1 gap-3 bg-background p-4 shadow-md sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+            className="grid min-w-0 grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,14rem)_auto]"
             role="group"
             aria-label="Search by name"
           >
@@ -211,92 +430,40 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
                 }
               />
             </div>
-            <Button
-              type="submit"
-              disabled={!isAuthenticated}
-              aria-label={
-                isAuthenticated
-                  ? undefined
-                  : SEARCH_CONFIG.ariaLabels.submitSearch(isAuthenticated)
-              }
-              title={
-                isAuthenticated
-                  ? "Search (Ctrl+Enter)"
-                  : SEARCH_CONFIG.titles.submitSearch(isAuthenticated)
-              }
-            >
-              Search
-            </Button>
+            {searchButton}
           </div>
         )}
 
         {!isSimple && (
           <>
-            <fieldset className="m-0 min-w-0 border-0 p-0">
+            <fieldset className="m-0 min-w-0 border-0 p-0 sm:max-w-3xl sm:flex-1">
               <legend className="sr-only">Search criteria</legend>
-              {searchState.searchRows.map((row, index) => {
-                const availableFields = getAvailableFields(
-                  searchState.searchRows,
-                  SEARCH_FIELDS,
-                  row.name,
-                );
-                const canRemove = canRemoveRow(searchState.searchRows, index);
-
-                return (
-                  <SearchRow
-                    key={row.id ?? `fallback-key-${index}`}
-                    row={row}
-                    index={index}
-                    dropdownList={props.dropdownList}
-                    availableFields={availableFields}
-                    onFieldChange={fieldHandlers.handleFieldChange}
-                    onValueChange={fieldHandlers.handleValueChange}
-                    onRemoveRow={fieldHandlers.handleRemoveRow}
-                    canRemove={canRemove}
-                  />
-                );
-              })}
+              <CriteriaBuilder
+                rows={searchRows}
+                editingId={editingId}
+                onEdit={editFilter}
+                onAdd={openNewFilter}
+                onPickField={addFilter}
+                onRemove={removeFilter}
+                onClose={closeEditor}
+                onSubmit={() => formRef.current?.requestSubmit()}
+                onValueChange={changeValue}
+                dropdownList={props.dropdownList}
+                addButtonRef={addButtonRef}
+                formRef={formRef}
+                asSheet={asSheet}
+              />
             </fieldset>
-
-            <div
-              className="flex flex-wrap items-center justify-center gap-4"
-              role="group"
-              aria-label={SEARCH_CONFIG.ariaLabels.searchActions}
-            >
-              <Button
-                type="button"
-                onClick={searchState.addSearchRow}
-                aria-label={SEARCH_CONFIG.ariaLabels.addCriteria}
-                title={SEARCH_CONFIG.titles.addCriteria}
-              >
-                Add Search Criteria
-              </Button>
-
-              <div className="py-2">
-                <Button
-                  type="submit"
-                  disabled={!isAuthenticated}
-                  // Keep focus in a builder input with typed text: blurring it here would add its chip,
-                  // move this button down, and lose the click. The submit handler adds the chip instead.
-                  onMouseDown={(event) => {
-                    if (focusedInputWithPendingChip()) event.preventDefault();
-                  }}
-                  className="hover:bg-primary-700 w-full rounded-md border border-transparent bg-primary px-4 py-2 text-primary-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  aria-label={SEARCH_CONFIG.ariaLabels.submitSearch(
-                    isAuthenticated,
-                  )}
-                  title={SEARCH_CONFIG.titles.submitSearch(isAuthenticated)}
-                >
-                  Submit
-                </Button>
-              </div>
-            </div>
+            {searchButton}
           </>
         )}
 
-        {/* Below the search and its buttons in both modes, on its own line. */}
-        <div className="flex justify-center pb-8">
-          <ModeToggle mode={mode} onModeChange={handleModeChange} />
+        <div className="flex items-center sm:min-h-9">
+          <ModeToggle
+            ref={modeToggleRef}
+            mode={mode}
+            onModeChange={handleModeChange}
+          />
         </div>
       </form>
 
@@ -315,17 +482,14 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
 
 /** Link that switches record search between the name box and the criteria builder. */
 const ModeToggle: React.FC<{
+  ref: React.Ref<HTMLButtonElement>;
   mode: SearchMode;
   onModeChange: (mode: SearchMode) => void;
-}> = ({ mode, onModeChange }) => (
+}> = ({ ref, mode, onModeChange }) => (
   <button
+    ref={ref}
     type="button"
-    className="rounded-sm text-sm text-primary underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    // Keep focus in a builder input with typed text so the click can commit that chip
-    // before the builder unmounts. Blurring here would clear the input first.
-    onMouseDown={(event) => {
-      if (focusedInputWithPendingChip()) event.preventDefault();
-    }}
+    className="rounded-sm text-sm text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
     onClick={() => onModeChange(mode === "simple" ? "advanced" : "simple")}
   >
     {mode === "simple" ? "Advanced search →" : "← Simple search"}

@@ -10,6 +10,7 @@ import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { actionName, track } from "~/lib/analytics";
 import { formatInstantDateTime } from "~/lib/dateUtils";
+import { readableErrorMessage } from "~/lib/apiError";
 
 type XlsxUploadCardProps<TResponse> = {
   endpoint: string;
@@ -27,6 +28,8 @@ type XlsxUploadCardProps<TResponse> = {
   invalidTypeMessage?: string;
   renderResult: (data: TResponse) => React.ReactNode;
   onSuccess?: (data: TResponse) => void;
+  /** Why an accepted file changed nothing; shown as an error toast instead of "Import completed". */
+  nothingImported?: (data: TResponse) => { title: string; description: string } | null;
   /** Client-side abort, in ms. Defaults to useApiMutation's 10 s. */
   timeout?: number;
 };
@@ -51,6 +54,7 @@ export function XlsxUploadCard<TResponse>({
   invalidTypeMessage = "Please select an .xlsx file",
   renderResult,
   onSuccess,
+  nothingImported,
   timeout,
 }: XlsxUploadCardProps<TResponse>) {
   const [file, setFile] = useState<File | null>(null);
@@ -66,13 +70,18 @@ export function XlsxUploadCard<TResponse>({
       setFile(null);
       formRef.current?.reset();
       onSuccess?.(data);
-      toast({ title: "Import completed", variant: "success" });
+      const nothing = nothingImported?.(data);
+      toast(
+        nothing
+          ? { ...nothing, variant: "destructive" }
+          : { title: "Import completed", variant: "success" },
+      );
     },
     onError: (error) => {
       track("admin_import_run", { import_type: actionName(endpoint), outcome: "error" });
       toast({
         title: "Couldn't import the file",
-        description: error.message,
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },

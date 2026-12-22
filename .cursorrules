@@ -24,12 +24,11 @@ Senior full-stack 10x developer: balances speed, clarity, and maintainability.
 
 ## Comments & Docs
 
-- Add a **brief comment** at the start of each function describing purpose.
-- Use **JSDoc only in JS**; rely on TypeScript otherwise.
+- When writing or changing code comments, follow "Code comments" in [CLAUDE.md](CLAUDE.md).
 
 ## Bugs & TODOs
 
-- Add **`TODO:` comments** for bugs or suboptimal code; don't fix unrelated areas.
+- Report unrelated bugs or suboptimal code instead of fixing them or leaving a comment.
 
 ## Workflow
 
@@ -49,7 +48,7 @@ Senior full-stack 10x developer: balances speed, clarity, and maintainability.
 ## Architecture
 
 - **Server/Client split**: Server Components fetch from Prisma; Client Components (`"use client"`) receive props and use `useApiMutation` for mutations
-- **API routes**: Always use `withPrivilege(level, handler)` and `validateRequest(req, zodSchema)`; never raw `auth()` or inline Zod
+- **API routes**: Always use `withPrivilege(level, handler)` and `readJson(req, zodSchema)`; never raw `auth()`, `req.json()` or inline Zod. Throw `HttpError` for error replies (`app/api/lib/routeErrors.ts`)
 - **Client API calls**: Use `useApiMutation` hook, not raw `fetch`
 - **Stale closures**: For callbacks/effects, use `useRef` when a dependency has unstable identity (e.g. `toastRef.current = toast`). `useApiMutation.mutate` is now stable; no `mutateRef` needed.
 - **Enums**: Use `PrivilegeLevel.Admin` not `"Admin"`

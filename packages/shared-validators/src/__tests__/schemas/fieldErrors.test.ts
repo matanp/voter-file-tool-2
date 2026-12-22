@@ -56,20 +56,17 @@ describe('validationErrorResponseSchema', () => {
   it('accepts the 422 body with or without fieldErrors, and nothing extra', () => {
     expect(
       validationErrorResponseSchema.safeParse({
-        success: false,
         error: 'Invalid request data',
         fieldErrors: { phone: ['Too short'] },
       }).success,
     ).toBe(true);
     expect(
       validationErrorResponseSchema.safeParse({
-        success: false,
         error: 'Invalid request data',
       }).success,
     ).toBe(true);
     expect(
       validationErrorResponseSchema.safeParse({
-        success: false,
         error: 'Invalid request data',
         details: [],
       }).success,

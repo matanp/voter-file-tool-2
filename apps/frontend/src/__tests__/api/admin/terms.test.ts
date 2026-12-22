@@ -52,6 +52,7 @@ function createMockTerm(overrides: Partial<CommitteeTerm> = {}): CommitteeTerm {
       parseCalendarDate("2028-12-31") ?? new Date("2028-12-31T12:00:00.000Z"),
     isActive: false,
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    boundaryFile: null,
     ...overrides,
   };
 }
@@ -232,7 +233,7 @@ describe("/api/admin/terms", () => {
       );
 
       const response = await POST(createMockRequest(validPayload));
-      await expectErrorResponse(response, 500, "Internal Server Error");
+      await expectErrorResponse(response, 500, "Internal server error");
     });
 
     it("returns 422 on invalid payload", async () => {
@@ -333,7 +334,7 @@ describe("/api/admin/terms/[id]", () => {
         createMockRequest(undefined, {}, { method: "PATCH" }),
         routeContext(TERM_ID),
       );
-      await expectErrorResponse(response, 500, "Internal Server Error");
+      await expectErrorResponse(response, 500, "Internal server error");
     });
 
     it("returns 404 when the term does not exist", async () => {
@@ -463,7 +464,7 @@ describe("/api/admin/terms/[id]", () => {
         createMockRequest(updatedPayload, {}, { method: "PUT" }),
         routeContext(TERM_ID),
       );
-      await expectErrorResponse(response, 500, "Internal Server Error");
+      await expectErrorResponse(response, 500, "Internal server error");
     });
 
     it("returns 404 when the term does not exist", async () => {

@@ -1,8 +1,10 @@
+import { refusalMetadata } from "~/lib/reportRefusal";
 import { JobStatus, type Report } from "@prisma/client";
 import { POST } from "~/app/api/reportComplete/route";
 import { reportCompleteVerifier } from "~/app/api/reportComplete/reportCompleteVerifier";
 import { createWebhookSignature } from "~/lib/webhookUtils";
 import type { NextRequest } from "next/server";
+import * as Sentry from "@sentry/nextjs";
 import { prismaMock } from "../utils/mocks";
 import { selectedRow } from "../utils/testUtils";
 
@@ -23,12 +25,14 @@ jest.mock("ably", () => ({
 
 const TEST_SECRET = "test-webhook-secret";
 
-/** Creates a minimal request-like object for testing the verifier (text + headers.get). */
+/** Creates a minimal request-like object for testing the verifier (text, headers.get) and the route label (method, url). */
 function createVerifierRequest(
   rawBody: string,
   signature: string | null,
 ): NextRequest {
   return {
+    method: "POST",
+    url: "http://localhost/api/reportComplete",
     text: () => Promise.resolve(rawBody),
     headers: {
       get: (name: string) =>
@@ -115,7 +119,10 @@ describe("POST /api/reportComplete", () => {
     mockPublish.mockReset().mockResolvedValue(undefined);
     mockAblyKeys.length = 0;
     prismaMock.report.findUnique.mockResolvedValue(
-      selectedRow<Pick<Report, "status">>({ status: JobStatus.PROCESSING }),
+      selectedRow<Pick<Report, "status" | "metadata">>({
+        status: JobStatus.PROCESSING,
+        metadata: null,
+      }),
     );
     // The route doesn't read what update returns.
     prismaMock.report.update.mockResolvedValue(
@@ -157,6 +164,95 @@ describe("POST /api/reportComplete", () => {
     );
     expect(prismaMock.report.update.mock.invocationCallOrder[0]).toBeLessThan(
       mockPublish.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  describe("for a report that is already failed", () => {
+    const found = (metadata: Report["metadata"]) =>
+      prismaMock.report.findUnique.mockResolvedValue(
+        selectedRow<Pick<Report, "status" | "metadata">>({
+          status: JobStatus.FAILED,
+          metadata,
+        }),
+      );
+    const LOST = { failureReason: "job_lost" };
+
+    beforeEach(() => {
+      jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      jest.mocked(console.warn).mockRestore();
+    });
+
+    it("skips a success when the job itself had failed", async () => {
+      found(null);
+      const res = await POST(signedRequest(completed));
+
+      expect(await res.json()).toEqual({ received: true, skipped: true });
+      expect(prismaMock.report.update).not.toHaveBeenCalled();
+    });
+
+    it("skips a failure for a report counted as lost", async () => {
+      found(LOST);
+      const res = await POST(
+        signedRequest({ success: false, jobId: JOB_ID, error: "boom" }),
+      );
+
+      expect(await res.json()).toEqual({ received: true, skipped: true });
+      expect(prismaMock.report.update).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ["the reason for a refusal", "Too old.", refusalMetadata("Too old.")],
+    ["no reason for any other error", undefined, undefined],
+  ])("saves %s", async (_name, refusal, metadata) => {
+    await POST(
+      signedRequest({ success: false, jobId: JOB_ID, error: "boom", refusal }),
+    );
+
+    const [args] = prismaMock.report.update.mock.calls[0]!;
+    expect(args.data.status).toBe(JobStatus.FAILED);
+    expect(args.data.metadata).toEqual(metadata);
+  });
+
+  it("answers a payload that fails the schema with a 422 and saves nothing", async () => {
+    const res = await POST(signedRequest({ success: true }));
+
+    expect(res.status).toBe(422);
+    await expect(res.json()).resolves.toEqual({
+      error: "Invalid request data",
+      details: [expect.objectContaining({ path: ["jobId"] })],
+    });
+    expect(prismaMock.report.update).not.toHaveBeenCalled();
+  });
+
+  it("logs, reports and returns which metadata field was wrong", async () => {
+    jest.mocked(Sentry.captureException).mockClear();
+    const res = await POST(
+      signedRequest({
+        success: true,
+        jobId: JOB_ID,
+        metadata: {
+          recordsProcessed: "3",
+          recordsCreated: 1,
+          recordsUpdated: 2,
+          dropdownsUpdated: false,
+        },
+      }),
+    );
+
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(await res.json())).toContain(
+      '"path":["metadata","recordsProcessed"]',
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "Report callback failed validation:",
+      expect.objectContaining({ name: "ZodError" }),
+    );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "ZodError" }),
+      { tags: { route: "POST /api/reportComplete" } },
     );
   });
 

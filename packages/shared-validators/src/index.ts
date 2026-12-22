@@ -11,15 +11,16 @@ export * from './schemas/fieldErrors';
 
 // Export voter import types and validators
 export * from './voterImport';
+export * from './voterImportVersion';
+export * from './uploadKeys';
 
 // Export utility functions
 export * from './compoundFieldUtils';
 export * from './committeeUtils';
 export * from './searchQueryUtils';
 export * from './searchQueryFieldGuards';
-export * from './searchQueryErrors';
-export * from './searchQueryFieldValidators';
 export * from './searchQueryNormalizers';
+export * from './valueAliases';
 export * from './fileUtils';
 export * from './emailIdentity';
 

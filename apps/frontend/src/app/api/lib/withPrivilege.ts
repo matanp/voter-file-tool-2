@@ -3,39 +3,81 @@ import type { PrivilegeLevel } from "@prisma/client";
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "~/auth";
 import { hasPrivilegeFor } from "~/lib/utils";
+import { routeErrorResponse } from "~/app/api/lib/routeErrors";
 
 /** Privilege level or "Authenticated" (any valid session, no privilege check). */
 export type AuthLevel = PrivilegeLevel | "Authenticated";
 
-/** Session with user guaranteed to be defined (after withPrivilege guards). */
-export type SessionWithUser = Session & {
-  user: NonNullable<Session["user"]> & { id: string };
+type SessionUser = NonNullable<Session["user"]>;
+
+/**
+ * Session with user guaranteed to be defined (after withPrivilege guards).
+ * `privilegeLevel` is optional: an "Authenticated" route does not check it.
+ */
+export type SessionWithUser = Omit<Session, "user"> & {
+  user: Omit<SessionUser, "privilegeLevel"> & {
+    id: string;
+    privilegeLevel?: PrivilegeLevel;
+  };
 };
+
+/**
+ * Session on a PrivilegeLevel-gated route: withPrivilege has checked that `privilegeLevel`
+ * is present and at least the required level, so handlers (and audit actors) use it as is.
+ */
+export type PrivilegedSession = Omit<SessionWithUser, "user"> & {
+  user: SessionWithUser["user"] & { privilegeLevel: PrivilegeLevel };
+};
+
+type RouteHandler<T extends NextRequest, S> = (
+  req: T,
+  session: S,
+  ...contextArgs: unknown[]
+) => Promise<NextResponse>;
 
 /**
  * Wraps API route handlers with session and optional privilege checks.
  * Use "Authenticated" for any logged-in user; use a PrivilegeLevel for role gating.
- * Handlers receive SessionWithUser (user is defined after the guard).
+ * Handlers on a PrivilegeLevel-gated route receive a PrivilegedSession (privilegeLevel set);
+ * "Authenticated" handlers receive a SessionWithUser (privilegeLevel may be missing).
+ * Anything the handler throws becomes a reply through `routeErrorResponse`.
  */
 export function withPrivilege<T extends NextRequest = NextRequest>(
+  requiredLevel: PrivilegeLevel,
+  handler: RouteHandler<T, PrivilegedSession>,
+): (req: T, ...contextArgs: unknown[]) => Promise<NextResponse>;
+export function withPrivilege<T extends NextRequest = NextRequest>(
+  requiredLevel: "Authenticated",
+  handler: RouteHandler<T, SessionWithUser>,
+): (req: T, ...contextArgs: unknown[]) => Promise<NextResponse>;
+export function withPrivilege<T extends NextRequest = NextRequest>(
   requiredLevel: AuthLevel,
-  handler: (
-    req: T,
-    session: SessionWithUser,
-    ...contextArgs: unknown[]
-  ) => Promise<NextResponse>,
+  handler:
+    | RouteHandler<T, PrivilegedSession>
+    | RouteHandler<T, SessionWithUser>,
 ) {
   return async (req: T, ...contextArgs: unknown[]) => {
+    try {
+      return await checkAndRun(req, contextArgs);
+    } catch (error) {
+      return routeErrorResponse(error, req);
+    }
+  };
+
+  async function checkAndRun(req: T, contextArgs: unknown[]) {
     const session = await auth();
 
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Please log in" }, { status: 401 });
     }
 
-    const sessionWithUser = session as SessionWithUser;
-
     if (requiredLevel === "Authenticated") {
-      return handler(req, sessionWithUser, ...contextArgs);
+      const authenticatedHandler = handler as RouteHandler<T, SessionWithUser>;
+      return authenticatedHandler(
+        req,
+        session as SessionWithUser,
+        ...contextArgs,
+      );
     }
 
     if (!session.user.privilegeLevel) {
@@ -57,8 +99,9 @@ export function withPrivilege<T extends NextRequest = NextRequest>(
       );
     }
 
-    return handler(req, sessionWithUser, ...contextArgs);
-  };
+    const privilegedHandler = handler as RouteHandler<T, PrivilegedSession>;
+    return privilegedHandler(req, session as PrivilegedSession, ...contextArgs);
+  }
 }
 
 /** Thrown by verifiers to indicate an expected auth failure (converted to 401). */
@@ -78,6 +121,7 @@ function isExpectedAuthError(err: unknown): boolean {
  * Wraps API route handlers with a custom verifier (e.g. webhook HMAC).
  * Verifier can return a result to pass to the handler (e.g. raw body); throws or rejects on failure.
  * Throw BackendAuthError in verify for expected auth failures (401); other errors are logged and surfaced as 5xx.
+ * Anything the handler throws becomes a reply through `routeErrorResponse`.
  */
 export function withBackendCheck<
   T extends NextRequest = NextRequest,
@@ -115,19 +159,7 @@ export function withBackendCheck<
     try {
       return await handler(req, result, ...contextArgs);
     } catch (handlerError) {
-      const err =
-        handlerError instanceof Error
-          ? handlerError
-          : new Error(String(handlerError));
-      console.error(
-        "[withBackendCheck] handler failed:",
-        err.message,
-        err.stack ?? "",
-      );
-      return NextResponse.json(
-        { error: "Internal server error" },
-        { status: 500 },
-      );
+      return routeErrorResponse(handlerError, req);
     }
   };
 }
@@ -136,12 +168,17 @@ export function withBackendCheck<
  * Wraps API route handlers that are intentionally public (no auth).
  * Makes "no auth required" explicit at the call site.
  * Handlers can type the optional route context via the second generic (e.g. RouteContext).
+ * Anything the handler throws becomes a reply through `routeErrorResponse`.
  */
 export function withPublic<T extends NextRequest = NextRequest, C = unknown>(
   handler: (req: T, context?: C) => Promise<NextResponse>,
 ) {
   return async (req: T, ...contextArgs: unknown[]) => {
     const context = contextArgs[0] as C | undefined;
-    return handler(req, context);
+    try {
+      return await handler(req, context);
+    } catch (error) {
+      return routeErrorResponse(error, req);
+    }
   };
 }

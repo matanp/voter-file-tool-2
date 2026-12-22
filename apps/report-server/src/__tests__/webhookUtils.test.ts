@@ -53,28 +53,52 @@ describe("postReportCallback", () => {
   it("POSTs the payload and logs nothing on 2xx", async () => {
     const error = jest.spyOn(console, "error").mockImplementation(() => {});
     const fetchImpl = fakeFetch(new Response("{}", { status: 200 }));
-    await postReportCallback("http://cb.invalid/x", { a: "b" }, "{}", fetchImpl);
+    const onFailure = jest.fn();
+    await postReportCallback(
+      "http://cb.invalid/x",
+      { a: "b" },
+      "{}",
+      onFailure,
+      fetchImpl
+    );
     expect(fetchImpl).toHaveBeenCalledWith("http://cb.invalid/x", {
       method: "POST",
       headers: { a: "b" },
       body: "{}",
     });
     expect(error).not.toHaveBeenCalled();
+    expect(onFailure).not.toHaveBeenCalled();
     error.mockRestore();
   });
 
-  it("logs a non-2xx response without throwing", async () => {
+  it("logs and reports a non-2xx response without throwing", async () => {
+    const onFailure = jest.fn();
     const error = jest.spyOn(console, "error").mockImplementation(() => {});
     const fetchImpl = fakeFetch(
       new Response('{"error":"Invalid payload"}', { status: 400 })
     );
     await expect(
-      postReportCallback("http://cb.invalid/x", {}, "{}", fetchImpl)
+      postReportCallback("http://cb.invalid/x", {}, "{}", onFailure, fetchImpl)
     ).resolves.toBeUndefined();
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining("returned 400")
     );
     expect(error.mock.calls[0]?.[0]).toContain("Invalid payload");
+    // The reported error has the status but not the response body.
+    expect(onFailure.mock.calls).toEqual([
+      [new Error("Report callback refused with HTTP 400")],
+    ]);
     error.mockRestore();
+  });
+
+  it("reports a send error once and rethrows it", async () => {
+    const onFailure = jest.fn();
+    const sendError = new TypeError("fetch failed");
+    await expect(
+      postReportCallback("http://cb.invalid/x", {}, "{}", onFailure, async () => {
+        throw sendError;
+      })
+    ).rejects.toBe(sendError);
+    expect(onFailure.mock.calls).toEqual([[sendError]]);
   });
 });

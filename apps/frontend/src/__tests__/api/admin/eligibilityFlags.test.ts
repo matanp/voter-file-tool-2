@@ -75,7 +75,19 @@ describe("/api/admin/eligibility-flags", () => {
     getAuditLogMock(prismaMock).create.mockResolvedValue({});
   });
 
+  it("answers a run with no active term with a 409", async () => {
+    prismaMock.committeeTerm.findFirst.mockResolvedValue(null);
+
+    const response = await runEligibilityFlags(createMockRequest({}));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "No active committee term. Create one in Admin > Terms first.",
+    });
+  });
+
   it("lists eligibility flags with status/reason filters", async () => {
+    prismaMock.committeeList.findMany.mockResolvedValue([]);
     getEligibilityFlagMock(prismaMock).findMany.mockResolvedValue([
       {
         id: "flag-1",
@@ -129,6 +141,15 @@ describe("/api/admin/eligibility-flags", () => {
         }) as unknown,
       }) as unknown,
     );
+  });
+
+  it("rejects a page size over the limit", async () => {
+    const response = await listEligibilityFlags(
+      createMockRequest({}, { limit: "2001" }, { method: "GET" }),
+    );
+
+    expect(response.status).toBe(422);
+    expect(getEligibilityFlagMock(prismaMock).findMany).not.toHaveBeenCalled();
   });
 
   it("runs manual eligibility flagging and returns summary", async () => {

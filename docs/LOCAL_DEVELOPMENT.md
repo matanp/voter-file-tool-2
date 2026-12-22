@@ -42,10 +42,66 @@ docker exec -i vft-postgres-1 sh -c 'psql -q -U "$POSTGRES_USER" -d postgres' < 
 - **`docker rm -v frontend-postgres-1` deletes the old data for good.** Run it only after checking the new database, or if you don't need the old data.
 - A branch older than the root `compose.yaml` recreates the old container when you run `pnpm dev` there. Merge `main` into that branch.
 
-### Option B – Connect to production (or remote) database
+### Synthetic data
 
-- Set `POSTGRES_PRISMA_URL` in both `apps/frontend/.env` and `apps/report-server/.env` to your prod or remote DB connection string.
-- No Docker required. Prefer a read-only or dev copy of the DB when possible; avoid writing to production from local.
+`pnpm db:synthetic` builds `vft_synthetic` in the same local Postgres: about 6,000 invented voters in four Monroe towns (ROCHESTER LD 17 and 25, PENFIELD, GREECE, PERINTON), spread unevenly like the real county (EDs from 15 to 1,200 voters, a different party mix in each town), two committee terms, committees with full, partial and empty rosters, users for every role, two invites and the eligibility flags a BOE re-scan raises. Use it for screenshots, QA and anything that leaves your machine. Nobody in it is real.
+
+```sh
+pnpm db:synthetic                       # vft_synthetic, seed 1, ~25 s
+pnpm db:synthetic --seed 7 --db mine_synthetic
+apps/frontend/.claude/skills/run-frontend/serve.sh --db vft_synthetic
+apps/frontend/.claude/skills/run-frontend/session.sh --db vft_synthetic --user syn-leader-rochester-17 Leader
+```
+
+- It drops and recreates the database every run. It only runs against localhost, and only on a database whose name ends `_synthetic`.
+- It takes the server from `--url`, else `POSTGRES_PRISMA_URL` in the process env, else the `vft-postgres-1` container. It never reads `apps/frontend/.env`.
+- The same seed and code give the same data. Invite expiry and import dates are relative to the build time; terms are fixed (`2024-2026` past, `2026-2028` active).
+- Personas (IDs, emails, jurisdictions in each term) are listed in `apps/frontend/scripts/synthetic/personas.json`; refer to them by key or ID. The town and district layout, with the scenario each ED carries, is in `scripts/synthetic/geography.ts`.
+- When the build finishes it writes a JSON marker as the database comment (`select shobj_description(oid, 'pg_database') from pg_database where datname = current_database()`). A database with no marker is a half-finished build.
+- Voters go through the real import (`parseVoterFileFromPath`, twice, so the archive has two versions) and flags through `runBoeEligibilityFlagging`. Committee members are seeded as imported rows with no history.
+
+### Option B – Connect to a remote database
+
+- Set `POSTGRES_PRISMA_URL` in both `apps/frontend/.env` and `apps/report-server/.env` to the connection string of a remote dev copy, not production.
+- No Docker required.
+
+### Migrating production
+
+`pnpm db:deploy:prod` applies this checkout's pending migrations to the production database. The maintainer runs it by hand; agents don't. It fetches `main`, shows the host, branch, commit and the SQL of each pending migration, and applies them only after you type `prod`. It then prints the UTC time to use as a Neon restore point. `apps/frontend/.env` plays no part, so leave production URLs out of it.
+
+When to run it:
+
+- **Additive migrations** (new table, nullable column, enum value): from the PR branch, up to date with `main`, just before merging.
+- **Drops and renames:** first ship code that no longer uses the old column, then migrate.
+
+It reads the credentials from two macOS Keychain items. Create each once; the command prompts for the value.
+
+The direct Neon host, without `-pooler`:
+
+```sh
+security add-generic-password -a "$USER" -s vft-prod-db-host -w
+```
+
+The password for `neondb_owner`:
+
+```sh
+security add-generic-password -a neondb_owner -s vft-prod-db -T "" -w
+```
+
+`-T ""` makes macOS ask before every read of the password. Choose **Allow**, never **Always Allow**, which would let any process running as you read it. To replace a value, run `security delete-generic-password -s <name>`, then create it again.
+
+It stops without changing anything if the checkout lacks a migration that is on `main`, has uncommitted migrations, or the database has a failed migration or one the checkout lacks.
+
+While it applies migrations, Prisma briefly puts the database URL, password included, in a process's arguments, where any user on the Mac can read it with `ps`.
+
+**If a deploy fails,** Prisma refuses to run again until the failed migration is resolved. In Neon's SQL editor, check whether any of its changes were applied and undo them. Then mark it as rolled back, which is what `prisma migrate resolve --rolled-back` does:
+
+```sql
+UPDATE _prisma_migrations SET rolled_back_at = now()
+WHERE migration_name = '<name>' AND finished_at IS NULL AND rolled_back_at IS NULL;
+```
+
+Fix the migration, commit it, and run `pnpm db:deploy:prod` again.
 
 ## R2 (object storage)
 

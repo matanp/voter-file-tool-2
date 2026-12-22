@@ -13,6 +13,7 @@ import { SessionProvider } from "next-auth/react";
 import { getServerSession } from "~/lib/serverSession";
 import Header from "./components/header";
 import { GlobalContextProvider } from "~/components/providers/GlobalContext";
+import { SavedRecordSearchGuard } from "~/components/providers/SavedRecordSearchGuard";
 import { VoterSearchProvider } from "~/contexts/VoterSearchContext";
 import { Toaster } from "~/components/ui/toaster";
 import { CSPostHogProvider } from "~/components/providers/PostHog";
@@ -37,17 +38,12 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
         <SessionProvider session={session}>
           <CSPostHogProvider>
             <GlobalContextProvider>
+              <SavedRecordSearchGuard />
               <VoterSearchProvider>
-                {/* <ThemeProvider
-              attribute="class"
-              defaultTheme="system"
-              enableSystem
-              disableTransitionOnChange
-            > */}
                 <header>
                   <Header dbBadge={<DbConnectionBadge />} />
                 </header>
-                <main className="min-h-screen bg-background max-sm:pb-[var(--toast-inset,0px)] font-sans antialiased">
+                <main className="min-h-screen bg-background pb-[var(--toast-inset,0px)] font-sans antialiased">
                   {/* Works around a React bug. `children` isn't ready until
                       the script for app/error.tsx loads. React then retries the
                       element around it, and a retried <main> loses its place

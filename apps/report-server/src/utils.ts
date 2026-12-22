@@ -73,7 +73,7 @@ function formatElectionDateForPetition(dateString: string): string {
   }
 }
 
-// A function rather than a constant: index.ts loads .env after its imports are evaluated.
+// A function rather than a constant, so importing this file doesn't fix the port before .env loads.
 export const reportServerPort = (): number =>
   Number.parseInt(process.env.PORT ?? '8080', 10);
 
@@ -527,7 +527,3 @@ export const generatePetitionOutcomesReportHTML = (
         </body>
       </html>`;
 };
-
-function sleep(arg0: number) {
-  return new Promise((resolve) => setTimeout(resolve, arg0));
-}

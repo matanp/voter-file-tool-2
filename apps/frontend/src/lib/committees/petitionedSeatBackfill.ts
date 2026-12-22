@@ -301,12 +301,11 @@ export async function applyPetitionedSeatBackfill(
       }
 
       await logAuditEventsOrThrow(
+        tx,
         preview.toFlag.map((candidate) => ({
-          userId: actor.userId,
-          userRole: actor.userRole,
+          actor,
           action: "SEAT_PETITIONED_BACKFILLED" as const,
-          entityType: "Seat",
-          entityId: candidate.seatId,
+          entity: { type: "Seat", id: candidate.seatId },
           before: { isPetitioned: false },
           after: { isPetitioned: true },
           metadata: {
@@ -320,7 +319,6 @@ export async function applyPetitionedSeatBackfill(
             electionDistrict: candidate.electionDistrict,
           },
         })),
-        tx,
       );
 
       return { flagged: updated.count, preview };

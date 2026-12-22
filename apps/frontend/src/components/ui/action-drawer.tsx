@@ -100,14 +100,17 @@ export function ActionDrawerBody({
   return <div className={cn(actionDrawerBodyClass, className)} {...props} />;
 }
 
-/** Sticky footer: secondary actions on the left, the primary on the right. */
+/**
+ * Sticky footer: secondary actions on the left, the primary on the right. Below `lg`
+ * a toast can reach over the drawer, so the footer keeps its height clear.
+ */
 export function ActionDrawerFooter({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
-    <div className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2 border-t bg-white px-4 py-3 max-sm:pb-[calc(0.75rem+var(--toast-inset,0px))]">
+    <div className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2 border-t bg-white px-4 py-3 max-lg:pb-[calc(0.75rem+var(--toast-inset,0px))]">
       {children}
     </div>
   );

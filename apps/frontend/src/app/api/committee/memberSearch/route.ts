@@ -16,12 +16,12 @@
  */
 
 import { type NextRequest, NextResponse } from "next/server";
-import { MembershipStatus, PrivilegeLevel, type Prisma } from "@prisma/client";
-import * as Sentry from "@sentry/nextjs";
+import { MembershipStatus, PrivilegeLevel } from "@prisma/client";
 import prisma from "~/lib/prisma";
+import { memberNameWhere } from "~/app/api/lib/memberNameWhere";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   buildJurisdictionWhere,
@@ -47,31 +47,7 @@ const SEARCHABLE_STATUSES = [
   MembershipStatus.CONFIRMED,
 ];
 
-/**
- * Prisma `contains` is a SQL `LIKE` / `ILIKE` pattern. `%` and `_` are
- * wildcards there, and `\` is the escape character, so each is matched
- * literally. See Prisma's filtering docs.
- */
-function escapeLikePattern(term: string): string {
-  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
-/** Every word must match the first or last name, with wildcards escaped. */
-function nameWhere(terms: string[]): Prisma.VoterRecordWhereInput {
-  return {
-    AND: terms.map((term) => {
-      const pattern = escapeLikePattern(term);
-      return {
-        OR: [
-          { firstName: { contains: pattern, mode: "insensitive" } },
-          { lastName: { contains: pattern, mode: "insensitive" } },
-        ],
-      };
-    }),
-  };
-}
-
-async function searchMembers(req: NextRequest, session: SessionWithUser) {
+async function searchMembers(req: NextRequest, session: PrivilegedSession) {
   const parsed = memberSearchQuerySchema.safeParse({
     q: req.nextUrl.searchParams.get("q") ?? undefined,
   });
@@ -81,78 +57,67 @@ async function searchMembers(req: NextRequest, session: SessionWithUser) {
   }
   const terms = parsed.data.q;
 
-  try {
-    const activeTermId = await getActiveTermId();
-    const jurisdictions = await getUserJurisdictions(
-      session.user.id,
-      activeTermId,
-      session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess,
-    );
-    if (jurisdictions !== null && jurisdictions.length === 0) {
-      const empty: MemberSearchResponse = { hits: [], truncated: false };
-      return NextResponse.json(empty, { status: 200 });
-    }
-
-    const memberships = await prisma.committeeMembership.findMany({
-      where: {
-        termId: activeTermId,
-        status: { in: SEARCHABLE_STATUSES },
-        committeeList: {
-          termId: activeTermId,
-          ...(jurisdictions !== null
-            ? buildJurisdictionWhere(jurisdictions)
-            : {}),
-        },
-        voterRecord: nameWhere(terms),
-      },
-      select: {
-        id: true,
-        status: true,
-        voterRecord: { select: { firstName: true, lastName: true } },
-        committeeList: {
-          select: {
-            id: true,
-            cityTown: true,
-            legDistrict: true,
-            electionDistrict: true,
-          },
-        },
-      },
-      orderBy: [
-        { voterRecord: { lastName: "asc" } },
-        { voterRecord: { firstName: "asc" } },
-        { id: "asc" },
-      ],
-      take: MEMBER_SEARCH_LIMIT + 1,
-    });
-
-    const hits = memberships.slice(0, MEMBER_SEARCH_LIMIT).map(
-      (m): MemberSearchHit => ({
-        membershipId: m.id,
-        committeeListId: m.committeeList.id,
-        firstName: m.voterRecord.firstName,
-        lastName: m.voterRecord.lastName,
-        status: m.status === MembershipStatus.ACTIVE ? "active" : "pending",
-        cityTown: m.committeeList.cityTown,
-        legDistrict: m.committeeList.legDistrict,
-        electionDistrict: m.committeeList.electionDistrict,
-      }),
-    );
-    const response: MemberSearchResponse = {
-      hits,
-      truncated: memberships.length > MEMBER_SEARCH_LIMIT,
-    };
-    return NextResponse.json(response, { status: 200 });
-  } catch (error) {
-    Sentry.captureException(error, {
-      tags: { route: "committee/memberSearch" },
-    });
-    console.error("[committee/memberSearch]", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+  const activeTermId = await getActiveTermId();
+  const jurisdictions = await getUserJurisdictions(
+    session.user.id,
+    activeTermId,
+    session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess,
+  );
+  if (jurisdictions !== null && jurisdictions.length === 0) {
+    const empty: MemberSearchResponse = { hits: [], truncated: false };
+    return NextResponse.json(empty, { status: 200 });
   }
+
+  const memberships = await prisma.committeeMembership.findMany({
+    where: {
+      termId: activeTermId,
+      status: { in: SEARCHABLE_STATUSES },
+      committeeList: {
+        termId: activeTermId,
+        ...(jurisdictions !== null
+          ? buildJurisdictionWhere(jurisdictions)
+          : {}),
+      },
+      voterRecord: memberNameWhere(terms),
+    },
+    select: {
+      id: true,
+      status: true,
+      voterRecord: { select: { firstName: true, lastName: true } },
+      committeeList: {
+        select: {
+          id: true,
+          cityTown: true,
+          legDistrict: true,
+          electionDistrict: true,
+        },
+      },
+    },
+    orderBy: [
+      { voterRecord: { lastName: "asc" } },
+      { voterRecord: { firstName: "asc" } },
+      { id: "asc" },
+    ],
+    take: MEMBER_SEARCH_LIMIT + 1,
+  });
+
+  const hits = memberships.slice(0, MEMBER_SEARCH_LIMIT).map(
+    (m): MemberSearchHit => ({
+      membershipId: m.id,
+      committeeListId: m.committeeList.id,
+      firstName: m.voterRecord.firstName,
+      lastName: m.voterRecord.lastName,
+      status: m.status === MembershipStatus.ACTIVE ? "active" : "pending",
+      cityTown: m.committeeList.cityTown,
+      legDistrict: m.committeeList.legDistrict,
+      electionDistrict: m.committeeList.electionDistrict,
+    }),
+  );
+  const response: MemberSearchResponse = {
+    hits,
+    truncated: memberships.length > MEMBER_SEARCH_LIMIT,
+  };
+  return NextResponse.json(response, { status: 200 });
 }
 
 export const GET = withPrivilege(PrivilegeLevel.Leader, searchMembers);

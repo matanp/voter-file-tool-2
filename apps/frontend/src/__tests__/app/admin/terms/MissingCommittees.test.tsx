@@ -16,6 +16,7 @@ const term = (id: string, isActive: boolean): CommitteeTerm => ({
   startDate: new Date("2026-01-01"),
   endDate: new Date("2028-01-01"),
   createdAt: new Date("2026-01-01"),
+  boundaryFile: null,
 });
 const preview = (termId: string, missing = false) => ({
   termId,

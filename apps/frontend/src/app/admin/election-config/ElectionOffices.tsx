@@ -17,6 +17,7 @@ import {
   summarizeBulkResult,
   type PreviewRow,
 } from "./BulkAddSection";
+import { readableErrorMessage } from "~/lib/apiError";
 
 interface ElectionOfficesProps {
   officeNames: OfficeName[];
@@ -171,7 +172,7 @@ export const ElectionOffices = ({
       // retried.
       toast({
         title: "Couldn't add the office names",
-        description: error.message || "Please try again.",
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },

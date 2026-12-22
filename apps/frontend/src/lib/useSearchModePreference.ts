@@ -19,10 +19,18 @@ const readStoredMode = (): SearchMode | null => {
  * has been read, so the form is not shown until that mode is known. A new
  * browser, or one where storage is blocked, is simple. `override` (read once, on
  * mount) opens in that mode instead without saving it, e.g. for a deep link.
+ * `readyWithOverride` makes it ready on the first render; only for a component
+ * that is never rendered on the server, which would show the form differently.
  */
-export const useSearchModePreference = (override?: SearchMode) => {
-  const [mode, setModeState] = useState<SearchMode>("simple");
-  const [ready, setReady] = useState(false);
+export const useSearchModePreference = (
+  override?: SearchMode,
+  { readyWithOverride = false } = {},
+) => {
+  const startReady = readyWithOverride && override !== undefined;
+  const [mode, setModeState] = useState<SearchMode>(
+    startReady ? override : "simple",
+  );
+  const [ready, setReady] = useState(startReady);
   const [initialOverride] = useState(override);
 
   useEffect(() => {

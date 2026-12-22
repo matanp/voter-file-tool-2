@@ -17,7 +17,10 @@ import {
   type PrismaClient,
 } from "@prisma/client";
 import { z } from "zod";
-import type { RecordSearchCommittee } from "~/lib/recordSearch";
+import type {
+  RecordSearchCommittee,
+  RecordSearchHomeCommittee,
+} from "~/lib/recordSearch";
 import type * as FetchFilteredDataRoute from "~/app/api/fetchFilteredData/route";
 
 const mockAuth = jest.fn();
@@ -51,6 +54,9 @@ const committeeSchema = z.object({
   legDistrict: z.number().int(),
   electionDistrict: z.number().int(),
 }) satisfies z.ZodType<RecordSearchCommittee>;
+const homeSchema = committeeSchema.extend({
+  openSeats: z.number().int(),
+}) satisfies z.ZodType<RecordSearchHomeCommittee>;
 
 const responseSchema = z.object({
   data: z.array(
@@ -59,6 +65,8 @@ const responseSchema = z.object({
         VRCNUM: z.string(),
         firstName: z.string().nullable(),
         activeCommittee: committeeSchema.optional(),
+        pendingCommittees: z.array(committeeSchema).optional(),
+        homeCommittee: homeSchema.optional(),
       })
       .passthrough(),
   ),
@@ -173,6 +181,7 @@ describePg("POST /api/fetchFilteredData activeCommittee (PostgreSQL)", () => {
         termId?: string;
         seatNumber?: number;
       },
+      livesIn?: { townCode: string; L_T: string; electionDistrict: number },
     ) => {
       n += 1;
       const VRCNUM = `PGRS${String(n).padStart(3, "0")}`;
@@ -183,6 +192,7 @@ describePg("POST /api/fetchFilteredData activeCommittee (PostgreSQL)", () => {
           lastName: LAST_NAME,
           latestRecordEntryYear: 2026,
           latestRecordEntryNumber: n,
+          ...livesIn,
         },
       });
       if (!membership) return;
@@ -210,12 +220,19 @@ describePg("POST /api/fetchFilteredData activeCommittee (PostgreSQL)", () => {
       seatNumber,
     });
 
-    await voter("AGREECEONE", active(greece1));
-    await voter("BGREECETWO", active(greece2));
+    const greece15 = { townCode: "025", L_T: "001", electionDistrict: 5 };
+    const roch297 = { townCode: "080", L_T: "29", electionDistrict: 7 };
+    await voter("AGREECEONE", active(greece1), greece15);
+    // Serves in GREECE LD 2, lives in ROCHESTER LD 29.
+    await voter("BGREECETWO", active(greece2), roch297);
     await voter("CROCHTWENTYEIGHT", active(roch28));
     await voter("DROCHTWENTYNINE", active(roch29));
     await voter("EPENFIELD", active(penfield));
-    await voter("FNOMEMBERSHIP");
+    await voter("FNOMEMBERSHIP", undefined, {
+      townCode: "080",
+      L_T: "28",
+      electionDistrict: 7,
+    });
     for (const [name, status] of [
       ["GSUBMITTED", MembershipStatus.SUBMITTED],
       ["HCONFIRMED", MembershipStatus.CONFIRMED],
@@ -378,4 +395,73 @@ describePg("POST /api/fetchFilteredData activeCommittee (PostgreSQL)", () => {
       expect(JSON.stringify(raw)).not.toContain("activeCommittee");
     },
   );
+
+  it("only SUBMITTED memberships are pending, and only for those who may see the committee", async () => {
+    const pending = async () =>
+      (await search()).body.data.flatMap((r) =>
+        r.pendingCommittees
+          ? [[r.firstName, ...r.pendingCommittees.map((c) => c.committeeListId)]]
+          : [],
+      );
+    const submitted = [["GSUBMITTED", committeeIds.greece1]];
+    signInAs(ADMIN, PrivilegeLevel.Admin);
+    expect(await pending()).toEqual(submitted);
+    signInAs(GREECE_LEADER, PrivilegeLevel.Leader);
+    expect(await pending()).toEqual(submitted);
+    signInAs(ROCHESTER_LEADER, PrivilegeLevel.Leader);
+    expect(await pending()).toEqual([]);
+    signInAs(READER, PrivilegeLevel.ReadAccess);
+    expect(await pending()).toEqual([]);
+  });
+
+  describe("homeCommittee", () => {
+    /** firstName -> the key of their ED's committee, for voters that carry one. */
+    async function homes(): Promise<Record<string, string | undefined>> {
+      const { body } = await search();
+      const keyOf = (id: number) =>
+        Object.keys(committeeIds).find((key) => committeeIds[key] === id);
+      return Object.fromEntries(
+        body.data.flatMap(({ firstName, homeCommittee }) =>
+          homeCommittee
+            ? [[firstName ?? "", keyOf(homeCommittee.committeeListId)]]
+            : [],
+        ),
+      );
+    }
+
+    it("an Admin gets every voter's ED committee in the active term, member or not", async () => {
+      signInAs(ADMIN, PrivilegeLevel.Admin);
+      expect(await homes()).toEqual({
+        AGREECEONE: "greece1",
+        BGREECETWO: "roch29",
+        FNOMEMBERSHIP: "roch28",
+      });
+    });
+
+    it("a Leader gets only the EDs in their assignments", async () => {
+      signInAs(ROCHESTER_LEADER, PrivilegeLevel.Leader);
+      expect(await homes()).toEqual({ FNOMEMBERSHIP: "roch28" });
+      signInAs(GREECE_LEADER, PrivilegeLevel.Leader);
+      expect(await homes()).toEqual({ AGREECEONE: "greece1" });
+      signInAs(NO_SCOPE_LEADER, PrivilegeLevel.Leader);
+      expect(await homes()).toEqual({});
+    });
+
+    it("counts open seats from the ACTIVE members of the active term only", async () => {
+      const { maxSeatsPerLted } =
+        await prisma.committeeGovernanceConfig.findFirstOrThrow();
+      signInAs(ADMIN, PrivilegeLevel.Admin);
+      const { body } = await search();
+      // One ACTIVE member; the SUBMITTED, exited, rejected and old-term rows don't count.
+      expect(
+        body.data.find((r) => r.firstName === "AGREECEONE")?.homeCommittee
+          ?.openSeats,
+      ).toBe(maxSeatsPerLted - 1);
+    });
+
+    it("a reader gets none", async () => {
+      signInAs(READER, PrivilegeLevel.ReadAccess);
+      expect(await homes()).toEqual({});
+    });
+  });
 });

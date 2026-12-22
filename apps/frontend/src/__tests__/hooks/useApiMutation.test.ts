@@ -1,16 +1,15 @@
 /**
- * Tests for useApiMutation and specialized variants (useApiPost, useApiDelete, useApiPatch, useApiPut).
+ * Tests for useApiMutation and specialized variants (useApiDelete, useApiPatch).
  */
 import { act, renderHook } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import {
   useApiMutation,
-  useApiPost,
   useApiDelete,
   useApiPatch,
-  useApiPut,
 } from "~/hooks/useApiMutation";
 import { mockJsonResponse, mock204Response } from "../utils/testUtils";
+import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 
 describe("useApiMutation", () => {
   const originalFetch = globalThis.fetch;
@@ -68,6 +67,30 @@ describe("useApiMutation", () => {
       expect(result.current.data).toEqual(mockData);
       expect(result.current.loading).toBe(false);
       expect(result.current.error).toBeNull();
+    });
+
+    it("doesn't report a saved request as failed when onSuccess throws", async () => {
+      globalThis.fetch = jest.fn().mockResolvedValue(mockJsonResponse({ id: 1 }));
+      const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      const bug = new TypeError("x is undefined");
+      const onError = jest.fn();
+      const { result } = renderHook(() =>
+        useApiMutation("/api/test", "POST", {
+          onSuccess: () => {
+            throw bug;
+          },
+          onError,
+        }),
+      );
+
+      await act(async () => {
+        await expect(result.current.mutate({})).resolves.toEqual({ id: 1 });
+      });
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(result.current.error).toBeNull();
+      expect(consoleError).toHaveBeenCalledWith(expect.any(String), bug);
+      consoleError.mockRestore();
     });
 
     it("sends FormData payload without forcing a JSON Content-Type header", async () => {
@@ -283,6 +306,7 @@ describe("useApiMutation", () => {
       await mutatePromise;
 
       expect(result.current.error).toBe("Request timed out");
+      expect(thrown).toBeInstanceOf(RequestTimeoutError);
       expect(thrown?.message).toBe("Request timed out");
       jest.useRealTimers();
     });
@@ -548,32 +572,6 @@ describe("useApiMutation", () => {
   });
 });
 
-describe("useApiPost", () => {
-  const originalFetch = globalThis.fetch;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    globalThis.fetch = jest.fn().mockResolvedValue(mockJsonResponse({}));
-  });
-
-  afterAll(() => {
-    globalThis.fetch = originalFetch;
-  });
-
-  it("calls fetch with POST method", async () => {
-    const { result } = renderHook(() => useApiPost("/api/test"));
-
-    await act(async () => {
-      await result.current.mutate({});
-    });
-
-    expect(fetch).toHaveBeenCalledWith(
-      "/api/test",
-      expect.objectContaining({ method: "POST" }),
-    );
-  });
-});
-
 describe("useApiDelete", () => {
   const originalFetch = globalThis.fetch;
 
@@ -622,32 +620,6 @@ describe("useApiPatch", () => {
     expect(fetch).toHaveBeenCalledWith(
       "/api/test",
       expect.objectContaining({ method: "PATCH" }),
-    );
-  });
-});
-
-describe("useApiPut", () => {
-  const originalFetch = globalThis.fetch;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    globalThis.fetch = jest.fn().mockResolvedValue(mockJsonResponse({}));
-  });
-
-  afterAll(() => {
-    globalThis.fetch = originalFetch;
-  });
-
-  it("calls fetch with PUT method", async () => {
-    const { result } = renderHook(() => useApiPut("/api/test"));
-
-    await act(async () => {
-      await result.current.mutate({});
-    });
-
-    expect(fetch).toHaveBeenCalledWith(
-      "/api/test",
-      expect.objectContaining({ method: "PUT" }),
     );
   });
 });

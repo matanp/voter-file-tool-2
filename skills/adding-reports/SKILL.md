@@ -98,7 +98,7 @@ Append the key to `SCOPE_REPORT_UI_ORDER`.
 
 **Copy/messaging** — [scopeReportFormSpecs.ts](../../apps/frontend/src/components/reports/scopeReportFormSpecs.ts): toast strings, error text, submit label.
 
-The form's choices come from `GET /api/reports/formOptions` (`withPrivilege` Leader), which calls [loadScopedReportFormData.ts](../../apps/frontend/src/lib/loadScopedReportFormData.ts) with the actual privilege. An Admin-only scoped report (e.g. `petitionOutcomesReport`) passes `PrivilegeLevel.Admin` to `reportDeepLinkPage` in its route and adds a type-specific Admin check in `generateReport` (`ADMIN_ONLY_PETITION_REPORT_TYPES`). Don't derive either from `minPrivilege`.
+The form's choices come from `GET /api/reports/formOptions` (`withPrivilege` Leader), which calls [loadScopedReportFormData.ts](../../apps/frontend/src/lib/loadScopedReportFormData.ts) with the actual privilege. An Admin-only scoped report (e.g. `petitionOutcomesReport`) passes `PrivilegeLevel.Admin` to `reportDeepLinkPage` in its route and sets the type's `MIN_PRIVILEGE` entry in `generateReport` to Admin; every other scoped type's entry is RequestAccess. Don't derive either from `minPrivilege`.
 
 ### 5. `ScopedReportForm` extras
 
@@ -181,7 +181,7 @@ Use when the report does **not** use jurisdiction scope (search-based, file uplo
 
 Key files same as scoped for schema/mapping/API, but **no** `scopeReportRegistry` / `SCOPE_REPORT_UI` entry.
 
-API route: [apps/frontend/src/app/api/generateReport/route.ts](../../apps/frontend/src/app/api/generateReport/route.ts) — wrap with `withPrivilege`, validate via `generateReportSchema`, add any type-specific auth guards (see `ldCommittees` admin-only pattern).
+API route: [apps/frontend/src/app/api/generateReport/route.ts](../../apps/frontend/src/app/api/generateReport/route.ts) — wrap with `withPrivilege`, validate via `generateReportSchema`, and add the type to `MIN_PRIVILEGE` (a missing entry doesn't compile).
 
 ---
 

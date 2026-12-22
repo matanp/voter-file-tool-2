@@ -1,14 +1,12 @@
 import { useState, useCallback, useMemo } from "react";
-import type { SearchField, SearchFieldValue } from "~/types/searchFields";
+import type {
+  BaseSearchField,
+  SearchField,
+  SearchFieldValue,
+} from "~/types/searchFields";
 import type { SearchQueryField } from "@voter-file-tool/shared-validators";
-import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
-import { SEARCH_CONFIG } from "./searchConfiguration";
 import { SearchFieldProcessor } from "./searchFieldProcessor";
-import {
-  addIdsIfMissing,
-  filterMeaningfulRows,
-  EMPTY_FIELD,
-} from "./searchHelpers";
+import { filterMeaningfulRows, isSearchableRow } from "./searchHelpers";
 import { useAnnouncementHandlers } from "./searchEventHandlers";
 import {
   isBaseSearchField,
@@ -87,13 +85,9 @@ function isValueEqual(a: SearchFieldValue, b: SearchFieldValue): boolean {
  * Local search form state management hook.
  * Handles the internal state of search form rows and values.
  */
-export const useLocalSearchState = () => {
-  // Initialize with default fields from configuration
-  const [searchRows, setSearchRows] = useState<SearchField[]>(() => {
-    return SEARCH_FIELDS.filter((field) =>
-      (SEARCH_CONFIG.initialFields as readonly string[]).includes(field.name),
-    ).map((field) => addIdsIfMissing(field));
-  });
+export const useLocalSearchState = (initialRows: SearchField[] = []) => {
+  // The builder starts with no criteria, unless a search is restored; each one is added as a filter.
+  const [searchRows, setSearchRows] = useState<SearchField[]>(initialRows);
 
   // Use announcement handlers hook
   const { announcement, ...announcementHandlers } = useAnnouncementHandlers();
@@ -163,15 +157,11 @@ export const useLocalSearchState = () => {
   );
 
   /**
-   * Adds a new empty search row.
+   * Adds a row, after the others.
    */
-  const addSearchRow = useCallback(() => {
-    setSearchRows((prev) => {
-      const newRows = [...prev, addIdsIfMissing(EMPTY_FIELD)];
-      announcementHandlers.announceCriteriaAdded(newRows.length);
-      return newRows;
-    });
-  }, [announcementHandlers]);
+  const addSearchRow = useCallback((row: SearchField) => {
+    setSearchRows((prev) => [...prev, row]);
+  }, []);
 
   /**
    * Removes a search row at the specified index.
@@ -181,7 +171,7 @@ export const useLocalSearchState = () => {
       setSearchRows((prev) => {
         if (prev.length === 1) {
           announcementHandlers.announceCriteriaCleared();
-          return [addIdsIfMissing(EMPTY_FIELD)];
+          return [];
         }
 
         const updatedRows = [...prev];
@@ -191,34 +181,6 @@ export const useLocalSearchState = () => {
       });
     },
     [announcementHandlers],
-  );
-
-  /**
-   * Changes the field type for a specific search row.
-   */
-  const changeField = useCallback(
-    (index: number, fieldName: (typeof SEARCH_FIELDS)[number]["name"]) => {
-      setSearchRows((prev) => {
-        const updatedRows = [...prev];
-        const template = SEARCH_FIELDS.find((f) => f.name === fieldName);
-
-        if (template) {
-          // Use structuredClone if available, fallback to JSON for compatibility
-          const newField =
-            typeof structuredClone === "function"
-              ? structuredClone(template)
-              : (JSON.parse(JSON.stringify(template)) as SearchField);
-
-          updatedRows[index] = addIdsIfMissing(
-            newField,
-            updatedRows[index]?.id,
-          );
-        }
-
-        return updatedRows;
-      });
-    },
-    [],
   );
 
   /**
@@ -240,43 +202,32 @@ export const useLocalSearchState = () => {
             return prev;
         }
 
-        // Use JSON parse/stringify for deep updates to avoid mutation (Jest compatible)
-        const newRows = JSON.parse(JSON.stringify(prev)) as SearchField[];
-        const targetRow = newRows[index];
+        const withValue = <T extends BaseSearchField>(field: T): T => ({
+          ...field,
+          value: SearchFieldProcessor.normalizeForStorage(value, field),
+        });
+        const newRow: SearchField = updatedRow.compoundType
+          ? {
+              ...updatedRow,
+              fields: updatedRow.fields.map((field, i) =>
+                i === compoundIndex ? withValue(field) : field,
+              ),
+            }
+          : withValue(updatedRow);
 
-        if (!targetRow) return prev;
-
-        if (!targetRow.compoundType) {
-          // Handle simple field
-          const processedValue = SearchFieldProcessor.normalizeForStorage(
-            value,
-            targetRow,
-          );
-          targetRow.value = processedValue;
-        } else if (compoundIndex !== undefined) {
-          // Handle compound field
-          const targetField = targetRow.fields[compoundIndex];
-          if (targetField) {
-            const processedValue = SearchFieldProcessor.normalizeForStorage(
-              value,
-              targetField,
-            );
-            targetField.value = processedValue;
-          }
-        }
-
-        return newRows;
+        // The other rows keep their values as they are, Dates included.
+        return prev.map((row, i) => (i === index ? newRow : row));
       });
     },
     [],
   );
 
   /**
-   * Submits the search by filtering meaningful rows.
+   * The rows a search uses: the filled ones, without their blank sub-fields.
    */
   const submitSearch = useCallback(
     (rows: SearchField[] = searchRows) => {
-      return filterMeaningfulRows(rows);
+      return filterMeaningfulRows(rows.filter(isSearchableRow));
     },
     [searchRows],
   );
@@ -285,7 +236,7 @@ export const useLocalSearchState = () => {
    * Clears all search criteria.
    */
   const clearSearch = useCallback(() => {
-    setSearchRows([addIdsIfMissing(EMPTY_FIELD)]);
+    setSearchRows([]);
     announcementHandlers.announceCriteriaCleared();
   }, [announcementHandlers]);
 
@@ -305,7 +256,6 @@ export const useLocalSearchState = () => {
     updateSearchRow,
     addSearchRow,
     removeSearchRow,
-    changeField,
     changeValue,
     submitSearch,
     clearSearch,
@@ -405,8 +355,8 @@ export const useSearchStateWithContext = (
  * Main search state hook with context integration.
  * This is the primary hook to use in components.
  */
-export const useSearchState = () => {
-  const localState = useLocalSearchState();
+export const useSearchState = (initialRows?: SearchField[]) => {
+  const localState = useLocalSearchState(initialRows);
   return useSearchStateWithContext(localState);
 };
 

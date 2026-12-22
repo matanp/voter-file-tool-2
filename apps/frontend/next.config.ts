@@ -5,25 +5,26 @@
 import "./src/env.js";
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
+import { isLowMemoryBuild, withLowMemoryBuild } from "./lowMemoryBuild";
 
 const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST;
 const POSTHOG_ASSETS_HOST = process.env.NEXT_PUBLIC_POSTHOG_ASSETS_HOST;
 const isCi = process.env.CI === "true";
 
 const nextConfig: NextConfig = {
+  // NEXT_DIST_DIR lets a production build (serve.sh --prod) sit beside a running
+  // `next dev` in the same checkout without overwriting its .next.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
+  // Its own tsconfig includes only its own generated route types: stale ones
+  // from the other folder name routes that may be gone, and fail the type check.
+  typescript: {
+    tsconfigPath: process.env.NEXT_DIST_DIR
+      ? "tsconfig.next-ust.json"
+      : "tsconfig.json",
+  },
   // :OHNO: look into this
   output: "standalone" /* for docker hosting */,
   reactStrictMode: true,
-
-  /**
-   * If you are using `appDir` then you must comment the below `i18n` config out.
-   *
-   * @see https://github.com/vercel/next.js/issues/41980
-   */
-  i18n: {
-    locales: ["en"],
-    defaultLocale: "en",
-  },
   // posthog-js posts to trailing-slash paths (`/ingest/e/`). Without this,
   // Next 308-redirects them, and beacon / keepalive sends don't survive the
   // redirect, so batches sent late in a page's life were lost.
@@ -105,6 +106,9 @@ const sentryConfig = {
   automaticVercelMonitors: true,
 };
 
-const config = withSentryConfig(nextConfig, sentryConfig);
+const config = withSentryConfig(
+  withLowMemoryBuild(nextConfig, isLowMemoryBuild(process.env)),
+  sentryConfig,
+);
 
 export default config;
