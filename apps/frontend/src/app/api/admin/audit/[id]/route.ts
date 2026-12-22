@@ -19,26 +19,18 @@ async function getAuditDetailHandler(
   }
   const { id } = await params;
 
-  try {
-    const entry = await prisma.auditLog.findUnique({
-      where: { id },
-      include: {
-        user: { select: { name: true, email: true } },
-      },
-    });
+  const entry = await prisma.auditLog.findUnique({
+    where: { id },
+    include: {
+      user: { select: { name: true, email: true } },
+    },
+  });
 
-    if (!entry) {
-      return NextResponse.json({ error: "Audit log entry not found" }, { status: 404 });
-    }
-
-    return NextResponse.json(entry);
-  } catch (error) {
-    console.error("Failed to get audit log entry:", error);
-    return NextResponse.json(
-      { error: "Failed to get audit log entry" },
-      { status: 500 },
-    );
+  if (!entry) {
+    return NextResponse.json({ error: "Audit log entry not found" }, { status: 404 });
   }
+
+  return NextResponse.json(entry);
 }
 
 export const GET = withPrivilege(PrivilegeLevel.Admin, getAuditDetailHandler);

@@ -25,6 +25,7 @@ import {
 } from "~/lib/dateUtils";
 
 import { MissingCommittees } from "./MissingCommittees";
+import { readableErrorMessage } from "~/lib/apiError";
 
 interface TermsManagementProps {
   initialTerms: CommitteeTerm[];
@@ -87,7 +88,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
       onError: (error) => {
         toast({
           title: "Couldn't create the term",
-          description: error.message,
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },
@@ -106,7 +107,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
       onError: (error) => {
         toast({
           title: "Couldn't update the term",
-          description: error.message,
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },
@@ -124,7 +125,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
       onError: (error) => {
         toast({
           title: "Couldn't set the active term",
-          description: error.message,
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },

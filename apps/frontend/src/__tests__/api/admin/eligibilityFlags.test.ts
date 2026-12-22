@@ -75,6 +75,17 @@ describe("/api/admin/eligibility-flags", () => {
     getAuditLogMock(prismaMock).create.mockResolvedValue({});
   });
 
+  it("answers a run with no active term with a 409", async () => {
+    prismaMock.committeeTerm.findFirst.mockResolvedValue(null);
+
+    const response = await runEligibilityFlags(createMockRequest({}));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "No active committee term. Create one in Admin > Terms first.",
+    });
+  });
+
   it("lists eligibility flags with status/reason filters", async () => {
     getEligibilityFlagMock(prismaMock).findMany.mockResolvedValue([
       {

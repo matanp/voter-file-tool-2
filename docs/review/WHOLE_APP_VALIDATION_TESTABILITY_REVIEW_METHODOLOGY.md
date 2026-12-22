@@ -36,7 +36,7 @@ MODEL_SLUG=<model-slug> pnpm review:freeze validation   # prefix, axis, profile 
 
 ## Lane emphasis
 
-- **A (high):** `validateRequest` adoption rate; cast `request.json()` bodies.
+- **A (high):** `readJson` adoption rate; cast `request.json()` bodies.
 - **F (high):** `shared-validators` schemas vs route imports; package-level `__tests__/`.
 - **B (high):** Rules embedded only in `route.ts` (no shared helper → hard to test).
 - **C (high):** Report payload unions — tests in `packages/shared-validators/src/__tests__/`.

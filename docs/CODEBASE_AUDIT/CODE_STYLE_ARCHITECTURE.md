@@ -65,15 +65,15 @@ InteractiveComponent.tsx (Client Component -- "use client")
 
 ```typescript
 import { withPrivilege } from '~/app/api/lib/withPrivilege';
-import { validateRequest } from '~/app/api/lib/validateRequest';
+import { readJson } from '~/app/api/lib/routeErrors';
 
 export const POST = withPrivilege(
   PrivilegeLevel.Admin,
   async (req, session) => {
-    const validation = await validateRequest(req, someZodSchema);
-    if (!validation.success) return validation.response;
+    // Throws on bad input; the wrapper answers with a 400 or 422
+    const data = await readJson(req, someZodSchema);
 
-    // Business logic with validation.data
+    // Business logic with data
     return NextResponse.json({ success: true });
   },
 );
@@ -153,7 +153,7 @@ toastRef.current = toast;
 ### Anti-Patterns Found (Avoid)
 
 1. **Raw `fetch` in components** -- Use `useApiQuery` for `GET` and `useApiMutation` for writes
-2. **`as` type casts for request bodies** -- Use Zod validation via `validateRequest`
+2. **`as` type casts for request bodies** -- Use Zod validation via `readJson`
 3. **Manual `auth()` calls in routes** -- Use `withPrivilege` wrapper
 4. **Module-level mutable state** -- Pass state as parameters or use class instances
 5. **Commented-out code blocks** -- Delete; use git history for recovery
@@ -223,7 +223,8 @@ Cloudflare R2 for file storage, Ably for realtime, PostgreSQL via Prisma.
 ### API Routes
 
 - Always use `withPrivilege(level, handler)` for auth (never raw `auth()` calls)
-- Always use `validateRequest(req, zodSchema)` for input validation
+- Always use `readJson(req, zodSchema)` for request bodies
+- Throw `HttpError` for error replies; the wrapper sends `{ error }`
 - Define Zod schemas in `packages/shared-validators`, not inline in routes
 - Return appropriate HTTP status codes (200, 201, 400, 401, 403, 404, 422, 500)
 
@@ -274,7 +275,7 @@ API serialization: Prisma DateTime -> ISO string via `convertPrismaVoterRecordTo
 
 - `apps/frontend/src/auth.ts` -- NextAuth config, privilege sync
 - `apps/frontend/src/app/api/lib/withPrivilege.ts` -- Auth HOC for API routes
-- `apps/frontend/src/app/api/lib/validateRequest.ts` -- Zod validation helper
+- `apps/frontend/src/app/api/lib/routeErrors.ts` -- Body parsing (`readJson`) and error replies
 - `apps/frontend/src/hooks/useApiMutation.ts` -- Client-side data fetching hook
 - `apps/frontend/src/lib/searchConfiguration.ts` -- Search system config
 - `apps/frontend/prisma/schema.prisma` -- Database schema (source of truth)
@@ -317,7 +318,7 @@ Based on the codebase patterns, these custom skills would be useful:
 
 ### `/add-api-route`
 
-Scaffold a new API route with `withPrivilege`, `validateRequest`, proper error handling, and a corresponding Zod schema in shared-validators. Prompts for: route path, HTTP method, privilege level, request schema fields.
+Scaffold a new API route with `withPrivilege`, `readJson`, `HttpError` for error replies, and a corresponding Zod schema in shared-validators. Prompts for: route path, HTTP method, privilege level, request schema fields.
 
 ### `/add-report-type`
 
