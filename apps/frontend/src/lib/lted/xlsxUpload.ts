@@ -72,6 +72,18 @@ export async function parseXlsxUpload(
   return parseXlsxBuffer(buf, options);
 }
 
+/** sheet_to_json drops error cells such as #N/A, as if they were blank. Keep their text. */
+function errorCellsToText(sheet: xlsx.WorkSheet): void {
+  for (const [address, cell] of Object.entries(sheet)) {
+    if (address.startsWith("!")) continue;
+    const { t, w } = cell as xlsx.CellObject;
+    if (t === "e") {
+      const text = w ?? "#ERROR";
+      sheet[address] = { t: "s", v: text, w: text } satisfies xlsx.CellObject;
+    }
+  }
+}
+
 export type XlsxTableRow<K extends string> = {
   /** Row number as the spreadsheet shows it. */
   rowNumber: number;
@@ -86,6 +98,7 @@ export type ParseXlsxTableResult<K extends string> =
  * Parse an uploaded xlsx file that must have certain columns and at least one data row.
  * `columns` maps each key to its accepted headers, the expected one first. A column is
  * settled once from the header row, so a blank cell never falls back to another column.
+ * Spaces around a header don't matter. An Excel error cell comes back as its text.
  */
 export async function parseXlsxTableUpload<K extends string>(
   file: UploadFile,
@@ -105,11 +118,21 @@ export async function parseXlsxTableUpload<K extends string>(
     return { ok: false, error: "No sheet found in workbook" };
   }
 
+  errorCellsToText(sheet);
+
   const [headerRow = []] = xlsx.utils.sheet_to_json<unknown[]>(sheet, { header: 1 });
-  const headers = new Set(Array.from(headerRow, (cell) => String(cell ?? "")));
+  /** Trimmed header to the header as written, which is the key sheet_to_json uses. */
+  const headers = new Map<string, string>();
+  for (const cell of Array.from(headerRow)) {
+    const header = String(cell ?? "");
+    if (!headers.has(header.trim())) headers.set(header.trim(), header);
+  }
   const columns = Object.entries(options.columns) as [K, readonly [string, ...string[]]][];
   const found = columns.map(
-    ([key, accepted]) => [key, accepted.find((name) => headers.has(name))] as const,
+    ([key, accepted]) => {
+      const name = accepted.find((candidate) => headers.has(candidate));
+      return [key, name === undefined ? undefined : headers.get(name)] as const;
+    },
   );
   if (found.some(([, header]) => header === undefined)) {
     const quoted = (names: string[]) => names.map((name) => `"${name}"`).join(" and ");

@@ -263,6 +263,8 @@ describe("/api/admin/weightedTable/import", () => {
       ["not finite", "Infinity", "unreadableWeight"],
       ["hexadecimal", "0x10", "unreadableWeight"],
       ["with a thousands comma", "1,234", "unreadableWeight"],
+      ["too long to store", "9".repeat(400), "unreadableWeight"],
+      ["too large to store", 1e40, "unreadableWeight"],
     ])("skips and reports a weight that is %s", async (_name, weight, reason) => {
       mockCommittees([ROCHESTER_17_1, ROCHESTER_17_2]);
 
@@ -301,6 +303,42 @@ describe("/api/admin/weightedTable/import", () => {
 
       expect(body.matched).toBe(0);
       expect(body.skipped).toMatchObject([{ reason: "blankWeight", count: 1 }]);
+    });
+
+    it("reports an Excel error in the weight column as unreadable, not blank", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+
+      const body = await importOk({
+        weightedTable: weightedFile([["17001", { t: "e", v: 0x2a, w: "#N/A" }]]),
+      });
+
+      expect(body.skipped).toEqual([
+        { reason: "unreadableWeight", count: 1, rows: [{ row: 2, lted: "17001" }] },
+      ]);
+    });
+
+    it("skips an LTED too long to be a district instead of failing the import", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+
+      const body = await importOk({
+        weightedTable: weightedFile([["5855551234567", 4], ["17001", 5]]),
+      });
+
+      expect(body.matched).toBe(1);
+      expect(body.skipped).toEqual([
+        { reason: "unreadableLted", count: 1, rows: [{ row: 2, lted: "5855551234567" }] },
+      ]);
+    });
+
+    it("accepts headers with spaces around them", async () => {
+      mockCommittees([ROCHESTER_17_1]);
+
+      const body = await importOk({
+        weightedTable: sheetFile([["LTED ", " Weighted Vote "], ["17001", 5]]),
+      });
+
+      expect(body).toEqual({ success: true, matched: 1, skipped: [] });
+      expect(executeRawValues(0)).toEqual([[1], ["5"]]);
     });
 
     it("reports unreadable LTEDs, and counts a subtotal row as having no committee", async () => {

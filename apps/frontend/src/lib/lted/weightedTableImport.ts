@@ -40,20 +40,20 @@ export type WeightedTableImportResponse = {
 /** Spreadsheet text for a weight: plain digits with an optional decimal part. */
 const PLAIN_DECIMAL = /^(\d+\.?\d*|\.\d+)$/;
 
+/** `ltedWeight` is Decimal(65,30), which leaves 35 digits before the point. */
+const WEIGHT_LIMIT = 1e35;
+
 export type ParsedWeight =
   | { ok: true; weight: number }
   | { ok: false; reason: "blankWeight" | "unreadableWeight" };
 
-/** Reads a "Weighted Vote" cell. Only a finite number of 0 or more is a weight. */
+/** Reads a "Weighted Vote" cell. Only a number of 0 or more that the database can hold is a weight. */
 export function parseWeightCell(value: unknown): ParsedWeight {
-  if (typeof value === "number") {
-    return Number.isFinite(value) && value >= 0
-      ? { ok: true, weight: value }
-      : { ok: false, reason: "unreadableWeight" };
-  }
   const text = String(value ?? "").trim();
   if (text === "") return { ok: false, reason: "blankWeight" };
-  return PLAIN_DECIMAL.test(text)
-    ? { ok: true, weight: Number(text) }
+  const weight =
+    typeof value === "number" ? value : PLAIN_DECIMAL.test(text) ? Number(text) : NaN;
+  return weight >= 0 && weight < WEIGHT_LIMIT
+    ? { ok: true, weight }
     : { ok: false, reason: "unreadableWeight" };
 }

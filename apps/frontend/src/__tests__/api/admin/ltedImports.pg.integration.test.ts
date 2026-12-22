@@ -301,6 +301,67 @@ describePg("LTED imports (PostgreSQL)", () => {
       expect((await storedWeights(third.id)).ltedWeight).toBe("7");
     });
 
+    /** Resolves once a query in this database is waiting for another's lock. */
+    const untilBlocked = async () => {
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        const [row] = await prisma.$queryRaw<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'
+        `;
+        if (row && row.waiting > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error("The import never waited for the other transaction");
+    };
+
+    const importStoredAs = (weight: number) =>
+      weightedPost(weightedTable([{ LTED: "17002", "Weighted Vote": weight }]));
+
+    it("doesn't deadlock with a transaction that updates a seat, then adds a row to its committee", async () => {
+      // The order petition-outcomes/record uses. There the new row is a membership;
+      // any row that references the committee takes the same foreign-key lock.
+      let importing: ReturnType<typeof importStoredAs> | undefined;
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.seat.updateMany({
+            where: { committeeListId: storedId, seatNumber: 1 },
+            data: { isPetitioned: true },
+          });
+          importing = importStoredAs(5);
+          await untilBlocked();
+          await tx.seat.create({
+            data: { committeeListId: storedId, termId: TERM_ID, seatNumber: MAX_SEATS + 1 },
+          });
+        },
+        { timeout: 15_000 },
+      );
+
+      expect((await importing)?.status).toBe(200);
+      expect((await storedWeights(storedId)).ltedWeight).toBe("5");
+    });
+
+    it("audits a weight edited by hand during the import as the old weight", async () => {
+      let importing: ReturnType<typeof importStoredAs> | undefined;
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.committeeList.update({
+            where: { id: storedId },
+            data: { ltedWeight: 77 },
+          });
+          importing = importStoredAs(5);
+          await untilBlocked();
+        },
+        { timeout: 15_000 },
+      );
+
+      expect((await importing)?.status).toBe(200);
+      expect(await storedWeights(storedId)).toEqual(weightOf("5"));
+      expect((await importAudit())[0]?.beforeValue).toMatchObject({
+        weights: [{ committeeListId: storedId, ltedWeight: "77" }],
+      });
+    });
+
     it("rolls the weights back when the audit row can't be written", async () => {
       // The audit row's user no longer exists, so its foreign key fails.
       await prisma.user.delete({ where: { id: "pg-admin" } });

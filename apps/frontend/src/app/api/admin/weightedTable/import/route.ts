@@ -39,6 +39,9 @@ export const maxDuration = 60;
 // against a hosted database.
 const IMPORT_TRANSACTION_TIMEOUT_MS = 30_000;
 
+/** Postgres's integer limit. A longer district would fail the whole import's queries. */
+const MAX_DISTRICT = 2_147_483_647;
+
 type ParsedLted = {
   ltedKey: string;
   legDistrict: number;
@@ -77,6 +80,7 @@ function parseLted(value: unknown): ParsedLted | null {
   const electionDistrict = parseInt(edStr, 10);
   if (Number.isNaN(legDistrict) || Number.isNaN(electionDistrict)) return null;
   if (legDistrict < 0 || electionDistrict < 0) return null;
+  if (legDistrict > MAX_DISTRICT) return null;
   return { ltedKey, legDistrict, electionDistrict };
 }
 
@@ -363,14 +367,16 @@ async function importHandler(req: NextRequest, session: PrivilegedSession) {
 
       if (matched > 0) {
         // Locks the rows, so a weight edited by hand during the import is either
-        // recorded here as the old weight or saved after the import.
+        // recorded here as the old weight or saved after the import. FOR UPDATE would
+        // also block inserts that reference the committee, and so could deadlock with
+        // recording a petition outcome.
         changes = await tx.$queryRaw<WeightChange[]>`
           WITH locked AS (
             SELECT c.id, c."cityTown", c."legDistrict", c."electionDistrict", c."ltedWeight"
             FROM "CommitteeList" AS c
             WHERE c.id = ANY(${ids}::int[])
             ORDER BY c.id
-            FOR UPDATE
+            FOR NO KEY UPDATE
           )
           SELECT
             l.id,
