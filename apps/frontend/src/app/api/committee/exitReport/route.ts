@@ -17,7 +17,6 @@
  */
 
 import { type NextRequest, NextResponse } from "next/server";
-import * as Sentry from "@sentry/nextjs";
 import { PrivilegeLevel } from "@prisma/client";
 import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
@@ -25,7 +24,7 @@ import {
   withPrivilege,
   type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
   getActiveTermId,
@@ -50,19 +49,6 @@ import {
 import { reportExitDataSchema } from "~/lib/validations/committee";
 
 async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      { success: false, error: "Invalid JSON format" },
-      { status: 400 },
-    );
-  }
-
-  const validation = validateRequest(body, reportExitDataSchema);
-  if (!validation.success) return validation.response;
-
   const {
     cityTown,
     legDistrict,
@@ -70,7 +56,7 @@ async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
     memberId,
     letter: stagedLetter,
     ...fields
-  } = validation.data;
+  } = await readJson(req, reportExitDataSchema);
   const userId = session.user.id;
   const userRole = session.user.privilegeLevel;
   // A copy made for this report; deleted again if the report doesn't land.
@@ -92,7 +78,7 @@ async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
     });
     if (!committee) {
       return NextResponse.json(
-        { success: false, error: "Committee not found in the active term" },
+        { error: "Committee not found in the active term" },
         { status: 404 },
       );
     }
@@ -106,7 +92,6 @@ async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
     if (!allowed) {
       return NextResponse.json(
         {
-          success: false,
           error: "You do not have jurisdiction access for this committee",
         },
         { status: 403 },
@@ -134,14 +119,13 @@ async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
     });
     if (!membership) {
       return NextResponse.json(
-        { success: false, error: "Member not found in this committee" },
+        { error: "Member not found in this committee" },
         { status: 404 },
       );
     }
     if (membership.status !== ACTIVE_MEMBERSHIP_STATUS) {
       return NextResponse.json(
         {
-          success: false,
           error: "Member does not have an active membership in this committee",
         },
         { status: 400 },
@@ -150,7 +134,6 @@ async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
     if (membership.exitReportedAt !== null) {
       return NextResponse.json(
         {
-          success: false,
           error: "An exit has already been reported for this member",
         },
         { status: 409 },
@@ -161,7 +144,7 @@ async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
       const result = await promoteStagedLetter(stagedLetter, membership.id);
       if (!result.ok) {
         return NextResponse.json(
-          { success: false, error: result.error, letterRejected: true },
+          { error: result.error, letterRejected: true },
           { status: result.status },
         );
       }
@@ -203,7 +186,6 @@ async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
       // Lost a race: another report landed, or the member left, since the read.
       return NextResponse.json(
         {
-          success: false,
           error:
             "This member changed, refresh. An exit may already have been reported.",
         },
@@ -218,16 +200,9 @@ async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
       { status: 201 },
     );
   } catch (error) {
+    // Don't leave a promoted letter behind for a report that didn't land.
     await discardPromotedLetter(promoted);
-    Sentry.captureException(error, {
-      tags: { operation: "reportExit" },
-      extra: { cityTown, legDistrict, electionDistrict, memberId },
-    });
-    console.error(error);
-    return NextResponse.json(
-      { success: false, error: "Internal server error" },
-      { status: 500 },
-    );
+    throw error;
   }
 }
 

@@ -81,7 +81,7 @@ describe("RequestRow", () => {
     ).toHaveAttribute("href", "/admin/meetings");
   });
 
-  it("shows notes, the replacement target and eligibility warnings as an alert", () => {
+  it("shows notes, the replacement target and eligibility warnings", () => {
     renderInList(
       <RequestRow
         request={{
@@ -105,9 +105,9 @@ describe("RequestRow", () => {
     expect(
       within(row).getByText(/Replaces Sam Seated \(member ID TEST000003\)/),
     ).toBeInTheDocument();
-    const alert = within(row).getByRole("alert");
-    expect(alert).toHaveTextContent("Eligibility warnings");
-    expect(alert).toHaveTextContent("Party does not match");
+    const warnings = within(row).getByRole("note");
+    expect(warnings).toHaveTextContent("Eligibility warnings");
+    expect(warnings).toHaveTextContent("Party does not match");
   });
 
   it("falls back to the warning code when a warning has no message", () => {
@@ -122,8 +122,8 @@ describe("RequestRow", () => {
       />,
     );
 
-    expect(screen.getByRole("alert")).toHaveTextContent("PARTY_MISMATCH");
-    expect(screen.getByRole("alert")).not.toHaveTextContent("[object Object]");
+    expect(screen.getByRole("note")).toHaveTextContent("PARTY_MISMATCH");
+    expect(screen.getByRole("note")).not.toHaveTextContent("[object Object]");
   });
 
   it("rejects through handleRequest and refreshes the page", async () => {

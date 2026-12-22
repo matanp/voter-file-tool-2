@@ -62,6 +62,7 @@ describe('appliedSummarySchema', () => {
       removals: 0,
       discrepancies: 1,
       skippedActivations: 1,
+      unchanged: 0,
     },
     activations: [
       {

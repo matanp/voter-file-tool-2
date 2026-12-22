@@ -1,6 +1,5 @@
 import { JobStatus, ReportType, type Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma";
-import { getFileMetadata } from "~/lib/s3Utils";
 import { formatReportType } from "~/components/reports/reportUtils";
 import {
   isVoterImportMetadata,
@@ -28,7 +27,6 @@ export type HubReport = {
   status: JobStatus;
   /** Upper-case extension ("PDF", "XLSX"), or null if not known. */
   fileType: string | null;
-  fileSize: number | null;
   /** Finished with a stored file, so GET /api/reports/[id]/file can serve it. */
   hasFile: boolean;
   public: boolean;
@@ -186,7 +184,7 @@ export async function findReportFile(
     select: { title: true, ReportType: true, fileType: true, fileKey: true },
   });
   if (!report?.fileKey) return null;
-  const fileType = fileTypeFrom(report.fileType, null, report.fileKey);
+  const fileType = fileTypeFrom(report.fileType, report.fileKey);
   const title = report.title?.trim();
   const base = title ? title : formatReportType(report.ReportType);
   return {
@@ -198,16 +196,9 @@ export async function findReportFile(
 
 function fileTypeFrom(
   fileType: string | null,
-  contentType: string | null,
   fileKey: string | null,
 ): string | null {
   if (fileType) return fileType.toUpperCase();
-  if (contentType) {
-    if (contentType.includes("pdf")) return "PDF";
-    if (contentType.includes("spreadsheet") || contentType.includes("excel")) {
-      return "XLSX";
-    }
-  }
   const ext = fileKey?.match(/\.([a-z0-9]+)$/i)?.[1];
   return ext ? ext.toUpperCase() : null;
 }
@@ -216,30 +207,18 @@ type ReportWithAuthor = Prisma.ReportGetPayload<{
   include: { generatedBy: { select: { name: true; email: true } } };
 }>;
 
-async function toHubReport(
-  report: ReportWithAuthor,
-  userId: string,
-): Promise<HubReport> {
-  let fileSize: number | null = null;
-  let contentType: string | null = null;
-  // The file itself is served by GET /api/reports/[id]/file, signed on click.
-  if (report.fileKey && report.status === JobStatus.COMPLETED) {
-    try {
-      const meta = await getFileMetadata(report.fileKey);
-      fileSize = meta?.size ?? null;
-      contentType = meta?.contentType ?? null;
-    } catch (error) {
-      console.error(`Error reading the file of report ${report.id}:`, error);
-    }
-  }
+/**
+ * Asks storage for nothing: it would be one request per row. The file is
+ * served by GET /api/reports/[id]/file, signed on click.
+ */
+function toHubReport(report: ReportWithAuthor, userId: string): HubReport {
   const mine = report.generatedById === userId;
   return {
     id: report.id,
     title: report.title,
     reportType: report.ReportType,
     status: report.status,
-    fileType: fileTypeFrom(report.fileType, contentType, report.fileKey),
-    fileSize,
+    fileType: fileTypeFrom(report.fileType, report.fileKey),
     hasFile: report.status === JobStatus.COMPLETED && report.fileKey !== null,
     public: report.public,
     mine,
@@ -314,17 +293,11 @@ export async function loadReportsHub(
       take: pageSize,
     }),
   ]);
-  const pinnedSorted = [...runningRows, ...failedRows];
-
-  const [pinned, reports] = await Promise.all([
-    Promise.all(pinnedSorted.map((r) => toHubReport(r, userId))),
-    Promise.all(listRows.map((r) => toHubReport(r, userId))),
-  ]);
 
   return {
     filter,
-    pinned,
-    reports,
+    pinned: [...runningRows, ...failedRows].map((r) => toHubReport(r, userId)),
+    reports: listRows.map((r) => toHubReport(r, userId)),
     page,
     pageSize,
     totalPages,

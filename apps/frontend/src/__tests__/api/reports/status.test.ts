@@ -66,6 +66,6 @@ describe("GET /api/reports/status", () => {
     mockHasPrivilege(true);
     mockLoadReportJobsStatus.mockRejectedValue(new Error("db down"));
 
-    await expectErrorResponse(await get(), 500, "Internal Server Error");
+    await expectErrorResponse(await get(), 500, "Internal server error");
   });
 });

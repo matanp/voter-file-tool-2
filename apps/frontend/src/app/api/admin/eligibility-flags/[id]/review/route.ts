@@ -1,10 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { type Prisma, PrivilegeLevel, type RemovalReason } from "@prisma/client";
+import {
+  type Prisma,
+  PrivilegeLevel,
+  type RemovalReason,
+} from "@prisma/client";
 import {
   withPrivilege,
   type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import { reviewEligibilityFlagSchema } from "~/lib/validations/eligibilityFlags";
 import { ACTIVE_MEMBERSHIP_STATUS } from "~/app/api/lib/committeeValidation";
 import prisma from "~/lib/prisma";
@@ -54,7 +58,11 @@ function buildUpdatedDetails(
 }
 
 function mapFlagReasonToRemoval(
-  reason: "PARTY_MISMATCH" | "ASSEMBLY_DISTRICT_MISMATCH" | "POSSIBLY_INACTIVE" | "VOTER_NOT_FOUND",
+  reason:
+    | "PARTY_MISMATCH"
+    | "ASSEMBLY_DISTRICT_MISMATCH"
+    | "POSSIBLY_INACTIVE"
+    | "VOTER_NOT_FOUND",
   notes?: string,
 ): { removalReason: RemovalReason; removalNotes?: string } {
   if (reason === "PARTY_MISMATCH") {
@@ -85,7 +93,10 @@ function mapFlagReasonToRemoval(
     };
   }
 
-  return { removalReason: "OTHER", ...(notes?.trim() ? { removalNotes: notes.trim() } : {}) };
+  return {
+    removalReason: "OTHER",
+    ...(notes?.trim() ? { removalNotes: notes.trim() } : {}),
+  };
 }
 
 async function reviewEligibilityFlagHandler(
@@ -100,174 +111,68 @@ async function reviewEligibilityFlagHandler(
   }
   const { id } = await params;
 
-  const body = (await req.json()) as unknown;
-  const validation = validateRequest(body, reviewEligibilityFlagSchema);
-  if (!validation.success) {
-    return validation.response;
-  }
-
-  const { decision, notes } = validation.data;
+  const { decision, notes } = await readJson(req, reviewEligibilityFlagSchema);
   const userId = session.user.id;
   const userRole = session.user.privilegeLevel;
 
-  try {
-    const result = await prisma.$transaction(async (tx) => {
-      const flag = await tx.eligibilityFlag.findUnique({
-        where: { id },
-        include: {
-          membership: {
-            select: {
-              ...EXIT_REPORT_STATE_SELECT,
-              status: true,
-              seatNumber: true,
-              voterRecordId: true,
-              committeeListId: true,
-              termId: true,
-              voterRecord: {
-                select: {
-                  VRCNUM: true,
-                  firstName: true,
-                  middleInitial: true,
-                  lastName: true,
-                },
+  const result = await prisma.$transaction(async (tx) => {
+    const flag = await tx.eligibilityFlag.findUnique({
+      where: { id },
+      include: {
+        membership: {
+          select: {
+            ...EXIT_REPORT_STATE_SELECT,
+            status: true,
+            seatNumber: true,
+            voterRecordId: true,
+            committeeListId: true,
+            termId: true,
+            voterRecord: {
+              select: {
+                VRCNUM: true,
+                firstName: true,
+                middleInitial: true,
+                lastName: true,
               },
-              committeeList: {
-                select: {
-                  id: true,
-                  cityTown: true,
-                  legDistrict: true,
-                  electionDistrict: true,
-                },
+            },
+            committeeList: {
+              select: {
+                id: true,
+                cityTown: true,
+                legDistrict: true,
+                electionDistrict: true,
               },
-              term: {
-                select: {
-                  id: true,
-                  label: true,
-                },
+            },
+            term: {
+              select: {
+                id: true,
+                label: true,
               },
             },
           },
         },
-      });
+      },
+    });
 
-      if (!flag) {
-        return { kind: "notFound" as const };
-      }
+    if (!flag) {
+      return { kind: "notFound" as const };
+    }
 
-      if (flag.status !== "PENDING") {
-        return {
-          kind: "notPending" as const,
-          status: flag.status,
-        };
-      }
+    if (flag.status !== "PENDING") {
+      return {
+        kind: "notPending" as const,
+        status: flag.status,
+      };
+    }
 
-      const updatedDetails = buildUpdatedDetails(flag.details, decision, notes);
-      const now = new Date();
+    const updatedDetails = buildUpdatedDetails(flag.details, decision, notes);
+    const now = new Date();
 
-      if (decision === "dismiss") {
-        await tx.eligibilityFlag.update({
-          where: { id: flag.id },
-          data: {
-            status: "DISMISSED",
-            reviewedById: userId,
-            reviewedAt: now,
-            ...(updatedDetails ? { details: updatedDetails } : {}),
-          },
-        });
-
-        await logAuditEventOrThrow(tx, {
-          actor: { userId, userRole },
-          action: "DISCREPANCY_RESOLVED",
-          entity: { type: "EligibilityFlag", id: flag.id },
-          before: {
-            status: "PENDING",
-            reason: flag.reason,
-          },
-          after: {
-            status: "DISMISSED",
-            reason: flag.reason,
-          },
-          metadata: {
-            source: "boe_flagging",
-            decision: "dismiss",
-            actorType: "reviewer",
-            reviewerUserId: userId,
-            flagId: flag.id,
-            reason: flag.reason,
-            ...(notes?.trim() ? { notes: notes.trim() } : {}),
-          },
-        });
-
-        return {
-          kind: "dismissed" as const,
-          status: "DISMISSED",
-        };
-      }
-
-      if (flag.membership.status !== ACTIVE_MEMBERSHIP_STATUS) {
-        return {
-          kind: "membershipNotActive" as const,
-          membershipStatus: flag.membership.status,
-        };
-      }
-
-      const { removalReason, removalNotes } = mapFlagReasonToRemoval(
-        flag.reason,
-        notes,
-      );
-
-      const membershipSubject = buildMembershipAuditSubject({
-        voterRecord: flag.membership.voterRecord,
-        committee: flag.membership.committeeList,
-        term: flag.membership.term,
-        seatNumber: flag.membership.seatNumber,
-      });
-
-      const exitResult = await writeMembershipExit(tx, flag.membership, {
-        status: "REMOVED",
-        at: now,
-        resignationDateReceived: null,
-        resignationMethod: null,
-        removalReason,
-        removalNotes: removalNotes ?? null,
-      });
-      if (exitResult.kind !== "written") {
-        return { kind: "membershipChanged" as const };
-      }
-
-      await logAuditEventOrThrow(tx, {
-        actor: { userId, userRole },
-        action: "MEMBER_REMOVED",
-        entity: { type: "CommitteeMembership", id: flag.membership.id },
-        before: {
-          status: ACTIVE_MEMBERSHIP_STATUS,
-          ...(flag.membership.seatNumber != null
-            ? { seatNumber: flag.membership.seatNumber }
-            : {}),
-        },
-        after: {
-          status: "REMOVED",
-          removalReason,
-          ...(removalNotes ? { removalNotes } : {}),
-        },
-        metadata: mergeAuditMetadata(
-          {
-            source: "boe_flagging",
-            decision: "confirm",
-            actorType: "reviewer",
-            reviewerUserId: userId,
-            flagId: flag.id,
-            reason: flag.reason,
-            ...supersededExitReportMetadata(exitResult),
-          },
-          membershipSubject,
-        ),
-      });
-
+    if (decision === "dismiss") {
       await tx.eligibilityFlag.update({
         where: { id: flag.id },
         data: {
-          status: "CONFIRMED",
+          status: "DISMISSED",
           reviewedById: userId,
           reviewedAt: now,
           ...(updatedDetails ? { details: updatedDetails } : {}),
@@ -283,12 +188,12 @@ async function reviewEligibilityFlagHandler(
           reason: flag.reason,
         },
         after: {
-          status: "CONFIRMED",
+          status: "DISMISSED",
           reason: flag.reason,
         },
         metadata: {
           source: "boe_flagging",
-          decision: "confirm",
+          decision: "dismiss",
           actorType: "reviewer",
           reviewerUserId: userId,
           flagId: flag.id,
@@ -298,52 +203,154 @@ async function reviewEligibilityFlagHandler(
       });
 
       return {
-        kind: "confirmed" as const,
-        status: "CONFIRMED",
+        kind: "dismissed" as const,
+        status: "DISMISSED",
       };
+    }
+
+    if (flag.membership.status !== ACTIVE_MEMBERSHIP_STATUS) {
+      return {
+        kind: "membershipNotActive" as const,
+        membershipStatus: flag.membership.status,
+      };
+    }
+
+    const { removalReason, removalNotes } = mapFlagReasonToRemoval(
+      flag.reason,
+      notes,
+    );
+
+    const membershipSubject = buildMembershipAuditSubject({
+      voterRecord: flag.membership.voterRecord,
+      committee: flag.membership.committeeList,
+      term: flag.membership.term,
+      seatNumber: flag.membership.seatNumber,
     });
 
-    if (result.kind === "notFound") {
-      return NextResponse.json({ error: "Eligibility flag not found" }, { status: 404 });
-    }
-
-    if (result.kind === "notPending") {
-      return NextResponse.json(
-        { error: `Eligibility flag already reviewed (${result.status})` },
-        { status: 409 },
-      );
-    }
-
-    if (result.kind === "membershipChanged") {
-      return NextResponse.json(
-        { error: MEMBER_CHANGED_MESSAGE },
-        { status: 409 },
-      );
-    }
-
-    if (result.kind === "membershipNotActive") {
-      return NextResponse.json(
-        {
-          error: `Membership is ${result.membershipStatus}; only ACTIVE memberships can be confirmed for removal`,
-        },
-        { status: 409 },
-      );
-    }
-
-    return NextResponse.json(
+    // The exit resolves the member's other pending flags; this one is
+    // recorded as CONFIRMED below.
+    const exitResult = await writeMembershipExit(
+      tx,
+      flag.membership,
       {
-        success: true,
-        status: result.status,
+        status: "REMOVED",
+        at: now,
+        resignationDateReceived: null,
+        resignationMethod: null,
+        removalReason,
+        removalNotes: removalNotes ?? null,
       },
-      { status: 200 },
+      { decidingFlagId: flag.id },
     );
-  } catch (error) {
-    console.error("Failed to review eligibility flag:", error);
+    if (exitResult.kind !== "written") {
+      return { kind: "membershipChanged" as const };
+    }
+
+    await logAuditEventOrThrow(tx, {
+      actor: { userId, userRole },
+      action: "MEMBER_REMOVED",
+      entity: { type: "CommitteeMembership", id: flag.membership.id },
+      before: {
+        status: ACTIVE_MEMBERSHIP_STATUS,
+        ...(flag.membership.seatNumber != null
+          ? { seatNumber: flag.membership.seatNumber }
+          : {}),
+      },
+      after: {
+        status: "REMOVED",
+        removalReason,
+        ...(removalNotes ? { removalNotes } : {}),
+      },
+      metadata: mergeAuditMetadata(
+        {
+          source: "boe_flagging",
+          decision: "confirm",
+          actorType: "reviewer",
+          reviewerUserId: userId,
+          flagId: flag.id,
+          reason: flag.reason,
+          ...supersededExitReportMetadata(exitResult),
+        },
+        membershipSubject,
+      ),
+    });
+
+    await tx.eligibilityFlag.update({
+      where: { id: flag.id },
+      data: {
+        status: "CONFIRMED",
+        reviewedById: userId,
+        reviewedAt: now,
+        ...(updatedDetails ? { details: updatedDetails } : {}),
+      },
+    });
+
+    await logAuditEventOrThrow(tx, {
+      actor: { userId, userRole },
+      action: "DISCREPANCY_RESOLVED",
+      entity: { type: "EligibilityFlag", id: flag.id },
+      before: {
+        status: "PENDING",
+        reason: flag.reason,
+      },
+      after: {
+        status: "CONFIRMED",
+        reason: flag.reason,
+      },
+      metadata: {
+        source: "boe_flagging",
+        decision: "confirm",
+        actorType: "reviewer",
+        reviewerUserId: userId,
+        flagId: flag.id,
+        reason: flag.reason,
+        ...(notes?.trim() ? { notes: notes.trim() } : {}),
+      },
+    });
+
+    return {
+      kind: "confirmed" as const,
+      status: "CONFIRMED",
+    };
+  });
+
+  if (result.kind === "notFound") {
     return NextResponse.json(
-      { error: "Failed to review eligibility flag" },
-      { status: 500 },
+      { error: "Eligibility flag not found" },
+      { status: 404 },
     );
   }
+
+  if (result.kind === "notPending") {
+    return NextResponse.json(
+      { error: `Eligibility flag already reviewed (${result.status})` },
+      { status: 409 },
+    );
+  }
+
+  if (result.kind === "membershipChanged") {
+    return NextResponse.json(
+      { error: MEMBER_CHANGED_MESSAGE },
+      { status: 409 },
+    );
+  }
+
+  if (result.kind === "membershipNotActive") {
+    return NextResponse.json(
+      {
+        error: `Membership is ${result.membershipStatus}; only ACTIVE memberships can be confirmed for removal`,
+      },
+      { status: 409 },
+    );
+  }
+
+  return NextResponse.json(
+    {
+      success: true,
+      status: result.status,
+    },
+    { status: 200 },
+  );
 }
 
 export const POST = withPrivilege(

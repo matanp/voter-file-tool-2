@@ -867,14 +867,8 @@ export const expectErrorResponse = async (
     }
 
     expect(json.error).toBe(expectedError);
-
-    // For validation errors (422 status with "Invalid request data"), expect success: false
-    if (expectedStatus === 422 && expectedError === "Invalid request data") {
-      if (!("success" in json) || typeof json.success !== "boolean") {
-        throw new Error("Response does not contain a valid success field");
-      }
-      expect(json.success).toBe(false);
-    }
+    // Error replies are `{ error, ...extra }`; the old `success: false` flag is gone.
+    expect(json).not.toHaveProperty("success");
   }
 };
 

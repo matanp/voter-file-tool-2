@@ -101,6 +101,15 @@ export type PlannedCommittee = {
   members: string[];
   /** The VRCNUMs the import would activate here. */
   importedMembers: string[];
+  /** The VRCNUMs already active here, which the import leaves as they are. */
+  unchangedMembers: string[];
+};
+
+/** A voter the file places in a committee, and how the file says they won the seat. */
+type PlannedPlacement = {
+  voterRecordId: string;
+  committee: CommitteeIdentity;
+  membershipType: MembershipType;
 };
 
 export type PlannedRemoval = {
@@ -125,11 +134,9 @@ export type ImportPlan = {
   maxSeatsPerLted: number;
   committees: PlannedCommittee[];
   /** The memberships the import would activate, and how each member won their seat. */
-  activations: {
-    voterRecordId: string;
-    committee: CommitteeIdentity;
-    membershipType: MembershipType;
-  }[];
+  activations: PlannedPlacement[];
+  /** Members the file lists who are already active in that committee: nothing to write. */
+  unchanged: PlannedPlacement[];
   removals: PlannedRemoval[];
   discrepancies: Map<string, DiscrepanciesAndCommittee>;
   rejectedRows: RejectedRosterRow[];
@@ -139,6 +146,7 @@ export type ImportPlan = {
     entries: number;
     matchedVoters: number;
     activations: number;
+    unchanged: number;
     removals: number;
     discrepancies: number;
     rejectedRows: number;
@@ -170,6 +178,11 @@ export type AppliedSummary = {
     membershipType: MembershipType;
     reason: "active-elsewhere";
   }[];
+  /** Listed members already ACTIVE in that committee when the apply reached them: not written. */
+  unchanged: {
+    voterRecordId: string;
+    committee: CommitteeIdentity;
+  }[];
   /** The plan's discrepancies plus any the live guards added. */
   discrepancies: Map<string, DiscrepanciesAndCommittee>;
   counts: {
@@ -177,8 +190,14 @@ export type AppliedSummary = {
     removals: number;
     discrepancies: number;
     skippedActivations: number;
+    unchanged: number;
   };
 };
+
+/** What seating one listed member came to: a write, or nothing because they already sit there. */
+type MemberSeating =
+  | { outcome: "activated"; activation: AppliedSummary["activations"][number] }
+  | { outcome: "unchanged"; unchanged: AppliedSummary["unchanged"][number] };
 
 export type ApplyRosterImportResult = {
   plan: ImportPlan;
@@ -544,6 +563,7 @@ export async function planRosterImport(
 
   const committees: PlannedCommittee[] = [];
   const activations: ImportPlan["activations"] = [];
+  const unchanged: ImportPlan["unchanged"] = [];
   const capacityFailures: PlannedCapacityFailure[] = [];
   const removalsWithoutNames: Omit<PlannedRemoval, "name">[] = [];
 
@@ -574,6 +594,7 @@ export async function planRosterImport(
         committeeListId,
         members,
         importedMembers: activationCandidates,
+        unchangedMembers: [],
       });
       continue;
     }
@@ -602,7 +623,20 @@ export async function planRosterImport(
     }
 
     const importedMembers: string[] = [];
+    const unchangedMembers: string[] = [];
     for (const voterRecordId of activationCandidates) {
+      const membershipType =
+        membershipTypeByVoter.get(voterRecordId) ?? "APPOINTED";
+      // Already seated here: the file confirms the member, so there is nothing to write.
+      if (
+        committeeListId !== null &&
+        initiallyActiveCommittees.get(voterRecordId)?.has(committeeListId)
+      ) {
+        unchangedMembers.push(voterRecordId);
+        unchanged.push({ voterRecordId, committee, membershipType });
+        continue;
+      }
+
       // A committee the file also names is one this plan reconciles: an activation
       // candidate cannot be listed there too (that would be an assignment conflict
       // above), so the plan removes them from it and they are moving, not blocked.
@@ -626,14 +660,16 @@ export async function planRosterImport(
       }
 
       importedMembers.push(voterRecordId);
-      activations.push({
-        voterRecordId,
-        committee,
-        membershipType: membershipTypeByVoter.get(voterRecordId) ?? "APPOINTED",
-      });
+      activations.push({ voterRecordId, committee, membershipType });
     }
 
-    committees.push({ committee, committeeListId, members, importedMembers });
+    committees.push({
+      committee,
+      committeeListId,
+      members,
+      importedMembers,
+      unchangedMembers,
+    });
   }
 
   const removals = await attachRemovalNames(removalsWithoutNames);
@@ -643,6 +679,7 @@ export async function planRosterImport(
     maxSeatsPerLted: config.maxSeatsPerLted,
     committees,
     activations,
+    unchanged,
     removals,
     discrepancies: discrepanciesMap,
     rejectedRows: rejected,
@@ -651,6 +688,7 @@ export async function planRosterImport(
       entries: entries.length,
       matchedVoters,
       activations: activations.length,
+      unchanged: unchanged.length,
       removals: removals.length,
       discrepancies: discrepanciesMap.size,
       rejectedRows: rejected.length,
@@ -838,15 +876,16 @@ type ActivationContext = {
 
 /**
  * Seats one voter in a committee and audits it. A membership row that already exists for
- * this voter and committee is reactivated in place; otherwise one is created. Throws
- * RosterActivationConflict when the one-active-per-term index refuses the write.
+ * this voter and committee is reactivated in place, with a new start date; otherwise one
+ * is created. A row that is already ACTIVE is left as it is, with no write and no audit.
+ * Throws RosterActivationConflict when the one-active-per-term index refuses the write.
  */
 async function activateMember(
   { tx, actor, term, maxSeats }: ActivationContext,
   committee: CommitteeRow,
   voterRecord: VoterNameRow,
   plannedMembershipType: MembershipType,
-): Promise<AppliedSummary["activations"][number]> {
+): Promise<MemberSeating> {
   const voterRecordId = voterRecord.VRCNUM;
   const committeeIdentity: CommitteeIdentity = {
     cityTown: committee.cityTown,
@@ -872,16 +911,19 @@ async function activateMember(
     },
   });
 
+  // The file confirms a member already seated here: their start date, confirmation,
+  // petition result and any pending Exit Report all stand, and there is nothing to audit.
+  if (existingMembership?.status === ACTIVE_MEMBERSHIP_STATUS) {
+    return {
+      outcome: "unchanged",
+      unchanged: { voterRecordId, committee: committeeIdentity },
+    };
+  }
+
   // Existing memberships are not rewritten: a membership that already records how
   // its member won the seat keeps that, and only an untyped one takes the file's.
   const membershipType: MembershipType =
     existingMembership?.membershipType ?? plannedMembershipType;
-  // An import says the member is on the file, not that they haven't resigned:
-  // an already-ACTIVE row keeps its exit and Exit Report fields (a pending
-  // report stays pending). Only reactivation from another status clears them.
-  const reactivating =
-    existingMembership !== null &&
-    existingMembership.status !== ACTIVE_MEMBERSHIP_STATUS;
   const seat = {
     committeeListId: committee.id,
     termId: term.id,
@@ -898,23 +940,18 @@ async function activateMember(
         ? {
             ...seat,
             existing: existingMembership,
+            // A returning member starts a new stint: a new start date and a clean row.
             data: {
-              activatedAt: existingMembership.activatedAt ?? new Date(),
+              activatedAt: new Date(),
               confirmedAt: null,
               resignedAt: null,
               removedAt: null,
               rejectedAt: null,
               rejectionNote: null,
-              // A reactivated row starts clean; an already-ACTIVE row keeps the petition
-              // result it won its seat with.
-              ...(reactivating
-                ? {
-                    ...CLEARED_EXIT_FIELDS,
-                    ...CLEARED_LETTER_FIELDS,
-                    petitionVoteCount: null,
-                    petitionPrimaryDate: null,
-                  }
-                : {}),
+              ...CLEARED_EXIT_FIELDS,
+              ...CLEARED_LETTER_FIELDS,
+              petitionVoteCount: null,
+              petitionPrimaryDate: null,
             },
           }
         : {
@@ -952,10 +989,13 @@ async function activateMember(
     ),
   });
   return {
-    voterRecordId,
-    committee: committeeIdentity,
-    membershipType,
-    seatNumber,
+    outcome: "activated",
+    activation: {
+      voterRecordId,
+      committee: committeeIdentity,
+      membershipType,
+      seatNumber,
+    },
   };
 }
 
@@ -1053,12 +1093,14 @@ export async function applyRosterImport(
     activations: [],
     removals: [],
     skippedActivations: [],
+    unchanged: [],
     discrepancies: discrepanciesMap,
     counts: {
       activations: 0,
       removals: 0,
       discrepancies: 0,
       skippedActivations: 0,
+      unchanged: 0,
     },
   };
 
@@ -1083,6 +1125,9 @@ export async function applyRosterImport(
     const plannedKey = formatCommitteeIdentity(planned.committee);
     const intendedMembers = planned.members;
     const importedMembers = planned.importedMembers;
+    // Members already seated here go through the same path as activations, so one who
+    // left between planning and applying is seated again rather than silently dropped.
+    const listedMembers = [...importedMembers, ...planned.unchangedMembers];
 
     // A brand-new committee with no activation candidates has no membership state to
     // reconcile. Preserve the existing lightweight create path; existing committees still
@@ -1105,7 +1150,7 @@ export async function applyRosterImport(
 
     // A mover whose source committee ran first is already seated here (or was abandoned).
     const pendingActivations = new Map(
-      plan.activations
+      [...plan.activations, ...plan.unchanged]
         .filter(
           (activation) =>
             formatCommitteeIdentity(activation.committee) === plannedKey &&
@@ -1123,12 +1168,20 @@ export async function applyRosterImport(
       // attempt never counts.
       const attempt: Pick<
         AppliedSummary,
-        "activations" | "removals" | "skippedActivations"
+        "activations" | "removals" | "skippedActivations" | "unchanged"
       > & { moves: string[] } = {
         activations: [],
         removals: [],
         skippedActivations: [],
+        unchanged: [],
         moves: [],
+      };
+      const record = (seating: MemberSeating): void => {
+        if (seating.outcome === "activated") {
+          attempt.activations.push(seating.activation);
+        } else {
+          attempt.unchanged.push(seating.unchanged);
+        }
       };
       try {
         await prisma.$transaction(async (tx) => {
@@ -1214,7 +1267,7 @@ export async function applyRosterImport(
               ...existingActiveMemberships.map(
                 (membership) => membership.voterRecordId,
               ),
-              ...importedMembers,
+              ...listedMembers,
             ]),
           );
           const voters = voterIdsForCommittee.length
@@ -1362,7 +1415,7 @@ export async function applyRosterImport(
                 (membershipId) => moveByMembershipId.has(membershipId),
               )),
             );
-            attempt.activations.push(
+            record(
               await activateMember(
                 activationContext,
                 destination,
@@ -1373,7 +1426,7 @@ export async function applyRosterImport(
             attempt.moves.push(move.voterRecordId);
           }
 
-          for (const voterRecordId of importedMembers) {
+          for (const voterRecordId of listedMembers) {
             const plannedMembershipType = pendingActivations.get(voterRecordId);
             if (plannedMembershipType === undefined) {
               // Planning already recorded why this one is not activated, or an earlier
@@ -1407,7 +1460,7 @@ export async function applyRosterImport(
               continue;
             }
 
-            attempt.activations.push(
+            record(
               await activateMember(
                 activationContext,
                 committee,
@@ -1421,6 +1474,7 @@ export async function applyRosterImport(
         applied.activations.push(...attempt.activations);
         applied.removals.push(...attempt.removals);
         applied.skippedActivations.push(...attempt.skippedActivations);
+        applied.unchanged.push(...attempt.unchanged);
         for (const voterRecordId of attempt.moves) {
           settledMoves.add(voterRecordId);
         }
@@ -1455,6 +1509,7 @@ export async function applyRosterImport(
     removals: applied.removals.length,
     discrepancies: discrepanciesMap.size,
     skippedActivations: applied.skippedActivations.length,
+    unchanged: applied.unchanged.length,
   };
   return { plan, applied };
 }

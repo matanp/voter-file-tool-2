@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import * as Sentry from "@sentry/nextjs";
+import { z } from "zod";
 import { blankToNull } from "~/lib/blankToNull";
 import prisma from "~/lib/prisma";
 import {
@@ -10,7 +10,7 @@ import {
 } from "~/lib/validations/committee";
 import { PrivilegeLevel } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
 import { ACTIVE_MEMBERSHIP_STATUS, getActiveTermId } from "~/app/api/lib/committeeValidation";
 import type { Session } from "next-auth";
@@ -42,25 +42,21 @@ import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
  * one, the pending report's letter is kept. A removal clears it.
  */
 async function removeCommitteeHandler(req: NextRequest, session: Session) {
-  const body = (await req.json()) as unknown;
+  const body = await readJson(req, z.unknown());
   const isResign =
     typeof body === "object" &&
     body !== null &&
     (body as { action?: string }).action === "RESIGN";
 
-  const validation = isResign
-    ? validateRequest(body, resignCommitteeDataSchema)
-    : validateRequest(body, removeCommitteeDataSchema);
+  const data: RemoveCommitteeData | ResignCommitteeData = isResign
+    ? resignCommitteeDataSchema.parse(body)
+    : removeCommitteeDataSchema.parse(body);
 
-  if (!validation.success) {
-    return validation.response;
-  }
-
-  const { cityTown, legDistrict, electionDistrict, memberId } = validation.data;
+  const { cityTown, legDistrict, electionDistrict, memberId } = data;
 
   if (!session.user?.id) {
     return NextResponse.json(
-      { success: false, error: "Authentication required" },
+      { error: "Authentication required" },
       { status: 401 },
     );
   }
@@ -87,7 +83,7 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
 
     if (!committee) {
       return NextResponse.json(
-        { status: "error", error: "Committee not found" },
+        { error: "Committee not found" },
         { status: 404 },
       );
     }
@@ -104,7 +100,7 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
 
     if (!membership) {
       return NextResponse.json(
-        { status: "error", error: "Member not found in this committee" },
+        { error: "Member not found in this committee" },
         { status: 404 },
       );
     }
@@ -112,7 +108,6 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
     if (membership.status !== ACTIVE_MEMBERSHIP_STATUS) {
       return NextResponse.json(
         {
-          status: "error",
           error: "Member does not have an active membership in this committee",
         },
         { status: 400 },
@@ -131,7 +126,7 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
 
     if (!voterRecord) {
       return NextResponse.json(
-        { status: "error", error: "Member not found" },
+        { error: "Member not found" },
         { status: 404 },
       );
     }
@@ -148,14 +143,14 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
     let afterValue: Record<string, unknown>;
     let baseMetadata: Record<string, unknown> | undefined;
     if (isResign) {
-      const resignData = validation.data as ResignCommitteeData;
+      const resignData = data as ResignCommitteeData;
       const trimmedNotes = blankToNull(resignData.removalNotes);
       staged = resignData.letter;
       if (staged) {
         const result = await promoteStagedLetter(staged, membership.id);
         if (!result.ok) {
           return NextResponse.json(
-            { status: "error", error: result.error, letterRejected: true },
+            { error: result.error, letterRejected: true },
             { status: result.status },
           );
         }
@@ -178,7 +173,7 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
       };
       baseMetadata = promoted ? { resignationLetterKey: promoted.key } : undefined;
     } else {
-      const removeData = validation.data as RemoveCommitteeData;
+      const removeData = data as RemoveCommitteeData;
       const trimmedNotes = blankToNull(removeData.removalNotes);
       exit = {
         status: "REMOVED",
@@ -222,7 +217,7 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
     if (outcome !== "written") {
       await discardPromotedLetter(promoted);
       return NextResponse.json(
-        { status: "error", error: MEMBER_CHANGED_MESSAGE },
+        { error: MEMBER_CHANGED_MESSAGE },
         { status: 409 },
       );
     }
@@ -231,15 +226,9 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
 
     return NextResponse.json({ status: "success" }, { status: 200 });
   } catch (error) {
+    // Don't leave a promoted letter behind for a write that didn't happen.
     await discardPromotedLetter(promoted);
-    Sentry.captureException(error, {
-      tags: { operation: isResign ? "resignCommittee" : "removeCommittee" },
-      extra: { cityTown, legDistrict, electionDistrict, memberId },
-    });
-    return NextResponse.json(
-      { status: "error", error: "Internal server error" },
-      { status: 500 },
-    );
+    throw error;
   }
 }
 

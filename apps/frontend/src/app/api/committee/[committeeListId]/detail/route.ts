@@ -20,7 +20,6 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
-import * as Sentry from "@sentry/nextjs";
 import {
   withPrivilege,
   type PrivilegedSession,
@@ -28,8 +27,6 @@ import {
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import { loadCommitteeDetail } from "~/app/api/lib/committeeDetail";
 import { committeeDetailParamsSchema } from "~/lib/validations/committee";
-
-const ROUTE_TAG = "committee/detail";
 
 /** Next.js passes `{ params: Promise<...> }` as the handler's second argument. */
 async function resolveRouteParams(context: unknown): Promise<unknown> {
@@ -52,48 +49,30 @@ async function getCommitteeDetail(
   }
   const { committeeListId } = params.data;
 
-  try {
-    const activeTermId = await getActiveTermId();
-    const privilegeLevel =
-      session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess;
+  const activeTermId = await getActiveTermId();
+  const privilegeLevel =
+    session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess;
 
-    const result = await loadCommitteeDetail({
-      committeeListId,
-      userId: session.user.id,
-      privilegeLevel,
-      termId: activeTermId,
-    });
-    if (result.status === "not_found") {
-      return NextResponse.json(
-        { error: "Committee not found" },
-        { status: 404 },
-      );
-    }
-    if (result.status === "forbidden") {
-      return NextResponse.json(
-        { error: "You do not have access to this committee" },
-        { status: 403 },
-      );
-    }
-
-    return NextResponse.json(result.detail, { status: 200 });
-  } catch (error) {
-    const extra = { committeeListId };
-    if (
-      error instanceof Error &&
-      error.message.startsWith("Data integrity error")
-    ) {
-      Sentry.captureException(error, { tags: { route: ROUTE_TAG }, extra });
-      console.error(`[${ROUTE_TAG}]`, error.message);
-      return NextResponse.json({ error: error.message }, { status: 409 });
-    }
-    Sentry.captureException(error, { tags: { route: ROUTE_TAG }, extra });
-    console.error(`[${ROUTE_TAG}]`, error);
+  const result = await loadCommitteeDetail({
+    committeeListId,
+    userId: session.user.id,
+    privilegeLevel,
+    termId: activeTermId,
+  });
+  if (result.status === "not_found") {
     return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
+      { error: "Committee not found" },
+      { status: 404 },
     );
   }
+  if (result.status === "forbidden") {
+    return NextResponse.json(
+      { error: "You do not have access to this committee" },
+      { status: 403 },
+    );
+  }
+
+  return NextResponse.json(result.detail, { status: 200 });
 }
 
 export const GET = withPrivilege(PrivilegeLevel.Leader, getCommitteeDetail);

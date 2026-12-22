@@ -135,6 +135,6 @@ describe("GET /api/reports/[id]/file", () => {
     jest.mocked(getPresignedReadUrl).mockRejectedValueOnce(new Error("R2 down"));
     jest.spyOn(console, "error").mockImplementation(() => undefined);
 
-    await expectErrorResponse(await get(), 500, "Internal Server Error");
+    await expectErrorResponse(await get(), 500, "Internal server error");
   });
 });

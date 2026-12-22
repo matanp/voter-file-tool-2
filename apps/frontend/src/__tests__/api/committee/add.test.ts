@@ -8,7 +8,6 @@ import {
   createMockRequest,
   expectSuccessResponse,
   expectErrorResponse,
-  createCommitteeUpsertArgs,
   createMockGovernanceConfig,
   createMockMembership,
   echoMembershipWrites,
@@ -54,7 +53,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       prismaMock.voterRecord.findUnique.mockResolvedValue(
         createMockVoterRecord(),
       );
@@ -80,13 +79,21 @@ describe("/api/committee/add", () => {
         { success: true, message: "Member added to committee" },
         200,
       );
-      expect(prismaMock.committeeList.upsert).toHaveBeenCalledWith(
-        createCommitteeUpsertArgs({
-          cityTown: mockCommitteeData.cityTown,
-          legDistrict: Number(mockCommitteeData.legDistrict),
-          electionDistrict: Number(mockCommitteeData.electionDistrict),
-        }),
-      );
+      const lted = {
+        cityTown: mockCommitteeData.cityTown,
+        legDistrict: Number(mockCommitteeData.legDistrict),
+        electionDistrict: Number(mockCommitteeData.electionDistrict),
+        termId: DEFAULT_ACTIVE_TERM_ID,
+      };
+      // Created inside the transaction, so a refused add rolls it back.
+      expect(prismaMock.committeeList.createMany).toHaveBeenCalledWith({
+        data: [lted],
+        skipDuplicates: true,
+      });
+      expect(prismaMock.committeeList.findUniqueOrThrow).toHaveBeenCalledWith({
+        where: { cityTown_legDistrict_electionDistrict_termId: lted },
+        include: { term: { select: { id: true, label: true } } },
+      });
       expect(getMembershipMockTyped(prismaMock).create).toHaveBeenCalledWith(
         expectMembershipCreate({
           membershipType: "APPOINTED",
@@ -226,7 +233,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       setupEligibilityPassTyped(prismaMock);
       // Existing REJECTED membership → should be re-activated via update
       getMembershipMockTyped(prismaMock).findUnique.mockResolvedValue(
@@ -261,7 +268,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       setupEligibilityPassTyped(prismaMock);
       const letterKey = "resignation-letters/membership-test-id-001/a.pdf";
       getMembershipMockTyped(prismaMock).findUnique.mockResolvedValue(
@@ -299,7 +306,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       setupEligibilityPassTyped(prismaMock);
       const candidate = createMockMembership({ status: "SUBMITTED" });
       prismaMock.committeeMembership.findUnique.mockResolvedValue(candidate);
@@ -335,7 +342,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       setupEligibilityPassTyped(prismaMock);
       getMembershipMockTyped(prismaMock).findUnique.mockResolvedValue(
         createMockMembership({ status: "ACTIVE" }),
@@ -367,7 +374,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       setupEligibilityPassTyped(prismaMock);
       getMembershipMockTyped(prismaMock).findUnique.mockResolvedValue(null);
       // Second findFirst call (inside tx): voter is ACTIVE in committee id 999
@@ -400,7 +407,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig({ maxSeatsPerLted: 4 }),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       setupEligibilityPassTyped(prismaMock);
       getMembershipMockTyped(prismaMock).findUnique.mockResolvedValue(null);
       getMembershipMockTyped(prismaMock).findFirst.mockResolvedValue(null);
@@ -423,7 +430,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig({ maxSeatsPerLted: 2 }),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       setupEligibilityPassTyped(prismaMock);
       prismaMock.$queryRaw.mockResolvedValue([] as never);
 
@@ -543,7 +550,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       prismaMock.voterRecord.findUnique.mockResolvedValue(null); // voter not found
 
       const response = await POST(createMockRequest(mockCommitteeData));
@@ -554,7 +561,7 @@ describe("/api/committee/add", () => {
       expect(getMembershipMockTyped(prismaMock).create).not.toHaveBeenCalled();
     });
 
-    it("should return 200 idempotent for P2002 (unique constraint)", async () => {
+    it("should return 409, not success, for a P2002 other than active-per-term", async () => {
       const mockCommitteeData = createMockCommitteeData();
       const mockSession = createMockSession({
         user: { privilegeLevel: PrivilegeLevel.Admin },
@@ -565,7 +572,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       setupEligibilityPassTyped(prismaMock);
       getMembershipMockTyped(prismaMock).findUnique.mockResolvedValue(null);
       getMembershipMockTyped(prismaMock).create.mockRejectedValue(
@@ -580,15 +587,13 @@ describe("/api/committee/add", () => {
 
       const response = await POST(createMockRequest(mockCommitteeData));
 
-      await expectSuccessResponse(
-        response,
-        {
-          success: true,
-          message: "Member already connected to committee (idempotent)",
-          idempotent: true,
-        },
-        200,
-      );
+      // Only the ACTIVE check in the transaction may say the member is already added.
+      expect(response.status).toBe(409);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({
+        error:
+          "The committee changed while this member was being added. Reload and try again.",
+      });
     });
 
     it("should return 422 INELIGIBLE for P2002 active-per-term conflict", async () => {
@@ -602,7 +607,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+      prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
       setupEligibilityPassTyped(prismaMock);
       getMembershipMockTyped(prismaMock).findUnique.mockResolvedValue(null);
       getMembershipMockTyped(prismaMock).create.mockRejectedValue(
@@ -631,7 +636,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockRejectedValue(
+      prismaMock.committeeList.findUniqueOrThrow.mockRejectedValue(
         new Error("Database error"),
       );
 
@@ -651,7 +656,7 @@ describe("/api/committee/add", () => {
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
-      prismaMock.committeeList.upsert.mockRejectedValue(
+      prismaMock.committeeList.findUniqueOrThrow.mockRejectedValue(
         new Prisma.PrismaClientKnownRequestError("Some DB error", {
           code: "P2000",
           clientVersion: "5.0.0",
@@ -781,11 +786,10 @@ describe("/api/committee/add", () => {
 
         expect(response.status).toBe(422);
         await expect(response.json()).resolves.toMatchObject({
-          success: false,
-          error: "Invalid meetingRecordId",
+          error: "This meeting record no longer exists.",
           fieldErrors: { meetingRecordId: [expect.any(String)] },
         });
-        expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.committeeList.createMany).not.toHaveBeenCalled();
         expect(getMembershipMockTyped(prismaMock).create).not.toHaveBeenCalled();
         expect(getMembershipMockTyped(prismaMock).update).not.toHaveBeenCalled();
         expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalled();
@@ -809,11 +813,10 @@ describe("/api/committee/add", () => {
 
         expect(response.status).toBe(422);
         await expect(response.json()).resolves.toMatchObject({
-          success: false,
-          error: "meetingRecordId is only allowed for APPOINTED members",
+          error: "Petitioned members aren't seated at a meeting.",
           fieldErrors: { meetingRecordId: [expect.any(String)] },
         });
-        expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.committeeList.createMany).not.toHaveBeenCalled();
         expect(getMembershipMockTyped(prismaMock).create).not.toHaveBeenCalled();
         expect(getMembershipMockTyped(prismaMock).update).not.toHaveBeenCalled();
         expect(getAuditLogMock(prismaMock).create).not.toHaveBeenCalled();
@@ -864,7 +867,7 @@ describe("/api/committee/add", () => {
         prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
           createMockGovernanceConfig(),
         );
-        prismaMock.committeeList.upsert.mockResolvedValue(createMockCommittee());
+        prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(createMockCommittee());
         getMembershipMockTyped(prismaMock).findUnique.mockResolvedValue(
           createMockMembership({ status: "ACTIVE" }),
         );
@@ -914,11 +917,10 @@ describe("/api/committee/add", () => {
         expect(
           validationErrorResponseSchema.parse(await parseJsonResponse(response)),
         ).toEqual({
-          success: false,
           error: "Invalid request data",
           fieldErrors: { [field]: [message] },
         });
-        expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.committeeList.createMany).not.toHaveBeenCalled();
       },
     );
 
@@ -943,7 +945,7 @@ describe("/api/committee/add", () => {
         const response = await POST(createMockRequest(mockCommitteeData));
 
         await expectErrorResponse(response, 422, expectedError);
-        expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.committeeList.createMany).not.toHaveBeenCalled();
       },
     );
 
@@ -964,7 +966,7 @@ describe("/api/committee/add", () => {
         const response = await POST(createMockRequest(mockCommitteeData));
 
         await expectErrorResponse(response, 422, expectedError);
-        expect(prismaMock.committeeList.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.committeeList.createMany).not.toHaveBeenCalled();
       },
     );
 
@@ -980,7 +982,7 @@ describe("/api/committee/add", () => {
         prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
           createMockGovernanceConfig(),
         );
-        prismaMock.committeeList.upsert.mockResolvedValue(
+        prismaMock.committeeList.findUniqueOrThrow.mockResolvedValue(
           createMockCommittee(),
         );
         setupEligibilityPassTyped(prismaMock);

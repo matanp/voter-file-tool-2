@@ -10,7 +10,7 @@ import {
   withPrivilege,
   type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
   ALREADY_IN_ANOTHER_COMMITTEE_ERROR,
@@ -61,13 +61,10 @@ async function handleCommitteeDiscrepancyHandler(
   session: PrivilegedSession,
 ) {
   try {
-    const body = (await req.json()) as unknown;
-    const validation = validateRequest(body, handleCommitteeDiscrepancySchema);
-    if (!validation.success) {
-      return validation.response;
-    }
-
-    const { VRCNUM, accept, takeAddress } = validation.data;
+    const { VRCNUM, accept, takeAddress } = await readJson(
+      req,
+      handleCommitteeDiscrepancySchema,
+    );
     const takeAddressValue = takeAddress ?? "";
 
     const initialDiscrepancy =
@@ -239,6 +236,7 @@ async function handleCommitteeDiscrepancyHandler(
             resolutionMetadata.membershipId = updatedMembership.id;
             resolutionMetadata.membershipAfter =
               snapshotMembershipAfter(updatedMembership);
+            resolutionMetadata.seatPetitioned = activation.seatPetitioned;
 
             await logAuditEventOrThrow(tx, {
               actor: { userId: actorUserId, userRole: actorRole },
@@ -282,6 +280,7 @@ async function handleCommitteeDiscrepancyHandler(
             resolutionMetadata.membershipId = createdMembership.id;
             resolutionMetadata.membershipAfter =
               snapshotMembershipAfter(createdMembership);
+            resolutionMetadata.seatPetitioned = activation.seatPetitioned;
 
             await logAuditEventOrThrow(tx, {
               actor: { userId: actorUserId, userRole: actorRole },
@@ -439,11 +438,7 @@ async function handleCommitteeDiscrepancyHandler(
         { status: 400 },
       );
     }
-    console.error(error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+    throw error;
   }
 }
 

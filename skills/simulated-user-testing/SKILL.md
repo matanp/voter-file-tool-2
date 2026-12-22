@@ -53,14 +53,16 @@ first run. Inside a story: Sonnet D, Sonnet M, Opus D, Haiku D, Haiku M. Run-id:
 
 ## 0. Once per session
 
-1. **PostHog query access.** §6 needs the PostHog MCP's `execute-sql`; the app's `.env` has only the ingest key.
-   The plugin is off in global settings, so start the session with
-   `claude --settings '{"enabledPlugins":{"posthog@anthropic-plugin-directory":true}}'`. Without it, events still
-   arrive tagged but the run files' PostHog rows stay empty.
+1. **Launch with PostHog and Chrome.** Both are off by default, so start the session with `claude-with ph ch` (or run
+   `claude-with` and mark both). That is `claude --chrome --settings
+   '{"enabledPlugins":{"posthog@anthropic-plugin-directory":true}}'` where `claude-with` isn't installed. The persona
+   needs Chrome for every run (`/chrome` turns it on mid-session). §6 needs the PostHog MCP's `execute-sql`; the
+   app's `.env` has only the ingest key. Without the plugin, events still arrive tagged but the run files' PostHog
+   rows stay empty.
 2. **Serve a checkout that has `qa_run`:** `grep -n QA_RUN_PARAM src/lib/qaTags.ts` must hit.
 3. **Base DB:** `.claude/skills/run-frontend/reset-ust-db.sh --rebuild-base` (~10 s). Builds `vft_ust_base` from
-   `postgres1` (read only) and seeds the fixtures: a fake Admin `ust-admin`, no sessions, no reports. Rerun it when
-   `postgres1` changes.
+   `postgres1` (read only) and seeds the fixtures: the fake Admin `local-admin` (the row `SEED_LOCAL_ADMIN=1` seeds),
+   no sessions, no reports. Rerun it when `postgres1` changes.
 4. **Start the stack** in the background:
    ```bash
    .claude/skills/run-frontend/serve.sh --db vft_ust --port 3003 --host ust.localhost --with-report-server
@@ -101,7 +103,7 @@ first run. Inside a story: Sonnet D, Sonnet M, Opus D, Haiku D, Haiku M. Run-id:
    ([Sign out](#sign-out-or-swap-users)).
 3. **Sign in** the persona's user ([procedure](#sign-in)): the Leader is the ROCHESTER LD 17 Leader
    (`session.sh --db vft_ust --jurisdiction "ROCHESTER 17" Leader`), the Admin is `session.sh --db vft_ust --user
-   ust-admin Admin`. For D, sign in in a **new tab** (`tabs_create_mcp` on `$BASE/api/auth/session?qa_agent=1`) and
+   local-admin Admin`. For D, sign in in a **new tab** (`tabs_create_mcp` on `$BASE/api/auth/session?qa_agent=1`) and
    keep it: it becomes the persona's tab. For M, sign in in the phone tab. The brief names the tab either way: a
    persona told to open its own tab can reuse the phone tab and run "desktop" at phone width.
 4. **Window:** D: `resize_window 1280 800`, check `innerWidth == 1280`. M: `resize_window 945 1017`, check
@@ -131,7 +133,7 @@ cookies with `localhost`, and Next leaves it alone. `serve.sh --host` binds 127.
 `http://127.0.0.1:3003`.
 
 1. Make a token: `session.sh --db vft_ust --jurisdiction "ROCHESTER 17" Leader` or
-   `session.sh --db vft_ust --user ust-admin Admin`. `session.sh --db vft_ust --list` shows the users.
+   `session.sh --db vft_ust --user local-admin Admin`. `session.sh --db vft_ust --list` shows the users.
 2. In a tab on `$BASE/api/auth/session` (a new tab's first URL gets `?qa_agent=1`), run this with `javascript_tool`,
    `TOK` and `want` filled in. Go on only on `ok: true`.
    ```js

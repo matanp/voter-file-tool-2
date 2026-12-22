@@ -57,6 +57,13 @@ export type CommitteeActionDrawerProps = {
    * unassigned member removes its row and trigger).
    */
   fallbackFocus?: () => HTMLElement | null;
+  /**
+   * Replaces parts of the success toast, for a caller that isn't already showing
+   * the committee, e.g. to name it and link to it.
+   */
+  successToast?: (
+    mode: CandidateSubmissionMode | null,
+  ) => Pick<Parameters<typeof toast>[0], "title" | "action" | "duration">;
 };
 
 function drawerTitle(
@@ -107,6 +114,7 @@ export function CommitteeActionDrawer({
   onComplete,
   returnFocusTo,
   fallbackFocus,
+  successToast,
 }: CommitteeActionDrawerProps) {
   const { actingPrivilege } = useContext(GlobalContext);
 
@@ -156,6 +164,7 @@ export function CommitteeActionDrawer({
       title: successTitle(current, mode),
       description: message,
       variant: "success",
+      ...successToast?.(mode),
     });
     if (live.current.open && live.current.generation === generation) {
       focusOnClose.current = focusTarget;

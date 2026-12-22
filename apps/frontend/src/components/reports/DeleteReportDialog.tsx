@@ -15,7 +15,8 @@ import { toast } from "~/components/ui/use-toast";
 import { useApiDelete } from "~/hooks/useApiMutation";
 import { useHasMounted } from "~/hooks/useHasMounted";
 import type { HubReport } from "~/lib/reportsHub";
-import { formatRowDate, reportDisplayTitle } from "./ReportRow";
+import { formatRecentInstant } from "~/lib/dateUtils";
+import { reportDisplayTitle } from "./ReportRow";
 
 /**
  * Asks before deleting one of the user's reports. Stays open on failure so
@@ -60,12 +61,12 @@ export function DeleteReportDialog({
   };
 
   // Several rows can share a name, so say which one: its format and date.
-  // The date is local time, so only after mount, as the row does.
+  // "Today" depends on the clock, so only after mount, as the row does.
   const name = report ? reportDisplayTitle(report) : "";
   const details = report
     ? [
         report.fileType,
-        hasMounted ? formatRowDate(report.requestedAt, new Date()) : null,
+        hasMounted ? formatRecentInstant(report.requestedAt, new Date()) : null,
       ].filter(Boolean)
     : [];
   const which = details.length > 0 ? ` (${details.join(", ")})` : "";
