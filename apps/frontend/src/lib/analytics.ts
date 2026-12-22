@@ -37,7 +37,7 @@ export interface AnalyticsEvents {
     duration_ms: number;
     outcome: "success" | "error";
   };
-  /** A voter's "See more details" popover opened. */
+  /** A voter's details opened: a result row chosen, or a table's "See more details". */
   voter_details_opened: {
     /** Top-level page, e.g. `recordsearch`, `petitions`. */
     from: string;

@@ -55,11 +55,18 @@ const mockUrl = (() => {
 
 const mockPush = jest.fn((href: string) => mockUrl.set(href));
 const mockReplace = jest.fn((href: string) => mockUrl.set(href));
+// Next syncs `useSearchParams` with these; the workspace never uses the router,
+// which would re-run the page on the server.
+jest
+  .spyOn(window.history, "pushState")
+  .mockImplementation((_state, _unused, href) => mockPush(String(href)));
+jest
+  .spyOn(window.history, "replaceState")
+  .mockImplementation((_state, _unused, href) => mockReplace(String(href)));
 
 jest.mock("next/navigation", () => {
   const { useSyncExternalStore } = jest.requireActual<typeof React>("react");
   return {
-    useRouter: () => ({ push: mockPush, replace: mockReplace }),
     usePathname: () => "/committees",
     useSearchParams: () =>
       useSyncExternalStore(mockUrl.subscribe, mockUrl.get, mockUrl.get),
@@ -356,7 +363,7 @@ function renderWorkspace(query: string) {
     <GlobalContext.Provider
       value={{ actingPrivilege: PrivilegeLevel.Admin, setActingPrivilege: () => undefined }}
     >
-      <CommitteeWorkspace termLabel="2024–2026" initialScope={null} />
+      <CommitteeWorkspace termLabel="2024–2026" />
     </GlobalContext.Provider>,
   );
 }
@@ -436,8 +443,9 @@ describe("Action drawer in the workspace", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member added",
       description: "Committee member added successfully",
+      variant: "success",
     });
     // Both panes reflect the add.
     await waitFor(() => expect(queryRow(2)).toHaveTextContent("2/4"));
@@ -492,8 +500,9 @@ describe("Action drawer in the workspace", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member removed",
       description: "Committee member removed successfully",
+      variant: "success",
     });
     await waitFor(() => expect(queryRow(2)).toHaveTextContent("0/4"));
     await waitFor(() =>

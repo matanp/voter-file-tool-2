@@ -3,7 +3,6 @@ import type { VoterRecord } from "@prisma/client";
 import { useState } from "react";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { Checkbox } from "~/components/ui/checkbox";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { useToast } from "~/components/ui/use-toast";
 import {
@@ -15,36 +14,18 @@ import {
 type RecordSearchProps = {
   handleResults: (results: VoterRecord[]) => void;
   submitButtonText: string;
-  extraSearchQuery?: SearchQueryField[];
-  headerText?: string;
-  optionalExtraSearch?: string;
-  /**
-   * When set, the optional extra search can't be used: its checkbox is shown
-   * disabled and unchecked with this explanation, and `extraSearchQuery` is
-   * never applied.
-   */
-  optionalExtraSearchUnavailableReason?: string;
   useFormElement?: boolean;
 };
 
 const RecordSearchForm: React.FC<RecordSearchProps> = ({
   handleResults,
   submitButtonText,
-  extraSearchQuery,
-  headerText,
-  optionalExtraSearch,
-  optionalExtraSearchUnavailableReason,
   useFormElement = true,
 }) => {
   const { toast } = useToast();
   const [voterId, setVoterId] = useState<string | null>(null);
   const [firstName, setFirstName] = useState<string | null>(null);
   const [lastName, setLastName] = useState<string | null>(null);
-  const [useOptionalExtraSearch, setUseOptionalExtraSearch] =
-    useState<boolean>(true);
-  const optionalExtraSearchAvailable = !optionalExtraSearchUnavailableReason;
-  const applyOptionalExtraSearch =
-    useOptionalExtraSearch && optionalExtraSearchAvailable;
 
   // API mutation hook
   const searchMutation = useApiMutation<
@@ -65,7 +46,7 @@ const RecordSearchForm: React.FC<RecordSearchProps> = ({
           ? error.message
           : "Unable to search voter records. Please try again.";
       toast({
-        title: "Search Failed",
+        title: "Search failed",
         description,
         variant: "destructive",
       });
@@ -74,10 +55,7 @@ const RecordSearchForm: React.FC<RecordSearchProps> = ({
   });
 
   const handleSubmit = async () => {
-    const query: SearchQueryField[] =
-      optionalExtraSearch && !applyOptionalExtraSearch
-        ? []
-        : [...(extraSearchQuery ?? ([] as SearchQueryField[]))];
+    const query: SearchQueryField[] = [];
 
     if (voterId?.trim()) {
       query.push({
@@ -121,7 +99,6 @@ const RecordSearchForm: React.FC<RecordSearchProps> = ({
 
   return (
     <>
-      {headerText && <h1 className="primary-header">{headerText}</h1>}
       <ContainerElement
         className="w-full max-w-full bg-surface-subtle p-4 sm:w-4/5 lg:w-max"
         {...containerProps}
@@ -172,34 +149,6 @@ const RecordSearchForm: React.FC<RecordSearchProps> = ({
             {searchMutation.loading ? "Loading..." : submitButtonText}
           </Button>
         </div>
-        {optionalExtraSearch && extraSearchQuery && (
-          <div className="flex items-center gap-4 mt-2">
-            <Checkbox
-              id="eligible-candidates"
-              checked={applyOptionalExtraSearch}
-              disabled={!optionalExtraSearchAvailable}
-              aria-describedby={
-                optionalExtraSearchAvailable
-                  ? undefined
-                  : "eligible-candidates-unavailable"
-              }
-              onCheckedChange={(value) => {
-                setUseOptionalExtraSearch(value === true);
-              }}
-            />
-            <label htmlFor="eligible-candidates">{optionalExtraSearch}</label>
-          </div>
-        )}
-        {optionalExtraSearch &&
-          extraSearchQuery &&
-          !optionalExtraSearchAvailable && (
-            <p
-              id="eligible-candidates-unavailable"
-              className="mt-1 text-xs text-muted-foreground"
-            >
-              {optionalExtraSearchUnavailableReason}
-            </p>
-          )}
       </ContainerElement>
     </>
   );

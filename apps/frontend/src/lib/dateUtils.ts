@@ -1,3 +1,5 @@
+import { APP_TIME_ZONE } from "./appTimeZone";
+
 /**
  * Safely parses calendar dates, avoiding timezone pitfalls.
  *
@@ -104,19 +106,110 @@ export function formatCalendarDateNumeric(date: Date | string): string {
   return value.toLocaleDateString("en-US", { timeZone: "UTC" });
 }
 
-/**
- * The viewer's local calendar day of an Instant (e.g. when a report was
- * filed), "Jan 1, 2026". Unlike `formatCalendarDateForDisplay`, not UTC: a
- * report filed at 9pm Eastern shows that day, not the next.
- */
-export function formatInstantDateForDisplay(instant: Date | string): string {
+const INSTANT_STYLES = {
+  date: { year: "numeric", month: "short", day: "numeric" },
+  monthDay: { month: "short", day: "numeric" },
+  time: { hour: "numeric", minute: "2-digit" },
+  numericDate: { year: "numeric", month: "numeric", day: "numeric" },
+  dateTime: {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+type InstantStyle = keyof typeof INSTANT_STYLES;
+
+/** One formatter per style and zone: they're costly to build once per row. */
+const instantFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatInstant(
+  instant: Date | string,
+  style: InstantStyle,
+  timeZone: string,
+): string {
   const value = typeof instant === "string" ? new Date(instant) : instant;
   if (isNaN(value.getTime())) {
     return "";
   }
-  return value.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  const key = `${style}|${timeZone}`;
+  let formatter = instantFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      ...INSTANT_STYLES[style],
+      timeZone,
+    });
+    instantFormatters.set(key, formatter);
+  }
+  return formatter.format(value);
+}
+
+/**
+ * The calendar day of an Instant (e.g. when a request was submitted) in the
+ * App Time Zone, "Jan 1, 2026". Unlike `formatCalendarDateForDisplay`, not
+ * UTC: a request submitted at 9pm Eastern shows that day, not the next. Not
+ * the runtime's zone either, so a server in UTC and the browser print the
+ * same day.
+ */
+export function formatInstantDateForDisplay(
+  instant: Date | string,
+  timeZone: string = APP_TIME_ZONE,
+): string {
+  return formatInstant(instant, "date", timeZone);
+}
+
+/** As `formatInstantDateForDisplay`, but numeric: "1/1/2026". For tables. */
+export function formatInstantDateNumeric(
+  instant: Date | string,
+  timeZone: string = APP_TIME_ZONE,
+): string {
+  return formatInstant(instant, "numericDate", timeZone);
+}
+
+/**
+ * An Instant's date and time of day in the App Time Zone, named so a viewer
+ * elsewhere can tell: "Jan 1, 2026, 9:05 PM EST".
+ */
+export function formatInstantDateTime(
+  instant: Date | string,
+  timeZone: string = APP_TIME_ZONE,
+): string {
+  return formatInstant(instant, "dateTime", timeZone);
+}
+
+/**
+ * When an Instant was, for a list of recent things: "Today 10:15 AM",
+ * "Yesterday 4:02 PM", "Nov 21, 4:02 PM", and "Nov 15, 2025" in another year.
+ * Days are the App Time Zone's. It depends on the clock, so render it after
+ * hydration (`useHasMounted`).
+ */
+export function formatRecentInstant(
+  instant: Date | string,
+  now: Date,
+  timeZone: string = APP_TIME_ZONE,
+): string {
+  /** The instant's calendar day as UTC midnight, so days subtract cleanly. */
+  const dayOf = (value: Date | string) => {
+    const [month = NaN, day = NaN, year = NaN] = formatInstant(
+      value,
+      "numericDate",
+      timeZone,
+    )
+      .split("/")
+      .map(Number);
+    return new Date(Date.UTC(year, month - 1, day));
+  };
+  const day = dayOf(instant);
+  const today = dayOf(now);
+  const time = formatInstant(instant, "time", timeZone);
+  const daysAgo = (today.getTime() - day.getTime()) / 86_400_000;
+  if (daysAgo === 0) return `Today ${time}`;
+  if (daysAgo === 1) return `Yesterday ${time}`;
+  if (day.getUTCFullYear() !== today.getUTCFullYear()) {
+    return formatInstant(instant, "date", timeZone);
+  }
+  return `${formatInstant(instant, "monthDay", timeZone)}, ${time}`;
 }

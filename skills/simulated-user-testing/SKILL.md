@@ -53,21 +53,28 @@ The local DB is real voter data and this repo is public. Voter names, addresses,
 Keep the M run even on Admin stories when the story lists M: the Admin tables' overflow showed only on M. Reading
 the tiers: every model lost means the path is broken; Sonnet lost but Opus fine means learnable but not obvious.
 
+**Before/after claims need repeats.** One run per cell is enough to find problems, not to show a change: with no UI
+change between two sets, 12 of 40 same-model survey scores moved, by up to 2 points. To claim a fix helped, do three
+Sonnet D runs (tags `-r2`, `-r3`) and compare Goal, wrong turns and clicks before survey scores. When the exact model
+(`model_id`) differs from the baseline's, add a control: one run of a story whose UI didn't change.
+
 Run-id: `us<NN>-<model>-<d|m>[-<tag>]`, e.g. `us01-sonnet-m`, `us04-sonnet-d-assisted`.
 
 **Order:** every D run of the batch first, then every M run, so the user docks DevTools once (§0.5).
 
 ## 0. Once per session
 
-1. **Start the session with `claude-ph`** from the repo root, so the PostHog MCP's `execute-sql` is there. The plugin
-   is off globally. Without it, events still arrive tagged, but the run files' PostHog numbers stay empty.
+1. **Start the session with `claude-with ph ch`** from the repo root: the persona needs Chrome for every run (`/chrome`
+   turns it on mid-session) and §5 needs the PostHog MCP's `execute-sql`. Both are off by default. Without PostHog, events still arrive tagged, but the run files' PostHog numbers stay empty.
 2. **Stack**, if it isn't up, in the background:
    ```bash
-   apps/frontend/.claude/skills/run-frontend/serve.sh --prod --workspace --db vft_ust --port 3003 --host ust.localhost --with-report-server
+   apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost --with-report-server
    ```
    A production build: it rebuilds (~1–4 min) only when the checkout changed since the last build, and never touches
    a `next dev` in the same checkout. Serve the checkout under test. If `vft_ust_base` is missing or `postgres1`
-   changed, first run `apps/frontend/.claude/skills/run-frontend/reset-ust-db.sh --rebuild-base` (~10 s).
+   or the checkout's migrations changed, first run
+   `apps/frontend/.claude/skills/run-frontend/reset-ust-db.sh --rebuild-base` (~15 s). It applies the checkout's
+   migrations to the copy and never writes `postgres1`.
 3. **Preflight:** `skills/simulated-user-testing/preflight.sh <every run-id in the batch>`. It stops at the first
    problem (PostHog plugin, persona agent, :3003 healthy and built from the checkout, memory, report server, each
    story's frozen prep) and prints the session's prerequisites. Then load the PostHog `execute-sql` tool with
@@ -238,7 +245,7 @@ matrix (where each entity appears, where it should link but doesn't, actions tha
 tie-in proposals, mobile. File tickets `needs-triage`, grouped by theme.
 
 **Handoff** to another session: `runs/<set>/handoff-<set>-<n>.md` (unique across sets), opening with the
-prerequisites (`claude-ph`; DevTools docked: yes/no; stack command), then what's done and what's next.
+prerequisites (`claude-with ph ch`; DevTools docked: yes/no; stack command), then what's done and what's next.
 
 **Final cleanup:** stop the stack by the PIDs `lsof -tiTCP:3003 -sTCP:LISTEN` and `lsof -tiTCP:8081 -sTCP:LISTEN`
 print, close the tabs left in your MCP group. Leave `vft_ust`, `vft_ust_base` and the build.

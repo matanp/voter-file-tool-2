@@ -4,9 +4,11 @@
 #   run-ids: the batch planned for this session (us01-sonnet-d us01-sonnet-m ...). Used only to say whether DevTools
 #   has to be docked (any -m run) and to check each story has its frozen prep.
 # Checks, in order:
-#   1. PostHog query access: this Claude session was started with the PostHog plugin on (`claude-ph`)
+#   1. PostHog query access: this Claude session was started with the PostHog plugin on (`claude-with ph ch`),
+#      and Claude in Chrome, which the persona needs
 #   2. ux-persona is defined (.claude/agents/ux-persona.md)
 #   3. :3003 answers /api/auth/session with null, from a production build whose stamp matches its checkout
+#      and vft_ust has every migration of that checkout
 #   4. :3003's next-server RSS is under $RSS_MAX_MB (default 3000)
 #   5. :8081 (report server) answers HTTP
 #   6. each story in the batch has prep/US-NN/expert.md with the frozen fields
@@ -27,7 +29,7 @@ for r in "$@"; do
 done
 
 echo "Session prerequisites:"
-echo "  - started with \`claude-ph\` (PostHog plugin on), from the repo root"
+echo "  - started with \`claude-with ph ch\` (PostHog and Chrome on), from the repo root"
 if [[ -n $M ]]; then
   echo "  - DevTools docked in the persona tab: YES, before the first M run (the batch has M runs). Do every D run"
   echo "    first, then dock once and do every M run."
@@ -37,12 +39,13 @@ fi
 echo
 
 # 1. PostHog plugin: some ancestor `claude` process was started with it enabled, or a settings file enables it.
-p=$PPID found=
+p=$PPID found= chrome=
 for _ in 1 2 3 4 5 6 7 8; do
   line=$(ps -o ppid=,command= -p "$p" 2>/dev/null) || break
   cmd=${line#*[0-9] }
   if [[ $cmd =~ (^|/)claude( |$) ]]; then
     [[ $cmd == *posthog@* ]] && found=1
+    [[ " $cmd " == *" --chrome "* ]] && chrome=1
     break
   fi
   p=$(awk '{print $1}' <<<"$line")
@@ -54,9 +57,13 @@ if [[ -z $found ]]; then
       "$f" >/dev/null 2>&1 && found=1
   done
 fi
-[[ -n $found ]] || fail "this session wasn't started with the PostHog plugin. Quit and start it with \`claude-ph\`
+[[ -n $found ]] || fail "this session wasn't started with the PostHog plugin. Quit and start it with \`claude-with ph ch\`
   (run files' PostHog rows need its execute-sql)."
 ok "PostHog plugin on for this session (confirm with ToolSearch \"execute-sql\")"
+
+# /chrome turns Chrome on mid-session, which the command line doesn't show, so this one only warns.
+if [[ -n $chrome ]]; then ok "Chrome on for this session"
+else echo "preflight: WARN: session not started with --chrome. Run /chrome, and check the claude-in-chrome tools load."; fi
 
 # 2. Persona agent.
 [[ -f $UST_ROOT/.claude/agents/ux-persona.md ]] || fail "no .claude/agents/ux-persona.md in $UST_ROOT"
@@ -65,7 +72,7 @@ ok "ux-persona defined (the session must have started after it existed, from thi
 # 3. Frontend on :3003, prod build, current.
 pid=$(lsof -tiTCP:3003 -sTCP:LISTEN 2>/dev/null | head -1 || true)
 [[ -n $pid ]] || fail "nothing listens on :3003. Start the stack (SKILL.md §0):
-  apps/frontend/.claude/skills/run-frontend/serve.sh --prod --workspace --db vft_ust --port 3003 --host ust.localhost --with-report-server"
+  apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost --with-report-server"
 body=$(curl -s --max-time 15 "$UST_API/api/auth/session" || true)
 [[ $body == null ]] || fail ":3003 /api/auth/session returned '${body:0:80}', expected null (wrong server, or a stale cookie session?)"
 cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
@@ -79,6 +86,14 @@ have=$(cat "$dist")
 want=$("$cwd/.claude/skills/run-frontend/build-stamp.sh")
 [[ $have == "$want" ]] || fail "stale build: :3003 serves $have but $cwd is at $want. Restart the stack (serve.sh --prod rebuilds)."
 ok ":3003 prod build $have matches $cwd"
+
+# The served code and vft_ust must agree on the schema: every migration in the served checkout is applied.
+applied=$(echo 'select migration_name from _prisma_migrations where finished_at is not null and rolled_back_at is null;' | q)
+for m in "$cwd"/prisma/migrations/*/; do
+  m=$(basename "$m")
+  grep -qx "$m" <<<"$applied" || fail "vft_ust lacks migration $m. Run apps/frontend/.claude/skills/run-frontend/reset-ust-db.sh --rebuild-base from the served checkout."
+done
+ok "vft_ust has every migration in $cwd"
 
 # 4. Memory.
 rss=$(( $(ps -o rss= -p "$pid") / 1024 ))

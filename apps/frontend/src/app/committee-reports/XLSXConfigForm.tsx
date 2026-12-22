@@ -33,9 +33,10 @@ export const XLSXConfigForm: React.FC = () => {
     onSuccess: (data) => {
       setReportId(data.reportId);
       toast({
-        title: "Report Generation Started",
+        title: "Report queued",
         description:
           "Your report is being generated. You'll be notified when it's ready.",
+        variant: "success",
       });
     },
     onError: (error) => {
@@ -46,8 +47,8 @@ export const XLSXConfigForm: React.FC = () => {
             ? error
             : "Unknown error";
       toast({
-        title: "Error",
-        description: `Failed to generate report: ${msg}`,
+        title: "Couldn't generate the report",
+        description: msg,
         variant: "destructive",
       });
     },
@@ -70,6 +71,7 @@ export const XLSXConfigForm: React.FC = () => {
         ? "Document generated successfully! Download will start shortly."
         : "Document generated successfully! You can download it from the reports page.",
       duration: 5000,
+      variant: "success",
     });
 
     // For PDF reports, show in iframe; for XLSX, respect auto-download setting
@@ -93,7 +95,7 @@ export const XLSXConfigForm: React.FC = () => {
   const handleReportError = (errorMessage: string) => {
     toast({
       variant: "destructive",
-      title: "Generation Failed",
+      title: "Couldn't generate the report",
       description: errorMessage || "Failed to generate document",
       duration: 5000,
     });

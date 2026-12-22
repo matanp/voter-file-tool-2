@@ -47,24 +47,25 @@ EOF
 )
 [[ -n $EXPERT ]] || echo "run-finish.sh: no expert_clicks.$VIEW in prep/$STORY/expert.md; fill expert_clicks by hand" >&2
 
-# Reports requested during the run: list them and fetch each finished file through the app, as the Admin fixture.
+# Reports requested during the run: list them and fetch each finished file through the app, as the user who made it
+# (the file route serves only your own reports and public ones). The route redirects to a signed storage URL.
 echo "== reports requested since $START"
 REPORTS=$(q <<SQL
-select id, "ReportType", status, coalesce("fileType", '-'), coalesce("fileKey", '-') from "Report"
-  where "requestedAt" >= '$START' order by "requestedAt";
+select r.id, r."ReportType", r.status, coalesce(r."fileType", '-'), coalesce(r."fileKey", '-'), u.id, u."privilegeLevel"
+  from "Report" r join "User" u on u.id = r."generatedById"
+  where r."requestedAt" >= '$START' order by r."requestedAt";
 SQL
 )
 RUN_REPORTS=
 if [[ -z $REPORTS ]]; then
   echo "none"
 else
-  ATOK=$(tok_admin)
-  LIST=$(get "$ATOK" "/api/reports?type=all&pageSize=50" 2>/dev/null || echo '{}')
-  while read -r id type status ftype key; do
+  while read -r id type status ftype key owner privilege; do
     line="$id $type $status $ftype"
     if [[ $status == COMPLETED && $key != - ]]; then
       dest="$DATA/$type-$id.${key##*.}"
-      url=$(jq -r --arg id "$id" '.reports[]? | select(.id == $id) | .presignedUrl // empty' <<<"$LIST" 2>/dev/null || true)
+      tok=$("$UST_RF/session.sh" --db vft_ust --user "$owner" "$privilege" </dev/null)
+      url=$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: authjs.session-token=$tok" "$UST_API/api/reports/$id/file" || true)
       if [[ -n $url ]] && curl -sf -o "$dest" "$url"; then
         line="$line saved $(wc -c <"$dest" | tr -d ' ') bytes: $dest"
         RUN_REPORTS="$RUN_REPORTS $dest"
@@ -106,7 +107,7 @@ python3 - "$FILE" "$M" "$EXPERT" "$DBC" <<EOF
 import json, sys, yaml
 path, m, expert, dbc = sys.argv[1], json.loads(sys.argv[2]), sys.argv[3], sys.argv[4]
 fm = {
-    "run_id": "$RUN", "story": "$STORY", "model": "$MODEL", "view": "$VIEW",
+    "run_id": "$RUN", "story": "$STORY", "model": "$MODEL", "model_id": m["model_id"], "view": "$VIEW",
     "goal": None, "db_check": dbc, "survey": [],
     "clicks": m["clicks"], "expert_clicks": int(expert) if expert else None,
     "typed_fields": m["typed_fields"], "wrong_turns": None, "workaround": False, "env_stalls": 0,

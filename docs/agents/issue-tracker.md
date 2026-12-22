@@ -7,25 +7,36 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - **One live copy.** `.scratch` is in the main checkout and is ignored by this repo. In every other worktree,
   `.scratch` is a symlink to that copy, so all agents read and write the same files.
 - **Edits take effect immediately.** They aren't tied to a branch or a PR. Never `git add` `.scratch` to this repo.
-- **`.scratch` is its own git repo** (private, `origin` is `opensource-politics-docs`). Commit your tracker edits
-  there directly, with no branch or PR: `git -C .scratch add <your files> && git -C .scratch commit -m "<summary>"`.
-  Add only your own files; other sessions may have edits in progress.
-- **Setup on a new machine or fresh clone:** in the main checkout, `git clone <private tracker repo> .scratch`
-  (needs access) and `cp scripts/git-hooks/post-checkout .git/hooks/`.
+- **`.scratch` is its own git repo** (private, `origin` is `opensource-politics-docs`).
+- **Commit every tracker edit as you make it**, directly, with no branch, PR or approval:
+  `git -C .scratch add <your files> && git -C .scratch commit -m "<effort> NN: <summary>"` (for a spec, map or new
+  effort with no ticket number, use `<effort>: <summary>`). Add your own files by
+  path, never `-A`: other sessions may have edits in progress. Don't push: the `pre-push` hook pushes the tracker
+  whenever this repo is pushed to `origin`, by the user or by an agent opening a PR. If `.git/hooks/pre-push` is missing in the main checkout, tell the
+  user to install it (see setup below).
+- **Never discard tracker files you didn't write.** No `checkout`, `restore`, `stash`, `reset` or `clean` on another
+  session's changes. Leave them for that session, or for wrap-up to report.
+- **Hooks (every machine, once):** in the main checkout, `cp scripts/git-hooks/post-checkout
+  scripts/git-hooks/pre-push .git/hooks/`. Git shares them with every worktree. Re-copy after either file changes.
+- **Fresh clone:** also `git clone <private tracker repo> .scratch` in the main checkout (needs access).
 - **Missing symlink?** Run `scripts/link-scratch.sh` from the worktree. With the hook installed, a new worktree
   gets it automatically. A real `.scratch` folder in a worktree means its branch predates the untrack and its copy is
   stale. Don't trust it; rebase the branch onto `main`, resolve `.scratch` delete conflicts with `git rm`, then run
   the script.
 - **Remote agents** (cloud sessions, remote-isolation subagents) don't get the tracker. Paste the ticket into their
   prompt.
+- **Worktree-isolated agents** (`isolation: "worktree"` subagents) can read the tracker through the symlink but
+  can't write or commit it: Claude Code's isolation guard resolves the symlink to the main checkout and refuses.
+  Have them report ticket changes back to the parent session, which writes and commits them. Their worktree may
+  also lack the symlink; they can run `scripts/link-scratch.sh` to read tickets.
 - **Don't check out a pre-untrack branch in the main checkout.** Git overwrites ignored files when it switches
   branches, so it would replace the live tracker with that branch's copy, and switching back deletes it. Use a
   worktree for old branches. To update `main` there, run `git fetch` then `git checkout -B main origin/main`.
   For the same reason, never run `git clean -x` or `-X` in the main checkout.
 - **Search it by path.** `.scratch` is gitignored, so repo-wide `rg` and the Grep tool skip it. Search
   `.scratch/` explicitly.
-- **Voter data** (screenshots, exports, run output) goes in a `data/` folder, which the tracker repo ignores. Keep
-  voter PII out of ticket text.
+- **Voter data.** The tracker repo is private, so tickets may quote voter data; keep it out of this public repo.
+  Large local output (screenshots, exports, run output) goes in a `data/` folder, which the tracker repo ignores.
 
 ## Conventions
 
@@ -35,9 +46,48 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
+## PRs, reviews and QA
+
+- **`PR:` line.** When you open a PR for a ticket, add `PR: #N` on its own line under `Status:`, and commit it in
+  `.scratch`. More PRs go on the same line: `PR: #206, #209`. `herdr-whois` and `/wrap-up` read it to link the ticket
+  to its PRs.
+- **`## Reviews and QA`.** Every review or QA event adds one line to this section of the ticket, newest last.
+  The session that ran the review or QA writes the line when it finishes, and commits it:
+
+  ```
+  ## Reviews and QA
+  - 2026-12-18 · code-review high · PR #206 @ 4a884baa · session 35e4d8d3 · fix(build) · 3 findings, 2 fixed, 1 → ticket 44
+  - 2026-12-19 · chrome QA (preview) · PR #206 @ 9c1e02f1 · session cc513cf1 · pass · notes: <link to results file>
+  - 2026-12-20 · prod QA · PR #206 @ 7be20d43 · session cc513cf1 · pass · after merge
+  ```
+
+  Fields are separated by ` · `: date, what ran, the PR and the commit SHA reviewed (`@ <sha>`), `session <id>`
+  (the first 8 characters of `$CLAUDE_CODE_SESSION_ID`), the outcome, then free text.
+  - **Outcome** is exactly one of `pass`, `fix(build)` (the code needs changes), `fix(spec)` (the ticket itself is
+    wrong or ambiguous) or `escalate` (needs the user's decision). Scripts read the newest one
+    (`herdr-whois --outcome <effort>/NN`), so put nothing else in that field.
+  - **Always include the PR and the SHA**, so a reader can tell whether the review still covers the PR's head. For QA
+    after a merge, use the merge commit's SHA.
+  - **Use the session id, not the pane**: a session can be reopened later; a pane id means nothing by then. Reopen it
+    with `claude -r <full id>`. The full id is the name of the transcript that starts with the short one:
+    `ls ~/.claude/projects/*/<short id>*.jsonl`.
+  - **One line per event.** Put full findings in a results file or the ticket's `## Comments`, and link to them.
+  - Put the section above `## Comments`. Older tickets log reviews under other headings; leave those alone and use
+    this section from now on.
+- **PR with no ticket:** post the same line as a PR comment, `gh pr comment <n> --body '<line>'`.
+- **Built-in `/code-review` can't write the line itself**, so whoever runs it does. Our own review and QA skills
+  write it themselves.
+- **Find a ticket's or PR's sessions** with `herdr-whois <effort>/NN`, `herdr-whois <PR>` or `herdr-whois <branch>` (herdr-tooling).
+  `herdr-whois --audit --session <id>` lists a session's reviews that have no line yet.
+
 ## When a skill says "publish to the issue tracker"
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed), then commit it in `.scratch`.
+
+## When a skill says a PR closes a ticket
+
+A PR can't close a ticket here. After the PR merges and passes its production check, set the ticket's
+`Status: resolved` and commit it in `.scratch`. Until then, a built but unmerged ticket is `ready-for-human`.
 
 ## When a skill says "fetch the relevant ticket"
 
@@ -52,4 +102,4 @@ Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
 - **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
 - **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
 - **Claim**: set `Status: claimed`, save, and commit it in `.scratch` before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`, then commit both files in `.scratch`.

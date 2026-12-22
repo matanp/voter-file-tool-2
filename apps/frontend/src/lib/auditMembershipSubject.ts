@@ -6,7 +6,6 @@ import type {
   VoterRecord,
 } from "@prisma/client";
 import { getName } from "~/lib/voterRecordFormatters";
-import prisma from "~/lib/prisma";
 
 /** Point-in-time who/where snapshot for CommitteeMembership audit events. */
 export type AuditMembershipSubject = {
@@ -128,14 +127,4 @@ export function mergeAuditMetadata(
     return base;
   }
   return { ...base, subject };
-}
-
-/** Default Prisma client wrapper for fetchMembershipAuditSubject. */
-export async function fetchMembershipAuditSubjectFromDb(params: {
-  voterRecordId: string;
-  committeeListId: number;
-  termId: string;
-  seatNumber?: number | null;
-}): Promise<AuditMembershipSubject> {
-  return fetchMembershipAuditSubject(prisma, params);
 }

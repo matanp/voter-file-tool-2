@@ -7,19 +7,30 @@
  *
  * Accept and reject call the existing `POST /api/committee/handleRequest`,
  * exactly as `/committees/requests` and Meetings do: reject needs only the
- * membership id; accept needs the meeting record it was decided at, and the
- * server re-runs eligibility (hard stops come back as `INELIGIBLE` + reasons).
+ * membership id; accept needs the meeting record it was decided at (chosen,
+ * or created inline, in the shared `MeetingPicker`), and the server re-runs
+ * eligibility (hard stops come back as `INELIGIBLE` + reasons).
+ *
+ * A replacement (ticket 09) is one item: the candidate in, and the outgoing
+ * member's paired Exit Report out, nested with its own confirm / reject.
+ * Accepting the candidate records that exit as reported; rejecting the
+ * candidate rejects the report too.
  */
 import React, { useId, useState } from "react";
-import Link from "next/link";
 import type { SimpleApiResponse } from "@voter-file-tool/shared-validators";
 
 import { Button } from "~/components/ui/button";
 import { useApiMutation } from "~/hooks/useApiMutation";
-import { formatCalendarDateForDisplay } from "~/lib/dateUtils";
+import { formatInstantDateForDisplay } from "~/lib/dateUtils";
 import { getIneligibilityMessages } from "~/lib/eligibilityMessages";
-import type { PendingMembership } from "~/lib/validations/committee";
-import type { MeetingOptionsState } from "./useMeetingOptions";
+import { personName as sharedPersonName } from "~/lib/personName";
+import type {
+  PendingExitReport,
+  PendingMembership,
+} from "~/lib/validations/committee";
+import { MeetingPicker } from "../../meetings/MeetingPicker";
+import type { MeetingOptions } from "../../meetings/useMeetingOptions";
+import { PendingExitReportItem } from "./PendingExitReportItem";
 
 export type PendingDecision = "accept" | "reject";
 
@@ -37,18 +48,26 @@ export type PendingSubmissionItemProps = {
   submission: PendingMembership;
   /** Acting Admin: show Admin-only context and the accept/reject controls. */
   canDecide: boolean;
-  meetings: MeetingOptionsState;
-  onLoadMeetings: () => void;
+  /** The tab's shared meeting list; the accept picker loads it when it first shows. */
+  meetings: MeetingOptions;
   /** Called after the server accepted the decision. */
   onDecided: (submission: PendingMembership, decision: PendingDecision) => void;
+  /** After a decision on the nested Exit Report of a replacement. */
+  onExitReportDecided?: (report: PendingExitReport, decision: PendingDecision) => void;
+  /** Where focus lands after a nested Exit Report decision. */
+  focusAfterExitDecision?: () => HTMLElement | null;
 };
 
-export function personName(p: { firstName: string; lastName: string }): string {
-  return `${p.firstName} ${p.lastName}`.trim() || "Unnamed voter";
+/** A pending item names a voter with no name "Unnamed voter". */
+export function personName(p: {
+  firstName: string | null;
+  lastName: string | null;
+}): string {
+  return sharedPersonName(p, "Unnamed voter");
 }
 
 /** `eligibilityWarnings` entries are untyped snapshots; show their message. */
-function warningText(warning: unknown): string {
+export function warningText(warning: unknown): string {
   if (warning && typeof warning === "object") {
     const w = warning as { message?: unknown; code?: unknown };
     if (typeof w.message === "string") return w.message;
@@ -76,13 +95,16 @@ export function PendingSubmissionItem({
   submission,
   canDecide,
   meetings,
-  onLoadMeetings,
   onDecided,
+  onExitReportDecided,
+  focusAfterExitDecision,
 }: PendingSubmissionItemProps) {
   const name = personName(submission);
   const ids = useId();
   const [accepting, setAccepting] = useState(false);
   const [meetingId, setMeetingId] = useState("");
+  /** The picker's create step is open: it has its own Create and Cancel. */
+  const [creatingMeeting, setCreatingMeeting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState<PendingDecision | null>(null);
   /** Set once the server took the decision; the refreshed detail drops the item. */
@@ -114,12 +136,10 @@ export function PendingSubmissionItem({
   const openAccept = () => {
     setError(null);
     setAccepting(true);
-    onLoadMeetings();
   };
 
   const busy = inFlight !== null || decided !== null;
   const warnings = submission.eligibilityWarnings ?? [];
-  const meetingSelectId = `${ids}-meeting`;
 
   return (
     <li
@@ -134,16 +154,35 @@ export function PendingSubmissionItem({
             · VRCNUM {submission.voterRecordId}
           </span>
         </p>
-        <p className="text-slate-600 dark:text-slate-400">
-          Submitted {formatCalendarDateForDisplay(submission.submittedAt)}
+        <p className="text-slate-600">
+          Submitted {formatInstantDateForDisplay(submission.submittedAt)}
           {submittedByText(submission, canDecide)}
         </p>
         {submission.replacementFor && (
-          <p className="text-slate-600 dark:text-slate-400">
+          <p className="text-slate-600">
             Replaces {personName(submission.replacementFor)}
           </p>
         )}
       </div>
+
+      {submission.replacementExitReport && (
+        <section aria-label={`Leaving: ${personName(submission.replacementExitReport)}`} className="space-y-1">
+          <p className="font-medium">Leaving</p>
+          <PendingExitReportItem
+            as="div"
+            report={submission.replacementExitReport}
+            canDecide={canDecide}
+            onDecided={(report, decision) => onExitReportDecided?.(report, decision)}
+            focusAfterDecision={focusAfterExitDecision}
+          />
+          {canDecide && (
+            <p className="text-slate-600">
+              Accepting {name} records this exit as reported. Rejecting {name}{" "}
+              rejects the report too, and {personName(submission.replacementExitReport)} stays.
+            </p>
+          )}
+        </section>
+      )}
 
       {canDecide && submission.requestNotes && (
         <p>
@@ -153,7 +192,7 @@ export function PendingSubmissionItem({
 
       {canDecide &&
         (warnings.length > 0 ? (
-          <div className="rounded border border-amber-300 bg-amber-50 p-2 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+          <div className="rounded border border-amber-300 bg-amber-50 p-2 text-amber-900">
             <p className="font-medium">
               Eligibility: {warnings.length}{" "}
               {warnings.length === 1 ? "warning" : "warnings"} at submission
@@ -165,7 +204,7 @@ export function PendingSubmissionItem({
             </ul>
           </div>
         ) : (
-          <p className="text-slate-600 dark:text-slate-400">
+          <p className="text-slate-600">
             Eligibility: no warnings at submission
           </p>
         ))}
@@ -179,67 +218,37 @@ export function PendingSubmissionItem({
       {canDecide && !decided && (
         <div className="space-y-2">
           {accepting && (
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="flex min-w-0 flex-col gap-1">
-                <label htmlFor={meetingSelectId} className="font-medium">
-                  Meeting
-                </label>
-                <select
-                  id={meetingSelectId}
-                  value={meetingId}
-                  onChange={(e) => setMeetingId(e.target.value)}
-                  disabled={busy || meetings.status !== "ready"}
-                  className="h-9 max-w-full rounded-md border border-slate-200 bg-white px-2 dark:border-slate-800 dark:bg-slate-950"
-                >
-                  <option value="">
-                    {meetings.status === "ready"
-                      ? "Choose a meeting…"
-                      : "Loading meetings…"}
-                  </option>
-                  {meetings.status === "ready" &&
-                    meetings.meetings.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                </select>
-              </div>
-              <Button
-                size="sm"
-                onClick={() => void decide("accept")}
-                disabled={busy || meetingId === ""}
-              >
-                {inFlight === "accept" ? "Accepting…" : "Confirm accept"}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setAccepting(false)}
+            <>
+              <MeetingPicker
+                meetings={meetings}
+                value={meetingId}
+                onChange={setMeetingId}
+                label="Meeting"
+                emptyLabel="Choose a meeting…"
                 disabled={busy}
-              >
-                Cancel
-              </Button>
-            </div>
+                onCreatingChange={setCreatingMeeting}
+              />
+              {!creatingMeeting && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => void decide("accept")}
+                    disabled={busy || meetingId === ""}
+                  >
+                    {inFlight === "accept" ? "Accepting…" : "Confirm accept"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setAccepting(false)}
+                    disabled={busy}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              )}
+            </>
           )}
-          {accepting && meetings.status === "error" && (
-            <p role="alert" className="text-red-700 dark:text-red-400">
-              {meetings.error}.{" "}
-              <button type="button" className="underline" onClick={onLoadMeetings}>
-                Try again
-              </button>
-            </p>
-          )}
-          {accepting &&
-            meetings.status === "ready" &&
-            meetings.meetings.length === 0 && (
-              <p className="text-slate-600 dark:text-slate-400">
-                No meeting records yet. Create one in{" "}
-                <Link href="/admin/meetings" className="underline">
-                  Meetings
-                </Link>{" "}
-                first.
-              </p>
-            )}
           {!accepting && (
             <div className="flex flex-wrap gap-2">
               <Button
@@ -262,7 +271,7 @@ export function PendingSubmissionItem({
             </div>
           )}
           {error && (
-            <p role="alert" className="text-red-700 dark:text-red-400">
+            <p role="alert" className="text-red-700">
               {error}
             </p>
           )}

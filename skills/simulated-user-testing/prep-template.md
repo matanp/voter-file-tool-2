@@ -65,7 +65,7 @@ Rules:
 ## `brief.txt`
 
 The brief from SKILL.md §2 with the story's facts filled in and `{screen}`, `{start_url}`, `{tab_id}` left as
-placeholders.
+placeholders. Write dates as `{day N}` (N days ago, printed like "December 18, 2026"), matching `day N` in `state.sh`.
 
 ## `state.sh` and `check.sh`
 
@@ -78,7 +78,7 @@ source "${UST_LIB:?run this from run-start.sh, which sets UST_LIB}"
 ```
 
 `UST_LIB` is `skills/simulated-user-testing/lib.sh`: `q` (SQL on vft_ust from stdin), `post`/`get` (as a session),
-`mid` (active-term membership id), `active_term`, `tok_leader`, `tok_admin`. Act through the API as the user who would
+`mid` (active-term membership id), `day N` (the date N days ago; never write a fixed date), `active_term`, `tok_leader`, `tok_admin`. Act through the API as the user who would
 have acted, then backdate with SQL.
 
 - `state.sh` runs after the reset. Don't reset or clean sessions in it: `run-start.sh` does both. To start the

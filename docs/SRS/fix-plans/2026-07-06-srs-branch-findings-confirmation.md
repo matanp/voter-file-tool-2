@@ -14,7 +14,7 @@ I rechecked every finding in the branch review against the current code, tests, 
 | P1 - RequestAccess users can submit committee requests outside any jurisdiction | Confirmed, open | Yes | [01-requestadd-leader-jurisdiction-scope.md](01-requestadd-leader-jurisdiction-scope.md) |
 | P1 - Admin direct-add bypasses Executive Committee confirmation | Confirmed, open | Yes | [02-admin-direct-add-exec-confirmation.md](02-admin-direct-add-exec-confirmation.md) |
 
-**Related (not from July review):** [P1 — Replacement workflow on full committees](../tickets/P1-replacement-workflow-full-committee-fix.md) — preflight and `requestAdd` CAPACITY gates still naive (UI partial fix in `384226e`).
+**Related (not from July review):** [P1 — Replacement workflow on full committees](../tickets/P1-replacement-workflow-full-committee-fix.md) — superseded by leader-feedback-2026-12-07/01 in the issue tracker.
 
 ### Resolved and removed
 
@@ -43,4 +43,4 @@ I rechecked every finding in the branch review against the current code, tests, 
 
 1. **[01] Fix `requestAdd` privilege and jurisdiction scope.** Direct authorization issue and the highest-risk gap. Do it first because it also settles the submission contract (wrapper at `Leader`, jurisdiction guard) that plan 02 builds on.
 2. **[02] Remove or harden admin direct activation.** It can create active appointed members outside the Executive Committee confirmation chain. Depends on 01: the submit-on-behalf path reuses `requestAdd`'s submission logic, so land 01 first to avoid reworking it.
-3. **[P1-replacement-full]** Extend effective-capacity pattern from `handleRequest` into eligibility preflight and `requestAdd` (see replacement ticket).
+3. **[P1-replacement-full]** Superseded by leader-feedback-2026-12-07/01 in the issue tracker.

@@ -67,7 +67,7 @@ scan_def() {
     data-lifecycle)     printf '%s\t%s' 'expiresIn|expiresAt|expir|presigned|uploadUrl|reportUrl|fileUrl|getSignedUrl|deleteObject|DeleteObject|cleanup|retention|archive|purge|stale|inviteToken|token.*expir|ReportJob|reportComplete' '' ;;
     frontend-state)     printf '%s\t%s' 'isLoading|isSubmitting|isPending|useOptimistic|startTransition|window\.confirm|AlertDialog|disabled=\{|minPrivilege|hasPrivilegeFor' '' ;;
     accessibility)      printf '%s\t%s' 'aria-[a-z]+=|role=|DialogDescription|DialogTitle|VisuallyHidden|htmlFor=|alt=|flex-wrap|w-max|overflow-x-auto' '' ;;
-    dev-experience)     printf '%s\t%s' 'DATABASE_URL|\.env\.(local|example)|docker-compose|setup-dev-db|db:seed|seed-lted-crosswalk|testcontainers|TEST_DATABASE_URL|beforeAll\(|afterAll\(|process\.env\.[A-Z_]+ \?\?|require.*localhost' '' ;;
+    dev-experience)     printf '%s\t%s' 'DATABASE_URL|\.env\.(local|example)|docker[- ]compose|compose\.yaml|setup-dev-db|db:seed|seed-lted-crosswalk|testcontainers|TEST_DATABASE_URL|beforeAll\(|afterAll\(|process\.env\.[A-Z_]+ \?\?|require.*localhost' '' ;;
     *) return 1 ;;
   esac
 }

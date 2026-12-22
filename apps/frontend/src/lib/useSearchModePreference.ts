@@ -17,17 +17,19 @@ const readStoredMode = (): SearchMode | null => {
 /**
  * The Record Search mode this browser last used. `ready` stays false until storage
  * has been read, so the form is not shown until that mode is known. A new
- * browser, or one where storage is blocked, is simple.
+ * browser, or one where storage is blocked, is simple. `override` (read once, on
+ * mount) opens in that mode instead without saving it, e.g. for a deep link.
  */
-export const useSearchModePreference = () => {
+export const useSearchModePreference = (override?: SearchMode) => {
   const [mode, setModeState] = useState<SearchMode>("simple");
   const [ready, setReady] = useState(false);
+  const [initialOverride] = useState(override);
 
   useEffect(() => {
-    const stored = readStoredMode();
+    const stored = initialOverride ?? readStoredMode();
     if (stored) setModeState(stored);
     setReady(true);
-  }, []);
+  }, [initialOverride]);
 
   const setMode = useCallback((next: SearchMode) => {
     setModeState(next);

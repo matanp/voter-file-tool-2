@@ -1,7 +1,7 @@
 # Shared helpers for simulated-user-testing scripts (bash only: it needs BASH_SOURCE). Source it; don't run it:
 #   source "$(git rev-parse --show-toplevel)/skills/simulated-user-testing/lib.sh"
 # Story state scripts (.scratch/user-story-testing/prep/US-NN/state.sh) and checks (check.sh) source it too.
-# LOCAL DB ONLY: every query goes to vft_ust in frontend-postgres-1.
+# LOCAL DB ONLY: every query goes to vft_ust in vft-postgres-1.
 
 UST_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 UST_SKILL="$UST_ROOT/skills/simulated-user-testing"
@@ -19,7 +19,7 @@ UST_DB=vft_ust
 ust_die() { echo "${0##*/}: $*" >&2; exit 1; }
 
 # q: run SQL from stdin on vft_ust, space-separated rows, no headers. q <<'SQL' ... SQL
-q() { docker exec -i frontend-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d vft_ust -X -q -tA -F " " -v ON_ERROR_STOP=1'; }
+q() { docker exec -i vft-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d vft_ust -X -q -tA -F " " -v ON_ERROR_STOP=1'; }
 
 # post TOKEN PATH JSON: POST as that session; prints the body, fails on a non-2xx.
 post() {
@@ -62,8 +62,12 @@ SQL
 
 # Tokens for the story personas' users (SKILL.md, Sign in). Each call mints a new session.
 tok_leader() { "$UST_RF/session.sh" --db vft_ust --jurisdiction "ROCHESTER 17" Leader; }
-tok_admin() { "$UST_RF/session.sh" --db vft_ust --user ust-admin Admin; }
+tok_admin() { "$UST_RF/session.sh" --db vft_ust --user local-admin Admin; }
 ust_cleanup_sessions() { "$UST_RF/session.sh" --db vft_ust --cleanup 2>/dev/null; }
+
+# day N: the local date N days ago (YYYY-MM-DD). State scripts use it instead of fixed dates, so a story's "last night"
+# or "this month" stays true whenever it runs.
+day() { python3 -c 'import datetime,sys; print(datetime.date.today() - datetime.timedelta(days=int(sys.argv[1])))' "$1"; }
 
 # parse_run_id RUN_ID: sets STORY (US-NN), MODEL, VIEW (d|m). Run-ids: us<NN>-<model>-<d|m>[-<tag>],
 # e.g. us01-sonnet-m, us04-sonnet-d-assisted.

@@ -33,7 +33,7 @@ RUN_ID="${RUN_ID//>/}"
 review_init_run_dir "$RUN_ID"
 
 find \
-  apps/frontend/src apps/frontend/prisma apps/frontend/next.config.ts apps/frontend/package.json \
+  apps/frontend/src apps/frontend/prisma apps/frontend/next.config.ts apps/frontend/lowMemoryBuild.ts apps/frontend/package.json \
   apps/report-server/src apps/report-server/components apps/report-server/package.json \
   packages/shared-prisma/src packages/shared-prisma/package.json \
   packages/shared-validators/src packages/shared-validators/package.json \

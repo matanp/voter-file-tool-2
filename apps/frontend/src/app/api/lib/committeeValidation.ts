@@ -81,25 +81,44 @@ export const PENDING_MEMBERSHIP_STATUS = MembershipStatus.SUBMITTED;
 
 export type CommitteeMembershipClient = Pick<typeof prisma, "committeeMembership">;
 
-/** Counts ACTIVE memberships for a committee+term (SRS §7.1 capacity). */
+/**
+ * Counts ACTIVE memberships for a committee+term, leaving out the membership
+ * `excludingId` when given. An id that isn't ACTIVE there changes nothing.
+ */
 export async function countActiveMembers(
   committeeListId: number,
   termId: string,
   client: CommitteeMembershipClient = prisma,
+  excludingId: string | null = null,
 ): Promise<number> {
   return client.committeeMembership.count({
-    where: { committeeListId, termId, status: ACTIVE_MEMBERSHIP_STATUS },
+    where: {
+      committeeListId,
+      termId,
+      status: ACTIVE_MEMBERSHIP_STATUS,
+      ...(excludingId !== null ? { id: { not: excludingId } } : {}),
+    },
   });
 }
 
-/** True when activeCount >= maxSeatsPerLted for the committee+term. */
+/**
+ * The one capacity rule (SRS §7.1): true when the committee has no seat for
+ * one more member. `replacing` is the id of the membership the new member
+ * replaces, which doesn't count against them, or null for a plain add.
+ */
 export async function isCommitteeAtCapacity(
   committeeListId: number,
   termId: string,
   maxSeatsPerLted: number,
+  replacing: string | null,
   client: CommitteeMembershipClient = prisma,
 ): Promise<boolean> {
-  const activeCount = await countActiveMembers(committeeListId, termId, client);
+  const activeCount = await countActiveMembers(
+    committeeListId,
+    termId,
+    client,
+    replacing,
+  );
   return activeCount >= maxSeatsPerLted;
 }
 
@@ -145,7 +164,7 @@ export async function getUserJurisdictions(
 }
 
 /**
- * A Jurisdiction (CONTEXT.md): a city or town, optionally narrowed to one legislative district.
+ * A Jurisdiction (GLOSSARY.md): a city or town, optionally narrowed to one legislative district.
  * legDistrict null means the whole cityTown.
  */
 export type Jurisdiction = Pick<UserJurisdiction, "cityTown" | "legDistrict">;

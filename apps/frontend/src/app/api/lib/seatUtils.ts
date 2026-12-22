@@ -10,6 +10,7 @@ import {
 } from "@prisma/client";
 import prisma from "~/lib/prisma";
 import { getGovernanceConfig, ACTIVE_MEMBERSHIP_STATUS } from "./committeeValidation";
+import { writeMembershipLeavingSubmitted } from "./membershipExit";
 type SeatUtilsClient = Pick<
   typeof prisma,
   "seat" | "committeeMembership" | "committeeGovernanceConfig" | "committeeList"
@@ -120,21 +121,6 @@ function firstFreeSeat(
   throw new Error(
     `All ${maxSeats} seats are occupied for committee ${committeeListId} term ${termId}`,
   );
-}
-
-/**
- * Returns the smallest available seat number (1-based) for committee+term.
- * Throws if all seats are occupied (capacity check should run before activation).
- */
-export async function assignNextAvailableSeat(
-  committeeListId: number,
-  termId: string,
-  options?: SeatUtilsOptions,
-): Promise<number> {
-  const db = (options?.tx ?? prisma) as SeatUtilsClient;
-  const maxSeats = await resolveMaxSeats(db, options?.maxSeats);
-  const occupied = await findOccupiedSeats(db, committeeListId, termId);
-  return firstFreeSeat(occupied, maxSeats, committeeListId, termId);
 }
 
 /**
@@ -324,6 +310,26 @@ async function markSeatPetitioned(
   return count > 0;
 }
 
+/**
+ * Clears the petitioned mark an undone discrepancy accept set on its seat (the only
+ * place the mark is cleared). Leaves the seat alone once its petition outcome is
+ * recorded, even when that outcome named no winner. Returns whether it cleared it.
+ */
+export async function clearSeatPetitionedByUndoneAccept(
+  tx: Prisma.TransactionClient,
+  seat: { committeeListId: number; termId: string; seatNumber: number },
+): Promise<boolean> {
+  const { count } = await tx.seat.updateMany({
+    where: {
+      ...seat,
+      isPetitioned: true,
+      petitionOutcomeRecordedAt: null,
+    },
+    data: { isPetitioned: false },
+  });
+  return count > 0;
+}
+
 /** Fields the activation sets itself: status, the seat, and how the member got it. */
 type ActivationOwnedFields =
   | "status"
@@ -362,12 +368,18 @@ export type MembershipActivation = {
   seatPetitioned: boolean;
   /** True when a returning PETITIONED member was put back in their previous seat. */
   reusedPreviousSeat: boolean;
+  /**
+   * The outgoing member whose pending Exit Report was paired with `existing` as a
+   * replacement candidate, now unpaired (writeMembershipLeavingSubmitted). Null otherwise.
+   */
+  unpairedReport: CommitteeMembership | null;
 };
 
 /**
  * The one write that makes a membership ACTIVE in a seat. It chooses the seat
  * (chooseActivationSeat), writes the row ACTIVE with that seat and type (updating
- * `existing`, or creating a row), then flags the seat petitioned when the rule allows.
+ * `existing` through writeMembershipLeavingSubmitted, which unpairs a replacement
+ * candidate, or creating a row), then flags the seat petitioned when the rule allows.
  * Callers record the outcome in their MEMBER_ACTIVATED audit row via
  * seatActivationAuditMetadata. The caller checks capacity first; this throws when full.
  */
@@ -381,20 +393,23 @@ export async function activateMembershipInSeat(
     seatNumber: choice.seatNumber,
     membershipType: input.membershipType,
   };
-  const membership =
+  const { membership, unpairedReport } =
     input.existing !== null
-      ? await tx.committeeMembership.update({
-          where: { id: input.existing.id },
-          data: { ...input.data, ...owned },
+      ? await writeMembershipLeavingSubmitted(tx, input.existing, {
+          ...input.data,
+          ...owned,
         })
-      : await tx.committeeMembership.create({
-          data: {
-            ...input.data,
-            committeeListId: input.committeeListId,
-            termId: input.termId,
-            ...owned,
-          },
-        });
+      : {
+          membership: await tx.committeeMembership.create({
+            data: {
+              ...input.data,
+              committeeListId: input.committeeListId,
+              termId: input.termId,
+              ...owned,
+            },
+          }),
+          unpairedReport: null,
+        };
   const seatPetitioned = choice.mayFlag
     ? await markSeatPetitioned(tx, membership)
     : false;
@@ -403,6 +418,7 @@ export async function activateMembershipInSeat(
     seatNumber: choice.seatNumber,
     seatPetitioned,
     reusedPreviousSeat: choice.reusedPreviousSeat,
+    unpairedReport,
   };
 }
 

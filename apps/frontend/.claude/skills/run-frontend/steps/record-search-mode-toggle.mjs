@@ -25,6 +25,9 @@ export default async function (page, ctx) {
   await page.evaluate(() => window.scrollTo(0, 0));
   await snap('mode-simple-results');
 
+  // Phones fold the form away once there are results.
+  const edit = page.getByRole('button', { name: 'Edit search' });
+  if (await edit.isVisible()) await edit.click();
   await page.getByRole('button', { name: 'Advanced search →' }).click();
   await page.getByRole('button', { name: '← Simple search' }).waitFor();
   await snap('mode-advanced');

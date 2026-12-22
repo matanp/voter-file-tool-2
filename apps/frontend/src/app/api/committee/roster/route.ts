@@ -11,7 +11,6 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
-import type { Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import prisma from "~/lib/prisma";
 import {
@@ -21,49 +20,19 @@ import {
 import {
   ACTIVE_MEMBERSHIP_STATUS,
   getActiveTermId,
-  getGovernanceConfig,
-  getUserJurisdictions,
-  buildJurisdictionWhere,
 } from "~/app/api/lib/committeeValidation";
-import { pendingItemsWhere } from "~/app/api/lib/pendingExitReports";
+import { loadCommitteeGrid } from "~/app/api/lib/committeeGrid";
+import { canSeeMemberContact } from "~/app/api/lib/committeeRead";
+import { ROSTER_ORDER } from "~/app/api/lib/committeeRollups";
 import {
-  buildEdRollups,
   buildSeatRosterRows,
-  summarizeEdRollups,
   type RosterCommittee,
-  type RosterCommitteeCore,
 } from "./buildSeatRosterRows";
 import {
   rosterQuerySchema,
   type EdRollup,
-  type RosterFilters,
   type RosterResponse,
 } from "~/lib/validations/committee";
-
-/** Grid order; also the cursor order. The triple is unique within a term. */
-const ROSTER_ORDER: Prisma.CommitteeListOrderByWithRelationInput[] = [
-  { cityTown: "asc" },
-  { legDistrict: "asc" },
-  { electionDistrict: "asc" },
-];
-
-/** Distinct (cityTown, legDistrict) pairs → filter values, in grid order. */
-function toFilters(
-  pairs: Array<{ cityTown: string; legDistrict: number }>,
-): RosterFilters {
-  const towns: string[] = [];
-  const legDistricts: RosterFilters["legDistricts"] = [];
-  const seenPairs = new Set<string>();
-  for (const { cityTown, legDistrict } of pairs) {
-    if (!towns.includes(cityTown)) towns.push(cityTown);
-    const key = `${cityTown}\u0000${String(legDistrict)}`;
-    if (!seenPairs.has(key)) {
-      seenPairs.add(key);
-      legDistricts.push({ cityTown, legDistrict });
-    }
-  }
-  return { towns, legDistricts };
-}
 
 /**
  * Slices one page out of the ordered scope. `cursor` is the committeeListId of
@@ -112,96 +81,19 @@ async function getRoster(req: NextRequest, session: SessionWithUser) {
     const activeTermId = await getActiveTermId();
     const privilegeLevel =
       session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess;
-    const isAdmin =
-      privilegeLevel === PrivilegeLevel.Admin ||
-      privilegeLevel === PrivilegeLevel.Developer;
+    const includeContact = canSeeMemberContact(privilegeLevel);
 
-    // POLICY: Contact info (email/phone) is Admin-only in the roster.
-    // Leaders get names at jurisdiction scope (consistent with sign-in sheets)
-    // but NOT contact. To expose contact to Leaders, flip this single predicate
-    // — do not thread isAdmin elsewhere.
-    const includeContact = isAdmin;
+    const { where, rollups, maxSeatsPerLted, filters, summary } =
+      await loadCommitteeGrid({
+        userId: session.user.id,
+        privilegeLevel,
+        termId: activeTermId,
+        cityTown,
+        legDistrict,
+      });
+    const rollupOptions = { termId: activeTermId, maxSeatsPerLted };
 
-    const jurisdictions = await getUserJurisdictions(
-      session.user.id,
-      activeTermId,
-      privilegeLevel,
-    );
-
-    // Base scope = active term ∩ caller's authority (Admin: county-wide;
-    // Leader: their jurisdiction OR-filter). Empty jurisdictions -> { OR: [] }
-    // -> matches nothing (correct empty result). Filter values come from here.
-    const baseWhere: Prisma.CommitteeListWhereInput = {
-      termId: activeTermId,
-      ...(jurisdictions !== null ? buildJurisdictionWhere(jurisdictions) : {}),
-    };
-
-    // Requested scope = base scope AND the optional cityTown / legDistrict
-    // narrowing. Out-of-scope requests AND to no rows (empty roster), so no
-    // 403 is needed. Rollups and the summary come from here.
-    const where: Prisma.CommitteeListWhereInput = {
-      ...baseWhere,
-      ...(cityTown !== undefined ? { cityTown } : {}),
-      ...(legDistrict !== undefined ? { legDistrict } : {}),
-    };
-
-    // Whole requested scope, lean: no voter records. This is what makes the
-    // summary scope-wide rather than page-wide; cost is O(committees in scope)
-    // rows of ids/seat numbers, not O(rows rendered).
-    const [scopeCommittees, filterPairs, config] = await Promise.all([
-      prisma.committeeList.findMany({
-        where,
-        select: {
-          id: true,
-          cityTown: true,
-          legDistrict: true,
-          electionDistrict: true,
-          seats: {
-            select: { seatNumber: true, isPetitioned: true, weight: true },
-            orderBy: { seatNumber: "asc" },
-          },
-          memberships: {
-            where: { status: ACTIVE_MEMBERSHIP_STATUS, termId: activeTermId },
-            select: {
-              seatNumber: true,
-              membershipType: true,
-              voterRecordId: true,
-            },
-          },
-          _count: {
-            select: {
-              memberships: { where: pendingItemsWhere(activeTermId) },
-            },
-          },
-        },
-        orderBy: ROSTER_ORDER,
-      }),
-      prisma.committeeList.findMany({
-        where: baseWhere,
-        select: { cityTown: true, legDistrict: true },
-        distinct: ["cityTown", "legDistrict"],
-        orderBy: [{ cityTown: "asc" }, { legDistrict: "asc" }],
-      }),
-      getGovernanceConfig(),
-    ]);
-
-    const rollupOptions = {
-      termId: activeTermId,
-      maxSeatsPerLted: config.maxSeatsPerLted,
-    };
-
-    const scopeRollups = buildEdRollups(
-      scopeCommittees.map(
-        (c): RosterCommitteeCore => ({
-          ...c,
-          pendingCount: c._count.memberships,
-        }),
-      ),
-      rollupOptions,
-    );
-    const summary = summarizeEdRollups(scopeRollups);
-
-    const paged = paginateRollups(scopeRollups, cursor, limit);
+    const paged = paginateRollups(rollups, cursor, limit);
     if (paged === null) {
       return NextResponse.json(
         { error: "cursor is not in scope; restart from the first page" },
@@ -215,7 +107,7 @@ async function getRoster(req: NextRequest, session: SessionWithUser) {
         ...(cityTown !== undefined ? { cityTown } : {}),
         ...(legDistrict !== undefined ? { legDistrict } : {}),
       },
-      filters: toFilters(filterPairs),
+      filters,
       edRollups: page,
       summary,
       nextCursor,

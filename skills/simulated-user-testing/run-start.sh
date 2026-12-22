@@ -6,7 +6,8 @@
 #   --force   take the run lock even if another run holds it (only when you know that run is dead)
 # Reads from .scratch/user-story-testing/prep/<US-NN>/ (frozen per-story prep, SKILL.md):
 #   state.sh   optional: builds the story state after the reset; may print START_URL=<url> (US-13's invite)
-#   brief.txt  optional: the brief with {screen}, {start_url} and {tab_id} left as placeholders
+#   brief.txt  optional: the brief with {screen}, {start_url}, {tab_id} and {day N} (the date N days ago)
+#               left as placeholders
 # Writes .scratch/user-story-testing/data/.runs/<run-id>.env, which run-finish.sh reads, and holds the run lock
 # (data/.ust-run.lock) until run-finish.sh releases it.
 set -euo pipefail
@@ -17,7 +18,7 @@ while [[ $# -gt 0 ]]; do
   case $1 in
     --set) SET=${2:?--set needs a value}; shift 2 ;;
     --force) FORCE=1; shift ;;
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) ust_die "unknown option $1" ;;
     *) [[ -z $RUN ]] || ust_die "one run-id only"; RUN=$1; shift ;;
   esac
@@ -37,7 +38,7 @@ fi
 echo "$RUN set=$SET started=$(date -u +%FT%TZ) by-pid=$PPID" >"$UST_LOCK"
 trap 'rc=$?; [[ $rc == 0 ]] || { rm -f "$UST_LOCK"; echo "run-start.sh: failed; lock released" >&2; }' EXIT
 
-n=$(docker exec frontend-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -tAc "select count(*) from pg_stat_activity where datname = \$\$vft_ust\$\$ and application_name <> \$\$\$\$"' 2>/dev/null || echo "?")
+n=$(docker exec vft-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -tAc "select count(*) from pg_stat_activity where datname = \$\$vft_ust\$\$ and application_name <> \$\$\$\$"' 2>/dev/null || echo "?")
 [[ $n == 0 || $n == "?" ]] || echo "run-start.sh: note: $n non-server connection(s) to vft_ust (a psql somewhere?); the reset ends them" >&2
 
 "$UST_RF/reset-ust-db.sh" >&2
@@ -106,10 +107,11 @@ if (await session() !== null) {
 } else {
   document.cookie = \`authjs.session-token=\${TOK}; path=/; SameSite=Lax\`;
   const s = await session();
-  const r = s && s.privilegeLevel !== "ReadAccess" ? await fetch("/api/user/jurisdictions") : null;
-  const j = r && r.ok ? await r.json() : [];
+  // For a Leader: the (town, LD) pairs it can see in the active term.
+  const r = s && want.privilegeLevel === "Leader" ? await fetch("/api/committee/roster?includeRows=false&limit=1") : null;
+  const j = r && r.ok ? (await r.json()).filters.legDistricts : [];
   const got = { privilegeLevel: s?.privilegeLevel ?? null,
-    jurisdictions: j.map(x => \`\${x.cityTown} LD \${x.legDistrict ?? "*"}\`).sort() };
+    jurisdictions: j.map(x => \`\${x.cityTown} LD \${x.legDistrict}\`).sort() };
   out = { ok: got.privilegeLevel === want.privilegeLevel &&
       JSON.stringify(got.jurisdictions) === JSON.stringify(want.jurisdictions) &&
       innerWidth === wantWidth && location.host === "ust.localhost:3003",
@@ -123,7 +125,12 @@ EOF
 if [[ -f $PREP/brief.txt ]]; then
   echo
   echo "== Brief (fill {tab_id}; send exactly this as the persona's prompt)"
-  sed -e "s|{screen}|$SCREEN|g" -e "s|{start_url}|$START_URL|g" "$PREP/brief.txt"
+  sed -e "s|{screen}|$SCREEN|g" -e "s|{start_url}|${START_URL//&/\\&}|g" "$PREP/brief.txt" | python3 -c '
+import datetime, re, sys
+def d(m):
+    x = datetime.date.today() - datetime.timedelta(days=int(m.group(1)))
+    return f"{x:%B} {x.day}, {x.year}"
+print(re.sub(r"\{day (\d+)\}", d, sys.stdin.read()), end="")'
 else
   echo
   echo "== No $PREP/brief.txt: write the brief from SKILL.md §2 (and freeze it there for the next run)."

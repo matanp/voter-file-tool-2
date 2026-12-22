@@ -42,18 +42,20 @@ export function DiscrepanciesActionsMenu({
       if (payload?.accept !== undefined) {
         onAction(payload.accept);
         toast({
-          title: "Success",
+          title: payload.accept ? "Added to committee" : "Discrepancy dismissed",
           description: payload.accept
             ? `Added to committee ${data.committee.cityTown}, LD: ${data.committee.legDistrict}, ED: ${data.committee.electionDistrict}`
             : `Discrepancy removed, not added to committee`,
+          variant: "success",
         });
       }
     },
     onError: (error) => {
       console.error("Failed to handle action:", error);
       toast({
-        title: "Error",
-        description: `Error: ${error.message}`,
+        title: "Couldn't resolve the discrepancy",
+        description: error.message || "Please try again.",
+        variant: "destructive",
       });
     },
   });

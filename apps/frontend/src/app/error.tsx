@@ -4,13 +4,13 @@
 import * as Sentry from "@sentry/nextjs";
 import posthog from "posthog-js";
 import { useEffect } from "react";
-import { Button } from "~/components/ui/button";
+import { ErrorPanel } from "~/components/ui/ErrorPanel";
 
-export default function GlobalError({
+export default function RouteError({
   error,
   reset,
 }: {
-  error: Error;
+  error: Error & { digest?: string };
   reset: () => void;
 }) {
   useEffect(() => {
@@ -19,17 +19,5 @@ export default function GlobalError({
     console.error(error);
   }, [error]);
 
-  return (
-    <div role="alert">
-      <h2>Something went wrong!</h2>
-      <p>{error.message}</p>
-      <Button
-        onClick={() => {
-          reset();
-        }}
-      >
-        Try again
-      </Button>
-    </div>
-  );
+  return <ErrorPanel digest={error.digest} onRetry={reset} />;
 }

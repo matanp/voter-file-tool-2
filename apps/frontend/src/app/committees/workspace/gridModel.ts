@@ -98,6 +98,49 @@ export function legDistrictsForTown(
   return Array.from(lds).sort((a, b) => a - b);
 }
 
+/** The URL's town and LD, each ignored (null) when outside the caller's scope. */
+export function scopedUrlFilters(
+  url: { town: string | null; ld: number | null },
+  scope: RosterFilters,
+): { town: string | null; ld: number | null } {
+  const town =
+    url.town !== null && scope.towns.includes(url.town) ? url.town : null;
+  const ld =
+    url.ld !== null && legDistrictsForTown(scope, town).includes(url.ld)
+      ? url.ld
+      : null;
+  return { town, ld };
+}
+
+/**
+ * The town and LD a report started from the workspace begins on (reports go
+ * by LD, so an ED gives its LD): the committee the user chose, else the town
+ * and LD filters, else the committee the desktop view shows by default. Null
+ * when nothing narrows the list.
+ */
+export function reportScopeOnScreen({
+  selected,
+  chosen,
+  town,
+  ld,
+  visible,
+}: {
+  /** The committee in the detail pane. */
+  selected: EdRollup | null;
+  /** Whether the user picked it, rather than it being the first row. */
+  chosen: boolean;
+  town: string | null;
+  ld: number | null;
+  visible: EdRollup[];
+}): { cityTown: string; legDistrict: number | null } | null {
+  if (selected && (chosen || town === null)) {
+    return { cityTown: selected.cityTown, legDistrict: selected.legDistrict };
+  }
+  const cityTown =
+    town ?? (ld !== null ? (visible[0]?.cityTown ?? null) : null);
+  return cityTown === null ? null : { cityTown, legDistrict: ld };
+}
+
 /**
  * Corrections that bring URL state back inside what the caller can see, once
  * the whole grid has loaded: a town or LD outside the caller's scope is
@@ -111,16 +154,9 @@ export function reconcileUrlState(
   visible: EdRollup[],
 ): { committee?: null; town?: null; ld?: null } | null {
   const patch: { committee?: null; town?: null; ld?: null } = {};
-  const townValid = url.town === null || scope.towns.includes(url.town);
-  if (!townValid) {
-    patch.town = null;
-  }
-  if (
-    url.ld !== null &&
-    !legDistrictsForTown(scope, townValid ? url.town : null).includes(url.ld)
-  ) {
-    patch.ld = null;
-  }
+  const { town, ld } = scopedUrlFilters(url, scope);
+  if (town !== url.town) patch.town = null;
+  if (ld !== url.ld) patch.ld = null;
   if (
     url.committeeId !== null &&
     !visible.some((r) => r.committeeListId === url.committeeId)

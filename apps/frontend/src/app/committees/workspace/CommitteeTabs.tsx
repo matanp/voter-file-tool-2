@@ -2,19 +2,34 @@
 import React from "react";
 
 import { Button } from "~/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import {
+  Tabs,
+  TabsContent,
+  UnderlineTabsList,
+  UnderlineTabsTrigger,
+} from "~/components/ui/tabs";
 import type { CommitteeActionHandler } from "./committeeAction";
 import { COMMITTEE_TABS } from "./tabs/registry";
-import type { CommitteeDetailState } from "./useCommitteeDetail";
+import { StreamedDetail } from "./StreamedDetail";
+import type { CommitteeDetailState, PendingSeed } from "./useCommitteeDetail";
 import {
   WORKSPACE_TABS,
   isWorkspaceTab,
   type WorkspaceTab,
 } from "./workspaceUrlState";
 
+/**
+ * Tabs that format instants in the viewer's time zone. The server doesn't know
+ * it, so rendering them there could show the wrong day and fail hydration; they
+ * wait for the client.
+ */
+const VIEWER_TIME_ZONE_TABS: readonly WorkspaceTab[] = ["pending", "history"];
+
 export type CommitteeTabsProps = {
   committeeId: number;
   detail: CommitteeDetailState;
+  /** The detail still streaming in with the page, if any. */
+  pendingSeed?: PendingSeed;
   tab: WorkspaceTab;
   onTabChange: (tab: WorkspaceTab) => void;
   /** Sticky content above the tab strip: the context header and summary. */
@@ -38,6 +53,7 @@ export type CommitteeTabsProps = {
 export function CommitteeTabs({
   committeeId,
   detail,
+  pendingSeed = null,
   tab,
   onTabChange,
   header,
@@ -55,35 +71,35 @@ export function CommitteeTabs({
     >
       <div className="sticky top-0 z-10 border-b bg-white dark:bg-slate-950">
         {header}
-        <TabsList
-          aria-label="Committee sections"
-          className="flex h-auto w-full justify-start gap-0 overflow-x-auto rounded-none bg-transparent p-0 px-2"
-        >
+        <UnderlineTabsList aria-label="Committee sections">
           {WORKSPACE_TABS.map((t) => (
-            <TabsTrigger
-              key={t}
-              value={t}
-              className="shrink-0 rounded-none border-b-2 border-transparent px-3 py-2 data-[state=active]:border-slate-900 data-[state=active]:shadow-none dark:data-[state=active]:border-slate-100"
-            >
+            <UnderlineTabsTrigger key={t} value={t}>
               {COMMITTEE_TABS[t].label}
-            </TabsTrigger>
+            </UnderlineTabsTrigger>
           ))}
-        </TabsList>
+        </UnderlineTabsList>
       </div>
       {WORKSPACE_TABS.map((t) => {
         const { Component } = COMMITTEE_TABS[t];
         return (
           <TabsContent key={t} value={t} className="m-0 min-w-0">
-            {detail.status === "ready" ? (
-              <Component
-                committeeId={committeeId}
-                detail={detail.detail}
-                onRefresh={onRefresh}
-                onAction={onAction}
-              />
-            ) : (
-              <DetailStatus detail={detail} onRetry={onRetry} />
-            )}
+            <StreamedDetail
+              detail={detail}
+              pendingSeed={VIEWER_TIME_ZONE_TABS.includes(t) ? null : pendingSeed}
+            >
+              {(loaded) =>
+                loaded.status === "ready" ? (
+                  <Component
+                    committeeId={committeeId}
+                    detail={loaded.detail}
+                    onRefresh={onRefresh}
+                    onAction={onAction}
+                  />
+                ) : (
+                  <DetailStatus detail={loaded} onRetry={onRetry} />
+                )
+              }
+            </StreamedDetail>
           </TabsContent>
         );
       })}

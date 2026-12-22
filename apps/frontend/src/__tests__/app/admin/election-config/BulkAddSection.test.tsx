@@ -139,8 +139,9 @@ describe("bulk add preview", () => {
 
     await waitFor(() => {
       expect(toastMock).toHaveBeenCalledWith({
-        title: "Success",
+        title: "Election dates added",
         description: "Added 1 election date · 1 skipped",
+        variant: "success",
       });
     });
   });

@@ -2,6 +2,7 @@ import type { ZodTypeAny } from "zod";
 import {
   MEMBER_EMAIL_MESSAGE,
   MEMBER_PHONE_MESSAGE,
+  committeeDataSchema,
   isValidMemberPhone,
   memberContactErrors,
   removeCommitteeDataSchema,
@@ -369,5 +370,21 @@ describe("member contact (SRS 2.1a)", () => {
       email: MEMBER_EMAIL_MESSAGE,
       phone: MEMBER_PHONE_MESSAGE,
     });
+  });
+});
+
+describe("committeeDataSchema meetingRecordId", () => {
+  it("accepts a trimmed meeting ID and leaves it out when not sent", () => {
+    expect(
+      committeeDataSchema.parse({ ...target, meetingRecordId: " meeting-1 " })
+        .meetingRecordId,
+    ).toBe("meeting-1");
+    expect(committeeDataSchema.parse(target).meetingRecordId).toBeUndefined();
+  });
+
+  it("rejects a blank meeting ID", () => {
+    expect(
+      committeeDataSchema.safeParse({ ...target, meetingRecordId: "  " }).success,
+    ).toBe(false);
   });
 });

@@ -13,7 +13,6 @@ This directory contains comprehensive unit tests for the voter file tool API end
 ```
 src/__tests__/
 ├── api/                    # API endpoint tests
-│   ├── fetchCommitteeList.test.ts
 │   └── committee/
 │       ├── add.test.ts
 │       ├── remove.test.ts
@@ -169,7 +168,7 @@ pnpm test:watch
 pnpm test:coverage
 
 # Run specific test file
-pnpm test fetchCommitteeList.test.ts
+pnpm test committee/add.test.ts
 ````
 
 ## Coverage Goals
@@ -268,29 +267,19 @@ The `createAuthTestSuite()` function automatically generates the following test 
 
 ## Committee API Endpoints Tested
 
-### 1. GET /api/fetchCommitteeList
-
-- **Purpose**: Retrieve committee members for a specific district
-- **Authentication**: Admin privileges required
-- **Test Coverage**:
-  - Valid requests with proper parameters
-  - Missing/invalid parameters
-  - Committee not found scenarios
-  - Database errors
-  - Authentication failures
-
-### 2. POST /api/committee/add
+### 1. POST /api/committee/add
 
 - **Purpose**: Add a member to a committee
 - **Authentication**: Admin privileges required
 - **Test Coverage**:
   - Successful member addition
+  - Optional appointing meeting (`meetingRecordId`): saved and audited; rejected when unknown or with PETITIONED
   - Creating new committees
   - Validation errors
   - Authentication failures
   - Database errors
 
-### 3. POST /api/committee/remove
+### 2. POST /api/committee/remove
 
 - **Purpose**: Remove a member from a committee
 - **Authentication**: Admin privileges required
@@ -301,7 +290,7 @@ The `createAuthTestSuite()` function automatically generates the following test 
   - Authentication failures
   - Database errors
 
-### 4. POST /api/committee/requestAdd
+### 3. POST /api/committee/requestAdd
 
 - **Purpose**: Create a request to add/remove committee members
 - **Authentication**: Request access privileges required

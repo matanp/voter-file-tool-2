@@ -5,19 +5,18 @@ import { hasPrivilegeFor } from "~/lib/utils";
 import {
   type CommitteeList,
   MembershipStatus,
+  type Prisma,
   PrivilegeLevel,
   type VoterRecord,
 } from "@prisma/client";
-import { auth } from "~/auth";
+import { getServerSession } from "~/lib/serverSession";
 import Link from "next/link";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "~/components/ui/accordion";
 import { Button } from "~/components/ui/button";
-import { RequestCard } from "./RequestCard";
+import { PageContainer } from "~/components/layout/PageContainer";
+import { PageAccessDenied } from "~/components/ui/PageAccessDenied";
+import { StatusPanel } from "~/components/ui/status-panel";
+import { CalendarX, Inbox } from "lucide-react";
+import { RequestRow } from "./RequestRow";
 import { ExitReportList } from "./ExitReportList";
 import { REQUESTS_HEADING_ID } from "./requestsHeading";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
@@ -27,15 +26,32 @@ import {
   toPendingExitReport,
 } from "~/app/api/lib/pendingExitReports";
 import type { PendingExitReport } from "~/lib/validations/committee";
+import { personName, VOTER_NAME_SELECT } from "~/lib/personName";
 
 export const dynamic = "force-dynamic";
 
+// Only the name: the row is a Client Component, so the full voter record
+// (DOB, address, phone) would be sent to the browser.
+const REQUEST_VOTER_SELECT = {
+  firstName: true,
+  lastName: true,
+} as const satisfies Prisma.VoterRecordSelect;
+type RequestVoterFields = Pick<VoterRecord, keyof typeof REQUEST_VOTER_SELECT>;
+
+// Passed to a Client Component, so it carries no CommitteeList (its
+// `ltedWeight` is a Decimal, which cannot cross the boundary); the group has it.
 export type MembershipRequestWithDetails = {
   id: string;
   committeeListId: number;
-  committeeList: CommitteeList;
-  voterRecord: VoterRecord;
+  voterRecord: RequestVoterFields;
   submissionMetadata: unknown;
+  seatNumber: number | null;
+  submittedAt: Date;
+  /**
+   * A replacement's outgoing member: the ACTIVE row whose Exit Report is
+   * paired with this Submission (ticket 09). Null for a plain add.
+   */
+  replaces: { voterRecordId: string; name: string } | null;
 };
 
 const getCommitteeName = (committeeList: CommitteeList) => {
@@ -56,20 +72,43 @@ const countLabel = (n: number, singular: string, plural: string) =>
   `${n} ${n === 1 ? singular : plural}`;
 
 const CommitteeRequests: React.FC = async () => {
-  const permissions = await auth();
+  const permissions = await getServerSession();
 
   if (
     !permissions?.user?.privilegeLevel ||
     !hasPrivilegeFor(permissions?.user?.privilegeLevel, PrivilegeLevel.Admin)
   ) {
-    return <div>You do not have permission to view this page</div>;
+    return (
+      <PageAccessDenied
+        action={
+          <Button variant="outline" asChild>
+            <Link href="/committees">Back to committees</Link>
+          </Button>
+        }
+      >
+        Pending committee requests are reviewed by Admins.
+      </PageAccessDenied>
+    );
   }
 
   let activeTermId: string;
   try {
     activeTermId = await getActiveTermId();
   } catch {
-    return <div>No active term found. Please set an active term in admin settings.</div>;
+    return (
+      <StatusPanel
+        icon={CalendarX}
+        tone="warning"
+        title="No active term"
+        action={
+          <Button variant="outline" asChild>
+            <Link href="/admin/terms">Go to terms</Link>
+          </Button>
+        }
+      >
+        Committee requests belong to a term. Set the active term first.
+      </StatusPanel>
+    );
   }
 
   // SRS 1.2 — Query SUBMITTED CommitteeMemberships instead of CommitteeRequests.
@@ -79,7 +118,12 @@ const CommitteeRequests: React.FC = async () => {
       where: { status: MembershipStatus.SUBMITTED, termId: activeTermId },
       include: {
         committeeList: true,
-        voterRecord: true,
+        voterRecord: { select: REQUEST_VOTER_SELECT },
+        replacedMember: {
+          select: {
+            voterRecord: { select: VOTER_NAME_SELECT },
+          },
+        },
       },
     }),
     prisma.committeeMembership.findMany({
@@ -104,9 +148,19 @@ const CommitteeRequests: React.FC = async () => {
     groupFor(m.committeeList).submissions.push({
       id: m.id,
       committeeListId: m.committeeListId,
-      committeeList: m.committeeList,
       voterRecord: m.voterRecord,
       submissionMetadata: m.submissionMetadata,
+      seatNumber: m.seatNumber,
+      submittedAt: m.submittedAt,
+      replaces: m.replacedMember
+        ? {
+            voterRecordId: m.replacedMember.voterRecord.VRCNUM,
+            name: personName(
+              m.replacedMember.voterRecord,
+              m.replacedMember.voterRecord.VRCNUM,
+            ),
+          }
+        : null,
     });
   }
 
@@ -121,79 +175,92 @@ const CommitteeRequests: React.FC = async () => {
   const committeeListIds = [...groups.keys()].sort(
     (a, b) => Number(a) - Number(b),
   );
-  const firstCommitteeListId = committeeListIds[0];
-  const defaultOpenItems =
-    firstCommitteeListId && committeeListIds.length === 1
-      ? [firstCommitteeListId]
-      : [];
+  const submissionCount = pendingMemberships.length;
+  const exitCount = [...groups.values()].reduce(
+    (n, g) => n + g.exitReports.length,
+    0,
+  );
 
-  // The heading stays at the same spot in both branches so React keeps the
-  // element across router.refresh(): Exit Report decisions focus it.
+  // The heading must stay mounted across router.refresh() (including when the
+  // list empties) so React keeps the element: Exit Report decisions focus it.
   const heading = (
     <h1 id={REQUESTS_HEADING_ID} tabIndex={-1} className="text-lg font-semibold outline-none">
       Pending requests
     </h1>
   );
 
-  if (committeeListIds.length === 0) {
-    return (
-      <div className="w-96 m-4 space-y-4">
-        {heading}
-        <p>No pending committee requests found</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="w-96 m-4 space-y-4">
-      {heading}
-      <p className="text-sm text-muted-foreground">
-        Review and reject individually below. Confirmations are processed via a
-        meeting record.
-      </p>
-      <Button variant="outline" asChild>
-        <Link href="/admin/meetings">Process in bulk via Meetings</Link>
-      </Button>
-      <Accordion type="multiple" defaultValue={defaultOpenItems}>
-        {committeeListIds.map((committeeListId) => {
-          const group = groups.get(committeeListId);
-          if (!group) return null;
-          const { committeeList, submissions, exitReports } = group;
-          const counts = [
-            submissions.length > 0 &&
-              countLabel(submissions.length, "submission", "submissions"),
-            exitReports.length > 0 &&
-              countLabel(exitReports.length, "reported exit", "reported exits"),
-          ]
-            .filter(Boolean)
-            .join(" · ");
-
-          return (
-            <AccordionItem key={committeeListId} value={committeeListId}>
-              <AccordionTrigger>
-                <span className="flex flex-wrap items-baseline gap-x-2 text-left">
-                  <span>{getCommitteeName(committeeList)}</span>
-                  <span className="text-sm font-normal text-muted-foreground">
-                    {counts}
-                  </span>
-                </span>
-              </AccordionTrigger>
-              <AccordionContent>
-                {submissions.map((request) => (
-                  <RequestCard request={request} key={request.id} />
-                ))}
-                {exitReports.length > 0 && (
-                  <section className="my-2 space-y-2">
-                    <h3 className="font-semibold">Reported exits</h3>
-                    <ExitReportList reports={exitReports} />
-                  </section>
-                )}
-              </AccordionContent>
-            </AccordionItem>
-          );
-        })}
-      </Accordion>
-    </div>
+    <PageContainer>
+      <div className="mx-auto w-full max-w-2xl space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            {heading}
+            {committeeListIds.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                {[
+                  countLabel(committeeListIds.length, "committee", "committees"),
+                  countLabel(submissionCount, "submission", "submissions"),
+                  countLabel(exitCount, "reported exit", "reported exits"),
+                ].join(" · ")}
+              </p>
+            )}
+          </div>
+          {committeeListIds.length > 0 && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/admin/meetings">Process in bulk via Meetings</Link>
+            </Button>
+          )}
+        </div>
+        {committeeListIds.length === 0 ? (
+          <StatusPanel
+            size="section"
+            icon={Inbox}
+            title="No pending requests"
+            className="rounded-md border"
+          >
+            New submissions and reported exits from Leaders show up here.
+          </StatusPanel>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Review and reject individually below. Confirmations are processed
+              via a meeting record.
+            </p>
+            {committeeListIds.map((committeeListId) => {
+              const group = groups.get(committeeListId);
+              if (!group) return null;
+              const { committeeList, submissions, exitReports } = group;
+              const headingId = `committee-${committeeListId}-heading`;
+              return (
+                <section key={committeeListId} aria-labelledby={headingId}>
+                  <h2
+                    id={headingId}
+                    className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 px-1 text-sm font-medium"
+                  >
+                    <span>{getCommitteeName(committeeList)}</span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {submissions.length + exitReports.length} pending
+                    </span>
+                  </h2>
+                  <div className="divide-y rounded-md border bg-white text-sm">
+                    {submissions.length > 0 && (
+                      <ul className="divide-y" aria-label="Submissions">
+                        {submissions.map((request) => (
+                          <RequestRow request={request} key={request.id} />
+                        ))}
+                      </ul>
+                    )}
+                    {exitReports.length > 0 && (
+                      <ExitReportList reports={exitReports} />
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+          </>
+        )}
+      </div>
+    </PageContainer>
   );
 };
 

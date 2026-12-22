@@ -13,6 +13,9 @@
  *   controls.
  * - Exit Reports: an Admin confirms one exactly as reported, or rejects it,
  *   inline. Neither needs a meeting.
+ * - A replacement (ticket 09) is one item under submissions: the candidate,
+ *   with the outgoing member's paired report nested in it. That report isn't
+ *   listed again under Reported exits.
  *
  * After a decision, `onRefresh` refetches the detail and (wired in
  * `CommitteeWorkspace`) the grid row, keeping selection, tab and filters.
@@ -33,7 +36,7 @@ import {
   personName,
   type PendingDecision,
 } from "./pending/PendingSubmissionItem";
-import { useMeetingOptions } from "./pending/useMeetingOptions";
+import { useMeetingOptions } from "../meetings/useMeetingOptions";
 import type { CommitteeTabProps } from "./types";
 
 export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
@@ -69,24 +72,32 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
     [onRefresh],
   );
 
-  const { pending, pendingExitReports } = detail;
+  const { pending } = detail;
+  const pairedReportIds = new Set(
+    pending.flatMap((s) =>
+      s.replacementExitReport ? [s.replacementExitReport.membershipId] : [],
+    ),
+  );
+  const pendingExitReports = detail.pendingExitReports.filter(
+    (r) => !pairedReportIds.has(r.membershipId),
+  );
 
   return (
     <div className="space-y-3 p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-semibold">Pending</h3>
         {canDecide && (
-          <Link href="/committees/requests" className="text-blue-600 underline hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300">
+          <Link href="/committees/requests" className="text-blue-600 underline hover:text-blue-800">
             Review all pending requests
           </Link>
         )}
       </div>
       {!canDecide && pending.length > 0 && (
-        <p className="text-slate-600 dark:text-slate-400">
+        <p className="text-slate-600">
           Submissions awaiting Admin review. An Admin accepts or rejects them.
         </p>
       )}
-      <p role="status" className="font-medium text-green-700 empty:hidden dark:text-green-400">
+      <p role="status" className="font-medium text-green-700 empty:hidden">
         {announcement}
       </p>
       {pending.length === 0 ? (
@@ -99,8 +110,9 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
               submission={submission}
               canDecide={canDecide}
               meetings={meetings}
-              onLoadMeetings={meetings.load}
               onDecided={onDecided}
+              onExitReportDecided={onExitReportDecided}
+              focusAfterExitDecision={focusExitsHeading}
             />
           ))}
         </ul>
@@ -110,7 +122,7 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
         Reported exits
       </h4>
       {!canDecide && pendingExitReports.length > 0 && (
-        <p className="text-slate-600 dark:text-slate-400">
+        <p className="text-slate-600">
           Resignations and removals reported by Leaders. The member stays on the
           committee until an Admin confirms.
         </p>

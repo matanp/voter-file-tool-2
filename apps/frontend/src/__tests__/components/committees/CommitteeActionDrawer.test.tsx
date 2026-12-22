@@ -214,6 +214,11 @@ const callsTo = (fetchMock: FetchMock, pathname: string) =>
     ([input]) =>
       new URL(String(input), "http://localhost").pathname === pathname,
   );
+/** The query of each eligibility preflight sent. */
+const preflightParams = (fetchMock: FetchMock) =>
+  callsTo(fetchMock, "/api/committee/eligibility").map(([input]) =>
+    Object.fromEntries(new URL(String(input), "http://localhost").searchParams),
+  );
 const bodyOf = (call: Parameters<FetchMockImpl> | undefined) =>
   JSON.parse(String(call?.[1]?.body)) as Record<string, unknown>;
 
@@ -307,7 +312,7 @@ describe("CommitteeActionDrawer: find candidate", () => {
       bodyOf(callsTo(fetchMock, "/api/fetchFilteredData")[0]).searchQuery,
     ).toEqual([
       { field: "stateAssmblyDistrict", values: ["134"] },
-      { field: "lastName", values: ["DOE"] }, // normalized, as in the legacy search
+      { field: "lastName", values: ["DOE"] }, // normalized
     ]);
     expect(drawer()).toHaveTextContent(
       "Voters living in this committee's assembly district.",
@@ -710,8 +715,9 @@ describe("CommitteeActionDrawer: Admin add", () => {
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member added",
       description: "Committee member added successfully",
+      variant: "success",
     });
     expect(bodyOf(callsTo(fetchMock, "/api/committee/add")[0])).toEqual({
       cityTown: "GREECE",
@@ -776,6 +782,227 @@ describe("CommitteeActionDrawer: Admin add", () => {
       "error",
       "success",
     ]);
+  });
+});
+
+describe("CommitteeActionDrawer: Admin add, meeting (ticket 07)", () => {
+  const MEETING_LIST = {
+    meetings: [
+      {
+        id: "meet-1",
+        meetingDate: "2026-05-01T00:00:00.000Z",
+        meetingType: "EXECUTIVE_COMMITTEE",
+        notes: null,
+      },
+    ],
+  };
+  const CREATED = {
+    meeting: {
+      id: "meet-new",
+      meetingDate: "2026-06-03T00:00:00.000Z",
+      meetingType: "EXECUTIVE_COMMITTEE",
+      notes: null,
+    },
+  };
+  const meetingPicker = () =>
+    within(drawer()).getByRole("combobox", { name: "Meeting (optional)" });
+  const queryMeetingPicker = () =>
+    within(drawer()).queryByRole("combobox", { name: "Meeting (optional)" });
+  const meetingCalls = (fetchMock: FetchMock, method: "GET" | "POST") =>
+    callsTo(fetchMock, "/api/admin/meetings").filter(
+      ([, init]) => (init?.method ?? "GET") === method,
+    );
+
+  async function toDetailsStep() {
+    await searchAndSelect();
+    await within(drawer()).findByText("Eligibility Snapshot");
+    await userEvent.click(continueButton());
+  }
+
+  it("offers an optional meeting only for Appointed, loaded when it first shows", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/admin/meetings": [{ body: MEETING_LIST }],
+      "/api/committee/add": [{ body: { success: true, message: "ok" } }],
+    });
+    const { onComplete } = renderDrawer();
+    await searchAndSelect();
+    await within(drawer()).findByText("Eligibility Snapshot");
+    expect(meetingCalls(fetchMock, "GET")).toHaveLength(0);
+    await userEvent.click(continueButton());
+
+    await waitFor(() => expect(meetingPicker()).toBeEnabled());
+    expect(meetingCalls(fetchMock, "GET")).toHaveLength(1);
+    expect(meetingPicker()).toHaveValue("");
+    expect(
+      within(meetingPicker())
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["No meeting", "May 1, 2026 · Executive committee", "New meeting…"]);
+    expect(meetingPicker()).toHaveAccessibleDescription(/Leave it as No meeting for a data fix/);
+
+    await userEvent.selectOptions(meetingPicker(), "meet-1");
+    await userEvent.click(within(drawer()).getByRole("radio", { name: "Petitioned" }));
+    expect(queryMeetingPicker()).not.toBeInTheDocument();
+
+    await userEvent.click(continueButton());
+    const summary = within(drawer()).getByRole("list", { name: "Summary" });
+    expect(summary).toHaveTextContent("Petitioned");
+    expect(summary).not.toHaveTextContent("Meeting");
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Add member" }));
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+    const body = bodyOf(callsTo(fetchMock, "/api/committee/add")[0]);
+    expect(body.membershipType).toBe("PETITIONED");
+    expect(body).not.toHaveProperty("meetingRecordId");
+  });
+
+  it("is not offered on a Leader's submission", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+    });
+    renderDrawer({ role: PrivilegeLevel.Leader });
+    await toDetailsStep();
+    expect(queryMeetingPicker()).not.toBeInTheDocument();
+    expect(meetingCalls(fetchMock, "GET")).toHaveLength(0);
+  });
+
+  it("creates a meeting inline, selects it, and adds the member at it", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      // The list, then the create.
+      "/api/admin/meetings": [{ body: MEETING_LIST }, { body: CREATED, status: 201 }],
+      "/api/committee/add": [{ body: { success: true, message: "ok" } }],
+    });
+    const { onComplete } = renderDrawer();
+    await toDetailsStep();
+    await waitFor(() => expect(meetingPicker()).toBeEnabled());
+
+    await userEvent.selectOptions(meetingPicker(), "New meeting…");
+    const step = within(drawer()).getByRole("group", { name: "New meeting" });
+    expect(within(step).getByLabelText("Meeting date")).toHaveFocus();
+    expect(within(step).getByRole("radio", { name: "Executive committee" })).toBeChecked();
+    expect(meetingPicker()).toHaveDisplayValue("New meeting…");
+    // Continuing now would drop the half-made meeting; the step says why.
+    expect(continueButton()).toBeDisabled();
+    expect(continueButton()).toHaveAccessibleDescription(
+      "Create the meeting or cancel it to continue.",
+    );
+
+    await userEvent.type(within(step).getByLabelText("Meeting date"), "2026-06-03");
+    await userEvent.click(within(step).getByRole("button", { name: "Create meeting" }));
+
+    await waitFor(() => expect(meetingPicker()).toHaveValue("meet-new"));
+    expect(meetingPicker()).toHaveFocus();
+    expect(within(drawer()).queryByRole("group", { name: "New meeting" })).not.toBeInTheDocument();
+    expect(drawer()).not.toHaveTextContent("Create the meeting or cancel it to continue.");
+    expect(continueButton()).toBeEnabled();
+    expect(bodyOf(meetingCalls(fetchMock, "POST")[0])).toEqual({
+      meetingDate: "2026-06-03",
+      meetingType: "EXECUTIVE_COMMITTEE",
+    });
+    expect(
+      within(meetingPicker())
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "No meeting",
+      "Jun 3, 2026 · Executive committee",
+      "May 1, 2026 · Executive committee",
+      "New meeting…",
+    ]);
+
+    await userEvent.click(continueButton());
+    expect(within(drawer()).getByRole("list", { name: "Summary" })).toHaveTextContent(
+      "MeetingJun 3, 2026 · Executive committee",
+    );
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Add member" }));
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+    expect(bodyOf(callsTo(fetchMock, "/api/committee/add")[0])).toEqual({
+      cityTown: "GREECE",
+      legDistrict: 1,
+      electionDistrict: 5,
+      memberId: "V-JANE",
+      membershipType: "APPOINTED",
+      meetingRecordId: "meet-new",
+    });
+  });
+
+  it("leaves the create step when No meeting is picked instead", async () => {
+    serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/admin/meetings": [{ body: MEETING_LIST }],
+    });
+    renderDrawer();
+    await toDetailsStep();
+    await waitFor(() => expect(meetingPicker()).toBeEnabled());
+    await userEvent.selectOptions(meetingPicker(), "New meeting…");
+    expect(continueButton()).toBeDisabled();
+
+    await userEvent.selectOptions(meetingPicker(), "No meeting");
+    expect(within(drawer()).queryByRole("group", { name: "New meeting" })).not.toBeInTheDocument();
+    expect(meetingPicker()).toHaveValue("");
+    expect(continueButton()).toBeEnabled();
+  });
+
+  it("sends no meeting when Appointed is left at No meeting", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/admin/meetings": [{ body: MEETING_LIST }],
+      "/api/committee/add": [{ body: { success: true, message: "ok" } }],
+    });
+    const { onComplete } = renderDrawer();
+    await toDetailsStep();
+    await waitFor(() => expect(meetingPicker()).toBeEnabled());
+    await userEvent.click(continueButton());
+    expect(within(drawer()).getByRole("list", { name: "Summary" })).not.toHaveTextContent(
+      "Meeting",
+    );
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Add member" }));
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+    expect(bodyOf(callsTo(fetchMock, "/api/committee/add")[0])).not.toHaveProperty(
+      "meetingRecordId",
+    );
+  });
+
+  it("returns to step 3 beside the picker on a meetingRecordId field error", async () => {
+    const message = "This meeting record no longer exists.";
+    const errorBody = {
+      success: false,
+      error: "Invalid meetingRecordId",
+      fieldErrors: { meetingRecordId: [message] },
+    };
+    serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/admin/meetings": [{ body: MEETING_LIST }],
+      "/api/committee/add": [
+        {
+          body: errorBody,
+          status: 422,
+        },
+      ],
+    });
+    renderDrawer();
+    await toDetailsStep();
+    await waitFor(() => expect(meetingPicker()).toBeEnabled());
+    await userEvent.selectOptions(meetingPicker(), "meet-1");
+    await userEvent.click(continueButton());
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Add member" }));
+
+    await waitFor(() =>
+      expect(meetingPicker()).toHaveAttribute("aria-invalid", "true"),
+    );
+    expect(meetingPicker()).toHaveAccessibleDescription(expect.stringContaining(message));
+    await waitFor(() => expect(meetingPicker()).toHaveFocus());
+    expect(meetingPicker()).toHaveValue("meet-1");
   });
 });
 
@@ -985,6 +1212,8 @@ describe("CommitteeActionDrawer: submission roles", () => {
 
     await searchAndSelect();
     await within(drawer()).findByText("Eligibility Snapshot");
+    expect(preflightParams(fetchMock)[0]).not.toHaveProperty("removeMemberId");
+    expect(drawer()).not.toHaveTextContent("A replacement doesn't change this count");
     await userEvent.click(continueButton());
     expect(
       within(drawer()).queryByRole("radio", { name: "Appointed" }),
@@ -1012,8 +1241,9 @@ describe("CommitteeActionDrawer: submission roles", () => {
       requestNotes: "Active volunteer",
     });
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Candidate submitted",
       description: "Submitted your request for approval",
+      variant: "success",
     });
     // A Submission is not a member yet.
     expect(captured("committee_member_added")).toEqual([]);
@@ -1030,6 +1260,9 @@ describe("CommitteeActionDrawer: submission roles", () => {
     const fetchMock = serve({
       "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
       "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/committee/exit-instructions": [
+        { body: { text: "Send the letter to stephen@example.org." } },
+      ],
       "/api/committee/requestAdd": [{ body: { success: true, message: "ok" } }],
     });
     const { onComplete } = renderDrawer({
@@ -1052,13 +1285,41 @@ describe("CommitteeActionDrawer: submission roles", () => {
 
     await searchAndSelect();
     await within(drawer()).findByText("Eligibility Snapshot");
+    // The preflight is told who is leaving, so a full committee passes.
+    expect(preflightParams(fetchMock)).toEqual([
+      { voterRecordId: "V-JANE", committeeListId: "7", removeMemberId: "V-SEATED" },
+    ]);
+    expect(drawer()).toHaveTextContent("A replacement doesn't change this count");
     await userEvent.click(continueButton());
     await userEvent.click(continueButton());
+
+    // Step 4 of 5: why the outgoing member is leaving (ticket 09).
     expect(
-      within(drawer()).getByRole("list", { name: "Summary" }),
-    ).toHaveTextContent("Sam Seated (V-SEATED), seat 1");
+      within(drawer()).getByRole("heading", { name: /Why they're leaving/ }),
+    ).toBeInTheDocument();
+    expect(continueButton()).toBeDisabled();
+    await userEvent.click(within(drawer()).getByLabelText("Should be removed"));
+    await chooseSelectOption(
+      within(drawer()).getByLabelText(/^Reason/),
+      "Deceased",
+    );
+    await userEvent.click(continueButton());
+
+    const summary = within(drawer()).getByRole("list", { name: "Summary" });
+    expect(summary).toHaveTextContent("Sam Seated (V-SEATED), seat 1");
+    expect(summary).toHaveTextContent("Should be removed");
     await userEvent.click(
       within(drawer()).getByRole("button", { name: "Submit candidate" }),
+    );
+
+    // The same instructions as a standalone report, before anything is sent.
+    const dialog = await screen.findByRole("alertdialog");
+    await within(dialog).findByRole("link", { name: "stephen@example.org" });
+    expect(callsTo(fetchMock, "/api/committee/requestAdd")).toHaveLength(0);
+    await userEvent.click(
+      within(dialog).getByRole("button", {
+        name: "I understand, submit replacement",
+      }),
     );
 
     await waitFor(() => expect(onComplete).toHaveBeenCalled());
@@ -1067,10 +1328,222 @@ describe("CommitteeActionDrawer: submission roles", () => {
     ).toMatchObject({
       addMemberId: "V-JANE",
       removeMemberId: "V-SEATED",
+      exitReport: { kind: "REMOVAL", removalReason: "DECEASED" },
     });
     expect(captured("submission_created")).toEqual([
       expect.objectContaining({ replacement: true, outcome: "success" }),
     ]);
+  });
+
+  it("pairs a replacement with the member's pending report instead of filing another", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/committee/exit-instructions": [{ body: { text: null } }],
+      "/api/committee/requestAdd": [{ body: { success: true, message: "ok" } }],
+    });
+    const { onComplete } = renderDrawer({
+      role: PrivilegeLevel.Leader,
+      action: { kind: "replace-member", committee: REF, memberId: "V-SEATED" },
+      committeeDetail: {
+        ...detail(),
+        pendingExitReports: [
+          {
+            membershipId: "m-seated",
+            voterRecordId: "V-SEATED",
+            firstName: "Sam",
+            lastName: "Seated",
+            seatNumber: 1,
+            kind: "RESIGNATION",
+            reportedAt: "2026-10-30T15:04:05.678Z",
+            isOwnReport: true,
+            complete: true,
+            replacement: null,
+            letter: null,
+          },
+        ],
+      },
+    });
+
+    await searchAndSelect();
+    await within(drawer()).findByText("Eligibility Snapshot");
+    await userEvent.click(continueButton());
+    await userEvent.click(continueButton());
+
+    expect(drawer()).toHaveTextContent(/You already reported the resignation of Sam Seated/);
+    // Kept as reported by default: nothing to fill in.
+    expect(within(drawer()).queryByLabelText("Should be removed")).not.toBeInTheDocument();
+    await userEvent.click(continueButton());
+    expect(
+      within(drawer()).getByRole("list", { name: "Summary" }),
+    ).toHaveTextContent("Resigned (as already reported)");
+    await userEvent.click(
+      within(drawer()).getByRole("button", { name: "Submit candidate" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      await within(dialog).findByRole("button", {
+        name: "I understand, submit replacement",
+      }),
+    );
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalled());
+    const body = bodyOf(callsTo(fetchMock, "/api/committee/requestAdd")[0]);
+    expect(body).toMatchObject({
+      removeMemberId: "V-SEATED",
+      existingExitReportedAt: "2026-10-30T15:04:05.678Z",
+    });
+    expect(body).not.toHaveProperty("exitReport");
+  });
+
+  it("says a pending report's letter stays when the Leader updates it", async () => {
+    serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/committee/exit-instructions": [{ body: { text: null } }],
+    });
+    renderDrawer({
+      role: PrivilegeLevel.Leader,
+      action: { kind: "replace-member", committee: REF, memberId: "V-SEATED" },
+      committeeDetail: {
+        ...detail(),
+        pendingExitReports: [
+          {
+            membershipId: "m-seated",
+            voterRecordId: "V-SEATED",
+            firstName: "Sam",
+            lastName: "Seated",
+            seatNumber: 1,
+            kind: "RESIGNATION",
+            reportedAt: "2026-10-30T15:04:05.678Z",
+            isOwnReport: true,
+            complete: true,
+            replacement: null,
+            letter: { fileName: "letter.pdf", contentType: "application/pdf" },
+          },
+        ],
+      },
+    });
+
+    await searchAndSelect();
+    await within(drawer()).findByText("Eligibility Snapshot");
+    await userEvent.click(continueButton());
+    await userEvent.click(continueButton());
+
+    expect(
+      within(drawer()).getByLabelText(/Update the report/),
+    ).toHaveAccessibleName(
+      expect.stringContaining(
+        "The attached letter (letter.pdf) stays if it is still a resignation.",
+      ) as string,
+    );
+  });
+
+  it("makes the Leader rewrite a pending report that is missing details", async () => {
+    const fetchMock = serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/committee/exit-instructions": [{ body: { text: null } }],
+      "/api/committee/requestAdd": [{ body: { success: true, message: "ok" } }],
+    });
+    const { onComplete } = renderDrawer({
+      role: PrivilegeLevel.Leader,
+      action: { kind: "replace-member", committee: REF, memberId: "V-SEATED" },
+      committeeDetail: {
+        ...detail(),
+        pendingExitReports: [
+          {
+            membershipId: "m-seated",
+            voterRecordId: "V-SEATED",
+            firstName: "Sam",
+            lastName: "Seated",
+            seatNumber: 1,
+            kind: "RESIGNATION",
+            reportedAt: "2026-10-30T15:04:05.678Z",
+            isOwnReport: true,
+            complete: false,
+            replacement: null,
+            letter: null,
+          },
+        ],
+      },
+    });
+
+    await searchAndSelect();
+    await within(drawer()).findByText("Eligibility Snapshot");
+    await userEvent.click(continueButton());
+    await userEvent.click(continueButton());
+
+    expect(drawer()).toHaveTextContent(/That report is missing details/);
+    expect(within(drawer()).queryByLabelText(/Update the report/)).not.toBeInTheDocument();
+    expect(continueButton()).toBeDisabled();
+    await userEvent.click(within(drawer()).getByLabelText("Should be removed"));
+    await chooseSelectOption(
+      within(drawer()).getByLabelText(/^Reason/),
+      "Deceased",
+    );
+    await userEvent.click(continueButton());
+    await userEvent.click(
+      within(drawer()).getByRole("button", { name: "Submit candidate" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      await within(dialog).findByRole("button", {
+        name: "I understand, submit replacement",
+      }),
+    );
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalled());
+    expect(bodyOf(callsTo(fetchMock, "/api/committee/requestAdd")[0])).toMatchObject({
+      removeMemberId: "V-SEATED",
+      existingExitReportedAt: "2026-10-30T15:04:05.678Z",
+      exitReport: { kind: "REMOVAL", removalReason: "DECEASED" },
+    });
+  });
+
+  it("blocks a second replacement for a member already being replaced", async () => {
+    serve({
+      "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
+      "/api/committee/eligibility": [{ body: preflight() }],
+      "/api/committee/exit-instructions": [{ body: { text: null } }],
+    });
+    renderDrawer({
+      role: PrivilegeLevel.Leader,
+      action: { kind: "replace-member", committee: REF, memberId: "V-SEATED" },
+      committeeDetail: {
+        ...detail(),
+        pendingExitReports: [
+          {
+            membershipId: "m-seated",
+            voterRecordId: "V-SEATED",
+            firstName: "Sam",
+            lastName: "Seated",
+            seatNumber: 1,
+            kind: "REMOVAL",
+            reportedAt: "2026-10-30T15:04:05.678Z",
+            isOwnReport: false,
+            complete: true,
+            letter: null,
+            replacement: {
+              membershipId: "m-other",
+              voterRecordId: "V-OTHER",
+              firstName: "Oscar",
+              lastName: "Other",
+            },
+          },
+        ],
+      },
+    });
+
+    await searchAndSelect();
+    await within(drawer()).findByText("Eligibility Snapshot");
+    await userEvent.click(continueButton());
+    await userEvent.click(continueButton());
+
+    expect(within(drawer()).getByRole("alert")).toHaveTextContent(
+      "Sam Seated is already being replaced by Oscar Other",
+    );
+    expect(continueButton()).toBeDisabled();
   });
 
   it("offers no action to ReadAccess", () => {
@@ -1108,6 +1581,7 @@ describe("CommitteeActionDrawer: already pending (ticket 26)", () => {
     submittedAt: "2026-11-18T15:00:00.000Z",
     isOwnSubmission: true,
     replacementFor: null,
+    replacementExitReport: null,
   };
   const withPendingJane = () => ({ ...detail(), pending: [PENDING_JANE] });
 
@@ -1251,8 +1725,9 @@ describe("CommitteeActionDrawer: completion (ticket 27)", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member added",
       description: "Committee member added successfully",
+      variant: "success",
     });
     await waitFor(() => expect(newSeat).toHaveFocus());
   });
@@ -1305,8 +1780,9 @@ describe("CommitteeActionDrawer: remove member", () => {
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Member removed",
       description: "Committee member removed successfully",
+      variant: "success",
     });
     expect(bodyOf(callsTo(fetchMock, "/api/committee/remove")[0])).toEqual({
       cityTown: "GREECE",
@@ -1407,8 +1883,9 @@ describe("CommitteeActionDrawer: record resignation", () => {
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(toast).toHaveBeenCalledWith({
-      title: "Success",
+      title: "Resignation recorded",
       description: "Resignation recorded successfully",
+      variant: "success",
     });
     expect(bodyOf(callsTo(fetchMock, "/api/committee/remove")[0])).toEqual({
       cityTown: "GREECE",
@@ -1705,7 +2182,7 @@ describe("CommitteeActionDrawer: voter details", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the committee address, as the legacy /committees cards did", async () => {
+  it("shows the committee address", async () => {
     serve({
       "/api/fetchFilteredData": [
         {

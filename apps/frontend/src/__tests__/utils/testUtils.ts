@@ -10,6 +10,7 @@ import {
   type CommitteeRequest,
   type CommitteeGovernanceConfig,
   type EligibilityFlag,
+  type MembershipStatus,
 } from "@prisma/client";
 import type { Session } from "next-auth";
 import type { z } from "zod";
@@ -222,8 +223,40 @@ export const createMockMembership = (
   resignationLetterKey: null,
   resignationLetterContentType: null,
   resignationLetterFileName: null,
+  replacementMembershipId: null,
   ...overrides,
 });
+
+/**
+ * Routes `committeeMembership.findUnique` by its where clause over `rows`: by
+ * `id`, by `replacementMembershipId` (a replacement's outgoing half, ticket
+ * 09), or by the voter/committee/term key.
+ */
+export function stubMembershipRows(
+  mock: typeof prismaMock,
+  rows: MockMembership[],
+): void {
+  mock.committeeMembership.findUnique.mockImplementation(
+    (args: Prisma.CommitteeMembershipFindUniqueArgs) => {
+      const {
+        id,
+        replacementMembershipId,
+        voterRecordId_committeeListId_termId: key,
+      } = args.where;
+      const found = rows.find((r) =>
+        id !== undefined
+          ? r.id === id
+          : replacementMembershipId !== undefined
+            ? r.replacementMembershipId === replacementMembershipId
+            : key !== undefined &&
+              r.voterRecordId === key.voterRecordId &&
+              r.committeeListId === key.committeeListId &&
+              r.termId === key.termId,
+      );
+      return resolvesTo<MockMembership | null>(found ?? null);
+    },
+  );
+}
 
 /** Typed mock model accessor for committeeMembership (pre-migration cast helper). */
 type MockMembershipModel = {
@@ -242,6 +275,28 @@ type MockMembershipModel = {
  */
 export const getMembershipMock = (mock: unknown): MockMembershipModel =>
   (mock as { committeeMembership: MockMembershipModel }).committeeMembership;
+
+/**
+ * Answers the capacity count from the query itself: `total` ACTIVE members, one
+ * fewer when the query excludes `outgoingId` (a replacement). Call order
+ * doesn't matter, so a check that forgets the outgoing member sees a full
+ * committee.
+ */
+export function stubActiveMemberCount(
+  mock: typeof prismaMock,
+  total: number,
+  outgoingId: string | null = null,
+): void {
+  mock.committeeMembership.count.mockImplementation(
+    (args?: Prisma.CommitteeMembershipCountArgs) => {
+      const id = args?.where?.id;
+      const excluded = typeof id === "object" && id !== null ? id.not : undefined;
+      return resolvesTo<number>(
+        outgoingId !== null && excluded === outgoingId ? total - 1 : total,
+      );
+    },
+  );
+}
 
 /** Typed mock model accessor for auditLog (pre-migration cast helper). */
 type MockAuditLogModel = {
@@ -383,7 +438,7 @@ export function firstCallArg<Args>(mockFn: jest.Mock, callIndex = 0): Args {
 export function expectMembershipUpdate(
   data: Partial<Prisma.CommitteeMembershipUpdateInput> &
     Record<string, unknown>,
-  where?: { id: string },
+  where?: { id: string; status?: MembershipStatus },
 ): unknown {
   if (where) {
     return objectContainingMatcher({
@@ -413,13 +468,19 @@ export function expectMembershipUpdateMany(
 /**
  * Matcher for `writeMembershipExit`'s conditional `update` (the only way a
  * membership becomes RESIGNED / REMOVED): the row must still be ACTIVE.
+ * `where` pins extra filters, such as the `exitReportedAt` the writer saw.
  */
 export function expectMembershipExitWrite(
   membershipId: string,
   data: Partial<Prisma.CommitteeMembershipUncheckedUpdateManyInput>,
+  where: Record<string, unknown> = {},
 ): unknown {
   return objectContainingMatcher({
-    where: objectContainingMatcher({ id: membershipId, status: "ACTIVE" }),
+    where: objectContainingMatcher({
+      id: membershipId,
+      status: "ACTIVE",
+      ...where,
+    }),
     data: objectContainingMatcher(data),
   });
 }
@@ -819,39 +880,7 @@ export const expectErrorResponse = async (
 
 // Prisma query object helpers
 
-/**
- * Expected args for `prisma.committeeList.findUnique` in the fetchCommitteeList route (SRS 1.2).
- * Returns active memberships with voterRecord included.
- */
-export const createCommitteeFindUniqueArgs = (
-  overrides: {
-    cityTown?: string;
-    legDistrict?: number;
-    electionDistrict?: number;
-    termId?: string;
-  } = {},
-) => {
-  const termId = overrides.termId ?? DEFAULT_ACTIVE_TERM_ID;
-  return {
-    where: {
-      cityTown_legDistrict_electionDistrict_termId: {
-        cityTown: overrides.cityTown ?? "Test City",
-        legDistrict: overrides.legDistrict ?? 1,
-        electionDistrict: overrides.electionDistrict ?? 1,
-        termId,
-      },
-    },
-    include: {
-      memberships: {
-        where: { status: "ACTIVE", termId },
-        include: { voterRecord: true },
-      },
-      seats: { orderBy: { seatNumber: "asc" } },
-    },
-  };
-};
-
-/** Where clause only, for routes that don't use include (e.g. remove). */
+/** `prisma.committeeList.findUnique` args with only the term included (e.g. remove). */
 export const createCommitteeFindUniqueWhereArgs = (
   overrides: {
     cityTown?: string;

@@ -17,6 +17,7 @@ tickets) from it. Never edit `tables.md` by hand or with a regex; fix the run fi
 | Field | Who fills it | Value |
 | --- | --- | --- |
 | `run_id`, `story`, `model`, `view`, `started` | run-finish | from run-start's state |
+| `model_id` | run-finish | the exact model from the transcript, e.g. `claude-sonnet-5-5`. `model` is only the alias, which moves to newer models |
 | `goal` | you | `done` (story's success criteria met), `opened` (file story, every file opened), `generated` (file story, files made, not all opened), `partly`, `gave-up`, `blocked-by-tools` (stopped by a tools limit, not the app: SKILL.md, Tool limits). Scored by the story's frozen Goal rule in `prep/<story>/expert.md` |
 | `db_check` | run-finish | `pass` / `fail` from `prep/<story>/check.sh`, or `n/a` |
 | `survey` | you | the six scores in order, e.g. `[4, 3, 2, 4, 3, 5]` |

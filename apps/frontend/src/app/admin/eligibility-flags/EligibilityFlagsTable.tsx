@@ -20,6 +20,7 @@ import {
 } from "~/components/ui/table";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
+import { formatInstantDateNumeric } from "~/lib/dateUtils";
 import {
   EligibilityFlagReviewDialog,
   type EligibilityFlagListItem,
@@ -105,12 +106,13 @@ export function EligibilityFlagsTable({
         toast({
           title: "Eligibility check complete",
           description: `Scanned ${data.scanned} memberships, created ${data.newFlags} new flags, auto-resolved ${data.autoResolved}.`,
+          variant: "success",
         });
         void loadFlags();
       },
       onError: (error: Error) => {
         toast({
-          title: "Run failed",
+          title: "Couldn't run the eligibility check",
           description: error.message,
           variant: "destructive",
         });
@@ -138,7 +140,7 @@ export function EligibilityFlagsTable({
       const message =
         error instanceof Error ? error.message : "Failed to fetch flags";
       toast({
-        title: "Load failed",
+        title: "Couldn't load eligibility flags",
         description: message,
         variant: "destructive",
       });
@@ -271,7 +273,7 @@ export function EligibilityFlagsTable({
                   </div>
                 </TableCell>
                 <TableCell>
-                  {new Date(flag.createdAt).toLocaleDateString()}
+                  {formatInstantDateNumeric(flag.createdAt)}
                 </TableCell>
                 <TableCell>
                   <StatusBadge tone={STATUS_BADGE[flag.status].tone}>

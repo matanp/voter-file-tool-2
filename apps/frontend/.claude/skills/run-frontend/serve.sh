@@ -1,15 +1,14 @@
 #!/bin/bash
 # Start the frontend (`next dev`, or a production build) against the LOCAL Docker Postgres, never a remote one.
-# Usage: serve.sh [--prod [--rebuild]] [--workspace] [--port N] [--db NAME] [--host HOST]
+# Usage: serve.sh [--prod [--rebuild]] [--port N] [--db NAME] [--host HOST]
 #                 [--with-report-server [--report-port M]]
 #   --prod                serve a production build (`next build`, then `next start`) from $NEXT_DIST_DIR
 #                         (default .next-ust), so it never touches a `next dev` running in this checkout. The
 #                         build is reused while build-stamp.sh's fingerprint (HEAD plus uncommitted changes)
 #                         matches <distDir>/ust-build.txt; otherwise it rebuilds first (~2-4 min).
 #   --rebuild             with --prod, build even if the stamp matches
-#   --workspace           set COMMITTEES_WORKSPACE=1 (default here is off, legacy /committees)
 #   --port N              frontend port (default 3000)
-#   --db NAME             database in frontend-postgres-1 (default: the container's POSTGRES_DB)
+#   --db NAME             database in vft-postgres-1 (default: the container's POSTGRES_DB)
 #   --host HOST           serve on http://HOST:PORT: sets NEXTAUTH_URL and AUTH_URL to it and binds
 #                         next dev to 127.0.0.1 (default: http://localhost:PORT, bound to every interface).
 #                         Use a *.localhost name: Next.js rewrites 127.0.0.1 to localhost, so Sign Out and
@@ -29,7 +28,6 @@ cd "$(dirname "$SELF")/../../.."   # apps/frontend
 
 die() { echo "serve.sh: $*" >&2; exit 1; }
 PORT=3000
-WORKSPACE=
 DB=
 HOST=
 REPORT=
@@ -38,11 +36,10 @@ PROD=
 REBUILD=
 while [[ $# -gt 0 ]]; do
   case $1 in
-    --workspace) WORKSPACE=1; shift ;;
     --prod) PROD=1; shift ;;
     --rebuild) REBUILD=1; shift ;;
     --with-report-server) REPORT=1; shift ;;
-    -h|--help) sed -n '2,26p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --port|--db|--host|--report-port)
       [[ $# -ge 2 ]] || die "$1 needs a value"
       case $1 in
@@ -71,8 +68,8 @@ for p in $ports; do
   [[ -z $pid ]] || die "port $p is in use by $(ps -o comm= -p "$pid") (pid $pid)"
 done
 
-C=frontend-postgres-1
-docker ps --format '{{.Names}}' | grep -qx "$C" || die "$C is not running (docker compose -f apps/frontend/docker-compose.yml up -d)"
+C=vft-postgres-1
+docker ps --format '{{.Names}}' | grep -qx "$C" || die "$C is not running (pnpm dev from the repo root starts it)"
 U=$(docker exec $C printenv POSTGRES_USER)
 P=$(docker exec $C printenv POSTGRES_PASSWORD)
 D=${DB:-$(docker exec $C printenv POSTGRES_DB)}
@@ -92,14 +89,14 @@ REPORT_URL=
 [[ -z $REPORT ]] || REPORT_URL="http://localhost:$REPORT_PORT"
 MODE=dev
 [[ -z $PROD ]] || MODE="prod (${NEXT_DIST_DIR:-.next-ust})"
-line="serve.sh: $ORIGIN  db=$D  mode=$MODE  workspace=${WORKSPACE:-off}  report-server=${REPORT_URL:-off}  log=$LOG"
+line="serve.sh: $ORIGIN  db=$D  mode=$MODE  report-server=${REPORT_URL:-off}  log=$LOG"
 echo "$line"
 echo "$line" >"$LOG"
 
 # The process env wins over apps/frontend/.env, which has had remote (Neon) DB URLs in it, and a
 # NEXTAUTH_URL there would send auth redirects and invite links to another server.
 export POSTGRES_PRISMA_URL="postgresql://$(enc "$U"):$(enc "$P")@localhost:$DB_PORT/$D"
-export NEXTAUTH_URL="$ORIGIN" AUTH_URL="$ORIGIN" COMMITTEES_WORKSPACE="$WORKSPACE" PORT="$PORT"
+export NEXTAUTH_URL="$ORIGIN" AUTH_URL="$ORIGIN" PORT="$PORT"
 
 NEXT_CMD=(dev)
 if [[ -n $PROD ]]; then
@@ -110,7 +107,6 @@ if [[ -n $PROD ]]; then
   if [[ -n $REBUILD || $want != "$have" ]]; then
     echo "serve.sh: building $want into $NEXT_DIST_DIR (was ${have:-none}); log=$LOG" | tee -a "$LOG"
     rm -f "$NEXT_DIST_DIR/ust-build.txt"
-    # COMMITTEES_WORKSPACE is read at request time, so one build serves either mode.
     build_start=$(date +%s)
     NODE_ENV=production npx next build --no-lint >>"$LOG" 2>&1 || die "next build failed (see $LOG)"
     echo "$want" >"$NEXT_DIST_DIR/ust-build.txt"

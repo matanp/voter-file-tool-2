@@ -1,0 +1,104 @@
+{
+  "$comment": "Synthetic personas: stable IDs and emails that step scripts, tests and QA refer to by key. Sign in with .claude/skills/run-frontend/session.sh --db vft_synthetic --user <id> <privilegeLevel>. Jurisdictions are per term: 'active' is 2026-2028, 'past' is 2024-2026; legDistrict null means the whole town.",
+  "users": [
+    {
+      "key": "developer",
+      "id": "syn-developer",
+      "name": "Dana Developer",
+      "email": "syn.developer@example.test",
+      "privilegeLevel": "Developer",
+      "description": "Developer: sees everything, including developer tools.",
+      "jurisdictions": { "active": [], "past": [] }
+    },
+    {
+      "key": "admin",
+      "id": "syn-admin",
+      "name": "Avery Admin",
+      "email": "syn.admin@example.test",
+      "privilegeLevel": "Admin",
+      "description": "Admin: county-wide committee administration. Assigns every Leader's jurisdictions.",
+      "jurisdictions": { "active": [], "past": [] }
+    },
+    {
+      "key": "leader-rochester-17",
+      "id": "syn-leader-rochester-17",
+      "name": "Rowan Leader",
+      "email": "syn.leader.rochester17@example.test",
+      "privilegeLevel": "Leader",
+      "description": "Leader, ROCHESTER LD 17. Last term also had ROCHESTER LD 25.",
+      "jurisdictions": {
+        "active": [{ "cityTown": "ROCHESTER", "legDistrict": 17 }],
+        "past": [
+          { "cityTown": "ROCHESTER", "legDistrict": 17 },
+          { "cityTown": "ROCHESTER", "legDistrict": 25 }
+        ]
+      }
+    },
+    {
+      "key": "leader-penfield",
+      "id": "syn-leader-penfield",
+      "name": "Parker Leader",
+      "email": "syn.leader.penfield@example.test",
+      "privilegeLevel": "Leader",
+      "description": "Leader, PENFIELD (whole town). Last term led PERINTON instead.",
+      "jurisdictions": {
+        "active": [{ "cityTown": "PENFIELD", "legDistrict": null }],
+        "past": [{ "cityTown": "PERINTON", "legDistrict": null }]
+      }
+    },
+    {
+      "key": "leader-unassigned",
+      "id": "syn-leader-unassigned",
+      "name": "Uma Leader",
+      "email": "syn.leader.unassigned@example.test",
+      "privilegeLevel": "Leader",
+      "description": "Leader with no assignments this term (had GREECE LD 50 last term).",
+      "jurisdictions": {
+        "active": [],
+        "past": [{ "cityTown": "GREECE", "legDistrict": 50 }]
+      }
+    },
+    {
+      "key": "read-access",
+      "id": "syn-read-access",
+      "name": "Reese Reader",
+      "email": "syn.readaccess@example.test",
+      "privilegeLevel": "ReadAccess",
+      "description": "ReadAccess.",
+      "jurisdictions": { "active": [], "past": [] }
+    },
+    {
+      "key": "request-access",
+      "id": "syn-request-access",
+      "name": "Riley Requester",
+      "email": "syn.requestaccess@example.test",
+      "privilegeLevel": "RequestAccess",
+      "description": "Signed in but not yet granted access.",
+      "jurisdictions": { "active": [], "past": [] }
+    }
+  ],
+  "invites": [
+    {
+      "key": "pending-leader-invite",
+      "id": "syn-invite-pending-leader",
+      "email": "syn.invited.leader@example.test",
+      "privilegeLevel": "Leader",
+      "token": "synthetic-invite-pending-leader",
+      "expiresInDays": 14,
+      "createdBy": "admin",
+      "description": "Pending Leader invite with a Pending Assignment (GREECE LD 50, active term).",
+      "jurisdictions": [{ "cityTown": "GREECE", "legDistrict": 50 }]
+    },
+    {
+      "key": "expired-invite",
+      "id": "syn-invite-expired",
+      "email": "syn.expired.invite@example.test",
+      "privilegeLevel": "Admin",
+      "token": "synthetic-invite-expired",
+      "expiresInDays": -3,
+      "createdBy": "admin",
+      "description": "Admin invite that expired three days before the build.",
+      "jurisdictions": []
+    }
+  ]
+}

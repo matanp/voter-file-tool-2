@@ -10,7 +10,8 @@ Scripts live in two places:
 |----------|---------|----------|
 | **`scripts/`** (repo root) | Shared dev/deploy scripts | `dev.sh`, `setup-dev-db.sh`, `sync-prisma-models.js`, `deploy-lightsail.sh` |
 | **`scripts/`** (report server) | Install guards used by provisioning and `deploy-lightsail.sh` | `pnpm-install-low-memory.sh` (store check + low-concurrency `pnpm install`), `check-pnpm-store.sh` (aborts if the pnpm store moved) |
-| **`scripts/`** (tracker) | Link a worktree's `.scratch` to the live issue tracker; see `docs/agents/issue-tracker.md` | `link-scratch.sh`, `git-hooks/post-checkout` (copy into `.git/hooks/`) |
+| **`scripts/`** (tracker) | Link a worktree's `.scratch` to the live issue tracker; see `docs/agents/issue-tracker.md` | `link-scratch.sh`, `git-hooks/post-checkout` and `git-hooks/pre-push` (copy into `.git/hooks/`) |
+| **`scripts/`** (after a merge) | Wait until production serves a commit; `--help` lists the exit codes | `wait-for-deploy.sh <sha>` |
 | **`scripts/review/`** | Whole-app review tooling | `pnpm review:freeze`, `review:scans`, `review:gate`, `review:doctor` |
 | **`apps/frontend/scripts/`** | App-specific one-off scripts | `seedLtedCrosswalk.ts` (LTED crosswalk from Excel) |
 | **`apps/frontend/prisma/`** | Prisma seed (standard location) | `seed.ts` |
@@ -54,6 +55,8 @@ pnpm dev                         # Postgres + report-server + frontend (scripts/
 pnpm db:setup                    # Docker DB setup (or ./scripts/setup-dev-db.sh)
 pnpm db:setup -- --fresh         # Same, with --fresh flag
 pnpm sync-prisma                 # Sync Prisma models to shared-prisma
+pnpm check:test-types            # Typecheck every package that has tests, tests included (runs in CI)
+pnpm check:api-routes            # Every API method uses exactly one auth wrapper (runs in CI)
 pnpm db:seed-lted-crosswalk      # LTED crosswalk seed (optional path as arg)
 pnpm db:seed-lted-crosswalk -- path/to/2024\ LTED\ Matrix.xlsx
 ```
@@ -154,7 +157,7 @@ pnpm db:setup --fresh   # Remove old volume, start fresh
 
 #### "Postgres failed to become ready"
 **Solution**: 
-- Check container logs: `docker logs frontend-postgres-1`
+- Check container logs: `docker logs vft-postgres-1`
 - Ensure port is not already in use
 - Try running with `--fresh` flag
 
@@ -167,19 +170,17 @@ pnpm dbconnect
 
 #### View container logs:
 ```bash
-docker logs frontend-postgres-1
+docker logs vft-postgres-1
 ```
 
 #### Stop database without removing data:
 ```bash
-cd apps/frontend
-docker compose down
+docker compose down   # from the repo root
 ```
 
 #### Remove database and all data:
 ```bash
-cd apps/frontend
-docker compose down -v
+docker compose down -v   # from the repo root; deletes the vft_pgdata volume
 ```
 
 #### Run migrations manually:
@@ -234,6 +235,19 @@ The setup script automatically seeds the database with initial privileged users 
 ### Default Privileged Users
 
 - **mpresberg@gmail.com** - Developer privileges
+
+### Local Admin (`SEED_LOCAL_ADMIN=1`)
+
+With `SEED_LOCAL_ADMIN=1` set, the seed also upserts a fake Admin for machines without Google sign-in: user id
+`local-admin`, email `local-admin@example.invalid`, no jurisdictions and no `PrivilegedUser` row. Sign in as it with
+`apps/frontend/.claude/skills/run-frontend/session.sh --db <name> --user local-admin Admin`, where `<name>` is the
+local database you seeded (`--user` needs `--db`). Unset, the seed doesn't create it. Never set the flag in a deployed
+environment.
+
+```bash
+cd apps/frontend
+SEED_LOCAL_ADMIN=1 pnpm db:seed
+```
 
 ### How Seeding Works
 

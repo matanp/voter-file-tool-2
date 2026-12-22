@@ -134,6 +134,7 @@ export function describeHistoryEvent(
       };
     }
     case "activated": {
+      if (event.meeting) details.push(...describeMeeting(event.meeting, admin));
       if (admin && event.overrideReason) details.push(`Override reason: ${event.overrideReason}`);
       const warnings = admin ? (event.eligibilityWarnings?.length ?? 0) : 0;
       if (warnings > 0) {
@@ -154,6 +155,7 @@ export function describeHistoryEvent(
       }
     }
     case "resigned": {
+      if (admin && event.replacedBy) details.push(`Replaced by ${describeMember(event.replacedBy)}`);
       if (event.effectiveDate) {
         details.push(
           `Resignation received ${formatCalendarDateForDisplay(event.effectiveDate)}${
