@@ -51,9 +51,11 @@ describe("AdminSidebar", () => {
   });
 
   it("shows a zero count", async () => {
-    render(
-      <AdminSidebar countsPromise={Promise.resolve({ pendingReview: 0 })} />,
-    );
+    await act(async () => {
+      render(
+        <AdminSidebar countsPromise={Promise.resolve({ pendingReview: 0 })} />,
+      );
+    });
 
     expect(
       await screen.findByRole("link", { name: "Pending review (0)" }),
