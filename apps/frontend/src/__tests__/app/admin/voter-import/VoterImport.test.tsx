@@ -134,13 +134,15 @@ describe("VoterImport", () => {
     expect(screen.getByRole("checkbox")).not.toBeChecked();
   });
 
-  it("loads the latest version again when the server refuses", async () => {
+  it("keeps the refused version and asks to confirm it once the new latest loads", async () => {
     mockMutate.mockImplementation(() => {
       const error = new Error("2026 entry 2 was already imported.");
       mockOptions.onError(error);
       return Promise.reject(error);
     });
-    render(<VoterImport latestImport={latest} currentYear={2026} />);
+    const { rerender } = render(
+      <VoterImport latestImport={latest} currentYear={2026} />,
+    );
 
     submit();
 
@@ -148,5 +150,17 @@ describe("VoterImport", () => {
       await screen.findByText("2026 entry 2 was already imported."),
     ).toBeInTheDocument();
     expect(mockRefresh).toHaveBeenCalled();
+
+    // What the refresh brings: another import of entry 2 finished meanwhile.
+    rerender(
+      <VoterImport
+        latestImport={{ year: 2026, recordEntryNumber: 2 }}
+        currentYear={2026}
+      />,
+    );
+    expect(entry()).toHaveValue(2);
+    expect(
+      screen.getByRole("checkbox", { name: "Import this entry again" }),
+    ).not.toBeChecked();
   });
 });
