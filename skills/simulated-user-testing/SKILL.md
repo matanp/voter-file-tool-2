@@ -68,7 +68,9 @@ Run-id: `us<NN>-<model>-<d|m>[-<tag>]`, e.g. `us01-sonnet-m`, `us04-sonnet-d-ass
 ## 0. Once per session
 
 1. **Start the session with `claude-with ph ch`** from the repo root: the persona needs Chrome for every run (`/chrome`
-   turns it on mid-session) and §5 needs the PostHog MCP's `execute-sql`. Both are off by default. Without PostHog, events still arrive tagged, but the run files' PostHog numbers stay empty.
+   turns it on mid-session) and §5 needs the PostHog MCP's `execute-sql`. Both are off by default.
+   Without PostHog, events still arrive tagged, but the run files' PostHog numbers can't be filled in: write
+   `posthog: n/a`.
 2. **Stack**, if it isn't up, in the background:
    ```bash
    apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost --with-report-server
@@ -213,8 +215,9 @@ Never expand an abbreviation or explain a term the persona didn't: it puts your 
 ## 5. Metrics
 
 **From the transcript (the numbers of record):** `run-finish.sh` via `ust_runs.py metrics`, which also runs alone on
-any persona output file. `clicks` excludes clicks that only focus a field before `type` (screenshots and waits between don't matter); usage is split at the first
-SendMessage into run and survey+interview; flags are text reads with no fresh screenshot (a breach of the agent's
+any persona output file. `clicks` excludes clicks that only focus a field right before `type`; a click followed by a
+screenshot and then `type` counts, since it usually opened a form with a field already focused. Fields reached with
+Tab aren't counted in `typed_fields`. Usage is split at the first SendMessage into run and survey+interview; flags are text reads with no fresh screenshot (a breach of the agent's
 "go by the screen" rule) and coordinates clicked 3+ times. A tool call outside the allowlist is a compliance breach;
 one the harness rejected as unknown is an attempt (record the name).
 

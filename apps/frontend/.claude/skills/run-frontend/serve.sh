@@ -4,9 +4,10 @@
 #                 [--with-report-server [--report-port M]]
 #   --prod                serve a production build (`next build`, then `next start`) from .next-ust, apart from
 #                         the .next of a `next dev` in this checkout. The build is reused while build-stamp.sh's
-#                         fingerprint matches .next-ust/ust-build.txt; otherwise it rebuilds first (~2-4 min).
-#                         It won't rebuild while another server is serving .next-ust. A rebuild runs build:packages, which deletes and rewrites packages/*/dist and
-#                         regenerates the Prisma client, so a `next dev` here can fail to compile meanwhile.
+#                         fingerprint matches .next-ust/ust-build.txt; otherwise it rebuilds first (~2-4 min),
+#                         unless another server is serving .next-ust. A rebuild runs build:packages, which
+#                         deletes and rewrites packages/*/dist and regenerates the Prisma client, so a
+#                         `next dev` here can fail to compile meanwhile.
 #   --rebuild             with --prod, build even if the stamp matches
 #   --port N              frontend port (default 3000)
 #   --db NAME             database in vft-postgres-1 (default: the container's POSTGRES_DB)

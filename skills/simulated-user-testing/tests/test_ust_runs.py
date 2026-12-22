@@ -55,9 +55,13 @@ def run_file(**changes):
 
 class Metrics(unittest.TestCase):
     def test_focus_clicks_are_not_clicks(self):
-        for between in ([], [WAIT], [SHOT], [SHOT, WAIT, SHOT]):
+        for between in ([], [WAIT]):
             m = run(CLICK, *between, TYPE)
             self.assertEqual((m["clicks"], m["focus_clicks"], m["typed_fields"]), (0, 1, 1), between)
+
+    def test_click_that_opens_a_focused_form_counts(self):
+        m = run(CLICK, SHOT, TYPE)
+        self.assertEqual((m["clicks"], m["focus_clicks"], m["typed_fields"]), (1, 0, 1))
 
     def test_click_followed_by_another_action_counts(self):
         m = run(CLICK, SHOT, OTHER, TYPE)
@@ -65,7 +69,9 @@ class Metrics(unittest.TestCase):
 
     def test_typed_fields(self):
         self.assertEqual(run(CLICK, TYPE, TYPE)["typed_fields"], 1)
-        self.assertEqual(run(CLICK, TYPE, key("Tab"), TYPE, key("shift+Tab"), TYPE)["typed_fields"], 3)
+        self.assertEqual(run(CLICK, TYPE, OTHER, TYPE)["typed_fields"], 2)
+        # Tab moves between the month, day and year of one date input, so it doesn't start a new field.
+        self.assertEqual(run(CLICK, TYPE, key("Tab"), TYPE)["typed_fields"], 1)
         self.assertEqual(run(CLICK, TYPE, ("form_input", {"ref": "r1", "value": "v"}))["typed_fields"], 2)
 
     def test_enter_submits(self):
@@ -122,6 +128,7 @@ class Clarity(unittest.TestCase):
 class Validate(unittest.TestCase):
     def test_good_file(self):
         self.assertEqual(ust_runs.validate(run_file()), [])
+        self.assertEqual(ust_runs.validate(run_file(posthog="n/a")), [])
 
     def test_bad_values(self):
         for changes in ({"story": None}, {"wrong_turns": "1"}, {"clicks": -1}, {"clicks": True}, {"expert_clicks": 0},

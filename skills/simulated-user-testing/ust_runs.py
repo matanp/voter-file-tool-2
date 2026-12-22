@@ -22,7 +22,6 @@ except ImportError:  # pragma: no cover
 CHROME = "mcp__claude-in-chrome__"
 CLICKS = {"left_click", "double_click", "triple_click", "right_click"}
 STATE_CHANGING = CLICKS | {"type", "key", "scroll", "scroll_to", "left_click_drag", "form_input", "file_upload"}
-PASSIVE = {"wait", "screenshot", "zoom"}  # looking, not acting
 TEXT_READS = {"get_page_text", "read_page", "find"}
 HARNESS = {"SubagentHandback"}  # the harness's own hand-back tool, on every subagent
 GOALS = ("done", "opened", "generated", "partly", "gave-up", "blocked-by-tools")
@@ -118,8 +117,9 @@ def metrics(path):
             coord = tuple(inp.get("coordinate") or []) or inp.get("ref")
             coord_counts[str(coord)] += 1
             last_click = coord
-            # a click whose next action (ignoring waits and screenshots) is `type` only focuses the field
-            nxt = next((s for s in seq[k + 1:] if s[0] not in PASSIVE), None)
+            # A click whose next action (ignoring waits) is `type` only focuses the field. With a screenshot between, it
+            # counts: the persona looked at what the click opened, usually a form whose first field is already focused.
+            nxt = next((s for s in seq[k + 1:] if s[0] != "wait"), None)
             if nxt and nxt[0] == "type":
                 focus += 1
         if kind == "type":
@@ -127,8 +127,6 @@ def metrics(path):
         if kind == "form_input":
             form_inputs += 1
             typed_targets.add(("form_input", str(inp.get("ref"))))
-        if kind == "key" and "tab" in re.split(r"[+\s]+", str(inp.get("text", "")).lower()):
-            last_click = f"tab {k}"  # focus moved to another field
         if kind == "key" and str(inp.get("text", "")).lower() in {"return", "enter", "kp_enter"}:
             enter += 1
         if kind in TEXT_READS and not fresh:
@@ -286,7 +284,7 @@ def validate(fm):
     if isinstance(s, list) and (len(s) != 6 or not all(is_score(x) for x in s)):
         errs.append("survey should be six scores 1-5")
     ph = fm.get("posthog")
-    empty = [k for k in POSTHOG if not isinstance(ph, dict) or ph.get(k) is None]
+    empty = [] if ph == "n/a" else [k for k in POSTHOG if not isinstance(ph, dict) or ph.get(k) is None]
     if empty:
         errs.append(f"posthog is missing {', '.join(empty)}")
     ov = fm.get("clarity_override")
