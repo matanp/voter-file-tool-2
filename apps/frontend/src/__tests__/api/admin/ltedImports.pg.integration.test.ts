@@ -31,12 +31,15 @@ const MAX_SEATS = 3;
 
 /** A multipart request whose fields are in-memory .xlsx workbooks. */
 function uploadRequest(
-  files: Record<string, { sheetName: string; rows: Record<string, unknown>[] }>,
+  files: Record<
+    string,
+    { sheetName: string; rows: Record<string, unknown>[]; header?: string[] }
+  >,
 ): NextRequest {
   const uploads = Object.fromEntries(
-    Object.entries(files).map(([field, { sheetName, rows }]) => {
+    Object.entries(files).map(([field, { sheetName, rows, header }]) => {
       const workbook = xlsx.utils.book_new();
-      xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(rows), sheetName);
+      xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(rows, { header }), sheetName);
       const buf = xlsx.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
       return [
         field,
@@ -145,11 +148,11 @@ describePg("LTED imports (PostgreSQL)", () => {
   });
 
   describe("weighted table import", () => {
-    const weightedTable = (rows: Record<string, unknown>[]) =>
-      uploadRequest({ weightedTable: { sheetName: "Weighted", rows } });
+    const weightedTable = (rows: Record<string, unknown>[], header?: string[]) =>
+      uploadRequest({ weightedTable: { sheetName: "Weighted", rows, header } });
 
     let weightedId: number;
-    let clearedId: number;
+    let storedId: number;
 
     beforeEach(async () => {
       await prisma.committeeTerm.create({
@@ -187,7 +190,7 @@ describePg("LTED imports (PostgreSQL)", () => {
           },
         });
       weightedId = (await committee(1, null)).id;
-      clearedId = (await committee(2, 42)).id;
+      storedId = (await committee(2, 42)).id;
     });
 
     const storedWeights = async (id: number) => {
@@ -201,36 +204,118 @@ describePg("LTED imports (PostgreSQL)", () => {
       };
     };
 
-    it("sets committee and seat weights, and clears them for a blank weight", async () => {
-      const response = await weightedPost(
-        weightedTable([
-          { LTED: "17001", "Weighted Vote": 128.5 },
-          { LTED: "17002" },
-        ]),
-      );
-      expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({ matched: 2 });
+    const unweighted = { ltedWeight: null, seatWeights: Array(MAX_SEATS).fill(null) };
+    /** "Weighted Vote" is per seat: each seat stores it unchanged. */
+    const weightOf = (weight: string) => ({
+      ltedWeight: weight,
+      seatWeights: Array(MAX_SEATS).fill(weight),
+    });
 
-      // "Weighted Vote" is per seat: each seat stores it unchanged.
-      expect(await storedWeights(weightedId)).toEqual({
-        ltedWeight: "128.5",
-        seatWeights: Array(MAX_SEATS).fill("128.5"),
-      });
-      expect(await storedWeights(clearedId)).toEqual({
-        ltedWeight: null,
-        seatWeights: Array(MAX_SEATS).fill(null),
+    beforeEach(async () => {
+      await prisma.seat.updateMany({
+        where: { committeeListId: storedId },
+        data: { weight: 42 },
       });
     });
 
-    it("binds an all-null weight column", async () => {
+    const importAudit = () =>
+      prisma.auditLog.findMany({ where: { action: "WEIGHTED_TABLE_IMPORTED" } });
+
+    it("sets committee and seat weights, and audits old and new weights of the changed ones", async () => {
+      const unchanged = await prisma.committeeList.create({
+        data: { cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 3, termId: TERM_ID, ltedWeight: 9.5 },
+      });
+
       const response = await weightedPost(
-        weightedTable([{ LTED: "17002" }]),
+        weightedTable([
+          { LTED: "17001", "Weighted Vote": 128.5 },
+          { LTED: 17002, "Weighted Vote": 0 },
+          { LTED: "17003", "Weighted Vote": "9.50" },
+        ]),
       );
       expect(response.status).toBe(200);
-      expect(await storedWeights(clearedId)).toEqual({
-        ltedWeight: null,
-        seatWeights: Array(MAX_SEATS).fill(null),
+      expect(await response.json()).toEqual({ success: true, matched: 3, skipped: [] });
+
+      expect(await storedWeights(weightedId)).toEqual(weightOf("128.5"));
+      expect(await storedWeights(storedId)).toEqual(weightOf("0"));
+      expect((await storedWeights(unchanged.id)).ltedWeight).toBe("9.5");
+
+      const audit = await importAudit();
+      expect(audit).toHaveLength(1);
+      const first = { committeeListId: weightedId, committee: "ROCHESTER LD 17 ED 1" };
+      const second = { committeeListId: storedId, committee: "ROCHESTER LD 17 ED 2" };
+      expect(audit[0]?.beforeValue).toEqual({
+        weights: [
+          { ...first, ltedWeight: null },
+          { ...second, ltedWeight: "42" },
+        ],
       });
+      expect(audit[0]?.afterValue).toMatchObject({
+        matched: 3,
+        committeesUpdated: 3,
+        committeesChanged: 2,
+        seatsUpdated: 2 * MAX_SEATS,
+        weights: [
+          { ...first, ltedWeight: "128.5" },
+          { ...second, ltedWeight: "0" },
+        ],
+      });
+    });
+
+    it.each([
+      ["a renamed weight column", [{ LTED: "17002", "Weighted Votes": 5 }], ["LTED"], 'Missing: "Weighted Vote"'],
+      ["no data rows", [], ["LTED", "Weighted Vote"], "no rows under its header row"],
+    ])("refuses a file with %s and changes no weight", async (_name, rows, header, message) => {
+      const response = await weightedPost(weightedTable(rows, header));
+
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as { error: string }).error).toContain(message);
+      expect(await storedWeights(storedId)).toEqual(weightOf("42"));
+      expect(await importAudit()).toHaveLength(0);
+    });
+
+    it("leaves committees with a blank or unreadable weight alone, and reports them", async () => {
+      const third = await prisma.committeeList.create({
+        data: { cityTown: "ROCHESTER", legDistrict: 17, electionDistrict: 3, termId: TERM_ID, ltedWeight: 7 },
+      });
+
+      const response = await weightedPost(
+        weightedTable([
+          { LTED: "17001", "Weighted Vote": 3 },
+          { LTED: "17002" },
+          { LTED: "17003", "Weighted Vote": "n/a" },
+        ]),
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        success: true,
+        matched: 1,
+        skipped: [
+          { reason: "blankWeight", count: 1, rows: [{ row: 3, lted: "17002" }] },
+          { reason: "unreadableWeight", count: 1, rows: [{ row: 4, lted: "17003" }] },
+        ],
+      });
+      expect(await storedWeights(weightedId)).toEqual(weightOf("3"));
+      expect(await storedWeights(storedId)).toEqual(weightOf("42"));
+      expect((await storedWeights(third.id)).ltedWeight).toBe("7");
+    });
+
+    it("rolls the weights back when the audit row can't be written", async () => {
+      // The audit row's user no longer exists, so its foreign key fails.
+      await prisma.user.delete({ where: { id: "pg-admin" } });
+
+      const response = await weightedPost(
+        weightedTable([
+          { LTED: "17001", "Weighted Vote": 3 },
+          { LTED: "17002", "Weighted Vote": 5 },
+        ]),
+      );
+
+      expect(response.status).toBe(500);
+      expect(await storedWeights(weightedId)).toEqual(unweighted);
+      expect(await storedWeights(storedId)).toEqual(weightOf("42"));
+      expect(await importAudit()).toHaveLength(0);
     });
   });
 });
