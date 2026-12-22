@@ -6,11 +6,11 @@ import type {
 } from "~/types/searchFields";
 import type { SearchQueryField } from "@voter-file-tool/shared-validators";
 import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
-import { SEARCH_CONFIG } from "./searchConfiguration";
 import { SearchFieldProcessor } from "./searchFieldProcessor";
 import {
   addIdsIfMissing,
   filterMeaningfulRows,
+  isSearchableRow,
   EMPTY_FIELD,
 } from "./searchHelpers";
 import { useAnnouncementHandlers } from "./searchEventHandlers";
@@ -92,12 +92,8 @@ function isValueEqual(a: SearchFieldValue, b: SearchFieldValue): boolean {
  * Handles the internal state of search form rows and values.
  */
 export const useLocalSearchState = () => {
-  // Initialize with default fields from configuration
-  const [searchRows, setSearchRows] = useState<SearchField[]>(() => {
-    return SEARCH_FIELDS.filter((field) =>
-      (SEARCH_CONFIG.initialFields as readonly string[]).includes(field.name),
-    ).map((field) => addIdsIfMissing(field));
-  });
+  // The builder starts with no criteria; each one is added as a filter.
+  const [searchRows, setSearchRows] = useState<SearchField[]>([]);
 
   // Use announcement handlers hook
   const { announcement, ...announcementHandlers } = useAnnouncementHandlers();
@@ -167,15 +163,24 @@ export const useLocalSearchState = () => {
   );
 
   /**
-   * Adds a new empty search row.
+   * Adds `row` (usually an empty one, about to be filled in) after the rows that would be
+   * searched. Rows that wouldn't be searched are dropped first, so their fields are free to pick.
    */
-  const addSearchRow = useCallback(() => {
+  const addRowReplacingEmpty = useCallback((row: SearchField) => {
+    setSearchRows((prev) => [...prev.filter(isSearchableRow), row]);
+  }, []);
+
+  /**
+   * Drops the rows that wouldn't be searched (no field picked, or no value), except `keepId`'s.
+   */
+  const dropEmptyRows = useCallback((keepId?: string) => {
     setSearchRows((prev) => {
-      const newRows = [...prev, addIdsIfMissing(EMPTY_FIELD)];
-      announcementHandlers.announceCriteriaAdded(newRows.length);
-      return newRows;
+      const kept = prev.filter(
+        (row) => isSearchableRow(row) || (keepId && row.id === keepId),
+      );
+      return kept.length === prev.length ? prev : kept;
     });
-  }, [announcementHandlers]);
+  }, []);
 
   /**
    * Removes a search row at the specified index.
@@ -296,7 +301,8 @@ export const useLocalSearchState = () => {
 
     // Actions
     updateSearchRow,
-    addSearchRow,
+    addRowReplacingEmpty,
+    dropEmptyRows,
     removeSearchRow,
     changeField,
     changeValue,

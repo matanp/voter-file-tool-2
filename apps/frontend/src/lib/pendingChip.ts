@@ -13,3 +13,18 @@ export function focusedInputWithPendingChip(): HTMLInputElement | null {
     ? el
     : null;
 }
+
+/**
+ * For `onMouseDown` on controls near such an input: keeps focus in it, so its chip isn't added
+ * mid-click, which could move the control out from under the pointer or arrive after the click
+ * was handled. The click handler blurs the input instead.
+ */
+export function keepPendingChipFocus(event: React.MouseEvent) {
+  if (
+    event.target instanceof Element &&
+    event.target.closest("button") &&
+    focusedInputWithPendingChip()
+  ) {
+    event.preventDefault();
+  }
+}

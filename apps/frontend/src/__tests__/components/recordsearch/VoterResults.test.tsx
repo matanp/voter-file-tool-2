@@ -360,7 +360,7 @@ describe("committee links", () => {
           telephone: null,
           email: null,
           activeCommittee: committee(42, 6),
-          homeCommittee: committee(42, 6),
+          homeCommittee: { ...committee(42, 6), openSeats: 1 },
         })}
         showCommittees
       />,
@@ -374,7 +374,7 @@ describe("committee links", () => {
         record={voter(6, {
           telephone: null,
           email: null,
-          homeCommittee: committee(42, 6),
+          homeCommittee: { ...committee(42, 6), openSeats: 1 },
         })}
         showCommittees
       />,
@@ -392,7 +392,7 @@ describe("committee links", () => {
           telephone: null,
           email: null,
           activeCommittee: committee(43, 7),
-          homeCommittee: committee(42, 6),
+          homeCommittee: { ...committee(42, 6), openSeats: 1 },
         })}
         showCommittees
       />,
@@ -410,7 +410,7 @@ describe("committee links", () => {
           telephone: null,
           email: null,
           activeCommittee: committee(43, 7),
-          homeCommittee: committee(42, 6),
+          homeCommittee: { ...committee(42, 6), openSeats: 1 },
         })}
         showCommittees={false}
       />,
@@ -495,6 +495,69 @@ describe("search form", () => {
     );
     expect(form()).not.toHaveClass("hidden");
     expect(rows()).toHaveLength(1);
+  });
+});
+
+describe("advanced builder with results (ui-makeover/12)", () => {
+  const resultsPane = () =>
+    screen.getByRole("list", { name: "Voter records" }).closest("[data-stale]");
+  const isStale = () =>
+    screen
+      .getByRole("list", { name: "Voter records" })
+      .closest("[data-stale]") !== null;
+
+  it("stays open on desktop after an advanced search", async () => {
+    const { user } = await search([voter(1)]);
+    await user.click(screen.getByRole("button", { name: /Advanced search/ }));
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findByText(/^1 voter/);
+    expect(form()).not.toHaveClass("hidden");
+    expect(
+      screen.queryByRole("button", { name: "Edit search" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("puts focus on the first filter when Edit reopens the form on a phone", async () => {
+    mockDesktop = false;
+    const { user } = await search([voter(1)]);
+    await user.click(screen.getByRole("button", { name: "Edit search" }));
+    await user.click(screen.getByRole("button", { name: /Advanced search/ }));
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(form()).toHaveClass("hidden"));
+
+    await user.click(screen.getByRole("button", { name: "Edit search" }));
+    expect(
+      screen.getByRole("button", { name: "Edit filter Last name: Sample" }),
+    ).toHaveFocus();
+  });
+
+  it("dims the results while the criteria differ from the searched ones", async () => {
+    const { user } = await search([voter(1)]);
+    // Switching modes with the same name is not a change.
+    await user.click(screen.getByRole("button", { name: /Advanced search/ }));
+    expect(isStale()).toBe(false);
+
+    await user.click(
+      screen.getByRole("button", { name: "Remove filter Last name: Sample" }),
+    );
+    expect(isStale()).toBe(true);
+    expect(resultsPane()).toHaveClass("opacity-50");
+    expect(screen.getByText(/Search to update/)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(isStale()).toBe(false));
+    expect(screen.queryByText(/Search to update/)).not.toBeInTheDocument();
+  });
+
+  it("dims the results when a simple-mode name is edited and not searched", async () => {
+    const { user } = await search([voter(1)]);
+    await user.type(screen.getByLabelText("Last name"), "s");
+    expect(isStale()).toBe(true);
+    await user.type(screen.getByLabelText("Last name"), "{Backspace}");
+    expect(isStale()).toBe(false);
   });
 });
 
