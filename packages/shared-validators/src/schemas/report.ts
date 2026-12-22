@@ -12,7 +12,7 @@ import {
   VOTER_FILE_UPLOAD_PREFIX,
   isUploadKey,
 } from '../uploadKeys';
-import { voterImportJobDataSchema } from '../voterImport';
+import { isImportYear } from '../voterImport';
 
 // Discriminated union schemas for each field type
 const numberFieldSchema = z.object({
@@ -255,11 +255,7 @@ const voterImportReportSchema = z.object({
   year: z
     .number()
     .int()
-    // A far-off year would make every later import look older than this one.
-    .refine(
-      (year) => Math.abs(year - new Date().getFullYear()) <= 1,
-      'Year must be last year, this year or next year',
-    ),
+    .refine(isImportYear, 'Year must be last year, this year or next year'),
   recordEntryNumber: z
     .number()
     .int()

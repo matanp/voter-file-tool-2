@@ -98,7 +98,7 @@ Append the key to `SCOPE_REPORT_UI_ORDER`.
 
 **Copy/messaging** — [scopeReportFormSpecs.ts](../../apps/frontend/src/components/reports/scopeReportFormSpecs.ts): toast strings, error text, submit label.
 
-The form's choices come from `GET /api/reports/formOptions` (`withPrivilege` Leader), which calls [loadScopedReportFormData.ts](../../apps/frontend/src/lib/loadScopedReportFormData.ts) with the actual privilege. An Admin-only scoped report (e.g. `petitionOutcomesReport`) passes `PrivilegeLevel.Admin` to `reportDeepLinkPage` in its route and adds a type-specific Admin check in `generateReport` (`ADMIN_ONLY_PETITION_REPORT_TYPES`). Don't derive either from `minPrivilege`.
+The form's choices come from `GET /api/reports/formOptions` (`withPrivilege` Leader), which calls [loadScopedReportFormData.ts](../../apps/frontend/src/lib/loadScopedReportFormData.ts) with the actual privilege. An Admin-only scoped report (e.g. `petitionOutcomesReport`) passes `PrivilegeLevel.Admin` to `reportDeepLinkPage` in its route and sets the type's `MIN_PRIVILEGE` entry in `generateReport` to Admin; every other scoped type's entry is RequestAccess. Don't derive either from `minPrivilege`.
 
 ### 5. `ScopedReportForm` extras
 
