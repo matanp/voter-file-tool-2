@@ -4,6 +4,8 @@ Before changing or reviewing authentication, authorization, privileges, or role-
 
 Before adding or extending report types (API schema, scoped pages, grid cards, report-server handlers), read [skills/adding-reports/SKILL.md](skills/adding-reports/SKILL.md).
 
+When writing, changing or reviewing code comments, follow "Code comments" in [CLAUDE.md](CLAUDE.md).
+
 Before adding or materially changing tests, read [skills/test-type-safety/SKILL.md](skills/test-type-safety/SKILL.md).
 
 Before merging API, auth, role-gated UI, report, upload, invite, committee membership, or audit-log changes, run the illegible-bug checklist:
