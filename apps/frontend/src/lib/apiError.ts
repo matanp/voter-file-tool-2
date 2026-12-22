@@ -55,13 +55,23 @@ export async function fetchApi(
   }
 }
 
-/** The reply's body as an error body, or undefined when it isn't JSON. */
+/**
+ * The reply's body as an error body, or undefined when it isn't JSON. Not every
+ * reply is from our API: Vercel's own errors are `{ error: { code, message } }`.
+ * `error` and `message` are kept only when they are text.
+ */
 async function readErrorBody(
   response: Response,
 ): Promise<ApiErrorBody | undefined> {
   try {
     const body = (await response.json()) as unknown;
-    return body && typeof body === "object" ? (body as ApiErrorBody) : undefined;
+    if (!body || typeof body !== "object") return undefined;
+    const { error, message, ...rest } = body as Record<string, unknown>;
+    return {
+      ...rest,
+      ...(typeof error === "string" ? { error } : {}),
+      ...(typeof message === "string" ? { message } : {}),
+    };
   } catch {
     return undefined;
   }
