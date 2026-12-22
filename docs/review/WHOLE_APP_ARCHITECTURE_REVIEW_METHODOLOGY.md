@@ -106,4 +106,4 @@ Full profile, in order:
 - [ ] Review derived from current product code (not `git diff main` alone); Appendix B boundary files read.
 - [ ] Base [Rules](./WHOLE_APP_REVIEW_METHODOLOGY.md#rules) applied: scope, one-path-per-backtick citations, skills, 8–20 post-merge count.
 - [ ] Escalations vs Findings split honored; Lane F triage applied.
-- [ ] Findings-only: no remediation; Already good + Not a finding present; `xlsx-tester` excluded.
+- [ ] Findings-only: no remediation; Already good + Not a finding present.

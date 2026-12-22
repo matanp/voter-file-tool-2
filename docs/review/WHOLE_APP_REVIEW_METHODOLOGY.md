@@ -36,7 +36,7 @@ Base workflow skill: `skills/whole-app-review/SKILL.md`.
   review run directory, `.review/runs/<run-id>/product-files.txt`
   ([Appendix A](#appendix-a-product-code-manifest)). Exclude tests, mocks, coverage, node packages,
   build output, docs, lockfiles, generated artifacts, data dumps, and infrastructure unless a
-  product boundary requires a brief mention. `packages/xlsx-tester/**` is always out of scope.
+  product boundary requires a brief mention.
 - **Manifest:** Run inventory and all scans from the repo root. Paths are repo-relative everywhere.
   Each review owns a dedicated scratch directory under `.review/runs/<run-id>/` (gitignored; not
   `/tmp/`). The `.review/` root may contain only convenience pointers such as `current`, not
@@ -306,7 +306,7 @@ it lands in the run-local `product-files.txt`). Product report UI lives under
 `report-server/components` (expected: no matches).
 
 **Out of scope:** tests/mocks/fixtures; `node_modules`/`.next`/`.vercel`/build output; docs/plans;
-migrations (use `schema.prisma`); lockfiles; CSS; `packages/xlsx-tester/**`.
+migrations (use `schema.prisma`); lockfiles; CSS.
 
 ```sh
 pnpm review:freeze <vector>
