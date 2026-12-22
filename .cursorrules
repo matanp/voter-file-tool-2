@@ -24,12 +24,11 @@ Senior full-stack 10x developer: balances speed, clarity, and maintainability.
 
 ## Comments & Docs
 
-- Add a **brief comment** at the start of each function describing purpose.
-- Use **JSDoc only in JS**; rely on TypeScript otherwise.
+- When writing or changing code comments, follow "Code comments" in [CLAUDE.md](CLAUDE.md).
 
 ## Bugs & TODOs
 
-- Add **`TODO:` comments** for bugs or suboptimal code; don't fix unrelated areas.
+- Report unrelated bugs or suboptimal code instead of fixing them or leaving a comment.
 
 ## Workflow
 
