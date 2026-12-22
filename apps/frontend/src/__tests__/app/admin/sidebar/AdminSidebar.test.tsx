@@ -20,6 +20,17 @@ describe("AdminSidebar", () => {
     expect(mockPrefetch).not.toHaveBeenCalledWith("/committees/requests");
   });
 
+  it("doesn't prefetch City Spellings, which counts the whole voter file", async () => {
+    await act(async () => {
+      render(<AdminSidebar countsPromise={new Promise(() => undefined)} />);
+    });
+
+    expect(
+      screen.getByRole("link", { name: "City Spellings" }),
+    ).toBeInTheDocument();
+    expect(mockPrefetch).not.toHaveBeenCalledWith("/admin/city-spellings");
+  });
+
   it("links to the pending review queue with its count", async () => {
     await act(async () => {
       render(

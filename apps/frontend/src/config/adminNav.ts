@@ -11,6 +11,8 @@ export interface AdminNavItem {
   enabled: boolean;
   /** Set when the sidebar appends a live count to this item's label. */
   countKey?: AdminNavCountKey;
+  /** False for a page too costly to load ahead of a click, on every Admin visit. */
+  prefetch?: false;
 }
 
 export interface AdminNavGroup {
@@ -29,6 +31,8 @@ export const adminSidebarGroups: AdminNavGroup[] = [
         label: "City Spellings",
         href: "/admin/city-spellings",
         enabled: true,
+        // It counts the whole voter file by city.
+        prefetch: false,
       },
       {
         id: "terms",

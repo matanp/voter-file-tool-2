@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { VoterValueAlias } from "@prisma/client";
 import { Button } from "~/components/ui/button";
@@ -22,7 +22,7 @@ type Alias = Pick<VoterValueAlias, "id" | "variant" | "preferred">;
 
 interface CitySpellingsProps {
   cities: City[];
-  initialAliases: Alias[];
+  aliases: Alias[];
 }
 
 const byName = (a: City, b: City) => a.name.localeCompare(b.name);
@@ -32,46 +32,49 @@ const toItem = ({ name, voters }: City) => ({
   label: `${name} (${voters.toLocaleString("en-US")})`,
 });
 
-export function CitySpellings({ cities, initialAliases }: CitySpellingsProps) {
+export function CitySpellings({ cities, aliases }: CitySpellingsProps) {
   const { toast } = useToast();
   const router = useRouter();
-  const [aliases, setAliases] = useState<Alias[]>(initialAliases);
+  const [refreshing, startRefresh] = useTransition();
   const [variant, setVariant] = useState("");
   const [preferred, setPreferred] = useState("");
+
+  // Also after a failure: it usually means another Admin changed the groups.
+  const reloadGroups = () => startRefresh(() => router.refresh());
 
   const addAlias = useApiMutation<
     Alias,
     { field: "city"; variant: string; preferred: string }
   >("/api/admin/valueAliases", "POST", {
-    onSuccess: (created) => {
-      setAliases((prev) => [...prev, created]);
+    onSuccess: () => {
       setVariant("");
       setPreferred("");
       toast({ title: "Spelling grouped", variant: "success" });
-      // The sidebar prefetches this page, so leaving and coming back could
-      // otherwise show the groups as they were before the change.
-      router.refresh();
+      reloadGroups();
     },
-    onError: (error) =>
+    onError: (error) => {
       toast({
         title: "Couldn't group the spellings",
         description: readableErrorMessage(error),
         variant: "destructive",
-      }),
+      });
+      reloadGroups();
+    },
   });
 
   const removeAlias = useApiDelete<{ id: number }>("/api/admin/valueAliases", {
-    onSuccess: ({ id }) => {
-      setAliases((prev) => prev.filter((alias) => alias.id !== id));
+    onSuccess: () => {
       toast({ title: "Spelling separated", variant: "success" });
-      router.refresh();
+      reloadGroups();
     },
-    onError: (error) =>
+    onError: (error) => {
       toast({
         title: "Couldn't separate the spelling",
         description: readableErrorMessage(error),
         variant: "destructive",
-      }),
+      });
+      reloadGroups();
+    },
   });
 
   const sorted = [...cities].sort(byName);
@@ -85,7 +88,7 @@ export function CitySpellings({ cities, initialAliases }: CitySpellingsProps) {
   const preferredItems = mainCities
     .filter((c) => c.name !== variant)
     .map(toItem);
-  const busy = addAlias.loading || removeAlias.loading;
+  const busy = addAlias.loading || removeAlias.loading || refreshing;
 
   // The hook's onError has already told the user.
   const handleAdd = () =>
