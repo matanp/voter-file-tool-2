@@ -35,6 +35,11 @@ import { AuditDetailDrawer } from "./AuditDetailDrawer";
 import { toAuditAction } from "./auditFilterState";
 import { useAuditFilters } from "./useAuditFilters";
 import type { AuditAction } from "@prisma/client";
+import {
+  fetchApi,
+  parseApiResponse,
+  readableErrorMessage,
+} from "~/lib/apiError";
 
 type AuditLogItem = {
   id: string;
@@ -121,11 +126,9 @@ export function AuditTrailClient() {
       setExportLoading(true);
       try {
         const url = `/api/admin/audit/export?${params.toString()}`;
-        const res = await fetch(url);
-        if (!res.ok) {
-          const j = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(j.error ?? "Export failed");
-        }
+        const res = await fetchApi(url);
+        // Throws an ApiError for a failed export; a success is a file, not JSON.
+        if (!res.ok) await parseApiResponse(res);
         const blob = await res.blob();
         const disposition = res.headers.get("Content-Disposition");
         const match = disposition?.match(/filename="?([^";]+)"?/);
@@ -136,9 +139,12 @@ export function AuditTrailClient() {
         a.click();
         URL.revokeObjectURL(a.href);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Export failed";
         console.error("Audit export failed:", err);
-        toast({ title: "Export failed", description: msg, variant: "destructive" });
+        toast({
+          title: "Export failed",
+          description: readableErrorMessage(err),
+          variant: "destructive",
+        });
       } finally {
         setExportLoading(false);
       }

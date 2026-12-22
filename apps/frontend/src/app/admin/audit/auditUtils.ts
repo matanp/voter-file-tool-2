@@ -33,6 +33,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   OFFICE_NAME_DELETED: "Office Name Deleted",
   ELECTION_DATE_CREATED: "Election Date Created",
   ELECTION_DATE_DELETED: "Election Date Deleted",
+  VALUE_ALIAS_CREATED: "Spelling Grouped",
+  VALUE_ALIAS_DELETED: "Spelling Separated",
 };
 
 export type AuditEntityTypeOption = {
@@ -98,6 +100,11 @@ export const AUDIT_ENTITY_TYPE_OPTIONS: readonly AuditEntityTypeOption[] = [
     value: "OfficeName",
     label: "Office name",
     description: "Election office names added or removed",
+  },
+  {
+    value: "VoterValueAlias",
+    label: "Spelling group",
+    description: "City spellings grouped or separated",
   },
   {
     value: "CommitteeUploadDiscrepancy",
@@ -404,6 +411,15 @@ export function buildSummary(entry: AuditEntryForSummary): string {
       return label
         ? `Election date ${verb}: ${label}`
         : `Election date ${verb}`;
+    }
+    case AuditAction.VALUE_ALIAS_CREATED:
+    case AuditAction.VALUE_ALIAS_DELETED: {
+      const grouped = action === AuditAction.VALUE_ALIAS_CREATED;
+      const { variant, preferred } = grouped ? after : before;
+      const verb = grouped ? "Spelling grouped" : "Spelling separated";
+      return typeof variant === "string" && typeof preferred === "string"
+        ? `${verb}: ${variant} ${grouped ? "under" : "from"} ${preferred}`
+        : verb;
     }
     case AuditAction.OFFICE_NAME_CREATED:
     case AuditAction.OFFICE_NAME_DELETED: {

@@ -4,13 +4,16 @@ import type { VoterRecord } from "@prisma/client";
 import { VILLAGE_WARD_LABEL } from "@voter-file-tool/shared-validators";
 
 import { formatCalendarDateNumeric } from "~/lib/dateUtils";
-import type { RecordSearchCommittee } from "~/lib/recordSearch";
+import { getTown, getVillageWard } from "~/lib/voterRecordFormatters";
 import {
-  getAddress,
-  getTown,
-  getVillageWard,
-} from "~/lib/voterRecordFormatters";
-import { CommitteeMembershipBadge } from "./CommitteeMembershipBadge";
+  ageOn,
+  fullName,
+  mailtoHref,
+  presentText,
+  streetAddress,
+  telHref,
+  voterLegDistrict,
+} from "~/lib/voterSummary";
 
 /** SRS 2.1a — optional submission contact overrides (prefer over voter record when displaying committee member). */
 export type SubmissionContactOverrides = {
@@ -18,93 +21,176 @@ export type SubmissionContactOverrides = {
   phone?: string | null;
 };
 
+type Field = { label: string; value: React.ReactNode };
+
+/** A titled `dl` of the fields that have a value; nothing when none do. */
+function Section({
+  title,
+  heading: Heading,
+  fields,
+}: {
+  title: string;
+  heading: "h3" | "h4";
+  fields: Field[];
+}) {
+  const shown = fields.filter(
+    ({ value }) => value !== null && value !== undefined,
+  );
+  if (shown.length === 0) return null;
+  return (
+    <section className="border-t px-4 py-3">
+      <Heading className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {title}
+      </Heading>
+      <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1">
+        {shown.map(({ label, value }) => (
+          <React.Fragment key={label}>
+            <dt className="text-slate-500">{label}</dt>
+            <dd className="break-words text-slate-900">{value}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+/** The text as a link when it has an href, else plain. */
+function ContactValue({ text, href }: { text: string; href: string | null }) {
+  if (href === null) return <>{text}</>;
+  return (
+    <a
+      href={href}
+      className="rounded-sm underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+    >
+      {text}
+    </a>
+  );
+}
+
+const calendarDate = (date: Date | string | null) =>
+  date ? presentText(formatCalendarDateNumeric(date)) : null;
+
+/**
+ * One voter's details in sections, with empty fields left out. Used by record
+ * search (pane and sheet), the committees workspace drawer and the voter tables'
+ * details popover.
+ */
 export const VoterCard = ({
   record,
   committee,
   submissionMetadata,
-  activeCommittee,
-  headingLevel: Heading = "h2",
+  status,
+  actions,
+  headingLevel = "h2",
+  showName = true,
 }: {
   record: VoterRecord;
   committee?: boolean;
   /** SRS 2.1a — when present, display email/phone from submission over voter record. */
   submissionMetadata?: SubmissionContactOverrides | null;
-  /** Record search: the committee this voter is an ACTIVE member of, when the viewer may see it. */
-  activeCommittee?: RecordSearchCommittee;
+  /** Under the name: where the voter stands with a committee, e.g. the member badge or "Pending for ED 6". */
+  status?: React.ReactNode;
+  /** Under the status: what the viewer can do next, e.g. a link to the voter's ED. */
+  actions?: React.ReactNode;
   /** The name's heading; "h3" under a titled container such as a drawer. */
   headingLevel?: "h2" | "h3";
+  /** False when the container's `h2` title is already the voter's name. */
+  showName?: boolean;
 }) => {
   // SRS 2.1a: Prefer submission contact over voter record (BOE imports overwrite VoterRecord; submission preserves leader-provided contact).
-  const displayEmail = submissionMetadata?.email ?? record.email;
-  const displayPhone = submissionMetadata?.phone ?? record.telephone;
-  const villageWard = getVillageWard(record);
+  const email = presentText(submissionMetadata?.email ?? record.email);
+  const phone = presentText(submissionMetadata?.phone ?? record.telephone);
+  const age = ageOn(record.DOB);
+  const summary = [
+    presentText(record.party),
+    age === null ? null : `Age ${age}`,
+    presentText(record.gender),
+  ].filter((part) => part !== null);
+  const cityLine = [
+    presentText(record.city),
+    [presentText(record.state), presentText(record.zipCode)]
+      .filter((part) => part !== null)
+      .join(" "),
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const Name = headingLevel;
+  const heading = showName && headingLevel === "h3" ? "h4" : "h3";
 
   return (
-    <div className="max-w-lg mx-auto bg-white rounded-lg p-4">
-      <div
-        className={`flex items-center gap-2 ${activeCommittee ? "mb-2" : "mb-4"}`}
-      >
-        <Heading className="text-xl font-medium text-gray-800">
-          {`${record.firstName} ${record.lastName}`}
-        </Heading>
-      </div>
-      {activeCommittee && (
-        <CommitteeMembershipBadge
-          committee={activeCommittee}
-          className="mb-4"
-        />
-      )}
-      <div className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2 text-gray-600 [&>*>p>span]:font-light">
+    <div className="bg-white text-sm">
+      <div className="space-y-2 px-4 py-3">
         <div>
-          <p>
-            <span>Party:</span> {record.party}
-          </p>
-          <p>
-            <span>Gender:</span> {record.gender}
-          </p>
-          <p>
-            <span>DOB:</span>{" "}
-            {record.DOB ? formatCalendarDateNumeric(record.DOB) : "-"}
-          </p>
-          <p>
-            <span>Telephone:</span> {displayPhone ?? "-"}
-          </p>
-          <p className="break-words">
-            <span>Email:</span> {displayEmail ?? "-"}
-          </p>
-          <p>
-            <span>Voter Id:</span> {record.VRCNUM}
-          </p>
-        </div>
-        <div>
-          <p>
-            <span>Address:</span> {getAddress(record, committee)}
-          </p>
-          <p>
-            <span>City:</span> {record.city}
-          </p>
-          <p>
-            <span>Town:</span> {getTown(record) ?? "-"}
-          </p>
-          {villageWard && (
-            <p>
-              <span>{VILLAGE_WARD_LABEL}:</span> {villageWard}
-            </p>
+          {showName && (
+            <Name className="break-words text-base font-semibold text-slate-900">
+              {fullName(record)}
+            </Name>
           )}
-          <p>
-            <span>State:</span> {record.state}
-          </p>
-          <p>
-            <span>Zip Code:</span> {record.zipCode}
-          </p>
-          <p>
-            <span>County Leg District:</span> {record.countyLegDistrict}
-          </p>
-          <p>
-            <span>Election District:</span> {record.electionDistrict ?? "-"}
-          </p>
+          {summary.length > 0 && (
+            <p className="text-slate-600">{summary.join(" · ")}</p>
+          )}
         </div>
+        {status}
+        {actions}
       </div>
+      <Section
+        title="Contact"
+        heading={heading}
+        fields={[
+          {
+            label: "Phone",
+            value: phone && <ContactValue text={phone} href={telHref(phone)} />,
+          },
+          {
+            label: "Email",
+            value: email && (
+              <ContactValue text={email} href={mailtoHref(email)} />
+            ),
+          },
+        ]}
+      />
+      <Section
+        title="Address"
+        heading={heading}
+        fields={[
+          { label: "Street", value: streetAddress(record, committee) },
+          { label: "City", value: presentText(cityLine) },
+          { label: "Town", value: getTown(record) },
+          { label: VILLAGE_WARD_LABEL, value: getVillageWard(record) },
+        ]}
+      />
+      {/* ui-makeover/20 decides the rest of the LTED fields; they go here. */}
+      <Section
+        title="Districts"
+        heading={heading}
+        fields={[
+          { label: "LD", value: voterLegDistrict(record) },
+          { label: "ED", value: record.electionDistrict },
+          {
+            label: "County leg.",
+            value: presentText(record.countyLegDistrict),
+          },
+          {
+            label: "Assembly",
+            value: presentText(record.stateAssmblyDistrict),
+          },
+          { label: "Senate", value: presentText(record.stateSenateDistrict) },
+          {
+            label: "Congress",
+            value: presentText(record.congressionalDistrict),
+          },
+        ]}
+      />
+      <Section
+        title="Voter record"
+        heading={heading}
+        fields={[
+          { label: "Born", value: calendarDate(record.DOB) },
+          { label: "Registered", value: calendarDate(record.originalRegDate) },
+          { label: "Voter ID", value: presentText(record.VRCNUM) },
+        ]}
+      />
     </div>
   );
 };

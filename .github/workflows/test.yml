@@ -53,6 +53,9 @@ jobs:
       - name: Infrastructure script tests
         run: python3 -m unittest discover -s infrastructure/tests -v
 
+      - name: Simulated-user-testing metrics tests
+        run: python3 -m unittest discover -s skills/simulated-user-testing/tests -v
+
       - name: Migrations apply and match schema.prisma
         working-directory: apps/frontend
         env:

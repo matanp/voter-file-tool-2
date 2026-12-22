@@ -1,6 +1,6 @@
 // jest.globalSetup.cjs pins TZ=America/New_York, where formatting a
 // UTC-midnight date in local time shows the previous day.
-import { formatCalendarDateNumeric } from "~/lib/dateUtils";
+import { formatCalendarDateNumeric, instantYear } from "~/lib/dateUtils";
 
 describe("formatCalendarDateNumeric under a non-UTC TZ", () => {
   it("runs in a zone where local formatting would shift the day", () => {
@@ -34,5 +34,13 @@ describe("formatCalendarDateNumeric under a non-UTC TZ", () => {
 
   it("returns an empty string for an invalid date", () => {
     expect(formatCalendarDateNumeric("not a date")).toBe("");
+  });
+});
+
+describe("instantYear", () => {
+  it("reads the year in the given zone, not in UTC", () => {
+    const newYearsEveInNewYork = new Date("2027-01-01T03:00:00.000Z");
+    expect(instantYear(newYearsEveInNewYork, "America/New_York")).toBe(2026);
+    expect(instantYear(newYearsEveInNewYork, "UTC")).toBe(2027);
   });
 });

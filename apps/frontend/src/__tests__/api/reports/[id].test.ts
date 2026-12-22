@@ -208,7 +208,11 @@ describe("/api/reports/[id]", () => {
 
       const response = await PATCH(request, routeContext);
 
-      await expectErrorResponse(response, 400, "Invalid JSON");
+      await expectErrorResponse(
+        response,
+        400,
+        "The request body isn't valid JSON",
+      );
     });
 
     it("should return 404 when updateMany returns count 0 (race condition)", async () => {
@@ -254,7 +258,7 @@ describe("/api/reports/[id]", () => {
         routeContext,
       );
 
-      await expectErrorResponse(response, 500, "Internal Server Error");
+      await expectErrorResponse(response, 500, "Internal server error");
     });
 
     it("should return 400 when Content-Type is not application/json", async () => {
@@ -330,13 +334,13 @@ describe("/api/reports/[id]", () => {
     it.each([
       ["blank", "   "],
       ["over 200 characters", "x".repeat(201)],
-    ])("should return 400 when the title is %s", async (_label, title) => {
+    ])("should return 422 when the title is %s", async (_label, title) => {
       mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
       mockHasPrivilege(true);
 
       const response = await PATCH(createPatchRequest({ title }), routeContext);
 
-      await expectErrorResponse(response, 400, "Validation failed");
+      await expectErrorResponse(response, 422, "Invalid request data");
       expect(prismaMock.report.updateMany).not.toHaveBeenCalled();
     });
 
@@ -569,7 +573,7 @@ describe("/api/reports/[id]", () => {
         routeContext,
       );
 
-      await expectErrorResponse(response, 500, "Internal Server Error");
+      await expectErrorResponse(response, 500, "Internal server error");
     });
   });
 });

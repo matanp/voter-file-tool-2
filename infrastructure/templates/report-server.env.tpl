@@ -7,3 +7,4 @@ R2_SECRET_ACCESS_KEY=${r2_secret_access_key}
 R2_BUCKET_NAME=${r2_bucket_name}
 POSTGRES_PRISMA_URL=${database_url}
 NODE_ENV=${node_env}
+SENTRY_DSN=${sentry_dsn}

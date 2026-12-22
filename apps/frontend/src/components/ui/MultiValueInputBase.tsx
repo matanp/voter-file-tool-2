@@ -26,12 +26,14 @@ interface MultiValueInputBaseProps
   onBlur?: () => void;
   onInputChange?: (value: string) => void; // Callback for input value changes
   children?: React.ReactNode; // For suggestion overlays
-  autoAddOnBlur?: boolean; // Whether to auto-add values on blur (default: true)
+  /** Maps typed text to the value added on blur, e.g. to a known value's own spelling. */
+  resolveOnBlur?: (typed: string) => string;
 }
 
 export interface MultiValueInputBaseRef {
   addValue: (value?: string) => void;
   getInputValue: () => string;
+  focus: () => void;
 }
 
 /**
@@ -54,11 +56,12 @@ export const MultiValueInputBase = React.forwardRef<
       onBlur,
       onInputChange,
       children,
-      autoAddOnBlur = true,
+      resolveOnBlur,
       ...inputProps
     },
     ref,
   ) => {
+    const inputRef = React.useRef<HTMLInputElement>(null);
     const [inputValue, setInputValue] = React.useState("");
     const [values, setValues] = React.useState<string[]>(() => {
       // Initialize values from props during initial render
@@ -112,6 +115,9 @@ export const MultiValueInputBase = React.forwardRef<
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
       onKeyDown?.(e);
 
+      // Ctrl/Cmd+Enter is the search shortcut: it blurs the input, which adds the text, then searches.
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) return;
+
       // Only handle Enter/Comma if the event wasn't already handled by parent
       if (!e.defaultPrevented && (e.key === "Enter" || e.key === ",")) {
         e.preventDefault();
@@ -119,10 +125,10 @@ export const MultiValueInputBase = React.forwardRef<
       }
     };
 
-    const handleBlur = () => {
-      if (autoAddOnBlur) {
-        addValue();
-      }
+    const handleBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+      // Moving to a suggestion in the overlay is still choosing a value.
+      if (e.currentTarget.contains(e.relatedTarget)) return;
+      addValue(resolveOnBlur?.(inputValue.trim()));
       onBlur?.();
     };
 
@@ -143,6 +149,7 @@ export const MultiValueInputBase = React.forwardRef<
     React.useImperativeHandle(ref, () => ({
       addValue,
       getInputValue: () => inputValue,
+      focus: () => inputRef.current?.focus(),
     }));
 
     const removeValue = (valueToRemove: string) => {
@@ -158,16 +165,16 @@ export const MultiValueInputBase = React.forwardRef<
 
     return (
       <div className={cn("flex flex-col gap-2", className)}>
-        <div className="relative">
+        <div className="relative" onBlur={handleBlur}>
           <Input
+            ref={inputRef}
             type="text"
             placeholder={placeholder}
             value={inputValue}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            onBlur={handleBlur}
             className={cn(SEARCH_INPUT_MIN_WIDTH, inputClassName)}
-            {...(autoAddOnBlur ? { [ADDS_CHIP_ON_BLUR_ATTR]: "" } : {})}
+            {...{ [ADDS_CHIP_ON_BLUR_ATTR]: "" }}
             {...inputProps}
           />
           {children}

@@ -179,6 +179,45 @@ describe("RowActionMenu", () => {
     await user.click(trigger);
     await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     expect(onRemove).toHaveBeenCalledWith(trigger);
+    expect(trigger).toHaveFocus();
+  });
+
+  it("draws plain items with no icon, separator or red", async () => {
+    render(
+      <RowActionMenu
+        label="Actions for seat 2"
+        items={[
+          { key: "view", label: "View", onSelect: jest.fn() },
+          { key: "remove", label: "Remove member", onSelect: jest.fn() },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button"));
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+    for (const item of screen.getAllByRole("menuitem")) {
+      expect(item.querySelector("svg")).toBeNull();
+      expect(item).not.toHaveClass("text-danger-fg");
+    }
+  });
+
+  it("keeps a destructive item red on focus", async () => {
+    render(
+      <RowActionMenu
+        label="Actions"
+        items={[
+          {
+            key: "delete",
+            label: "Delete",
+            destructive: true,
+            onSelect: jest.fn(),
+          },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button"));
+    const item = screen.getByRole("menuitem", { name: "Delete" });
+    expect(item).toHaveClass("text-danger-fg", "focus:text-danger-fg");
+    expect(item).not.toHaveClass("focus:text-slate-900");
   });
 });
 

@@ -1,9 +1,6 @@
 import { AuditAction, PrivilegeLevel } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
-import {
-  zodFieldErrors,
-  type FieldErrors,
-} from "@voter-file-tool/shared-validators";
+import { type FieldErrors } from "@voter-file-tool/shared-validators";
 import { findActiveTerm } from "~/app/api/lib/committeeValidation";
 import {
   reconcileSeatsForMaxSeatsChange,
@@ -12,7 +9,7 @@ import {
 } from "~/app/api/lib/seatReconciliation";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import prisma from "~/lib/prisma";
@@ -21,6 +18,7 @@ import {
   governanceConfigUpdateSchema,
   type GovernanceConfigUpdateInput,
 } from "~/lib/validations/governanceConfig";
+import { errorJson, readJson } from "~/app/api/lib/routeErrors";
 
 const DEFAULT_CONFIG_ID = "mcdc-default";
 
@@ -33,7 +31,9 @@ type GovernanceConfigApiPayload = Omit<
 };
 
 function normalizePartyOptions(parties: readonly string[]): string[] {
-  return [...new Set(parties.map((party) => party.trim()).filter(Boolean))].sort();
+  return [
+    ...new Set(parties.map((party) => party.trim()).filter(Boolean)),
+  ].sort();
 }
 
 async function getPartyOptions(): Promise<string[]> {
@@ -64,17 +64,10 @@ function toApiPayload(config: {
 }
 
 function validationErrorResponse(fieldErrors: FieldErrors): NextResponse {
-  return NextResponse.json(
-    {
-      success: false,
-      error: "Validation failed",
-      fieldErrors,
-    },
-    { status: 422 },
-  );
+  return errorJson(422, "Validation failed", { fieldErrors });
 }
 
-async function getHandler(_req: NextRequest, _session: SessionWithUser) {
+async function getHandler(_req: NextRequest, _session: PrivilegedSession) {
   const [config, partyOptions] = await Promise.all([
     prisma.committeeGovernanceConfig.findFirst({
       orderBy: { updatedAt: "desc" },
@@ -99,21 +92,11 @@ async function getHandler(_req: NextRequest, _session: SessionWithUser) {
   );
 }
 
-async function patchHandler(req: NextRequest, session: SessionWithUser) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = governanceConfigUpdateSchema.safeParse(body);
-  if (!parsed.success) {
-    return validationErrorResponse(zodFieldErrors(parsed.error));
-  }
+async function patchHandler(req: NextRequest, session: PrivilegedSession) {
+  const input = await readJson(req, governanceConfigUpdateSchema);
 
   const partyOptions = await getPartyOptions();
-  const requiredPartyCode = parsed.data.requiredPartyCode.trim();
+  const requiredPartyCode = input.requiredPartyCode.trim();
 
   if (partyOptions.length === 0) {
     return validationErrorResponse({
@@ -131,12 +114,14 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
     });
   }
 
-  const currentConfigPreview = await prisma.committeeGovernanceConfig.findFirst({
-    orderBy: { updatedAt: "desc" },
-  });
+  const currentConfigPreview = await prisma.committeeGovernanceConfig.findFirst(
+    {
+      orderBy: { updatedAt: "desc" },
+    },
+  );
   const maxSeatsChanged =
     currentConfigPreview != null &&
-    currentConfigPreview.maxSeatsPerLted !== parsed.data.maxSeatsPerLted;
+    currentConfigPreview.maxSeatsPerLted !== input.maxSeatsPerLted;
 
   let activeTermId: string | null = null;
   if (maxSeatsChanged) {
@@ -171,27 +156,25 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
 
         const updateData: GovernanceConfigUpdateInput = {
           requiredPartyCode,
-          maxSeatsPerLted: parsed.data.maxSeatsPerLted,
-          requireAssemblyDistrictMatch: parsed.data.requireAssemblyDistrictMatch,
+          maxSeatsPerLted: input.maxSeatsPerLted,
+          requireAssemblyDistrictMatch: input.requireAssemblyDistrictMatch,
           nonOverridableIneligibilityReasons:
-            parsed.data.nonOverridableIneligibilityReasons,
-          ...(parsed.data.exitReportInstructions !== undefined
-            ? { exitReportInstructions: parsed.data.exitReportInstructions }
+            input.nonOverridableIneligibilityReasons,
+          ...(input.exitReportInstructions !== undefined
+            ? { exitReportInstructions: input.exitReportInstructions }
             : {}),
         };
 
-        const beforePayload = currentConfig ? toApiPayload(currentConfig) : null;
+        const beforePayload = currentConfig
+          ? toApiPayload(currentConfig)
+          : null;
 
         let reconciliationSummary: SeatReconciliationSummary | null = null;
-        if (
-          maxSeatsChanged &&
-          activeTermId != null &&
-          currentConfig != null
-        ) {
+        if (maxSeatsChanged && activeTermId != null && currentConfig != null) {
           reconciliationSummary = await reconcileSeatsForMaxSeatsChange(tx, {
             termId: activeTermId,
             oldMaxSeats: currentConfig.maxSeatsPerLted,
-            newMaxSeats: parsed.data.maxSeatsPerLted,
+            newMaxSeats: input.maxSeatsPerLted,
           });
         }
 
@@ -208,22 +191,22 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
             });
 
         const afterPayload = toApiPayload(persisted);
-        await logAuditEventOrThrow(
-          session.user.id,
-          session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-          AuditAction.GOVERNANCE_CONFIG_UPDATED,
-          "CommitteeGovernanceConfig",
-          persisted.id,
-          beforePayload,
-          afterPayload,
-          {
+        await logAuditEventOrThrow(tx, {
+          actor: {
+            userId: session.user.id,
+            userRole: session.user.privilegeLevel,
+          },
+          action: AuditAction.GOVERNANCE_CONFIG_UPDATED,
+          entity: { type: "CommitteeGovernanceConfig", id: persisted.id },
+          before: beforePayload,
+          after: afterPayload,
+          metadata: {
             source: "admin_governance_config",
             ...(reconciliationSummary
               ? { reconciliation: reconciliationSummary }
               : {}),
           },
-          tx,
-        );
+        });
 
         return persisted;
       },
@@ -231,14 +214,7 @@ async function patchHandler(req: NextRequest, session: SessionWithUser) {
     );
   } catch (error: unknown) {
     if (error instanceof SeatDecreaseConflictError) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: error.message,
-          conflict: error.details,
-        },
-        { status: 409 },
-      );
+      return errorJson(409, error.message, { conflict: error.details });
     }
     throw error;
   }

@@ -12,7 +12,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "~/components/ui/accordion";
-import { VoterRecordTable } from "../recordsearch/VoterRecordTable";
+import { VoterDetailSheet } from "../recordsearch/VoterDetail";
+import { VoterResultList } from "../recordsearch/VoterResultList";
 import { FieldSelection } from "../committee-reports/components/FieldSelection";
 import { XLSXConfig } from "../committee-reports/components/XLSXConfig";
 import { useFormValidation } from "../committee-reports/hooks/useFormValidation";
@@ -39,6 +40,7 @@ import { ZodError } from "zod";
 import { parseCalendarDate } from "~/lib/dateUtils";
 import { SearchQueryDisplay } from "~/components/search/SearchQueryDisplay";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
+import { readableErrorMessage } from "~/lib/apiError";
 
 // Utility function to convert API records back to Prisma format for display
 const convertAPIToPrismaRecord = (apiRecord: VoterRecordAPI): VoterRecord => {
@@ -129,9 +131,15 @@ interface VoterListReportFormData {
 }
 
 export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
-  const { flattenedSearchQuery, clearSearchQuery } = useVoterSearch();
+  const {
+    flattenedSearchQuery,
+    fieldsList: searchedFields,
+    clearSearchQuery,
+  } = useVoterSearch();
 
   const [searchResults, setSearchResults] = useState<VoterRecord[]>([]);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [totalRecords, setTotalRecords] = useState(0);
   const [reportId, setReportId] = useState<string | null>(null);
   const { toast } = useToast();
@@ -210,7 +218,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
       console.error("Failed to generate report:", error);
       toast({
         title: "Couldn't generate the report",
-        description: error.message || "Failed to generate report",
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },
@@ -421,15 +429,23 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
                 </AccordionTrigger>
                 <AccordionContent>
                   <div className="mt-4">
-                    <VoterRecordTable
+                    <VoterResultList
                       records={searchResults}
-                      fieldsList={[]}
-                      paginated={false}
+                      searchedFields={searchedFields}
+                      onSelect={(record) => {
+                        setDetailId(record.VRCNUM);
+                        setDetailOpen(true);
+                      }}
                     />
                   </div>
                 </AccordionContent>
               </AccordionItem>
             </Accordion>
+            <VoterDetailSheet
+              record={searchResults.find((r) => r.VRCNUM === detailId)}
+              open={detailOpen}
+              onClose={() => setDetailOpen(false)}
+            />
           </CardContent>
         </Card>
       )}

@@ -1,29 +1,28 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { Session } from "next-auth";
 import prisma from "~/lib/prisma";
-import { z, ZodError } from "zod";
-import { Prisma, PrivilegeLevel } from "@prisma/client";
+import { z } from "zod";
+import { PrivilegeLevel } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { logAuditEvent } from "~/lib/auditLog";
+import {
+  HttpError,
+  prismaErrorCode,
+  readJson,
+} from "~/app/api/lib/routeErrors";
+
+const DUPLICATE_OFFICE_MESSAGE = "Office name already exists";
 
 async function getOfficeNamesHandler(_req: NextRequest, _session: Session) {
-  try {
-    const officeNames = await prisma.officeName.findMany({
-      orderBy: { officeName: "asc" },
-    });
+  const officeNames = await prisma.officeName.findMany({
+    orderBy: { officeName: "asc" },
+  });
 
-    return NextResponse.json(officeNames);
-  } catch (error) {
-    console.error("Error fetching office names:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
-  }
+  return NextResponse.json(officeNames);
 }
 
 export const GET = withPrivilege(PrivilegeLevel.Admin, getOfficeNamesHandler);
@@ -34,71 +33,40 @@ const createOfficeSchema = z.object({
 
 async function createOfficeHandler(
   request: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
-  try {
-    const body = (await request.json()) as unknown;
-    const parsed = createOfficeSchema.parse(body);
+  const parsed = await readJson(request, createOfficeSchema);
 
-    const existingOffice = await prisma.officeName.findFirst({
-      where: { officeName: { equals: parsed.name, mode: "insensitive" } },
-    });
+  const existingOffice = await prisma.officeName.findFirst({
+    where: { officeName: { equals: parsed.name, mode: "insensitive" } },
+  });
 
-    if (existingOffice) {
-      return NextResponse.json(
-        { error: "Office name already exists" },
-        { status: 409 },
-      );
-    }
-
-    const newOffice = await prisma.officeName.create({
-      data: { officeName: parsed.name },
-    });
-
-    // Fail-open, matching the bulk route: election-config edits are reference/config
-    // telemetry, not membership state, so a failed audit write must not fail the add.
-    await logAuditEvent(
-      session.user.id,
-      session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-      "OFFICE_NAME_CREATED",
-      "OfficeName",
-      String(newOffice.id),
-      null,
-      { id: newOffice.id, officeName: newOffice.officeName },
-    );
-
-    revalidatePath("/petitions");
-    return NextResponse.json(newOffice, { status: 201 });
-  } catch (error) {
-    // Handle validation/parse errors (400)
-    if (error instanceof ZodError) {
-      return NextResponse.json(
-        { error: "Invalid input", issues: error.flatten() },
-        { status: 400 },
-      );
-    }
-    if (error instanceof SyntaxError) {
-      return NextResponse.json({ error: "Malformed JSON" }, { status: 400 });
-    }
-
-    // Handle Prisma unique constraint violation (409)
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      return NextResponse.json(
-        { error: "Office name already exists" },
-        { status: 409 },
-      );
-    }
-
-    // Handle all other unexpected server errors (500)
-    console.error("Error creating office name:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
+  if (existingOffice) {
+    throw new HttpError(409, DUPLICATE_OFFICE_MESSAGE);
   }
+
+  // A concurrent add can still win the race to the unique index.
+  const newOffice = await prisma.officeName
+    .create({ data: { officeName: parsed.name } })
+    .catch((error: unknown) => {
+      if (prismaErrorCode(error) === "P2002") {
+        throw new HttpError(409, DUPLICATE_OFFICE_MESSAGE);
+      }
+      throw error;
+    });
+
+  // Fail-open, matching the bulk route: election-config edits are reference/config
+  // telemetry, not membership state, so a failed audit write must not fail the add.
+  await logAuditEvent(prisma, {
+    actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+    action: "OFFICE_NAME_CREATED",
+    entity: { type: "OfficeName", id: String(newOffice.id) },
+    before: null,
+    after: { id: newOffice.id, officeName: newOffice.officeName },
+  });
+
+  revalidatePath("/petitions");
+  return NextResponse.json(newOffice, { status: 201 });
 }
 
 export const POST = withPrivilege(PrivilegeLevel.Admin, createOfficeHandler);

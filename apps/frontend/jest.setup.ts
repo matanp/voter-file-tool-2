@@ -220,6 +220,8 @@ jest.mock("@prisma/client", () => {
       OFFICE_NAME_DELETED: "OFFICE_NAME_DELETED",
       ELECTION_DATE_CREATED: "ELECTION_DATE_CREATED",
       ELECTION_DATE_DELETED: "ELECTION_DATE_DELETED",
+      VALUE_ALIAS_CREATED: "VALUE_ALIAS_CREATED",
+      VALUE_ALIAS_DELETED: "VALUE_ALIAS_DELETED",
       MEMBER_EXIT_REPORTED: "MEMBER_EXIT_REPORTED",
       MEMBER_EXIT_REPORT_REJECTED: "MEMBER_EXIT_REPORT_REJECTED",
     },
@@ -376,6 +378,8 @@ beforeEach(() => {
   (
     prismaMock as unknown as {
       eligibilityFlag: {
+        count: jest.Mock;
+        groupBy: jest.Mock;
         findUnique: jest.Mock;
         findMany: jest.Mock;
         createMany: jest.Mock;
@@ -384,6 +388,8 @@ beforeEach(() => {
       };
     }
   ).eligibilityFlag = {
+    count: jest.fn().mockResolvedValue(0),
+    groupBy: jest.fn().mockResolvedValue([]),
     findUnique: jest.fn(),
     findMany: jest.fn().mockResolvedValue([]),
     createMany: jest.fn().mockResolvedValue({ count: 0 }),

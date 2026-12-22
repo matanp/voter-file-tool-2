@@ -213,11 +213,10 @@ Key facts that shape the design:
 Applies to §2 and §3. Follow project rules (`.cursorrules`, `AGENTS.md`).
 
 **Request validation.** Add Zod schemas in
-`packages/shared-validators/src/schemas/`. Parse the body with `await req.json()`,
-then validate the parsed value with the existing `validateRequest(body, schema)`
-helper — do not cast `(await req.json()) as ...`. Unless the helper is changed
-globally, invalid request bodies return its standard **`422`** response; tests
-should expect `422`, not route-local `400`, for schema failures.
+`packages/shared-validators/src/schemas/`. Read the body with
+`readJson(req, schema)` from `~/app/api/lib/routeErrors`, never `req.json()`.
+The route wrapper answers a schema failure with **`422`** and `fieldErrors`, and
+a body that isn't JSON with **`400`**.
 
 | Route | Schema fields |
 |---|---|
@@ -290,9 +289,11 @@ what happened. Include:
   "membershipId": "ck...",              // when applicable
   "membershipBefore": { /* when applicable */ },
   "membershipAfter": { "status": "ACTIVE", "seatNumber": 3, "activatedAt": "..." },
+  "seatPetitioned": true,               // when applicable: the accept marked the seat petitioned
   "addressBefore": "123 Old St",       // when applicable
   "addressAfter": "456 New Ave",       // when applicable
-  "addressRestoreSkipped": false        // undo only, when applicable
+  "addressRestoreSkipped": false,       // undo only, when applicable
+  "seatPetitionedCleared": true         // undo only, when a membership was reversed
 }
 ```
 
@@ -400,6 +401,10 @@ fingerprint is stored (see "What we cut"):
   // activatedAt makes the guard version-aware (catches remove-then-re-add ABA).
   "membershipAfter": { "status": "ACTIVE", "seatNumber": 3, "activatedAt": "..." },
 
+  // whether this accept marked membershipAfter's seat petitioned (Seat.isPetitioned),
+  // for "created" and "reactivated". Undo clears the mark only when this is true.
+  "seatPetitioned": true,
+
   // only for ACCEPTED_WITH_ADDRESS (or ACCEPTED with takeAddress)
   "addressBefore": "123 Old St",
   "addressAfter": "456 New Ave"
@@ -415,7 +420,7 @@ Migration: `prisma migrate dev --name discrepancy_undo`.
 
 ## 2. Resolve path — `handleCommitteeDiscrepancy/route.ts`
 
-**Validate** request with shared Zod schema (`validateRequest`). Handler typed as
+**Validate** request with shared Zod schema (`readJson`). Handler typed as
 `SessionWithUser`; use `session.user.id` directly (no `"system"` fallback).
 
 Wrap the **entire** resolution in one transaction. **Lock order** (consistent
@@ -440,6 +445,8 @@ row lock on `findUnique`).
    - **created** → `membershipOutcome: "created"`; set `membershipId` +
      `membershipAfter` (`status` + `seatNumber` + `activatedAt`) after create; log
      `MEMBER_ACTIVATED`.
+   - For both, store `seatPetitioned`: whether the activation marked the seat
+     petitioned (a PETITIONED member first seated there).
    - **failure outcomes** (`atCapacity` / `anotherCommittee`) → return **`400`**
      **before** soft-resolve / audit (roll back tx): discrepancy row left intact.
 4. **Address update** — **only when `accept === true` and `takeAddress` is
@@ -495,6 +502,14 @@ has a membership side effect.
      If `membershipBefore.seatNumber` is non-null, restore it as historical
      membership state on the non-active row; this does not occupy an active
      roster seat under the current active-only seat model.
+   - **Seat petitioned mark** (`created` / `reactivated`) — if the accept marked
+     `membershipAfter.seatNumber` petitioned, clear `Seat.isPetitioned`, unless the
+     seat's petition outcome has been recorded since (`petitionOutcomeRecordedAt`
+     set; this holds even for an outcome with no winner, which leaves the mark as
+     the accept set it). A seat that was already petitioned before
+     the accept is left alone. Accepts made before `seatPetitioned` was stored have
+     it only in their `MEMBER_ACTIVATED` audit metadata (`source:
+     discrepancy_accept`), so undo reads it there.
    - **Address** (when `addressBefore` / `addressAfter` in metadata) — lock
      voter row; restore `addressBefore` only if current
      `addressForCommittee === addressAfter`; else skip and set
@@ -505,7 +520,9 @@ has a membership side effect.
 5. Log `DISCREPANCY_UNDONE` (`entityType: CommitteeUploadDiscrepancy`,
    `entityId: discrepancy.id`) with durable metadata containing the original
    decision snapshot plus undo actor, undo timestamp, membership reversal result,
-   and `addressRestoreSkipped` when applicable. Use `logAuditEventOrThrow`.
+   `addressRestoreSkipped` when applicable, and, when a membership was reversed,
+   `seatPetitioned` (whether the accept marked the seat) and
+   `seatPetitionedCleared` (whether undo cleared it). Use `logAuditEventOrThrow`.
 
 **Success response:** `{ success: true, addressRestoreSkipped?: boolean }`.
 

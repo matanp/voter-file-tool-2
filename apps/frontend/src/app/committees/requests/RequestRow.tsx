@@ -9,7 +9,6 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { type SimpleApiResponse } from "@voter-file-tool/shared-validators";
 
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { StatusBadge } from "~/components/ui/status-badge";
 import { toast } from "~/components/ui/use-toast";
@@ -17,12 +16,11 @@ import { useApiMutation } from "~/hooks/useApiMutation";
 import { formatInstantDateForDisplay } from "~/lib/dateUtils";
 import type { CommitteeMembershipSubmissionMetadata } from "~/lib/validations/committee";
 import { PendingRow } from "~/app/committees/workspace/tabs/pending/PendingRow";
-import {
-  personName,
-  warningText,
-} from "~/app/committees/workspace/tabs/pending/PendingSubmissionItem";
+import { EligibilityWarningsAlert } from "~/app/committees/workspace/tabs/pending/EligibilityWarningsAlert";
+import { personName } from "~/app/committees/workspace/tabs/pending/PendingSubmissionItem";
 import type { MembershipRequestWithDetails } from "./page";
 import { REQUESTS_HEADING_ID } from "./requestsHeading";
+import { readableErrorMessage } from "~/lib/apiError";
 
 type RequestRowProps = {
   request: MembershipRequestWithDetails;
@@ -79,7 +77,7 @@ export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
     onError: (error) => {
       toast({
         title: "Couldn't reject the submission",
-        description: error.message || "Something went wrong with your request",
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },
@@ -121,20 +119,7 @@ export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
                 this candidate rejects it too.
               </p>
             )}
-            {warnings.length > 0 && (
-              <Alert variant="warning" className="mt-1 p-3">
-                <AlertTitle>Eligibility warnings</AlertTitle>
-                <AlertDescription>
-                  <ul className="mt-1 list-inside list-disc text-sm">
-                    {warnings.map((w, i) => (
-                      <li key={typeof w.code === "string" ? w.code : i}>
-                        {warningText(w)}
-                      </li>
-                    ))}
-                  </ul>
-                </AlertDescription>
-              </Alert>
-            )}
+            <EligibilityWarningsAlert warnings={warnings} />
           </>
         ) : undefined
       }

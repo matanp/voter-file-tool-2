@@ -2,20 +2,25 @@ import { NextResponse, type NextRequest } from "next/server";
 import prisma from "~/lib/prisma";
 import {
   AuditAction,
-  Prisma,
   PrivilegeLevel,
   type CommitteeTerm,
 } from "@prisma/client";
 import { updateTermSchema } from "@voter-file-tool/shared-validators";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import {
+  HttpError,
+  prismaErrorCode,
+  readJson,
+} from "~/app/api/lib/routeErrors";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import { parseTermDateRange } from "~/lib/dateUtils";
 
 type RouteContext = { params?: Promise<{ id: string }> };
+
+const DUPLICATE_LABEL_MESSAGE = "Term with this label already exists";
 
 /** Reads the `[id]` route param, or returns a 404 response. */
 async function readTermId(
@@ -35,7 +40,7 @@ async function readTermId(
 /** Set a term as the active term. Deactivates all others. */
 async function setActiveHandler(
   _req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const route = await readTermId(contextArgs);
@@ -44,66 +49,55 @@ async function setActiveHandler(
   }
   const { id } = route;
 
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
 
-  try {
-    const activated = await prisma.$transaction(async (tx) => {
-      const term = await tx.committeeTerm.findUnique({
-        where: { id },
-      });
-
-      if (!term) {
-        return false;
-      }
-
-      const previousActive = await tx.committeeTerm.findFirst({
-        where: { isActive: true },
-      });
-
-      await tx.committeeTerm.updateMany({
-        where: { isActive: true },
-        data: { isActive: false },
-      });
-      await tx.committeeTerm.update({
-        where: { id },
-        data: { isActive: true },
-      });
-
-      // Fail closed: the active term drives every committee read, so roll the
-      // activation back if the audit row cannot be written.
-      await logAuditEventOrThrow(
-        session.user.id,
-        userRole,
-        AuditAction.TERM_UPDATED,
-        "CommitteeTerm",
-        id,
-        { isActive: term.isActive, label: term.label },
-        { isActive: true, label: term.label },
-        { previousActiveTermId: previousActive?.id ?? null },
-        tx,
-      );
-
-      return true;
+  const activated = await prisma.$transaction(async (tx) => {
+    const term = await tx.committeeTerm.findUnique({
+      where: { id },
     });
 
-    if (!activated) {
-      return NextResponse.json({ error: "Term not found" }, { status: 404 });
+    if (!term) {
+      return false;
     }
 
-    return NextResponse.json({ success: true, activeTermId: id });
-  } catch (error) {
-    console.error("Error setting active term:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
+    const previousActive = await tx.committeeTerm.findFirst({
+      where: { isActive: true },
+    });
+
+    await tx.committeeTerm.updateMany({
+      where: { isActive: true },
+      data: { isActive: false },
+    });
+    await tx.committeeTerm.update({
+      where: { id },
+      data: { isActive: true },
+    });
+
+    // Fail closed: the active term drives every committee read, so roll the
+    // activation back if the audit row cannot be written.
+    await logAuditEventOrThrow(tx, {
+      actor: { userId: session.user.id, userRole },
+      action: AuditAction.TERM_UPDATED,
+      entity: { type: "CommitteeTerm", id },
+      before: { isActive: term.isActive, label: term.label },
+      after: { isActive: true, label: term.label },
+      metadata: { previousActiveTermId: previousActive?.id ?? null },
+    });
+
+    return true;
+  });
+
+  if (!activated) {
+    return NextResponse.json({ error: "Term not found" }, { status: 404 });
   }
+
+  return NextResponse.json({ success: true, activeTermId: id });
 }
 
 /** Updates a term's label and calendar dates. Does not change isActive. */
 async function updateTermHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
   ...contextArgs: unknown[]
 ) {
   const route = await readTermId(contextArgs);
@@ -112,36 +106,21 @@ async function updateTermHandler(
   }
   const { id } = route;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON in request body" },
-      { status: 400 },
-    );
-  }
-
-  const validation = validateRequest(body, updateTermSchema);
-  if (!validation.success) {
-    return validation.response;
-  }
-
-  const { label, startDate, endDate } = validation.data;
+  const { label, startDate, endDate } = await readJson(req, updateTermSchema);
   const dates = parseTermDateRange(startDate, endDate);
   if (!dates.ok) {
     return NextResponse.json({ error: dates.error }, { status: 400 });
   }
 
-  const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
+  const userRole = session.user.privilegeLevel;
 
   type UpdateOutcome =
     | { status: "not_found" }
     | { status: "duplicate" }
     | { status: "updated"; term: CommitteeTerm };
 
-  try {
-    const outcome = await prisma.$transaction<UpdateOutcome>(async (tx) => {
+  const outcome = await prisma
+    .$transaction<UpdateOutcome>(async (tx) => {
       const term = await tx.committeeTerm.findUnique({
         where: { id },
       });
@@ -167,56 +146,39 @@ async function updateTermHandler(
       });
 
       // Fail closed: roll the edit back if the audit row cannot be written.
-      await logAuditEventOrThrow(
-        session.user.id,
-        userRole,
-        AuditAction.TERM_UPDATED,
-        "CommitteeTerm",
-        id,
-        {
+      await logAuditEventOrThrow(tx, {
+        actor: { userId: session.user.id, userRole },
+        action: AuditAction.TERM_UPDATED,
+        entity: { type: "CommitteeTerm", id },
+        before: {
           label: term.label,
           startDate: term.startDate.toISOString(),
           endDate: term.endDate.toISOString(),
         },
-        {
+        after: {
           label: updated.label,
           startDate: updated.startDate.toISOString(),
           endDate: updated.endDate.toISOString(),
         },
-        undefined,
-        tx,
-      );
+      });
 
       return { status: "updated", term: updated };
+    })
+    .catch((error: unknown) => {
+      if (prismaErrorCode(error) === "P2002") {
+        throw new HttpError(409, DUPLICATE_LABEL_MESSAGE);
+      }
+      throw error;
     });
 
-    if (outcome.status === "not_found") {
-      return NextResponse.json({ error: "Term not found" }, { status: 404 });
-    }
-    if (outcome.status === "duplicate") {
-      return NextResponse.json(
-        { error: "Term with this label already exists" },
-        { status: 409 },
-      );
-    }
-
-    return NextResponse.json(outcome.term);
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      return NextResponse.json(
-        { error: "Term with this label already exists" },
-        { status: 409 },
-      );
-    }
-    console.error("Error updating term:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
+  if (outcome.status === "not_found") {
+    return NextResponse.json({ error: "Term not found" }, { status: 404 });
   }
+  if (outcome.status === "duplicate") {
+    throw new HttpError(409, DUPLICATE_LABEL_MESSAGE);
+  }
+
+  return NextResponse.json(outcome.term);
 }
 
 export const PATCH = withPrivilege(PrivilegeLevel.Admin, setActiveHandler);

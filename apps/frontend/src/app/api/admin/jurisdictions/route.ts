@@ -12,45 +12,35 @@ import {
   assignJurisdictionSchema,
   listJurisdictionsQuerySchema,
 } from "~/lib/validations/committee";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   formatJurisdictionNotFoundMessage,
   jurisdictionExistsInCommitteeList,
 } from "~/app/api/lib/committeeValidation";
 
-async function postHandler(req: NextRequest, session: SessionWithUser) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      { success: false, error: "Invalid JSON" },
-      { status: 400 },
-    );
-  }
-
-  const validation = validateRequest(body, assignJurisdictionSchema);
-  if (!validation.success) return validation.response;
-
-  const { userId, cityTown, legDistrict, termId } = validation.data;
+async function postHandler(req: NextRequest, session: PrivilegedSession) {
+  const { userId, cityTown, legDistrict, termId } = await readJson(
+    req,
+    assignJurisdictionSchema,
+  );
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, privilegeLevel: true },
   });
   if (!user) {
-    return NextResponse.json(
-      { success: false, error: "User not found" },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "User not found" }, { status: 400 });
   }
   if (user.privilegeLevel !== PrivilegeLevel.Leader) {
     return NextResponse.json(
-      { success: false, error: "User must have Leader privilege to receive jurisdiction assignments" },
+      {
+        error:
+          "User must have Leader privilege to receive jurisdiction assignments",
+      },
       { status: 400 },
     );
   }
@@ -60,10 +50,7 @@ async function postHandler(req: NextRequest, session: SessionWithUser) {
     select: { id: true },
   });
   if (!term) {
-    return NextResponse.json(
-      { success: false, error: "Term not found" },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "Term not found" }, { status: 400 });
   }
 
   const legDistrictForDb: number | null = legDistrict ?? null;
@@ -87,7 +74,7 @@ async function postHandler(req: NextRequest, session: SessionWithUser) {
         });
   if (existing) {
     return NextResponse.json(
-      { success: false, error: "This jurisdiction is already assigned to the user" },
+      { error: "This jurisdiction is already assigned to the user" },
       { status: 400 },
     );
   }
@@ -100,7 +87,6 @@ async function postHandler(req: NextRequest, session: SessionWithUser) {
   if (!committeeExists) {
     return NextResponse.json(
       {
-        success: false,
         error: formatJurisdictionNotFoundMessage(
           { cityTown, legDistrict: legDistrictForDb },
           "this term",
@@ -110,45 +96,32 @@ async function postHandler(req: NextRequest, session: SessionWithUser) {
     );
   }
 
-  try {
-    const jurisdiction = await prisma.userJurisdiction.create({
-      data: {
-        userId,
-        cityTown,
-        legDistrict: legDistrictForDb,
-        termId,
-        createdById: session.user.id,
-      },
-    });
+  const jurisdiction = await prisma.userJurisdiction.create({
+    data: {
+      userId,
+      cityTown,
+      legDistrict: legDistrictForDb,
+      termId,
+      createdById: session.user.id,
+    },
+  });
 
-    const userRole = session.user.privilegeLevel ?? PrivilegeLevel.Admin;
-    // Fail-open: jurisdiction assignment is reference/config data, not membership compliance state.
-    await logAuditEvent(
-      session.user.id,
-      userRole,
-      AuditAction.JURISDICTION_ASSIGNED,
-      "UserJurisdiction",
-      jurisdiction.id,
-      null,
-      {
-        userId,
-        cityTown,
-        legDistrict: legDistrictForDb,
-        termId,
-      },
-    );
+  const userRole = session.user.privilegeLevel;
+  // Fail-open: jurisdiction assignment is reference/config data, not membership compliance state.
+  await logAuditEvent(prisma, {
+    actor: { userId: session.user.id, userRole },
+    action: AuditAction.JURISDICTION_ASSIGNED,
+    entity: { type: "UserJurisdiction", id: jurisdiction.id },
+    before: null,
+    after: {
+      userId,
+      cityTown,
+      legDistrict: legDistrictForDb,
+      termId,
+    },
+  });
 
-    return NextResponse.json(
-      { success: true, jurisdiction },
-      { status: 201 },
-    );
-  } catch (error) {
-    console.error("Error assigning jurisdiction:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to assign jurisdiction" },
-      { status: 500 },
-    );
-  }
+  return NextResponse.json({ success: true, jurisdiction }, { status: 201 });
 }
 
 async function getHandler(req: NextRequest) {
@@ -156,10 +129,7 @@ async function getHandler(req: NextRequest) {
     userId: req.nextUrl.searchParams.get("userId") ?? undefined,
     termId: req.nextUrl.searchParams.get("termId") ?? undefined,
   };
-  const validation = validateRequest(query, listJurisdictionsQuerySchema);
-  if (!validation.success) return validation.response;
-
-  const { userId, termId } = validation.data;
+  const { userId, termId } = listJurisdictionsQuerySchema.parse(query);
 
   const where: { userId?: string; termId?: string } = {};
   if (userId) where.userId = userId;

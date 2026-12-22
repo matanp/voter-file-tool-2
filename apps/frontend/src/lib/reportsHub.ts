@@ -1,6 +1,7 @@
 import { JobStatus, ReportType, type Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma";
-import { getFileMetadata } from "~/lib/s3Utils";
+import { reportRefusal } from "~/lib/reportRefusal";
+import { failLostReports, isLostReport } from "~/lib/lostReports";
 import { formatReportType } from "~/components/reports/reportUtils";
 import {
   isVoterImportMetadata,
@@ -28,7 +29,6 @@ export type HubReport = {
   status: JobStatus;
   /** Upper-case extension ("PDF", "XLSX"), or null if not known. */
   fileType: string | null;
-  fileSize: number | null;
   /** Finished with a stored file, so GET /api/reports/[id]/file can serve it. */
   hasFile: boolean;
   public: boolean;
@@ -38,6 +38,10 @@ export type HubReport = {
   author: string | null;
   requestedAt: string;
   importStats: VoterImportMetadata | null;
+  /** Failed because its job was lost, not because the job reported an error. */
+  lost: boolean;
+  /** Why the report server refused the job, as a sentence for the user. */
+  refusal: string | null;
 };
 
 export type ReportsHubData = {
@@ -81,14 +85,20 @@ export type ReportJobsStatus = {
   failed: number;
 };
 
-/**
- * The user's job status, without loading any rows or files. Both the list
- * (`loadReportsHub`) and the poll (GET /api/reports/status) use this one
- * function, so their signatures can't disagree.
- */
+/** The user's job status for the poll (GET /api/reports/status). */
 export async function loadReportJobsStatus(
   userId: string,
 ): Promise<ReportJobsStatus> {
+  await failLostReports(userId);
+  return readReportJobsStatus(userId);
+}
+
+/**
+ * The user's job status, without loading any rows or files. Both the list
+ * (`loadReportsHub`) and the poll (`loadReportJobsStatus`) use this one
+ * function, after `failLostReports`, so their signatures can't disagree.
+ */
+async function readReportJobsStatus(userId: string): Promise<ReportJobsStatus> {
   const [runningRows, failed] = await Promise.all([
     prisma.report.findMany({
       where: { generatedById: userId, deleted: false, status: { in: RUNNING } },
@@ -186,7 +196,7 @@ export async function findReportFile(
     select: { title: true, ReportType: true, fileType: true, fileKey: true },
   });
   if (!report?.fileKey) return null;
-  const fileType = fileTypeFrom(report.fileType, null, report.fileKey);
+  const fileType = fileTypeFrom(report.fileType, report.fileKey);
   const title = report.title?.trim();
   const base = title ? title : formatReportType(report.ReportType);
   return {
@@ -198,16 +208,9 @@ export async function findReportFile(
 
 function fileTypeFrom(
   fileType: string | null,
-  contentType: string | null,
   fileKey: string | null,
 ): string | null {
   if (fileType) return fileType.toUpperCase();
-  if (contentType) {
-    if (contentType.includes("pdf")) return "PDF";
-    if (contentType.includes("spreadsheet") || contentType.includes("excel")) {
-      return "XLSX";
-    }
-  }
   const ext = fileKey?.match(/\.([a-z0-9]+)$/i)?.[1];
   return ext ? ext.toUpperCase() : null;
 }
@@ -216,30 +219,18 @@ type ReportWithAuthor = Prisma.ReportGetPayload<{
   include: { generatedBy: { select: { name: true; email: true } } };
 }>;
 
-async function toHubReport(
-  report: ReportWithAuthor,
-  userId: string,
-): Promise<HubReport> {
-  let fileSize: number | null = null;
-  let contentType: string | null = null;
-  // The file itself is served by GET /api/reports/[id]/file, signed on click.
-  if (report.fileKey && report.status === JobStatus.COMPLETED) {
-    try {
-      const meta = await getFileMetadata(report.fileKey);
-      fileSize = meta?.size ?? null;
-      contentType = meta?.contentType ?? null;
-    } catch (error) {
-      console.error(`Error reading the file of report ${report.id}:`, error);
-    }
-  }
+/**
+ * Asks storage for nothing: it would be one request per row. The file is
+ * served by GET /api/reports/[id]/file, signed on click.
+ */
+function toHubReport(report: ReportWithAuthor, userId: string): HubReport {
   const mine = report.generatedById === userId;
   return {
     id: report.id,
     title: report.title,
     reportType: report.ReportType,
     status: report.status,
-    fileType: fileTypeFrom(report.fileType, contentType, report.fileKey),
-    fileSize,
+    fileType: fileTypeFrom(report.fileType, report.fileKey),
     hasFile: report.status === JobStatus.COMPLETED && report.fileKey !== null,
     public: report.public,
     mine,
@@ -248,6 +239,8 @@ async function toHubReport(
     importStats: isVoterImportMetadata(report.metadata, report.ReportType)
       ? report.metadata
       : null,
+    lost: isLostReport(report),
+    refusal: reportRefusal(report),
   };
 }
 
@@ -269,6 +262,9 @@ export async function loadReportsHub(
     pageSize = REPORTS_HUB_PAGE_SIZE,
   }: { filter: ReportsHubFilter; page: number; pageSize?: number },
 ): Promise<ReportsHubData> {
+  // First, so the counts and rows below all see the same statuses.
+  await failLostReports(userId);
+
   const where = listWhere(filter, userId);
 
   const mineWhere = { generatedById: userId, deleted: false };
@@ -288,7 +284,7 @@ export async function loadReportsHub(
       },
     }),
     prisma.report.count({ where }),
-    loadReportJobsStatus(userId),
+    readReportJobsStatus(userId),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(reportCount / pageSize));
@@ -314,17 +310,11 @@ export async function loadReportsHub(
       take: pageSize,
     }),
   ]);
-  const pinnedSorted = [...runningRows, ...failedRows];
-
-  const [pinned, reports] = await Promise.all([
-    Promise.all(pinnedSorted.map((r) => toHubReport(r, userId))),
-    Promise.all(listRows.map((r) => toHubReport(r, userId))),
-  ]);
 
   return {
     filter,
-    pinned,
-    reports,
+    pinned: [...runningRows, ...failedRows].map((r) => toHubReport(r, userId)),
+    reports: listRows.map((r) => toHubReport(r, userId)),
     page,
     pageSize,
     totalPages,

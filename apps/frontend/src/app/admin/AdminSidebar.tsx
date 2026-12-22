@@ -101,13 +101,17 @@ export function AdminSidebar({
 }) {
   const router = useRouter();
 
-  // Eager prefetch all admin routes when sidebar mounts so navigation feels instant.
+  // Eager prefetch admin routes when sidebar mounts so navigation feels instant.
   // Only /admin routes: router.prefetch() is a full prefetch that Next reuses for
   // up to 5 minutes, so prefetching an outside queue like /committees/requests
   // would run its queries on every visit and could show a stale queue.
   useEffect(() => {
     for (const item of adminSidebarConfig) {
-      if (item.enabled && item.href.startsWith("/admin/")) {
+      if (
+        item.enabled &&
+        item.prefetch !== false &&
+        item.href.startsWith("/admin/")
+      ) {
         router.prefetch(item.href);
       }
     }

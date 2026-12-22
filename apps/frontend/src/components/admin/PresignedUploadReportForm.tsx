@@ -45,6 +45,8 @@ type PresignedUploadReportFormProps = {
   validateExtra?: () => string | null;
   extendPayload?: (base: Record<string, unknown>) => Record<string, unknown>;
   onSuccessReset?: () => void;
+  /** Called when /api/generateReport refuses or fails; the form shows the error itself. */
+  onSubmitError?: () => void;
 };
 
 /** Shared admin form for presigned S3 upload followed by /api/generateReport. */
@@ -54,6 +56,7 @@ export function PresignedUploadReportForm({
   validateExtra,
   extendPayload,
   onSuccessReset,
+  onSubmitError,
 }: PresignedUploadReportFormProps) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +80,7 @@ export function PresignedUploadReportForm({
     },
     onError: (err) => {
       setError(err.message);
+      onSubmitError?.();
     },
   });
 

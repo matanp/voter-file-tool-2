@@ -9,6 +9,7 @@ import {
   validateReportType,
   getScopeReportJurisdictionLabel,
   isScopedReportData,
+  checkImportVersion,
 } from "@voter-file-tool/shared-validators";
 import { withPrivilege } from "../lib/withPrivilege";
 import prisma from "~/lib/prisma";
@@ -19,6 +20,9 @@ import { createWebhookSignature } from "~/lib/webhookUtils";
 import { getUserDisplayName } from "@voter-file-tool/shared-validators";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { validateReportJurisdictionAccess } from "~/app/api/lib/committeeValidation";
+import { HttpError, readJson } from "~/app/api/lib/routeErrors";
+import { instantYear } from "~/lib/dateUtils";
+import { getMostRecentImportVersion } from "@voter-file-tool/shared-prisma";
 
 const PDF_API_BASE = process.env.PDF_SERVER_URL
   ? process.env.PDF_SERVER_URL
@@ -26,12 +30,50 @@ const PDF_API_BASE = process.env.PDF_SERVER_URL
 
 const PDF_API_URL = PDF_API_BASE + "/start-job";
 
-/** Report types that generate or expose petition data; Admin-only. */
-const ADMIN_ONLY_PETITION_REPORT_TYPES: ReadonlySet<GenerateReportData["type"]> =
-  new Set<GenerateReportData["type"]>([
-    "designatedPetition",
-    "petitionOutcomesReport",
-  ]);
+/**
+ * The least privilege that may request each report type. Scoped types open to
+ * RequestAccess are limited further by `validateReportJurisdictionAccess`.
+ */
+const MIN_PRIVILEGE: Record<GenerateReportData["type"], PrivilegeLevel> = {
+  voterImport: PrivilegeLevel.Admin,
+  absenteeReport: PrivilegeLevel.Admin,
+  voterList: PrivilegeLevel.Admin,
+  ldCommittees: PrivilegeLevel.Admin,
+  designatedPetition: PrivilegeLevel.Admin,
+  petitionOutcomesReport: PrivilegeLevel.Admin,
+  committeeRoster: PrivilegeLevel.RequestAccess,
+  signInSheet: PrivilegeLevel.RequestAccess,
+  designationWeightSummary: PrivilegeLevel.RequestAccess,
+  vacancyReport: PrivilegeLevel.RequestAccess,
+  changesReport: PrivilegeLevel.RequestAccess,
+};
+
+/**
+ * Throws a 409 if a voter import's version is older than the latest one, or
+ * has a warning the user didn't confirm. `unconfirmedWarnings` lists what to
+ * send back in `confirmedWarnings` to go ahead.
+ */
+async function assertImportVersionAllowed(
+  data: Extract<GenerateReportData, { type: "voterImport" }>,
+): Promise<void> {
+  const { refusal, warnings } = checkImportVersion(
+    data,
+    await getMostRecentImportVersion(prisma),
+    instantYear(new Date()),
+  );
+  if (refusal) throw new HttpError(409, refusal);
+
+  const unconfirmed = warnings.filter(
+    ({ code }) => !data.confirmedWarnings?.includes(code),
+  );
+  if (unconfirmed.length > 0) {
+    throw new HttpError(
+      409,
+      `${unconfirmed.map(({ message }) => message).join(" ")} Confirm to import it anyway.`,
+      { unconfirmedWarnings: unconfirmed.map(({ code }) => code) },
+    );
+  }
+}
 
 export const POST = withPrivilege(
   PrivilegeLevel.RequestAccess,
@@ -39,88 +81,60 @@ export const POST = withPrivilege(
     req: NextRequest,
     session: Session,
   ): Promise<NextResponse<GenerateReportFrontendResponse | ErrorResponse>> => {
-    let reportId: string | undefined;
+    const reportData: GenerateReportData = await readJson(
+      req,
+      generateReportSchema,
+    );
 
-    try {
-      const requestBody: unknown = await req.json();
+    if (!session?.user?.id) {
+      throw new Error("Error getting user from session");
+    }
 
-      const parsedRequest = generateReportSchema.safeParse(requestBody);
+    const userPrivilege =
+      session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess;
 
-      if (!parsedRequest.success) {
-        const errorResponse: ErrorResponse = {
-          error: "Validation failed",
-          issues: parsedRequest.error.issues,
-        };
-        return NextResponse.json(errorResponse, { status: 400 });
-      }
-
-      const reportData: GenerateReportData = parsedRequest.data;
-
-      if (!session?.user?.id) {
-        throw new Error("Error getting user from session");
-      }
-
-      const userPrivilege =
-        session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess;
-
-      // 4.7 hardening: legacy ldCommittees is admin-only.
-      if (
-        reportData.type === "ldCommittees" &&
-        !hasPrivilegeFor(userPrivilege, PrivilegeLevel.Admin)
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              "Only admins can generate countywide ldCommittees reports. Use committeeRoster for leader-scoped rosters.",
-          },
-          { status: 403 },
-        );
-      }
-
-      // Petition reports are Admin-only (leader-petition-visibility/01).
-      if (
-        ADMIN_ONLY_PETITION_REPORT_TYPES.has(reportData.type) &&
-        !hasPrivilegeFor(userPrivilege, PrivilegeLevel.Admin)
-      ) {
-        return NextResponse.json(
-          {
-            error: `Only admins can generate ${reportData.type} reports.`,
-          },
-          { status: 403 },
-        );
-      }
-
-      // SRS 3.2, 3.3, 3.4 — Jurisdiction enforcement for scope-based reports
-      if (isScopedReportData(reportData)) {
-        const reportLabel = getScopeReportJurisdictionLabel(reportData.type);
-        const validationError = await validateReportJurisdictionAccess(
-          reportData,
-          session.user.id,
-          userPrivilege,
-          reportLabel,
-          hasPrivilegeFor,
-        );
-        if (validationError) {
-          return NextResponse.json(validationError, { status: 403 });
-        }
-      }
-
-      const reportType = getPrismaReportType(
-        validateReportType(reportData.type),
+    if (!hasPrivilegeFor(userPrivilege, MIN_PRIVILEGE[reportData.type])) {
+      return NextResponse.json(
+        { error: `Only admins can generate ${reportData.type} reports.` },
+        { status: 403 },
       );
+    }
 
-      const report = await prisma.report.create({
-        data: {
-          generatedById: session.user.id,
-          ReportType: reportType,
-          title: reportData.name,
-          description: reportData.description,
-          status: JobStatus.PENDING,
-        },
-      });
+    // SRS 3.2, 3.3, 3.4 — Jurisdiction enforcement for scope-based reports
+    if (isScopedReportData(reportData)) {
+      const reportLabel = getScopeReportJurisdictionLabel(reportData.type);
+      const validationError = await validateReportJurisdictionAccess(
+        reportData,
+        session.user.id,
+        userPrivilege,
+        reportLabel,
+        hasPrivilegeFor,
+      );
+      if (validationError) {
+        return NextResponse.json(validationError, { status: 403 });
+      }
+    }
 
-      reportId = report.id;
+    if (reportData.type === "voterImport") {
+      await assertImportVersionAllowed(reportData);
+    }
 
+    const reportType = getPrismaReportType(validateReportType(reportData.type));
+
+    const report = await prisma.report.create({
+      data: {
+        generatedById: session.user.id,
+        ReportType: reportType,
+        title: reportData.name,
+        description: reportData.description,
+        status: JobStatus.PENDING,
+      },
+    });
+    const reportId = report.id;
+
+    // From here on the report row exists: if anything fails, mark it FAILED
+    // so it doesn't sit PENDING forever, then let the wrapper report the error.
+    try {
       const enrichedBase = {
         ...reportData,
         reportAuthor: getUserDisplayName(
@@ -172,18 +186,22 @@ export const POST = withPrivilege(
         numJobs: number;
       };
 
-      if (response.ok && responseData.success) {
-        await prisma.report.update({
-          where: { id: reportId },
-          data: { status: JobStatus.PROCESSING },
-        });
+      if (!response.ok || !responseData.success) {
+        throw new Error(`Failed to start report job: ${response.statusText}`);
+      }
 
-        const successResponse: GenerateReportFrontendResponse = {
-          reportId,
-          jobsAhead: responseData.numJobs,
-        };
-        return NextResponse.json(successResponse, { status: 200 });
-      } else {
+      await prisma.report.update({
+        where: { id: reportId },
+        data: { status: JobStatus.PROCESSING },
+      });
+
+      const successResponse: GenerateReportFrontendResponse = {
+        reportId,
+        jobsAhead: responseData.numJobs,
+      };
+      return NextResponse.json(successResponse, { status: 200 });
+    } catch (error) {
+      try {
         await prisma.report.update({
           where: { id: reportId },
           data: {
@@ -191,34 +209,10 @@ export const POST = withPrivilege(
             completedAt: new Date(),
           },
         });
-
-        throw new Error(`Failed to start report job: ${response.statusText}`);
+      } catch (updateError) {
+        console.error("Failed to update report status to FAILED:", updateError);
       }
-    } catch (error) {
-      console.error(error);
-
-      if (reportId) {
-        try {
-          await prisma.report.update({
-            where: { id: reportId },
-            data: {
-              status: JobStatus.FAILED,
-              completedAt: new Date(),
-            },
-          });
-        } catch (updateError) {
-          console.error(
-            "Failed to update report status to FAILED:",
-            updateError,
-          );
-        }
-      }
-
-      const errorResponse: ErrorResponse = {
-        error: "Internal Server Error",
-        message: error,
-      };
-      return NextResponse.json(errorResponse, { status: 500 });
+      throw error;
     }
   },
 );

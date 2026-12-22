@@ -25,6 +25,7 @@
     "dbconnect": "psql -h localhost -U matanAdmin -d postgres1",
     "db:setup": "../../scripts/setup-dev-db.sh",
     "db:seed": "prisma db seed",
+    "db:synthetic": "tsx scripts/synthetic/build.ts",
     "db:seed-lted-crosswalk": "tsx scripts/seedLtedCrosswalk.ts",
     "db:backfill-petitioned-seats": "tsx scripts/backfillPetitionedSeats.ts",
     "db:backfill-voter-dates-utc": "tsx scripts/backfillVoterDatesToUtcMidnight.ts",
@@ -34,7 +35,6 @@
     "format": "prettier --write \"./**/*.{js,jsx,ts,tsx,json,css,md}\"",
     "db_migrate": "prisma migrate dev && cd ../../ && pnpm --filter @voter-file-tool/shared-prisma build",
     "prismaLint": "prisma format",
-    "sync-prisma": "node ../../scripts/sync-prisma-models.js",
     "postinstall": "prisma generate && cd ../../ && pnpm --filter @voter-file-tool/shared-prisma build && pnpm --filter @voter-file-tool/shared-validators build"
   },
   "dependencies": {
@@ -71,7 +71,6 @@
     "lucide-react": "^0.372.0",
     "next": "15.5.29",
     "next-auth": "5.0.0-beta.32",
-    "next-themes": "^0.3.0",
     "posthog-js": "1.447.3",
     "react": "19.1.1",
     "react-day-picker": "^8.10.1",
@@ -93,6 +92,7 @@
     "@types/react-dom": "19.1.9",
     "@typescript-eslint/eslint-plugin": "^7.1.1",
     "@typescript-eslint/parser": "^7.1.1",
+    "@voter-file-tool/voter-import-processor": "workspace:^",
     "dotenv": "^17.2.1",
     "eslint": "^8.57.0",
     "eslint-config-next": "15.5.29",

@@ -26,20 +26,27 @@
  * - Every write that moves a row out of SUBMITTED goes through
  *   `writeMembershipLeavingSubmitted`, which unpairs it, so the pairing only
  *   ever points at a SUBMITTED candidate.
+ * - A write that moves a row out of ACTIVE resolves the member's pending
+ *   eligibility flags, with an audit row each, so a flag never outlives the
+ *   membership it questions.
  */
 
-import type {
-  CommitteeMembership,
-  ExitReportKind,
-  MembershipStatus,
-  Prisma,
+import {
+  type CommitteeMembership,
+  type ExitReportKind,
+  type MembershipStatus,
+  type Prisma,
   PrivilegeLevel,
-  RemovalReason,
-  ResignationMethod,
+  type RemovalReason,
+  type ResignationMethod,
 } from "@prisma/client";
 import { ACTIVE_MEMBERSHIP_STATUS } from "~/app/api/lib/committeeValidation";
 import { pendingExitReportAuditValue } from "~/app/api/lib/exitReportInput";
-import { logAuditEventOrThrow } from "~/lib/auditLog";
+import {
+  logAuditEventOrThrow,
+  logAuditEventsOrThrow,
+  SYSTEM_USER_ID,
+} from "~/lib/auditLog";
 import {
   type AuditMembershipSubject,
   mergeAuditMetadata,
@@ -126,6 +133,26 @@ export const CLEARED_EXIT_FIELDS = {
 } as const satisfies MembershipExitFields;
 
 /**
+ * Everything an earlier cycle (activation, confirmation, exit, rejection,
+ * petition, letter, meeting) left on a row that is starting a new one: a
+ * resubmit, or a petition outcome on a row that wasn't ACTIVE. The caller
+ * spreads it first and sets the new cycle's values after it.
+ */
+export const CLEARED_CYCLE_FIELDS = {
+  activatedAt: null,
+  confirmedAt: null,
+  resignedAt: null,
+  removedAt: null,
+  rejectedAt: null,
+  rejectionNote: null,
+  ...CLEARED_EXIT_FIELDS,
+  petitionVoteCount: null,
+  petitionPrimaryDate: null,
+  meetingRecordId: null,
+  ...CLEARED_LETTER_FIELDS,
+} as const satisfies Prisma.CommitteeMembershipUncheckedUpdateManyInput;
+
+/**
  * The row as the caller read it. Every caller has already loaded the
  * membership and checked it is ACTIVE. The helper locks and rereads it before
  * writing so superseding exits do not depend on how often the report state
@@ -177,6 +204,26 @@ function isRecordNotFound(error: unknown): boolean {
  * while making report/reject/refile churn irrelevant once the lock is held.
  */
 async function updateIfUnchanged(
+  tx: Prisma.TransactionClient,
+  state: ExitReportState,
+  data: Prisma.CommitteeMembershipUncheckedUpdateInput & {
+    status: MembershipStatus;
+  },
+  mode: "exact" | "supersede",
+  decidingFlagId?: string,
+): Promise<MembershipExitResult> {
+  const result = await writeIfUnchanged(tx, state, data, mode);
+  if (result.kind === "written") {
+    await resolvePendingFlagsOfEndedMembership(
+      tx,
+      { id: state.id, status: data.status },
+      decidingFlagId,
+    );
+  }
+  return result;
+}
+
+async function writeIfUnchanged(
   tx: Prisma.TransactionClient,
   state: ExitReportState,
   data: Prisma.CommitteeMembershipUncheckedUpdateInput,
@@ -232,6 +279,87 @@ async function updateIfUnchanged(
   }
 }
 
+function isJsonObject(
+  value: Prisma.JsonValue | null,
+): value is Prisma.JsonObject {
+  return value != null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * Resolves the pending eligibility flags of a membership that has just left
+ * ACTIVE: the question they ask ("should this member be removed?") has no
+ * subject any more. They end as `RESOLVED_BY_RESCAN` ("Auto-resolved"), the
+ * state a rescan would later move them to, with `resolution:
+ * "MEMBERSHIP_ENDED"` in their details, and one system audit row each.
+ * `decidingFlagId` is the flag whose confirmation is this exit; its caller
+ * records that decision itself.
+ */
+async function resolvePendingFlagsOfEndedMembership(
+  tx: Prisma.TransactionClient,
+  membership: { id: string; status: MembershipStatus },
+  decidingFlagId: string | undefined,
+): Promise<void> {
+  const pending = await tx.eligibilityFlag.findMany({
+    where: {
+      membershipId: membership.id,
+      status: "PENDING",
+      ...(decidingFlagId ? { id: { not: decidingFlagId } } : {}),
+    },
+    select: { id: true, reason: true, details: true },
+  });
+  if (pending.length === 0) return;
+
+  const resolvedAt = new Date();
+  const resolution = {
+    resolution: "MEMBERSHIP_ENDED",
+    resolutionTimestamp: resolvedAt.toISOString(),
+    resolvedByActor: SYSTEM_USER_ID,
+    membershipStatus: membership.status,
+  };
+  const resolved: typeof pending = [];
+  for (const flag of pending) {
+    const details = isJsonObject(flag.details)
+      ? { ...flag.details, ...resolution }
+      : flag.details != null
+        ? { previousDetails: flag.details, ...resolution }
+        : resolution;
+    // The membership row is locked by the write above; the PENDING guard
+    // still skips a flag a reviewer decided since the read.
+    const { count } = await tx.eligibilityFlag.updateMany({
+      where: { id: flag.id, status: "PENDING" },
+      data: {
+        status: "RESOLVED_BY_RESCAN",
+        reviewedById: SYSTEM_USER_ID,
+        reviewedAt: resolvedAt,
+        details,
+      },
+    });
+    if (count > 0) resolved.push(flag);
+  }
+
+  await logAuditEventsOrThrow(
+    tx,
+    resolved.map((flag) => ({
+      actor: { userId: SYSTEM_USER_ID, userRole: PrivilegeLevel.Developer },
+      action: "DISCREPANCY_RESOLVED" as const,
+      entity: { type: "EligibilityFlag", id: flag.id },
+      before: { status: "PENDING", reason: flag.reason },
+      after: { status: "RESOLVED_BY_RESCAN", reason: flag.reason },
+      metadata: {
+        source: "membership_exit",
+        decision: "auto_resolve",
+        actorType: "system",
+        actorUserId: SYSTEM_USER_ID,
+        flagId: flag.id,
+        reason: flag.reason,
+        resolution: "MEMBERSHIP_ENDED",
+        membershipId: membership.id,
+        membershipStatus: membership.status,
+      },
+    })),
+  );
+}
+
 /**
  * Audit metadata for an exit that wasn't the confirmation of the report it
  * cleared (decision 15): `{ supersededExitReport }`, or nothing.
@@ -256,7 +384,14 @@ export async function writeMembershipExit(
   tx: Prisma.TransactionClient,
   state: ExitReportState,
   exit: MembershipExit,
-  options: { expectedExitReportedAt?: Date } = {},
+  options: {
+    expectedExitReportedAt?: Date;
+    /**
+     * The eligibility flag whose confirmation this exit is. The exit resolves
+     * the member's other pending flags and leaves this one to the caller.
+     */
+    decidingFlagId?: string;
+  } = {},
 ): Promise<MembershipExitResult> {
   if (
     options.expectedExitReportedAt !== undefined &&
@@ -284,6 +419,7 @@ export async function writeMembershipExit(
       ...letterUpdate(exit.letter),
     },
     mode,
+    options.decidingFlagId,
   );
 }
 
@@ -310,8 +446,9 @@ export async function writeMembershipLeavingActive(
     | "exitReportedById"
     | "exitReportedKind"
     | "replacementMembershipId"
+    | "status"
     | keyof typeof CLEARED_LETTER_FIELDS
-  >,
+  > & { status: MembershipStatus },
 ): Promise<MembershipExitResult> {
   if (data.status === "RESIGNED" || data.status === "REMOVED") {
     throw new Error("Exit statuses must be written with writeMembershipExit");
@@ -575,15 +712,13 @@ export async function rejectExitReport(
   if (!(await clearRejectedExitReport(tx, row.id, row.exitReportedAt))) {
     return false;
   }
-  await logAuditEventOrThrow(
-    actor.userId,
-    actor.userRole,
-    "MEMBER_EXIT_REPORT_REJECTED",
-    "CommitteeMembership",
-    row.id,
-    pendingExitReportAuditValue(row),
-    { status: ACTIVE_MEMBERSHIP_STATUS },
-    mergeAuditMetadata(
+  await logAuditEventOrThrow(tx, {
+    actor: actor,
+    action: "MEMBER_EXIT_REPORT_REJECTED",
+    entity: { type: "CommitteeMembership", id: row.id },
+    before: pendingExitReportAuditValue(row),
+    after: { status: ACTIVE_MEMBERSHIP_STATUS },
+    metadata: mergeAuditMetadata(
       {
         ...metadata,
         reportedById: row.exitReportedById,
@@ -591,8 +726,7 @@ export async function rejectExitReport(
       },
       subject,
     ),
-    tx,
-  );
+  });
   return true;
 }
 

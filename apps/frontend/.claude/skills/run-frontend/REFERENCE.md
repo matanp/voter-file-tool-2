@@ -35,10 +35,8 @@ the production architecture.
 - **Below 768 the main nav is inside the hamburger menu,** so `getByRole('navigation')` finds nothing
   until you click `button "Open menu"`. The links are then in `dialog "Menu"`. `steps/header-menu.mjs`
   shoots the bar and the open menu.
-- **The results skeleton reuses `#voter-record-table`.** Waiting for its rows returns while it's still
-  loading, so wait for `See more details` instead. Below 768 the results are cards
-  (`list "Voter records"`) and the table is `display:none`. `steps/record-search-quick-name.mjs`
-  handles both.
+- **Record search results** are the buttons in `list "Voter records"` at every width. From 768 up a
+  row's details show in `region "Voter details"`; below it they open in a `dialog` named after the voter.
 - **Workspace committee rows** have accessible text like `Rochester ED 12/4 seats filled2 pending`: the
   town is sr-only and the ED and count run together, so `/ED 1\b/` misses. Click by
   `hasText: 'seats filled'`.
@@ -51,7 +49,8 @@ the production architecture.
 - `null value in column "updatedAt" of relation "Session"`: set `"updatedAt"` on insert (`session.sh`
   does).
 - `locator.click: Timeout` on a committee row: see the row-text gotcha above.
-- A result screenshot shows grey bars: you caught the loading skeleton. Wait for `See more details`.
+- A result screenshot shows grey bars: you caught the loading skeleton. Wait for
+  the real rows (on record search, the `Voter records` list).
 - `playwright-core not found`: run the install line from SKILL.md's Prerequisites. `PW_DIR` must match.
 - `serve.sh: port 3000 is in use`: often another worktree's `next dev`. Use `serve.sh --port 3100` and
   pass `--base http://localhost:3100` to the driver.

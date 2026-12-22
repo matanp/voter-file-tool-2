@@ -24,6 +24,9 @@ const s3 = new S3Client({
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
   },
   forcePathStyle: true,
+  // Fails a transfer that stops moving, which would otherwise hold up every later import.
+  // Well above the few seconds an import pauses its download to save a batch.
+  requestHandler: { socketTimeout: 5 * 60 * 1000 },
 });
 
 /**

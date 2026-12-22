@@ -32,6 +32,12 @@ import {
   type SerializedInviteJurisdiction,
 } from "~/lib/invites/display";
 import type { JurisdictionMeta, TermOption } from "./page";
+import { readableErrorMessage } from "~/lib/apiError";
+import {
+  DISTRICT_NEEDED_MESSAGE,
+  districtItems,
+  parseDistrictChoice,
+} from "./districtChoice";
 
 // A jurisdiction captured for a Leader invite (no userId yet — applied on signup).
 type PendingJurisdiction = {
@@ -146,7 +152,7 @@ export function InviteManagement({
     onError: (error) => {
       toast({
         title: "Couldn't create the invite",
-        description: error.message || "Please try again.",
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },
@@ -165,7 +171,7 @@ export function InviteManagement({
       onError: (error) => {
         toast({
           title: "Couldn't delete the invite",
-          description: error.message || "Please try again.",
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },
@@ -229,15 +235,8 @@ export function InviteManagement({
 
   const isLeaderInvite = formData.privilegeLevel === "Leader";
 
-  const legDistrictOptions =
-    builderCity && jurisdictionMeta
-      ? (jurisdictionMeta.legDistrictsByCity[builderCity] ?? []).map((n) => ({
-          value: String(n),
-          label: String(n),
-        }))
-      : [];
-
-  const builderLegValue = builderLeg.trim() === "" ? null : Number(builderLeg);
+  const builderLegValue = parseDistrictChoice(builderLeg);
+  const districtNeeded = !!builderCity && builderLegValue === undefined;
   const builderDuplicate =
     !!builderCity &&
     formData.jurisdictions.some(
@@ -249,7 +248,7 @@ export function InviteManagement({
 
   const addJurisdiction = () => {
     if (!builderCity || !builderTermId) return;
-    if (builderLeg.trim() !== "" && Number.isNaN(Number(builderLeg))) return;
+    if (builderLegValue === undefined) return;
     if (builderDuplicate) return;
     const term = terms.find((t) => t.id === builderTermId);
     setFormData((prev) => ({
@@ -495,13 +494,13 @@ export function InviteManagement({
                     </div>
                     {builderCity && (
                       <div className="space-y-1">
-                        <Label>Leg district (optional)</Label>
+                        <Label>Leg district</Label>
                         <ComboboxDropdown
                           key={`leg-${builderKey}`}
-                          items={[
-                            { value: "", label: "All districts" },
-                            ...legDistrictOptions,
-                          ]}
+                          items={districtItems(
+                            jurisdictionMeta?.legDistrictsByCity[builderCity] ??
+                              [],
+                          )}
                           initialValue={builderLeg}
                           displayLabel="Select district"
                           onSelect={(v) => setBuilderLeg(v)}
@@ -512,12 +511,28 @@ export function InviteManagement({
                     <Button
                       type="button"
                       size="sm"
-                      disabled={!builderCity || builderDuplicate}
+                      disabled={
+                        !builderCity || districtNeeded || builderDuplicate
+                      }
+                      aria-describedby={
+                        districtNeeded
+                          ? "invite-jurisdiction-disabled-reason"
+                          : undefined
+                      }
                       onClick={addJurisdiction}
                     >
                       Add
                     </Button>
                   </div>
+
+                  {districtNeeded && (
+                    <p
+                      id="invite-jurisdiction-disabled-reason"
+                      className="text-sm text-muted-foreground"
+                    >
+                      {DISTRICT_NEEDED_MESSAGE}
+                    </p>
+                  )}
 
                   {builderDuplicate && (
                     <p className="text-sm text-amber-600">

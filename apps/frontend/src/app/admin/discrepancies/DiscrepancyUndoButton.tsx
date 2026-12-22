@@ -3,10 +3,7 @@
 import { Button } from "~/components/ui/button";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
-
-type ApiErrorWithBody = Error & {
-  apiErrorBody?: { error?: string; reason?: string };
-};
+import { ApiError, readableErrorMessage } from "~/lib/apiError";
 
 /** Session-only undo control for a resolved committee upload discrepancy. */
 export function DiscrepancyUndoButton({
@@ -40,13 +37,13 @@ export function DiscrepancyUndoButton({
       }
     },
     onError: (error) => {
-      const apiError = error as ApiErrorWithBody;
-      let description = error.message;
+      const reason = error instanceof ApiError ? error.body?.reason : undefined;
+      let description = readableErrorMessage(error);
 
-      if (apiError.apiErrorBody?.reason === "membership_diverged") {
+      if (reason === "membership_diverged") {
         description =
           "Committee membership changed since resolve; undo is no longer available.";
-      } else if (apiError.apiErrorBody?.reason === "not_resolved") {
+      } else if (reason === "not_resolved") {
         description =
           "This discrepancy was already undone, never resolved, or superseded by an upload.";
       }
