@@ -28,3 +28,6 @@ database_url = "postgresql://user:password@host:5432/database"
 
 # Node environment
 node_env = "production"
+
+# Sentry DSN for the report server (optional; empty turns Sentry off)
+sentry_dsn = ""
