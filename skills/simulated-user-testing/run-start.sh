@@ -18,7 +18,7 @@ while [[ $# -gt 0 ]]; do
   case $1 in
     --set) SET=${2:?--set needs a value}; shift 2 ;;
     --force) FORCE=1; shift ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) ust_help; exit 0 ;;
     -*) ust_die "unknown option $1" ;;
     *) [[ -z $RUN ]] || ust_die "one run-id only"; RUN=$1; shift ;;
   esac
@@ -32,11 +32,16 @@ PREP="$UST_PREP/$STORY"
 mkdir -p "$UST_STATE" "$UST_TRACKER/runs/$SET"
 
 # One run at a time on this machine: the reset ends every connection and deletes every session.
-if [[ -f $UST_LOCK && -z $FORCE ]]; then
-  ust_die "another run holds the lock: $(cat "$UST_LOCK"). Finish it with run-finish.sh, or pass --force if it's dead."
+# noclobber makes taking the lock one step, so of two sessions starting together only one gets it.
+lock_line="$RUN set=$SET started=$(date -u +%FT%TZ) pid=$$"
+if [[ -n $FORCE ]]; then
+  echo "$lock_line" >"$UST_LOCK"
+elif ! (set -o noclobber; echo "$lock_line" >"$UST_LOCK") 2>/dev/null; then
+  ust_die "another run holds the lock: $(cat "$UST_LOCK" 2>/dev/null || echo "can't read $UST_LOCK"). Finish it with run-finish.sh, or pass --force if it's dead."
 fi
-echo "$RUN set=$SET started=$(date -u +%FT%TZ) by-pid=$PPID" >"$UST_LOCK"
-trap 'rc=$?; [[ $rc == 0 ]] || { rm -f "$UST_LOCK"; echo "run-start.sh: failed; lock released" >&2; }' EXIT
+# On failure, release the lock only if it's still this one: a --force start may have taken it over.
+trap 'rc=$?; if [[ $rc != 0 && $(cat "$UST_LOCK" 2>/dev/null) == "$lock_line" ]]; then
+  rm -f "$UST_LOCK"; echo "run-start.sh: failed; lock released" >&2; fi' EXIT
 
 n=$(docker exec vft-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -tAc "select count(*) from pg_stat_activity where datname = \$\$vft_ust\$\$ and application_name <> \$\$\$\$"' 2>/dev/null || echo "?")
 [[ $n == 0 || $n == "?" ]] || echo "run-start.sh: note: $n non-server connection(s) to vft_ust (a psql somewhere?); the reset ends them" >&2
@@ -94,16 +99,21 @@ cat <<EOF
 
 == Sign in: javascript_tool in the persona tab, which must be on $UST_BASE (any page; a new tab's first URL gets
    ?qa_agent=1). Window first: D resize_window 1280 800; M resize_window 945 1017 with DevTools docked (adjust the
-   width until innerWidth is 390). Go on only on ok: true.
+   width until innerWidth is 390). A wrong host or width changes nothing: fix it and run this again. Go on only on
+   ok: true.
 
 const TOK = "$TOK";
 const want = $WANT;
 const wantWidth = $WIDTH;
 const session = () => fetch("/api/auth/session", { cache: "no-store" }).then(r => r.json());
 let out;
+// Host and width come before the cookie, so either can be fixed and this rerun with the same token.
+if (location.host !== "ust.localhost:3003" || innerWidth !== wantWidth) {
+  out = { ok: false, why: "wrong host or width, not signed in: fix it and run this again",
+    host: location.host, innerWidth, wantWidth };
 // The first call also lets Auth.js clear a stale cookie whose session the reset deleted.
-if (await session() !== null) {
-  out = { ok: false, why: "already signed in here: run session.sh --db vft_ust --cleanup, then retry" };
+} else if (await session() !== null) {
+  out = { ok: false, why: "already signed in here: rerun run-start.sh --set $SET $RUN --force and use the JS it prints" };
 } else {
   document.cookie = \`authjs.session-token=\${TOK}; path=/; SameSite=Lax\`;
   const s = await session();
@@ -113,8 +123,7 @@ if (await session() !== null) {
   const got = { privilegeLevel: s?.privilegeLevel ?? null,
     jurisdictions: j.map(x => \`\${x.cityTown} LD \${x.legDistrict}\`).sort() };
   out = { ok: got.privilegeLevel === want.privilegeLevel &&
-      JSON.stringify(got.jurisdictions) === JSON.stringify(want.jurisdictions) &&
-      innerWidth === wantWidth && location.host === "ust.localhost:3003",
+      JSON.stringify(got.jurisdictions) === JSON.stringify(want.jurisdictions),
     host: location.host, innerWidth, wantWidth, got };
 }
 out

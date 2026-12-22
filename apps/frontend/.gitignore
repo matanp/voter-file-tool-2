@@ -14,7 +14,7 @@
 
 # next.js
 /.next/
-/.next-ust/
+/.next-*/
 /out/
 next-env.d.ts
 

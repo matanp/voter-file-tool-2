@@ -205,18 +205,37 @@ def print_metrics(m):
 # ---------------------------------------------------------------- front matter and clarity
 
 def front_matter(path):
+    """The front matter, or None if the file has none. Raises ValueError if it isn't a YAML mapping."""
     text = Path(path).read_text()
     m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
     if not m:
         return None
-    return yaml.safe_load(m.group(1)) or {}
+    try:
+        fm = yaml.safe_load(m.group(1))
+    except yaml.YAMLError as e:
+        raise ValueError("front matter isn't valid YAML: " + " ".join(str(e).split())) from e
+    if fm is not None and not isinstance(fm, dict):
+        raise ValueError("front matter isn't a mapping")
+    return fm or {}
+
+
+def is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def is_score(v):
+    return is_int(v) and 1 <= v <= 5
+
+
+def valid_override(ov):
+    return isinstance(ov, dict) and is_score(ov.get("score")) and bool(ov.get("reason"))
 
 
 def clarity(fm):
-    """SKILL.md §5 anchors. Returns (score, reason, overridden)."""
+    """SKILL.md §5 anchors. Returns (score, reason, overridden). An invalid override is ignored; validate reports it."""
     ov = fm.get("clarity_override")
-    if isinstance(ov, dict) and ov.get("score") and ov.get("reason"):
-        return int(ov["score"]), str(ov["reason"]), True
+    if valid_override(ov):
+        return ov["score"], str(ov["reason"]), True
     goal = fm.get("goal")
     if goal == "blocked-by-tools":
         return None, "blocked by tools: not scored", False
@@ -225,7 +244,7 @@ def clarity(fm):
     if fm.get("workaround"):
         return 2, "needed a workaround", False
     wt, clicks, expert = fm.get("wrong_turns"), fm.get("clicks"), fm.get("expert_clicks")
-    if not all(isinstance(x, int) and not isinstance(x, bool) for x in (wt, clicks, expert)) or expert < 1:
+    if not all(is_int(x) for x in (wt, clicks, expert)) or expert < 1:
         return None, "missing or invalid wrong_turns, clicks or expert_clicks", False
     if wt >= 2 or clicks > 1.5 * expert:
         return 3, f"{wt} wrong turns, {clicks}/{expert} clicks", False
@@ -251,23 +270,30 @@ def validate(fm):
             errs.append(f"{k} is empty")
         elif not isinstance(v, t) or (t is int and isinstance(v, bool)):
             errs.append(f"{k} should be {t.__name__}, is {type(v).__name__}")
+        elif t is int and v < (1 if k == "expert_clicks" else 0):
+            errs.append(f"{k} can't be {v}")
     if fm.get("goal") is not None and fm.get("goal") not in GOALS:
         errs.append(f"goal '{fm.get('goal')}' not one of {', '.join(GOALS)}")
     if fm.get("db_check") not in (None, "pass", "fail", "n/a"):
         errs.append("db_check should be pass, fail or n/a")
     s = fm.get("survey")
-    if isinstance(s, list) and (len(s) != 6 or not all(isinstance(x, int) and 1 <= x <= 5 for x in s)):
+    if isinstance(s, list) and (len(s) != 6 or not all(is_score(x) for x in s)):
         errs.append("survey should be six scores 1-5")
     ov = fm.get("clarity_override")
-    if ov is not None and not (isinstance(ov, dict) and ov.get("score") and ov.get("reason")):
-        errs.append("clarity_override needs score and reason")
+    if ov is not None and not valid_override(ov):
+        errs.append("clarity_override needs a score 1-5 and a reason")
     return errs
 
 
 def cmd_check(paths):
     bad = 0
     for p in paths:
-        fm = front_matter(p)
+        try:
+            fm = front_matter(p)
+        except ValueError as e:
+            print(f"{p}: {e}")
+            bad += 1
+            continue
         if fm is None:
             print(f"{p}: no front matter")
             bad += 1
@@ -287,7 +313,11 @@ def cmd_tables(set_dir):
     set_dir = Path(set_dir)
     runs, skipped, invalid = [], [], []
     for p in sorted(set_dir.glob("US-*.md")):
-        fm = front_matter(p)
+        try:
+            fm = front_matter(p)
+        except ValueError as e:
+            invalid.append((p.name, [f"not counted: {e}"]))
+            continue
         if fm is None:
             skipped.append(p.name)
             continue
@@ -297,6 +327,8 @@ def cmd_tables(set_dir):
         for k, t in (("survey", list), ("tickets", list), ("method", dict)):
             if not isinstance(fm.get(k), t):
                 fm[k] = t()  # reported above; the rest of the run still counts
+        for k in ("run_id", "story", "model", "view", "goal"):
+            fm[k] = str(fm.get(k) or "?")  # sorted and grouped below, so always text
         fm["_file"] = p.name
         runs.append(fm)
 
@@ -315,9 +347,9 @@ def cmd_tables(set_dir):
     out += ["## Runs", "",
             "| Run | Goal | DB | Clicks / expert | Gap | Typed | Wrong turns | Clarity | Survey | Env stalls | Method | Tickets |",
             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
-    for r in sorted(runs, key=lambda r: (r.get("story", ""), r.get("view", ""), r.get("model", ""), r["_file"])):
+    for r in sorted(runs, key=lambda r: (r["story"], r["view"], r["model"], r["_file"])):
         score, reason, ov = clarity(r)
-        gap = r["clicks"] - r["expert_clicks"] if isinstance(r.get("clicks"), int) and isinstance(r.get("expert_clicks"), int) else None
+        gap = r["clicks"] - r["expert_clicks"] if is_int(r.get("clicks")) and is_int(r.get("expert_clicks")) else None
         m = r.get("method") or {}
         out.append("| " + " | ".join([
             f"[{cell(r.get('run_id'))}]({r['_file']})", cell(r.get("goal")), cell(r.get("db_check")),
@@ -338,7 +370,7 @@ def cmd_tables(set_dir):
                 "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
 
         def mean(xs):
-            xs = [x for x in xs if isinstance(x, (int, float))]
+            xs = [x for x in xs if is_int(x)]
             return f"{sum(xs) / len(xs):.1f}" if xs else ""
         for k in sorted(g):
             rs = g[k]
@@ -347,13 +379,13 @@ def cmd_tables(set_dir):
                 str(k), str(len(rs)), str(goals["done"] + goals["opened"] + goals["generated"]), str(goals["partly"]),
                 str(goals["gave-up"]), str(goals["blocked-by-tools"]),
                 mean([r["clicks"] - r["expert_clicks"] for r in rs
-                      if isinstance(r.get("clicks"), int) and isinstance(r.get("expert_clicks"), int)]),
+                      if is_int(r.get("clicks")) and is_int(r.get("expert_clicks"))]),
                 mean([r.get("wrong_turns") for r in rs]), mean([clarity(r)[0] for r in rs]),
             ]) + " |")
         return rows + ["", "\\* done, opened or generated.", ""]
 
-    out += agg(lambda r: r.get("story", "?"), "story")
-    out += agg(lambda r: f"{r.get('model_id') or r.get('model', '?')} {str(r.get('view', '?')).upper()}", "model")
+    out += agg(lambda r: r["story"], "story")
+    out += agg(lambda r: f"{r.get('model_id') or r['model']} {r['view'].upper()}", "model")
     tickets = defaultdict(set)
     for r in runs:
         for t in r.get("tickets") or []:

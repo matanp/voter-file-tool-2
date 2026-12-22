@@ -18,6 +18,9 @@ UST_DB=vft_ust
 
 ust_die() { echo "${0##*/}: $*" >&2; exit 1; }
 
+# ust_help: print the running script's header comment, for --help.
+ust_help() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
+
 # q: run SQL from stdin on vft_ust, space-separated rows, no headers. q <<'SQL' ... SQL
 q() { docker exec -i vft-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d vft_ust -X -q -tA -F " " -v ON_ERROR_STOP=1'; }
 

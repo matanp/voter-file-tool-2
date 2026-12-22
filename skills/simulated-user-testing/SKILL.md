@@ -73,8 +73,8 @@ Run-id: `us<NN>-<model>-<d|m>[-<tag>]`, e.g. `us01-sonnet-m`, `us04-sonnet-d-ass
    ```bash
    apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost --with-report-server
    ```
-   A production build: it rebuilds (~1–4 min) only when the checkout changed since the last build, and never touches
-   a `next dev` in the same checkout. Serve the checkout under test. If `vft_ust_base` is missing or `postgres1`
+   A production build: it rebuilds (~1–4 min) only when the checkout or its `NEXT_PUBLIC_*` env changed since the last
+   build. A rebuild also rebuilds `packages/`, so a `next dev` in the same checkout can fail to compile meanwhile. Serve the checkout under test. If `vft_ust_base` is missing or `postgres1`
    or the checkout's migrations changed, first run
    `apps/frontend/.claude/skills/run-frontend/reset-ust-db.sh --rebuild-base` (~15 s). It applies the checkout's
    migrations to the copy and never writes `postgres1`.
@@ -97,7 +97,8 @@ Run-id: `us<NN>-<model>-<d|m>[-<tag>]`, e.g. `us01-sonnet-m`, `us04-sonnet-d-ass
    `vft_ust` (ending every connection and session), applies `prep/US-NN/state.sh`, mints the persona's token and
    prints the sign-in JS, the start URL and the filled brief.
 2. **Sign in:** run the printed JS with `javascript_tool` in the persona tab (any page on `$BASE`). Go on only on
-   `ok: true`. It checks the user, the jurisdictions, the host and `innerWidth`, and clears the last run's cookie.
+   `ok: true`. It checks the host and `innerWidth` before signing in (if either is wrong, fix it and run the same JS
+   again), clears the last run's cookie, then checks the user and the jurisdictions.
 3. **Spawn** the persona with the printed brief, `{tab_id}` filled in. Wait for its notification.
 4. **Survey:** SendMessage [survey.md](survey.md)'s text block, verbatim.
 5. **Interview:** read the step log and SendMessage 4–6 questions ([§4](#4-interview)).

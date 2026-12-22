@@ -28,7 +28,6 @@
     "**/*.cjs",
     "**/*.js",
     ".next/types/**/*.ts",
-    ".next-ust/types/**/*.ts",
     "src/__tests__/types/**/*.d.ts"
   ],
   "exclude": ["node_modules"]

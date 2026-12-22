@@ -2,10 +2,11 @@
 # Start the frontend (`next dev`, or a production build) against the LOCAL Docker Postgres, never a remote one.
 # Usage: serve.sh [--prod [--rebuild]] [--port N] [--db NAME] [--host HOST]
 #                 [--with-report-server [--report-port M]]
-#   --prod                serve a production build (`next build`, then `next start`) from $NEXT_DIST_DIR
-#                         (default .next-ust), so it never touches a `next dev` running in this checkout. The
-#                         build is reused while build-stamp.sh's fingerprint (HEAD plus uncommitted changes)
-#                         matches <distDir>/ust-build.txt; otherwise it rebuilds first (~2-4 min).
+#   --prod                serve a production build (`next build`, then `next start`) from .next-ust, apart from
+#                         the .next of a `next dev` in this checkout. The build is reused while build-stamp.sh's
+#                         fingerprint matches .next-ust/ust-build.txt; otherwise it rebuilds first (~2-4 min).
+#                         A rebuild runs build:packages, which deletes and rewrites packages/*/dist and
+#                         regenerates the Prisma client, so a `next dev` here can fail to compile meanwhile.
 #   --rebuild             with --prod, build even if the stamp matches
 #   --port N              frontend port (default 3000)
 #   --db NAME             database in vft-postgres-1 (default: the container's POSTGRES_DB)
@@ -39,7 +40,7 @@ while [[ $# -gt 0 ]]; do
     --prod) PROD=1; shift ;;
     --rebuild) REBUILD=1; shift ;;
     --with-report-server) REPORT=1; shift ;;
-    -h|--help) sed -n '2,25p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$SELF"; exit 0 ;;
     --port|--db|--host|--report-port)
       [[ $# -ge 2 ]] || die "$1 needs a value"
       case $1 in
@@ -88,7 +89,7 @@ REPORT_LOG=${REPORT_LOG:-${TMPDIR:-/tmp}/run-frontend-report-$REPORT_PORT.log}
 REPORT_URL=
 [[ -z $REPORT ]] || REPORT_URL="http://localhost:$REPORT_PORT"
 MODE=dev
-[[ -z $PROD ]] || MODE="prod (${NEXT_DIST_DIR:-.next-ust})"
+[[ -z $PROD ]] || MODE="prod (.next-ust)"
 line="serve.sh: $ORIGIN  db=$D  mode=$MODE  report-server=${REPORT_URL:-off}  log=$LOG"
 echo "$line"
 echo "$line" >"$LOG"
@@ -100,8 +101,7 @@ export NEXTAUTH_URL="$ORIGIN" AUTH_URL="$ORIGIN" PORT="$PORT"
 
 NEXT_CMD=(dev)
 if [[ -n $PROD ]]; then
-  export NEXT_DIST_DIR=${NEXT_DIST_DIR:-.next-ust}
-  [[ $NEXT_DIST_DIR =~ ^\.next-[A-Za-z0-9_-]+$ ]] || die "NEXT_DIST_DIR must look like .next-<name>, not '$NEXT_DIST_DIR'"
+  export NEXT_DIST_DIR=.next-ust   # fixed: tsconfig.next-ust.json names it
   want=$("$(dirname "$SELF")/build-stamp.sh")
   have=$(cat "$NEXT_DIST_DIR/ust-build.txt" 2>/dev/null || true)
   if [[ -n $REBUILD || $want != "$have" ]]; then

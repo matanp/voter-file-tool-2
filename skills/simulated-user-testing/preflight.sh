@@ -38,26 +38,26 @@ else
 fi
 echo
 
-# 1. PostHog plugin: some ancestor `claude` process was started with it enabled, or a settings file enables it.
+# 1. PostHog plugin: on or off in the session's --settings, else in the settings files, where the later one wins.
 p=$PPID found= chrome=
+for f in "$HOME/.claude/settings.json" "$UST_ROOT/.claude/settings.json" "$UST_ROOT/.claude/settings.local.json"; do
+  [[ -f $f ]] || continue
+  v=$(jq -r '[.enabledPlugins // {} | to_entries[] | select(.key | startswith("posthog@")) | .value == true]
+    | if length == 0 then "" else any end' "$f" 2>/dev/null || true)
+  [[ -z $v ]] || found=$v
+done
 for _ in 1 2 3 4 5 6 7 8; do
-  line=$(ps -o ppid=,command= -p "$p" 2>/dev/null) || break
+  line=$(ps -ww -o ppid=,command= -p "$p" 2>/dev/null) || break
   cmd=${line#*[0-9] }
   if [[ $cmd =~ (^|/)claude( |$) ]]; then
-    [[ $cmd == *posthog@* ]] && found=1
+    if [[ $cmd =~ \"posthog@[^\"]*\"[[:space:]]*:[[:space:]]*(true|false) ]]; then found=${BASH_REMATCH[1]}; fi
     [[ " $cmd " == *" --chrome "* ]] && chrome=1
     break
   fi
   p=$(awk '{print $1}' <<<"$line")
   [[ $p -gt 1 ]] || break
 done
-if [[ -z $found ]]; then
-  for f in "$HOME/.claude/settings.json" "$UST_ROOT/.claude/settings.json" "$UST_ROOT/.claude/settings.local.json"; do
-    [[ -f $f ]] && jq -e '.enabledPlugins // {} | to_entries[] | select((.key | startswith("posthog@")) and .value == true)' \
-      "$f" >/dev/null 2>&1 && found=1
-  done
-fi
-[[ -n $found ]] || fail "this session wasn't started with the PostHog plugin. Quit and start it with \`claude-with ph ch\`
+[[ $found == true ]] || fail "this session wasn't started with the PostHog plugin. Quit and start it with \`claude-with ph ch\`
   (run files' PostHog rows need its execute-sql)."
 ok "PostHog plugin on for this session (confirm with ToolSearch \"execute-sql\")"
 
