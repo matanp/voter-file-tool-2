@@ -230,7 +230,8 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     ids: Array<string | undefined>;
   } | null>(null);
   const blankNote = useMemo(() => {
-    if (searchedBlanks?.draftKey !== draftKey) return "";
+    // The simple search has no filters to fill in.
+    if (isSimple || searchedBlanks?.draftKey !== draftKey) return "";
     const blanks = searchRows.filter(
       (row) => !isSearchableRow(row) && searchedBlanks.ids.includes(row.id),
     );
@@ -238,7 +239,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     return draftCriteria.length > 0
       ? leftOutNote(blanks)
       : nothingSearchedNote(blanks);
-  }, [draftCriteria, draftKey, searchRows, searchedBlanks]);
+  }, [draftCriteria, draftKey, isSimple, searchRows, searchedBlanks]);
   const onBlankNoteChangeRef = useRef(onBlankNoteChange);
   onBlankNoteChangeRef.current = onBlankNoteChange;
   useEffect(() => {
