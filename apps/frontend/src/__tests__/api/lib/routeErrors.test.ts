@@ -95,9 +95,15 @@ describe("routeErrorResponse", () => {
     expect(Sentry.captureException).toHaveBeenCalledTimes(1);
   });
 
-  it("maps Prisma P2002 to 409 and P2025 to 404", async () => {
+  it("maps Prisma P2002 to 409 and P2025 to 404, and logs both", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
     expect((await reply(prismaError("P2002"))).status).toBe(409);
     expect((await reply(prismaError("P2025"))).status).toBe(404);
+    expect(warn.mock.calls.map(([text]) => text as string)).toEqual([
+      "[POST /api/example] Prisma P2002",
+      "[POST /api/example] Prisma P2025",
+    ]);
+    warn.mockRestore();
     expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 

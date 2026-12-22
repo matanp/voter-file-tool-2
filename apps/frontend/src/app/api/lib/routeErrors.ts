@@ -111,7 +111,8 @@ export function prismaErrorCode(error: unknown): string | null {
  * - ZodError: 422 with `fieldErrors`.
  * - NoActiveTermError: 409.
  * - DataIntegrityError: 409, reported to Sentry.
- * - Prisma P2002 (unique constraint): 409. P2025 (record not found): 404.
+ * - Prisma P2002 (unique constraint): 409. P2025 (record not found): 404. Both
+ *   are logged as warnings.
  * - Anything else: reported to Sentry, then a 500 that doesn't leak the message.
  */
 export function routeErrorResponse(
@@ -135,7 +136,12 @@ export function routeErrorResponse(
     return errorJson(409, error.message);
   }
 
+  // A route that expects one of these handles it itself, so leave a trace here.
   const code = prismaErrorCode(error);
+  if (code === "P2002" || code === "P2025") {
+    const { meta } = error as Prisma.PrismaClientKnownRequestError;
+    console.warn(`[${route}] Prisma ${code}`, meta?.target ?? meta?.cause ?? "");
+  }
   if (code === "P2002") {
     return errorJson(409, "That record already exists.");
   }
