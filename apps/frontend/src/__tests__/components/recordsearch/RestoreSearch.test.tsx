@@ -19,6 +19,7 @@ import {
   clearSavedRecordSearch,
   noteHistoryArrival,
 } from "~/lib/savedRecordSearch";
+import { withFreshCommittees } from "~/lib/refreshCommittees";
 import { SEARCH_MODE_STORAGE_KEY } from "~/lib/useSearchModePreference";
 import {
   addFilter,
@@ -546,9 +547,12 @@ describe("not restoring", () => {
 describe("refreshing committee details", () => {
   it("updates and clears committee fields in place, and changes nothing else", async () => {
     respond = serve([
-      voter(1, { activeCommittee: committee(1), homeCommittee: committee(1) }),
+      voter(1, {
+        activeCommittee: committee(1),
+        homeCommittee: { ...committee(1), openSeats: 1 },
+      }),
       voter(2),
-      voter(3),
+      voter(3, { pendingCommittees: [committee(3)] }),
     ]);
     const app = openVoters();
     await searchByLastName(app.user);
@@ -637,6 +641,41 @@ describe("refreshing committee details", () => {
     app.leave();
     app.back();
     expectBlank();
+  });
+});
+
+describe("withFreshCommittees", () => {
+  it("replaces and clears every committee field, and only those", () => {
+    const home = { ...committee(1), openSeats: 1 };
+    const [cleared, updated, missing] = withFreshCommittees(
+      [
+        voter(1, {
+          activeCommittee: committee(1),
+          pendingCommittees: [committee(2)],
+          homeCommittee: home,
+        }),
+        voter(2),
+        voter(3, { pendingCommittees: [committee(3)] }),
+      ],
+      [
+        voter(2, {
+          firstName: "RENAMED",
+          activeCommittee: committee(4),
+          pendingCommittees: [committee(5)],
+          homeCommittee: home,
+        }),
+        voter(1),
+      ],
+    );
+    expect(cleared).toEqual(voter(1));
+    expect(updated).toEqual(
+      voter(2, {
+        activeCommittee: committee(4),
+        pendingCommittees: [committee(5)],
+        homeCommittee: home,
+      }),
+    );
+    expect(missing).toEqual(voter(3, { pendingCommittees: [committee(3)] }));
   });
 });
 

@@ -11,6 +11,7 @@ import { PrivilegeLevel } from "@prisma/client";
 import { RecordsList } from "~/app/recordsearch/RecordsList";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { toast } from "~/components/ui/use-toast";
+import { clearSavedRecordSearch } from "~/lib/savedRecordSearch";
 import { withVoterPlaced, type RecordSearchResult } from "~/lib/recordSearch";
 import type { CommitteeDetailResponse } from "~/lib/validations/committee";
 import {
@@ -202,6 +203,7 @@ const toastHref = () => {
 };
 
 beforeEach(() => {
+  clearSavedRecordSearch();
   mockDesktop = true;
   jest.mocked(toast).mockClear();
   mockRealPrivilegeHierarchy();
@@ -277,6 +279,38 @@ describe("Leader", () => {
     expect(toastHref()).toBe("/committees?committee=42&tab=pending");
     expect(action()).not.toBeInTheDocument();
     await waitFor(() => expect(pending).toHaveFocus());
+  });
+
+  it("stays pending when a restored search's refresh was read before the proposal", async () => {
+    let answer: () => void = () => undefined;
+    const body = { data: [voter(1)], totalRecords: 1 };
+    const { user, sent } = await search([], PrivilegeLevel.Leader, {
+      "/api/fetchFilteredData": [
+        { body },
+        { body, gate: new Promise((resolve) => (answer = resolve)) },
+      ],
+    });
+    // Back to this entry, with Voters open.
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await waitFor(() =>
+      expect(sent("/api/fetchFilteredData")).toHaveLength(2),
+    );
+    await user.click(action()!);
+    const dialog = await drawer("Submit candidate");
+    await continueToConfirm(user, dialog);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Submit candidate" }),
+    );
+    await screen.findByRole("link", { name: "Pending for ED 6" });
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(
+      screen.getByRole("link", { name: "Pending for ED 6" }),
+    ).toBeInTheDocument();
   });
 
   it("Cancel closes the drawer and returns to the button", async () => {
