@@ -1,25 +1,18 @@
-// Voter import validation schema and types
-import { z } from 'zod';
-
 /**
- * Voter import job data schema
- * Defines the metadata required for processing a voter file upload
+ * The years an import may be for: last year, this year and next year. A
+ * far-off year would make every later import look older than this one.
  */
-export const voterImportJobDataSchema = z.object({
-  fileKey: z.string().min(1, 'File key is required'),
-  fileName: z.string().min(1, 'File name is required'),
-  year: z
-    .number()
-    .int()
-    .min(2000)
-    .max(2100, 'Year must be between 2000 and 2100'),
-  recordEntryNumber: z
-    .number()
-    .int()
-    .min(1, 'Record entry number must be at least 1'),
-});
+export function importYearRange(currentYear = new Date().getFullYear()): {
+  min: number;
+  max: number;
+} {
+  return { min: currentYear - 1, max: currentYear + 1 };
+}
 
-export type VoterImportJobData = z.infer<typeof voterImportJobDataSchema>;
+export function isImportYear(year: number, currentYear?: number): boolean {
+  const { min, max } = importYearRange(currentYear);
+  return year >= min && year <= max;
+}
 
 /**
  * Voter import result statistics

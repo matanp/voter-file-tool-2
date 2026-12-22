@@ -13,6 +13,8 @@ import {
 import {
   checkImportVersion,
   formatImportVersion,
+  importYearRange,
+  isImportYear,
   nextEntryNumber,
   type ImportVersion,
   type ReportTypeKey,
@@ -75,7 +77,7 @@ export const VoterImport = ({
 
   const suggestedYear = Math.max(currentYear, latestImport?.year ?? 0);
   const year = yearText === null ? suggestedYear : Number(yearText);
-  const yearValid = Number.isInteger(year) && year >= 2000 && year <= 2100;
+  const yearValid = Number.isInteger(year) && isImportYear(year, currentYear);
   const suggestedEntry = nextEntryNumber(
     latestImport,
     yearValid ? year : suggestedYear,
@@ -108,8 +110,8 @@ export const VoterImport = ({
               <Input
                 id="year"
                 type="number"
-                min="2000"
-                max="2100"
+                min={importYearRange(currentYear).min}
+                max={importYearRange(currentYear).max}
                 value={yearText ?? String(suggestedYear)}
                 onChange={(e) => setYearText(e.target.value)}
                 aria-describedby="latestImport"
@@ -169,7 +171,7 @@ export const VoterImport = ({
       )}
       validateExtra={() => {
         if (!yearValid) {
-          return "Year must be between 2000 and 2100";
+          return "Year must be last year, this year or next year";
         }
         if (!entryValid) {
           return "Record entry number must be at least 1";

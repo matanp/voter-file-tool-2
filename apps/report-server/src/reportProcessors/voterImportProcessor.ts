@@ -8,7 +8,9 @@ import {
 } from "@voter-file-tool/voter-import-processor";
 import { getMostRecentImportVersion } from "@voter-file-tool/shared-prisma";
 import {
+  VOTER_FILE_UPLOAD_PREFIX,
   compareImportVersions,
+  isUploadKey,
   olderImportMessage,
   sameImportMessage,
   type ImportVersion,
@@ -68,6 +70,10 @@ async function runVoterImport(
   console.log(`File: ${fileKey}, Year: ${year}, Entry: ${recordEntryNumber}`);
 
   try {
+    if (!isUploadKey(fileKey, VOTER_FILE_UPLOAD_PREFIX)) {
+      throw new Error("The import's file is not an uploaded voter file");
+    }
+
     // Before parsing, which first deletes this entry's archive rows.
     await assertVersionStillCurrent(
       { year, recordEntryNumber },

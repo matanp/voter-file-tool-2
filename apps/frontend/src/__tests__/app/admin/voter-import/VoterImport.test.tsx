@@ -107,6 +107,19 @@ describe("VoterImport", () => {
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
+  it.each(["2024", "2028"])("refuses the year %s before the upload", (value) => {
+    render(<VoterImport latestImport={null} currentYear={2026} />);
+    type(screen.getByLabelText("Import Name"), "Test import");
+    type(year(), value);
+    // Skips the browser's own min and max check, which would stop a click first.
+    fireEvent.submit(year().closest("form")!);
+
+    expect(
+      screen.getByText("Year must be last year, this year or next year"),
+    ).toBeInTheDocument();
+    expect(mockUpload).not.toHaveBeenCalled();
+  });
+
   it("asks before importing the same entry again, and sends the confirmation", async () => {
     render(<VoterImport latestImport={latest} currentYear={2026} />);
 

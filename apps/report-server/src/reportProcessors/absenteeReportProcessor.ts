@@ -2,6 +2,10 @@
 // Purpose: Process absentee ward/town reports by analyzing CSV data and generating XLSX
 
 import {
+  CSV_UPLOAD_PREFIX,
+  isUploadKey,
+} from '@voter-file-tool/shared-validators';
+import {
   AbsenteeDataLoader,
   AbsenteeStatisticsCalculator,
   AbsenteeReportExporter,
@@ -21,6 +25,10 @@ export async function processAbsenteeReport(
   console.log(`Starting absentee report processing for job ${jobId}...`);
 
   try {
+    if (!isUploadKey(csvFileKey, CSV_UPLOAD_PREFIX)) {
+      throw new Error("The report's file is not an uploaded CSV file");
+    }
+
     // Step 1: Load and validate data
     const dataLoader = new AbsenteeDataLoader(csvFileKey);
     const dataResult = await dataLoader.loadData();
