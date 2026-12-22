@@ -15,6 +15,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { summarizeEligibilityFlag } from "./eligibilityFlagSummary";
+import { readableErrorMessage } from "~/lib/apiError";
 
 export type EligibilityFlagListItem = {
   id: string;
@@ -88,7 +89,7 @@ export function EligibilityFlagReviewDialog({
       onError: (error: Error) => {
         toast({
           title: "Couldn't review the flag",
-          description: error.message,
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },

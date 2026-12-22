@@ -14,15 +14,7 @@ async function getReportsStatusHandler(
   _req: NextRequest,
   session: SessionWithUser,
 ) {
-  try {
-    return NextResponse.json(await loadReportJobsStatus(session.user.id));
-  } catch (error) {
-    console.error("Error fetching report job status:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
-  }
+  return NextResponse.json(await loadReportJobsStatus(session.user.id));
 }
 
 export const GET = withPrivilege("Authenticated", getReportsStatusHandler);

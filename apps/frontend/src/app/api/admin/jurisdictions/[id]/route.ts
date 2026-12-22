@@ -21,7 +21,7 @@ async function deleteHandler(
   const context = contextArgs[0] as RouteContext | undefined;
   const params = context?.params;
   if (!params) {
-    return NextResponse.json({ success: false, error: "Not found" }, { status: 404 });
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const { id } = await params;
 
@@ -30,37 +30,29 @@ async function deleteHandler(
   });
   if (!jurisdiction) {
     return NextResponse.json(
-      { success: false, error: "Jurisdiction not found" },
+      { error: "Jurisdiction not found" },
       { status: 404 },
     );
   }
 
-  try {
-    await prisma.userJurisdiction.delete({ where: { id } });
+  await prisma.userJurisdiction.delete({ where: { id } });
 
-    const userRole = session.user.privilegeLevel;
-    // Fail-open: jurisdiction assignment is reference/config data, not membership compliance state.
-    await logAuditEvent(prisma, {
-      actor: { userId: session.user.id, userRole: userRole },
-      action: AuditAction.JURISDICTION_REMOVED,
-      entity: { type: "UserJurisdiction", id: id },
-      before: {
-        userId: jurisdiction.userId,
-        cityTown: jurisdiction.cityTown,
-        legDistrict: jurisdiction.legDistrict,
-        termId: jurisdiction.termId,
-      },
-      after: null,
-    });
+  const userRole = session.user.privilegeLevel;
+  // Fail-open: jurisdiction assignment is reference/config data, not membership compliance state.
+  await logAuditEvent(prisma, {
+    actor: { userId: session.user.id, userRole },
+    action: AuditAction.JURISDICTION_REMOVED,
+    entity: { type: "UserJurisdiction", id },
+    before: {
+      userId: jurisdiction.userId,
+      cityTown: jurisdiction.cityTown,
+      legDistrict: jurisdiction.legDistrict,
+      termId: jurisdiction.termId,
+    },
+    after: null,
+  });
 
-    return NextResponse.json({ success: true }, { status: 200 });
-  } catch (error) {
-    console.error("Error deleting jurisdiction:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to delete jurisdiction" },
-      { status: 500 },
-    );
-  }
+  return NextResponse.json({ success: true }, { status: 200 });
 }
 
 export const DELETE = withPrivilege(PrivilegeLevel.Admin, deleteHandler);

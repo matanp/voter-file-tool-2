@@ -1,6 +1,6 @@
 /**
  * Tests for GET and POST /api/admin/electionDates.
- * Tested: 401/403 auth (Admin only), success paths, 409 duplicate, 400 invalid date, 500 errors.
+ * Tested: 401/403 auth (Admin only), success paths, 409 duplicate, 422 invalid date, 500 errors.
  */
 jest.mock("next/cache", () => ({
   revalidatePath: jest.fn(),
@@ -8,7 +8,7 @@ jest.mock("next/cache", () => ({
 
 import { GET, POST } from "~/app/api/admin/electionDates/route";
 import { NextRequest } from "next/server";
-import { PrivilegeLevel } from "@prisma/client";
+import { Prisma, PrivilegeLevel } from "@prisma/client";
 import {
   createMockSession,
   createMockRequest,
@@ -91,7 +91,7 @@ describe("/api/admin/electionDates", () => {
       );
       const response = await GET(request);
 
-      await expectErrorResponse(response, 500, "Internal Server Error");
+      await expectErrorResponse(response, 500, "Internal server error");
     });
   });
 
@@ -161,7 +161,7 @@ describe("/api/admin/electionDates", () => {
       await expectErrorResponse(response, 409, "Election date already exists");
     });
 
-    it("should return 400 for invalid date string", async () => {
+    it("should return 422 for invalid date string", async () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
@@ -170,14 +170,14 @@ describe("/api/admin/electionDates", () => {
       const request = createMockRequest({ date: "not-a-date" });
       const response = await POST(request);
 
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(422);
       const json = await parseJsonResponse<ErrorResponseBody>(response);
-      expect(json.error).toBe("Invalid input");
+      expect(json.error).toBe("Invalid request data");
     });
 
     // The route now shares the strict calendar-date parser: full ISO instants, which the
     // old `Date.parse` path accepted (and its own client used to send), are rejected.
-    it("should reject a full ISO instant with 400", async () => {
+    it("should reject a full ISO instant with 422", async () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
@@ -186,13 +186,13 @@ describe("/api/admin/electionDates", () => {
       const request = createMockRequest({ date: "2025-06-15T04:00:00.000Z" });
       const response = await POST(request);
 
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(422);
       const json = await parseJsonResponse<ErrorResponseBody>(response);
-      expect(json.error).toBe("Invalid input");
+      expect(json.error).toBe("Invalid request data");
       expect(prismaMock.electionDate.create).not.toHaveBeenCalled();
     });
 
-    it("should reject a long-form date with 400", async () => {
+    it("should reject a long-form date with 422", async () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
@@ -201,7 +201,7 @@ describe("/api/admin/electionDates", () => {
       const request = createMockRequest({ date: "November 3, 2026" });
       const response = await POST(request);
 
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(422);
       expect(prismaMock.electionDate.create).not.toHaveBeenCalled();
     });
 
@@ -318,10 +318,9 @@ describe("/api/admin/electionDates", () => {
       mockHasPrivilege(true);
       prismaMock.electionDate.findFirst.mockResolvedValue(null);
 
-      // Route checks: error && typeof error === "object" && "code" in error && error.code === "P2002"
-      const prismaError = Object.assign(
-        new Error("Unique constraint failed"),
-        { code: "P2002" },
+      const prismaError = new Prisma.PrismaClientKnownRequestError(
+        "Unique constraint failed",
+        { code: "P2002", clientVersion: "5.0.0" },
       );
       prismaMock.electionDate.create.mockRejectedValue(prismaError);
 

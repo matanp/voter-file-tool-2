@@ -182,7 +182,7 @@ describe("/api/getVoterFileUploadUrl", () => {
       await expectErrorResponse(
         response,
         500,
-        "Failed to generate upload URL",
+        "Internal server error",
       );
     });
   });

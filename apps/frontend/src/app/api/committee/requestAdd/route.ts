@@ -17,10 +17,10 @@
  */
 import prisma from "~/lib/prisma";
 import { type NextRequest, NextResponse } from "next/server";
-import { Prisma, PrivilegeLevel } from "@prisma/client";
+import { type Prisma, PrivilegeLevel } from "@prisma/client";
 import { committeeRequestDataSchema } from "~/lib/validations/committee";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { prismaErrorCode, readJson } from "~/app/api/lib/routeErrors";
 import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
 import {
   getActiveTermId,
@@ -29,7 +29,7 @@ import {
 } from "~/app/api/lib/committeeValidation";
 import type { Session } from "next-auth";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
-import { CLEARED_LETTER_FIELDS } from "~/lib/resignationLetter";
+import { CLEARED_CYCLE_FIELDS } from "~/app/api/lib/membershipExit";
 import { validateEligibility } from "~/lib/eligibility";
 import { formatInstantDateForDisplay } from "~/lib/dateUtils";
 import {
@@ -55,30 +55,10 @@ const CANDIDATE_CHANGED_MESSAGE = "This candidate changed, refresh.";
 
 /** 409 when the request conflicts with a pending submission or pairing. */
 function conflict(error: string) {
-  return NextResponse.json({ success: false, error }, { status: 409 });
+  return NextResponse.json({ error }, { status: 409 });
 }
 
 async function requestAddHandler(req: NextRequest, session: Session) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      {
-        error: "Invalid JSON format",
-        success: false,
-        details: "Request body must be valid JSON",
-      },
-      { status: 400 },
-    );
-  }
-
-  const validation = validateRequest(body, committeeRequestDataSchema);
-
-  if (!validation.success) {
-    return validation.response;
-  }
-
   const {
     cityTown,
     legDistrict,
@@ -92,11 +72,11 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     overrideReason,
     email,
     phone,
-  } = validation.data;
+  } = await readJson(req, committeeRequestDataSchema);
 
   if (!session.user?.id) {
     return NextResponse.json(
-      { success: false, error: "Authentication required" },
+      { error: "Authentication required" },
       { status: 401 },
     );
   }
@@ -113,7 +93,6 @@ async function requestAddHandler(req: NextRequest, session: Session) {
   if (!addMemberId) {
     return NextResponse.json(
       {
-        success: false,
         error:
           "An add member ID is required. To remove a committee member, please contact your administrator.",
       },
@@ -126,11 +105,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     legDistrictForDb = toDbSentinelValue(legDistrict);
   } catch {
     return NextResponse.json(
-      {
-        error: "Invalid legDistrict value",
-        success: false,
-        details: "legDistrict conversion failed",
-      },
+      { error: "The Legislative District isn't valid." },
       { status: 422 },
     );
   }
@@ -139,7 +114,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
   const outgoingVoterId = removeMemberId?.trim();
   if (outgoingVoterId === sanitizedAddMemberId) {
     return NextResponse.json(
-      { success: false, error: "A member can't replace themselves" },
+      { error: "A member can't replace themselves" },
       { status: 422 },
     );
   }
@@ -162,7 +137,6 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     if (!committeeRequested) {
       return NextResponse.json(
         {
-          success: false,
           error:
             "Committee not found. Ensure you are submitting to the active term.",
         },
@@ -186,7 +160,6 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       ) {
         return NextResponse.json(
           {
-            success: false,
             error: "You do not have jurisdiction access for this committee",
           },
           { status: 403 },
@@ -214,7 +187,6 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       const submitted = formatInstantDateForDisplay(existing.submittedAt);
       return NextResponse.json(
         {
-          success: false,
           error: `Already pending for this committee: submitted ${submitted}, waiting for an Admin to review it.`,
         },
         { status: 409 },
@@ -238,7 +210,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       });
       if (problem) {
         return NextResponse.json(
-          { success: false, error: problem.error },
+          { error: problem.error },
           { status: problem.status },
         );
       }
@@ -255,7 +227,6 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     if (eligibility.validationError) {
       return NextResponse.json(
         {
-          success: false,
           error: eligibility.validationError,
         },
         { status: 422 },
@@ -265,7 +236,6 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     if (!eligibility.eligible) {
       return NextResponse.json(
         {
-          success: false,
           error: "INELIGIBLE",
           reasons: eligibility.hardStops,
         },
@@ -295,7 +265,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
 
     if (existing?.status === "ACTIVE") {
       return NextResponse.json(
-        { success: false, error: "Member is already active in this committee" },
+        { error: "Member is already active in this committee" },
         { status: 400 },
       );
     }
@@ -327,7 +297,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
 
     if (!voterRecord) {
       return NextResponse.json(
-        { success: false, error: "Member not found" },
+        { error: "Member not found" },
         { status: 404 },
       );
     }
@@ -377,19 +347,9 @@ async function requestAddHandler(req: NextRequest, session: Session) {
             submittedById: userId,
             membershipType: null,
             seatNumber: null,
-            activatedAt: null,
-            confirmedAt: null,
-            resignedAt: null,
-            removedAt: null,
-            rejectedAt: null,
-            rejectionNote: null,
-            resignationDateReceived: null,
-            resignationMethod: null,
-            removalReason: null,
-            removalNotes: null,
-            petitionVoteCount: null,
-            petitionPrimaryDate: null,
-            ...CLEARED_LETTER_FIELDS,
+            // Includes the earlier cycle's meeting, which doesn't describe
+            // this Submission.
+            ...CLEARED_CYCLE_FIELDS,
             // Rebuild metadata from the current request intent.
             submissionMetadata: requestMetadata,
           },
@@ -440,10 +400,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
           // A concurrent submission created the candidate's row after our
           // read. Not treated as idempotent: it may be a different request
           // (a plain add vs a replacement), so the Leader refreshes.
-          if (
-            error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === "P2002"
-          ) {
+          if (prismaErrorCode(error) === "P2002") {
             throw new CandidateChanged();
           }
           throw error;
@@ -475,11 +432,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     if (error instanceof CandidateChanged) {
       return conflict(CANDIDATE_CHANGED_MESSAGE);
     }
-    console.error(error);
-    return NextResponse.json(
-      { success: false, error: "Internal server error" },
-      { status: 500 },
-    );
+    throw error;
   }
 }
 

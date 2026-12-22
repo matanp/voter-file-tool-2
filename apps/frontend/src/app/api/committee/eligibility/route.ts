@@ -38,39 +38,31 @@ async function eligibilityHandler(req: NextRequest, _session: Session) {
     );
   }
 
-  try {
-    const activeTermId = await getActiveTermId();
-    const committeeList = await prisma.committeeList.findUnique({
-      where: { id: committeeListId },
-      select: {
-        cityTown: true,
-        legDistrict: true,
-        electionDistrict: true,
-      },
-    });
-    if (!committeeList) {
-      return NextResponse.json(
-        { error: "Committee not found" },
-        { status: 404 },
-      );
-    }
-
+  const activeTermId = await getActiveTermId();
+  const committeeList = await prisma.committeeList.findUnique({
+    where: { id: committeeListId },
+    select: {
+      cityTown: true,
+      legDistrict: true,
+      electionDistrict: true,
+    },
+  });
+  if (!committeeList) {
     return NextResponse.json(
-      await runEligibilityPreflight(
-        voterRecordId,
-        committeeListId,
-        activeTermId,
-        committeeList,
-        removeMemberId ? removeMemberId : null,
-      ),
-    );
-  } catch (error) {
-    console.error("Eligibility preflight error:", error);
-    return NextResponse.json(
-      { error: "Failed to check eligibility" },
-      { status: 500 },
+      { error: "Committee not found" },
+      { status: 404 },
     );
   }
+
+  return NextResponse.json(
+    await runEligibilityPreflight(
+      voterRecordId,
+      committeeListId,
+      activeTermId,
+      committeeList,
+      removeMemberId ? removeMemberId : null,
+    ),
+  );
 }
 
 export const GET = withPrivilege(

@@ -90,7 +90,10 @@ export const importCountsSchema = z
   .object({
     entries: nonNegativeInt,
     matchedVoters: nonNegativeInt,
+    /** Memberships the import would create or reactivate. */
     activations: nonNegativeInt,
+    /** Listed members already active in that committee, which the import leaves as they are. */
+    unchanged: nonNegativeInt,
     removals: nonNegativeInt,
     discrepancies: nonNegativeInt,
     rejectedRows: nonNegativeInt,
@@ -172,13 +175,16 @@ export const appliedCountsSchema = z
     removals: nonNegativeInt,
     discrepancies: nonNegativeInt,
     skippedActivations: nonNegativeInt,
+    /** Listed members already active in that committee when the apply reached them: not written. */
+    unchanged: nonNegativeInt,
   })
   .strict();
 
 /**
  * What an apply actually did, accumulated from writes that committed. The plan's `counts`
- * stay what was planned so the two can be compared; when they differ, `skippedActivations`
- * says why.
+ * stay what was planned so the two can be compared: planned `activations + unchanged`
+ * equals applied `activations + skippedActivations + unchanged`, and `skippedActivations`
+ * says why an activation did not happen.
  */
 export const appliedSummarySchema = z
   .object({
@@ -221,18 +227,15 @@ export type BulkLoadCommitteesResponse = z.infer<
 >;
 
 /**
- * Every failure body the endpoint returns. `error` is the one thing they all carry; the
- * guards that reject a request add `success: false`, while the environment and server
- * failures answer with `error` alone. Naming both in one schema keeps a failing assertion
- * about `success` a type error rather than a union narrowing exercise.
+ * Every failure body the endpoint returns: `{ error }`, plus `capacityFailures` when
+ * a roster would overfill committees.
  */
 export const bulkLoadCommitteesErrorSchema = z
   .object({
     error: z.string(),
-    success: z.literal(false).optional(),
     /** Present only on the 422 an apply request gets when the plan would overfill a committee. */
     capacityFailures: plannedCapacityFailureSchema.array().optional(),
-    /** A request-validation 422's per-field messages (`validateRequest`). */
+    /** A request-validation 422's per-field messages (from `readJson`). */
     fieldErrors: fieldErrorsSchema.optional(),
   })
   .strict();

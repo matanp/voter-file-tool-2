@@ -199,6 +199,27 @@ function checkSource(filePath, source) {
     }
   }
 
+  // Request bodies go through `readJson` (app/api/lib/routeErrors.ts), so a bad body
+  // gets the same 400/422 everywhere.
+  const visitBodyReads = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "json" &&
+      ts.isIdentifier(node.expression.expression) &&
+      ["req", "request"].includes(node.expression.expression.text)
+    ) {
+      findings.push({
+        filePath,
+        method: "*",
+        line: sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1,
+        message: `reads the body with ${node.getText()}; use readJson(req, schema) instead`,
+      });
+    }
+    ts.forEachChild(node, visitBodyReads);
+  };
+  visitBodyReads(sourceFile);
+
   return { exportedMethods, findings, inventory };
 }
 
@@ -254,7 +275,7 @@ async function main() {
       );
     }
     console.error(
-      "\nEvery exported API method must make its trust boundary explicit with exactly one wrapper.",
+      "\nEvery exported API method must make its trust boundary explicit with exactly one wrapper,\nand read its JSON body with readJson.",
     );
     process.exit(1);
   }

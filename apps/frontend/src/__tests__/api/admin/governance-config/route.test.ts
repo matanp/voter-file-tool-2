@@ -342,10 +342,10 @@ describe("/api/admin/governance-config", () => {
     expect(response.status).toBe(422);
 
     const data = await parseJsonResponse<{
-      success: boolean;
+      success?: boolean;
       fieldErrors?: { maxSeatsPerLted?: string[] };
     }>(response);
-    expect(data.success).toBe(false);
+    expect(data).not.toHaveProperty("success");
     expect(data.fieldErrors?.maxSeatsPerLted?.[0]).toContain(
       "Cannot change maxSeatsPerLted without an active committee term",
     );
@@ -413,14 +413,14 @@ describe("/api/admin/governance-config", () => {
     expect(response.status).toBe(409);
 
     const data = await parseJsonResponse<{
-      success: boolean;
+      success?: boolean;
       error: string;
       conflict: {
         activeMembershipsOverMaxCount: number;
         sampleCommittees: Array<{ committeeListId: number; cityTown: string }>;
       };
     }>(response);
-    expect(data.success).toBe(false);
+    expect(data).not.toHaveProperty("success");
     expect(data.conflict.activeMembershipsOverMaxCount).toBe(1);
     expect(data.conflict.sampleCommittees[0]?.cityTown).toBe("GREECE");
     expect(governanceConfigMock.update).not.toHaveBeenCalled();
@@ -445,7 +445,7 @@ describe("/api/admin/governance-config", () => {
       fieldErrors?: { requiredPartyCode?: string[] };
     }>(response);
     expect(data.fieldErrors?.requiredPartyCode?.[0]).toContain(
-      "requiredPartyCode is required",
+      "Choose a required party",
     );
   });
 

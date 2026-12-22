@@ -7,6 +7,7 @@ import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { useApiQuery } from "~/hooks/useApiQuery";
 import type { MissingCommittee } from "~/lib/committees/missingCommittees";
+import { readableErrorMessage } from "~/lib/apiError";
 
 type MissingCommitteesResponse = {
   termId: string;
@@ -64,7 +65,7 @@ export function MissingCommittees() {
       void query.refetch().catch(() => undefined);
       toast({
         title: "Couldn't create the missing committees",
-        description: error.message,
+        description: readableErrorMessage(error),
         variant: "destructive",
       });
     },

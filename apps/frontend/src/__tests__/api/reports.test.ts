@@ -84,6 +84,6 @@ describe("GET /api/reports", () => {
       new Error("Database connection failed"),
     );
 
-    await expectErrorResponse(await get(), 500, "Internal Server Error");
+    await expectErrorResponse(await get(), 500, "Internal server error");
   });
 });

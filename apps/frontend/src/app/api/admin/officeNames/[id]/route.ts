@@ -26,27 +26,19 @@ async function deleteOfficeNameHandler(
     return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
   }
 
-  try {
-    const deleted = await prisma.officeName.delete({ where: { id } });
+  const deleted = await prisma.officeName.delete({ where: { id } });
 
-    // Fail-open, matching the create and bulk routes: election-config edits are
-    // reference/config telemetry, not membership state, so a failed audit write must
-    // not turn a successful delete into a 500.
-    await logAuditEvent(prisma, {
-      actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
-      action: "OFFICE_NAME_DELETED",
-      entity: { type: "OfficeName", id: String(deleted.id) },
-      before: { id: deleted.id, officeName: deleted.officeName },
-      after: null,
-    });
-    return NextResponse.json({ id, message: "Election Office deleted" });
-  } catch (error) {
-    console.error("Error deleting office name:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
-  }
+  // Fail-open, matching the create and bulk routes: election-config edits are
+  // reference/config telemetry, not membership state, so a failed audit write must
+  // not turn a successful delete into a 500.
+  await logAuditEvent(prisma, {
+    actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+    action: "OFFICE_NAME_DELETED",
+    entity: { type: "OfficeName", id: String(deleted.id) },
+    before: { id: deleted.id, officeName: deleted.officeName },
+    after: null,
+  });
+  return NextResponse.json({ id, message: "Election Office deleted" });
 }
 
 export const DELETE = withPrivilege(

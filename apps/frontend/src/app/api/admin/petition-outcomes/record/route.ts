@@ -7,7 +7,7 @@ import prisma from "~/lib/prisma";
 import { type NextRequest, NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { HttpError, readJson } from "~/app/api/lib/routeErrors";
 import { ACTIVE_MEMBERSHIP_STATUS, getActiveTermId, isActiveMembershipPerTermConflict } from "~/app/api/lib/committeeValidation";
 import {
   recordPetitionOutcomeSchema,
@@ -15,12 +15,12 @@ import {
 } from "~/lib/validations/committee";
 import type { Session } from "next-auth";
 import {
+  CLEARED_CYCLE_FIELDS,
   supersededExitReportMetadata,
   writeMembershipLeavingActive,
   writeMembershipLeavingSubmitted,
 } from "~/app/api/lib/membershipExit";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
-import { CLEARED_LETTER_FIELDS } from "~/lib/resignationLetter";
 import {
   buildMembershipAuditSubject,
   mergeAuditMetadata,
@@ -32,13 +32,6 @@ type AuditOutcome = "WON" | "UNOPPOSED" | "LOST" | "TIE";
 
 const OUTCOME_ALREADY_RECORDED_ERROR =
   "Outcome already recorded for this seat; it cannot be resubmitted";
-
-class OutcomeAlreadyRecordedError extends Error {
-  constructor() {
-    super(OUTCOME_ALREADY_RECORDED_ERROR);
-    this.name = "OutcomeAlreadyRecordedError";
-  }
-}
 
 function statusForOutcome(outcome: Outcome): CanonicalPetitionStatus {
   if (outcome === "WON_PRIMARY" || outcome === "UNOPPOSED") return "ACTIVE";
@@ -54,15 +47,8 @@ function auditOutcomeFor(outcome: Outcome): AuditOutcome {
 }
 
 async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) {
-  const body = (await req.json()) as unknown;
-  const validation = validateRequest(body, recordPetitionOutcomeSchema);
-
-  if (!validation.success) {
-    return validation.response;
-  }
-
   const { committeeListId, termId: bodyTermId, seatNumber, primaryDate, candidates } =
-    validation.data;
+    await readJson(req, recordPetitionOutcomeSchema);
 
   if (!session.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -160,6 +146,17 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
     const voterById = new Map(
       candidateVoters.map((voter) => [voter.VRCNUM, voter]),
     );
+    const unknownVoterIds = candidates
+      .map((c) => c.voterRecordId)
+      .filter((id) => !voterById.has(id));
+    if (unknownVoterIds.length > 0) {
+      return NextResponse.json(
+        {
+          error: `No voter record found for ${unknownVoterIds.join(", ")}`,
+        },
+        { status: 404 },
+      );
+    }
 
     const buildCandidateSubject = (
       voterRecordId: string,
@@ -193,7 +190,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
         },
       });
       if (claimedSeat.count !== 1) {
-        throw new OutcomeAlreadyRecordedError();
+        throw new HttpError(409, OUTCOME_ALREADY_RECORDED_ERROR);
       }
 
       const candidateOutcomeAuditRows: Array<{
@@ -268,11 +265,12 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
           } else if (existing.status !== ACTIVE_MEMBERSHIP_STATUS) {
             // A pending replacement candidate who wins, loses or ties is
             // unpaired: the outgoing member's report stays pending as an
-            // ordinary report (ticket 09).
+            // ordinary report (ticket 09). Any other non-ACTIVE row (resigned,
+            // removed, rejected, an earlier petition) starts a new cycle, so
+            // the earlier one's exit, confirmation, meeting and letter go.
             await writeMembershipLeavingSubmitted(tx, existing, {
+              ...(existing.status === "SUBMITTED" ? {} : CLEARED_CYCLE_FIELDS),
               ...baseData,
-              // Only a RESIGNED row (of the non-ACTIVE ones) can have a letter.
-              ...(existing.status === "RESIGNED" ? CLEARED_LETTER_FIELDS : {}),
             });
           } else {
             // A re-recorded winner stays ACTIVE.
@@ -436,26 +434,13 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
       { status: 200 },
     );
   } catch (error) {
-    if (error instanceof OutcomeAlreadyRecordedError) {
-      return NextResponse.json(
-        { error: OUTCOME_ALREADY_RECORDED_ERROR },
-        { status: 409 },
-      );
-    }
     if (isActiveMembershipPerTermConflict(error)) {
-      return NextResponse.json(
-        {
-          error:
-            "Candidate is already active in another committee for this term",
-        },
-        { status: 409 },
+      throw new HttpError(
+        409,
+        "Candidate is already active in another committee for this term",
       );
     }
-    console.error("Record petition outcome error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+    throw error;
   }
 }
 

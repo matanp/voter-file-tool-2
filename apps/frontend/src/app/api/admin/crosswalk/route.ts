@@ -7,7 +7,7 @@
 import { PrivilegeLevel } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "~/lib/prisma";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import {
   withPrivilege,
   type PrivilegedSession,
@@ -18,17 +18,7 @@ import {
 } from "~/lib/validations/crosswalk";
 
 async function postHandler(req: NextRequest, _session: PrivilegedSession) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const validation = validateRequest(body, crosswalkUpsertSchema);
-  if (!validation.success) return validation.response;
-
-  const data = validation.data;
+  const data = await readJson(req, crosswalkUpsertSchema);
   const cityTown = data.cityTown.trim().toUpperCase();
 
   const record = await prisma.ltedDistrictCrosswalk.upsert({
@@ -82,27 +72,31 @@ async function getHandler(_req: NextRequest, _session: PrivilegedSession) {
 
   const [records, total, lastImport, governanceConfig, distinctCityTowns] =
     await Promise.all([
-    prisma.ltedDistrictCrosswalk.findMany({
-      where,
-      orderBy: [{ cityTown: "asc" }, { legDistrict: "asc" }, { electionDistrict: "asc" }],
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-    }),
-    prisma.ltedDistrictCrosswalk.count({ where }),
-    prisma.auditLog.findFirst({
-      where: { action: "CROSSWALK_IMPORTED" },
-      orderBy: { timestamp: "desc" },
-      select: { timestamp: true },
-    }),
-    prisma.committeeGovernanceConfig.findFirst({
-      select: { requireAssemblyDistrictMatch: true },
-    }),
-    prisma.ltedDistrictCrosswalk.findMany({
-      select: { cityTown: true },
-      distinct: ["cityTown"],
-      orderBy: { cityTown: "asc" },
-    }),
-  ]);
+      prisma.ltedDistrictCrosswalk.findMany({
+        where,
+        orderBy: [
+          { cityTown: "asc" },
+          { legDistrict: "asc" },
+          { electionDistrict: "asc" },
+        ],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      prisma.ltedDistrictCrosswalk.count({ where }),
+      prisma.auditLog.findFirst({
+        where: { action: "CROSSWALK_IMPORTED" },
+        orderBy: { timestamp: "desc" },
+        select: { timestamp: true },
+      }),
+      prisma.committeeGovernanceConfig.findFirst({
+        select: { requireAssemblyDistrictMatch: true },
+      }),
+      prisma.ltedDistrictCrosswalk.findMany({
+        select: { cityTown: true },
+        distinct: ["cityTown"],
+        orderBy: { cityTown: "asc" },
+      }),
+    ]);
 
   return NextResponse.json({
     data: records,
@@ -110,7 +104,8 @@ async function getHandler(_req: NextRequest, _session: PrivilegedSession) {
     page,
     pageSize,
     lastImported: lastImport?.timestamp?.toISOString() ?? null,
-    requireAssemblyDistrictMatch: governanceConfig?.requireAssemblyDistrictMatch ?? true,
+    requireAssemblyDistrictMatch:
+      governanceConfig?.requireAssemblyDistrictMatch ?? true,
     cityTowns: distinctCityTowns.map((r) => r.cityTown),
   });
 }
