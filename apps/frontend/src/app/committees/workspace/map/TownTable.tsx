@@ -55,6 +55,8 @@ export function TownTable({
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(
     () => new Map(),
   );
+  const setExpanded = (town: string, expanded: boolean) =>
+    setToggled((prev) => new Map(prev).set(town, expanded));
   const rows = useMemo(() => buildTownRows(rollups, coverage), [rollups, coverage]);
   const sorted = useMemo(
     () =>
@@ -71,9 +73,13 @@ export function TownTable({
       <button
         type="button"
         aria-pressed={pickOpens === "zoom" ? current : undefined}
-        onClick={() =>
-          onPick(pickOpens === "zoom" && current ? zoomedOut : target)
-        }
+        onClick={() => {
+          // Zooming out must not collapse the LD row that has focus.
+          if (target.town !== null && target.ld !== null) {
+            setExpanded(target.town, true);
+          }
+          onPick(pickOpens === "zoom" && current ? zoomedOut : target);
+        }}
         className={cn("text-left underline", FOCUS, current && "font-semibold")}
       >
         {label}
@@ -186,11 +192,7 @@ export function TownTable({
                           type="button"
                           aria-expanded={expanded}
                           aria-label={`${name} by legislative district`}
-                          onClick={() =>
-                            setToggled((prev) =>
-                              new Map(prev).set(town.cityTown, !expanded),
-                            )
-                          }
+                          onClick={() => setExpanded(town.cityTown, !expanded)}
                           className={cn("mt-0.5 w-5 shrink-0", FOCUS)}
                         >
                           {expanded ? (
@@ -206,7 +208,7 @@ export function TownTable({
                           { town: town.cityTown, ld: null },
                           { town: null, ld: null },
                         )}
-                        <span className="block break-words text-xs text-slate-600">
+                        <span className="block text-xs [overflow-wrap:anywhere] text-slate-600">
                           {onlyArea ? (
                             <>
                               LD {onlyArea.legDistrict} ·{" "}
@@ -239,7 +241,7 @@ export function TownTable({
                           { town: area.cityTown, ld: area.legDistrict },
                           { town: area.cityTown, ld: null },
                         )}
-                        <span className="block break-words text-xs text-slate-600">
+                        <span className="block text-xs [overflow-wrap:anywhere] text-slate-600">
                           <AreaCoverageText coverage={coverage} area={area} />
                         </span>
                       </th>

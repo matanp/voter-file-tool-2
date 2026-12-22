@@ -57,7 +57,7 @@ const SPLIT_CLASSES = {
     listShown: "md:flex",
     listSize: {
       narrow: "md:w-[38%] md:min-w-[320px] md:max-w-[460px]",
-      wide: "md:w-[62%]",
+      wide: "md:w-1/2 lg:w-[62%]",
     },
     detailHidden: "hidden md:flex",
   },
