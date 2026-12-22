@@ -36,7 +36,7 @@ MODEL_SLUG=<model-slug> pnpm review:freeze contracts   # prefix, axis, profile f
 
 ## Lane emphasis
 
-- **A (high):** `validateRequest` vs local `safeParse`/`parse`/casts; error envelope fields.
+- **A (high):** `readJson` vs local `safeParse`/`parse`/casts; error envelope fields.
 - **C (high):** Scoped report registry → form → API → `apps/report-server/src/index.ts` dispatch.
 - **E (high):** `useApiMutation` error handling assumptions per route.
 - **F (high):** `packages/shared-validators/src/index.ts` export surface vs import sites.

@@ -11,6 +11,7 @@ Before merging API, auth, role-gated UI, report, upload, invite, committee membe
 - Trust boundary: every route is `withPrivilege`, `withBackendCheck`, or `withPublic`.
 - Negative auth: tests cover unauthenticated, insufficient privilege, and cross-user/cross-scope access.
 - State race: find-then-write flows use transactions, unique constraints, conditional updates, or P2002 handling.
-- Validation: request bodies and query params use Zod/shared validators, not TypeScript casts.
+- Validation: request bodies go through `readJson(req, schema)` and query params through `schema.parse`, not TypeScript casts.
+- Errors: handlers throw (`HttpError`, typed errors) and let the wrapper's `routeErrorResponse` reply `{ error }` and report 500s to Sentry; no catch-all try/catch in a route. Client toasts show `readableErrorMessage(error)`, never `error.message`.
 - Data scope: list/file/report/PII responses prove owner, jurisdiction, or privilege scope.
 - Audit/state invariants: privileged mutations preserve audit and domain invariants.

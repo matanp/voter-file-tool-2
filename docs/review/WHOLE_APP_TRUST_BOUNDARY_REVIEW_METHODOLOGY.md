@@ -38,7 +38,7 @@ pnpm review:scans trust                            # writes trust scans into the
 
 ## Lane emphasis
 
-- **A (high):** `withPrivilege`/`withBackendCheck`/`withPublic`; `validateRequest` vs cast; query scope; response scope / PII in lists; `pnpm check:api-routes`.
+- **A (high):** `withPrivilege`/`withBackendCheck`/`withPublic`; `readJson` vs cast; query scope; response scope / PII in lists; `pnpm check:api-routes`.
 - **B (high):** Transactions on find-then-write; membership mutations; petition outcomes; P2002; audit on mutations.
 - **C (medium):** Report list scope; `reportComplete` idempotency; job ownership.
 - **D (medium):** Presigned URL privilege / exposure; import authorization.

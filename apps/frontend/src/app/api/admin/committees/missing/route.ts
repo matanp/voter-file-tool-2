@@ -10,7 +10,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
 import prisma from "~/lib/prisma";
 import { z } from "zod";
-import { validateRequest } from "~/app/api/lib/validateRequest";
+import { readJson } from "~/app/api/lib/routeErrors";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import type { SessionWithUser } from "~/app/api/lib/withPrivilege";
 import {
@@ -30,93 +30,70 @@ export const maxDuration = 60;
 const CREATE_TRANSACTION_TIMEOUT_MS = 30_000;
 
 async function getHandler() {
-  try {
-    const term = await getActiveTerm();
-    const { missing, unknownTownCodes } = await findMissingCommittees(term.id);
-    return NextResponse.json({
-      termId: term.id,
-      termLabel: term.label,
-      missing,
-      unknownTownCodes,
-    });
-  } catch (error) {
-    console.error("Missing committees preview error:", error);
-    return NextResponse.json(
-      { error: "Failed to load missing committees" },
-      { status: 500 },
-    );
-  }
+  const term = await getActiveTerm();
+  const { missing, unknownTownCodes } = await findMissingCommittees(term.id);
+  return NextResponse.json({
+    termId: term.id,
+    termLabel: term.label,
+    missing,
+    unknownTownCodes,
+  });
 }
 
 const createMissingSchema = z.object({ termId: z.string().min(1) });
 
 async function postHandler(req: NextRequest, session: SessionWithUser) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-  const validation = validateRequest(body, createMissingSchema);
-  if (!validation.success) return validation.response;
+  const { termId } = await readJson(req, createMissingSchema);
 
-  try {
-    const result = await prisma.$transaction(
-      async (tx) => {
-        const term = await findActiveTerm(tx);
-        if (!term || term.id !== validation.data.termId) return null;
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const term = await findActiveTerm(tx);
+      if (!term || term.id !== termId) return null;
 
-        const { maxSeatsPerLted } = await getGovernanceConfig();
-        const { missing } = await findMissingCommittees(term.id, tx);
-        const committees = missing.map(
-          ({ cityTown, legDistrict, electionDistrict }) => ({
-            cityTown,
-            legDistrict,
-            electionDistrict,
-          }),
-        );
-        const counts = await createCommittees(
-          tx,
-          term.id,
-          committees,
-          maxSeatsPerLted,
-        );
-
-        if (counts.committeesCreated > 0) {
-          await logAuditEventOrThrow(
-            session.user.id,
-            session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-            "MISSING_COMMITTEES_CREATED",
-            "CommitteeList",
-            `missing-${term.id}-${Date.now()}`,
-            null,
-            { ...counts, committees },
-            { termId: term.id, source: "voterFile" },
-            tx,
-          );
-        }
-
-        return { termId: term.id, ...counts };
-      },
-      { timeout: CREATE_TRANSACTION_TIMEOUT_MS },
-    );
-
-    if (!result) {
-      return NextResponse.json(
-        {
-          error: "The active term changed. Refresh the preview and try again.",
-        },
-        { status: 409 },
+      const { maxSeatsPerLted } = await getGovernanceConfig();
+      const { missing } = await findMissingCommittees(term.id, tx);
+      const committees = missing.map(
+        ({ cityTown, legDistrict, electionDistrict }) => ({
+          cityTown,
+          legDistrict,
+          electionDistrict,
+        }),
       );
-    }
-    return NextResponse.json({ success: true, ...result });
-  } catch (error) {
-    console.error("Create missing committees error:", error);
+      const counts = await createCommittees(
+        tx,
+        term.id,
+        committees,
+        maxSeatsPerLted,
+      );
+
+      if (counts.committeesCreated > 0) {
+        await logAuditEventOrThrow(
+          session.user.id,
+          session.user.privilegeLevel ?? PrivilegeLevel.Admin,
+          "MISSING_COMMITTEES_CREATED",
+          "CommitteeList",
+          `missing-${term.id}-${Date.now()}`,
+          null,
+          { ...counts, committees },
+          { termId: term.id, source: "voterFile" },
+          tx,
+        );
+      }
+
+      return { termId: term.id, ...counts };
+    },
+    { timeout: CREATE_TRANSACTION_TIMEOUT_MS },
+  );
+
+  if (!result) {
     return NextResponse.json(
-      { error: "Failed to create missing committees" },
-      { status: 500 },
+      {
+        error: "The active term changed. Refresh the preview and try again.",
+      },
+      { status: 409 },
     );
   }
+  return NextResponse.json({ success: true, ...result });
 }
 
 export const GET = withPrivilege(PrivilegeLevel.Admin, getHandler);

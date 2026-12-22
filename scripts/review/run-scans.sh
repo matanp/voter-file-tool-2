@@ -51,7 +51,7 @@ echo "Running mechanical scans (profile: $SCAN_PROFILE) → $REVIEW_DIR/scan-*.t
 scan_def() {
   case "$1" in
     api-routes)         printf '%s\t%s' 'export const (GET|POST|PUT|PATCH|DELETE)|withPrivilege|withBackendCheck|withPublic' 'app/api' ;;
-    validation)         printf '%s\t%s' 'validateRequest|z\.object|safeParse' '' ;;
+    validation)         printf '%s\t%s' 'readJson\(|z\.object|safeParse|\.parse\(' '' ;;
     parse-casts-params) printf '%s\t%s' 'parse\(|as [A-Z][A-Za-z]+|request\.json|searchParams' '' ;;
     domain-enums)       printf '%s\t%s' 'ReportType|PrivilegeLevel|MembershipStatus|AuditAction|status:|type:' '' ;;
     prisma-writes)      printf '%s\t%s' '\$transaction|findFirst|findUnique|update\(|upsert\(|create\(' '' ;;

@@ -1045,7 +1045,7 @@ export const runDatabaseErrorTest = async (
   const response = await POST(request);
 
   // Assert
-  await expectErrorResponse(response, 500, "Internal Server Error");
+  await expectErrorResponse(response, 500, "Internal server error");
   expect(prismaMock.voterRecord.findMany).toHaveBeenCalledTimes(
     testCase.expectedCalls.findMany ? 1 : 0,
   );
