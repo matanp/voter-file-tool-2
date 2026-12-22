@@ -108,6 +108,15 @@ describe('invalidStartJobBody', () => {
     expect(ref).toEqual({ type: 'voterList', jobId: REPORT_ID });
   });
 
+  it('leaves out column header keys, which come from the request', () => {
+    const { error } = invalidStartJobBody(job, [
+      { path: ['xlsxConfig', 'columnHeaders', 'Jane Voterly'], code: 'invalid_type' },
+    ]);
+    expect(error.message).toBe(
+      'Invalid /start-job body: xlsxConfig.columnHeaders (invalid_type)'
+    );
+  });
+
   it.each([null, 'Voterly', { type: 'Voterly' }])('drops the type of %j', (body) => {
     const code =
       typeof body === 'object' && body ? 'invalid_union_discriminator' : 'invalid_type';

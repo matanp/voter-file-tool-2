@@ -41,7 +41,7 @@ node_env = "production"
 sentry_dsn = ""
 ```
 
-**WEBHOOK_SECRET:** Set the same value in both `terraform.tfvars` (report-server) and your frontend environment (Vercel). A mismatch causes report callbacks to fail silently.
+**WEBHOOK_SECRET:** Set the same value in both `terraform.tfvars` (report-server) and your frontend environment (Vercel). A mismatch makes the frontend refuse report callbacks, so reports stay "Generating". Sentry reports it if `sentry_dsn` is set.
 
 ## Step 2: Deploy with Terraform
 
