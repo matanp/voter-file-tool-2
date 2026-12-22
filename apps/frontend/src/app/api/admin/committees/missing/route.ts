@@ -12,7 +12,7 @@ import prisma from "~/lib/prisma";
 import { z } from "zod";
 import { readJson } from "~/app/api/lib/routeErrors";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
-import type { SessionWithUser } from "~/app/api/lib/withPrivilege";
+import type { PrivilegedSession } from "~/app/api/lib/withPrivilege";
 import {
   getActiveTerm,
   findActiveTerm,
@@ -42,7 +42,7 @@ async function getHandler() {
 
 const createMissingSchema = z.object({ termId: z.string().min(1) });
 
-async function postHandler(req: NextRequest, session: SessionWithUser) {
+async function postHandler(req: NextRequest, session: PrivilegedSession) {
   const { termId } = await readJson(req, createMissingSchema);
 
   const result = await prisma.$transaction(
@@ -67,17 +67,20 @@ async function postHandler(req: NextRequest, session: SessionWithUser) {
       );
 
       if (counts.committeesCreated > 0) {
-        await logAuditEventOrThrow(
-          session.user.id,
-          session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-          "MISSING_COMMITTEES_CREATED",
-          "CommitteeList",
-          `missing-${term.id}-${Date.now()}`,
-          null,
-          { ...counts, committees },
-          { termId: term.id, source: "voterFile" },
-          tx,
-        );
+        await logAuditEventOrThrow(tx, {
+          actor: {
+            userId: session.user.id,
+            userRole: session.user.privilegeLevel,
+          },
+          action: "MISSING_COMMITTEES_CREATED",
+          entity: {
+            type: "CommitteeList",
+            id: `missing-${term.id}-${Date.now()}`,
+          },
+          before: null,
+          after: { ...counts, committees },
+          metadata: { termId: term.id, source: "voterFile" },
+        });
       }
 
       return { termId: term.id, ...counts };

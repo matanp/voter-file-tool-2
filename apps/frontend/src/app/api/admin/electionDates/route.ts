@@ -4,7 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { PrivilegeLevel } from "@prisma/client";
 import type { Session } from "next-auth";
@@ -45,7 +45,7 @@ const createDateSchema = z.object({
 
 async function postElectionDateHandler(
   req: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   const parsed = await readJson(req, createDateSchema);
 
@@ -78,15 +78,13 @@ async function postElectionDateHandler(
 
   // Fail-open, matching the bulk route: election-config edits are reference/config
   // telemetry, not membership state, so a failed audit write must not fail the add.
-  await logAuditEvent(
-    session.user.id,
-    session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-    "ELECTION_DATE_CREATED",
-    "ElectionDate",
-    String(newDate.id),
-    null,
-    { id: newDate.id, date: newDate.date },
-  );
+  await logAuditEvent(prisma, {
+    actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+    action: "ELECTION_DATE_CREATED",
+    entity: { type: "ElectionDate", id: String(newDate.id) },
+    before: null,
+    after: { id: newDate.id, date: newDate.date },
+  });
 
   revalidatePath("/petitions");
 

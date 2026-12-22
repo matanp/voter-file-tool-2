@@ -6,7 +6,7 @@ import prisma from "~/lib/prisma";
 import { logAuditEvent } from "~/lib/auditLog";
 import {
   withPrivilege,
-  type SessionWithUser,
+  type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
   INVALID_DATE_MESSAGE,
@@ -43,7 +43,7 @@ function utcDayKey(date: Date): string {
  */
 async function bulkCreateElectionDatesHandler(
   request: NextRequest,
-  session: SessionWithUser,
+  session: PrivilegedSession,
 ) {
   const parsed = await readJson(request, bulkElectionDatesSchema);
 
@@ -98,9 +98,7 @@ async function bulkCreateElectionDatesHandler(
   // Anything not in `created` is a skip: either it matched an existing row in the
   // precheck, or it passed the precheck and lost the race to a concurrent insert
   // (Postgres skipped it). Neither is a failure.
-  const createdKeys = new Set(
-    created.map((record) => utcDayKey(record.date)),
-  );
+  const createdKeys = new Set(created.map((record) => utcDayKey(record.date)));
   for (const { input, date } of candidates) {
     if (!createdKeys.has(utcDayKey(date))) {
       skipped.push(input);
@@ -111,16 +109,14 @@ async function bulkCreateElectionDatesHandler(
     // Fail-open: election-config bulk adds are reference/config telemetry, not
     // membership state. A failed audit write must not stop an admin loading their
     // election dates.
-    await logAuditEvent(
-      session.user.id,
-      session.user.privilegeLevel ?? PrivilegeLevel.Admin,
-      "ELECTION_DATES_BULK_CREATED",
-      "ElectionDate",
-      `bulk-${Date.now()}`,
-      null,
-      { created },
-      { createdCount: created.length, skippedCount: skipped.length },
-    );
+    await logAuditEvent(prisma, {
+      actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+      action: "ELECTION_DATES_BULK_CREATED",
+      entity: { type: "ElectionDate", id: `bulk-${Date.now()}` },
+      before: null,
+      after: { created },
+      metadata: { createdCount: created.length, skippedCount: skipped.length },
+    });
   }
 
   revalidatePath("/petitions");
