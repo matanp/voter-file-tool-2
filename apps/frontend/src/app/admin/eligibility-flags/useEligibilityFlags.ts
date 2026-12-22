@@ -6,20 +6,28 @@ import { useToast } from "~/components/ui/use-toast";
 import type { EligibilityFlagsResponse } from "./eligibilityFlagModel";
 
 /**
- * Loads the flags for a query string, and again on `reload`. While a new query
- * loads, `data` is still the last answer; only the latest request's answer is
- * used, so a slow one can't replace a newer one.
+ * Loads the first `limit` flags for a filter query string, and again on
+ * `reload`. While a new query loads, `data` is still the last answer; only the
+ * latest request's answer is used, so a slow one can't replace a newer one.
  */
-export function useEligibilityFlags(query: string): {
+export function useEligibilityFlags(
+  filterQuery: string,
+  limit: number,
+): {
   /** Null until a request has succeeded. */
   data: EligibilityFlagsResponse | null;
   loading: boolean;
   /** The latest request failed. */
   failed: boolean;
+  /** `data` answers these filters, not earlier ones. */
+  dataIsCurrent: boolean;
   reload: () => void;
 } {
   const { toast } = useToast();
-  const [data, setData] = useState<EligibilityFlagsResponse | null>(null);
+  const [answer, setAnswer] = useState<{
+    filterQuery: string;
+    data: EligibilityFlagsResponse;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const latestRequest = useRef(0);
@@ -32,13 +40,15 @@ export function useEligibilityFlags(query: string): {
     const request = ++latestRequest.current;
     setLoading(true);
     try {
-      const response = await fetch(`/api/admin/eligibility-flags?${query}`);
+      const response = await fetch(
+        `/api/admin/eligibility-flags?${filterQuery}&limit=${limit}`,
+      );
       if (!response.ok) {
         throw new Error(`Failed to fetch flags (${response.status})`);
       }
-      const next = (await response.json()) as EligibilityFlagsResponse;
+      const data = (await response.json()) as EligibilityFlagsResponse;
       if (request !== latestRequest.current) return;
-      setData(next);
+      setAnswer({ filterQuery, data });
       setFailed(false);
     } catch (error) {
       if (request !== latestRequest.current) return;
@@ -51,7 +61,7 @@ export function useEligibilityFlags(query: string): {
       });
     }
     setLoading(false);
-  }, [query, toast]);
+  }, [filterQuery, limit, toast]);
 
   useEffect(() => {
     void load();
@@ -62,5 +72,11 @@ export function useEligibilityFlags(query: string): {
     };
   }, [load, generation]);
 
-  return { data, loading, failed, reload };
+  return {
+    data: answer?.data ?? null,
+    loading,
+    failed,
+    dataIsCurrent: answer?.filterQuery === filterQuery,
+    reload,
+  };
 }

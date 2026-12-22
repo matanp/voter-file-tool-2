@@ -37,6 +37,14 @@ export function isMissingCommitteeDistrict(
   );
 }
 
+/**
+ * An auto-resolved flag was closed by a removal or resignation, not by a check.
+ * Written by `resolvePendingFlagsOfEndedMembership`.
+ */
+export function closedByMembershipEnd(flag: EligibilityFlagListItem): boolean {
+  return asObject(flag.details)?.resolution === "MEMBERSHIP_ENDED";
+}
+
 /** The reviewer's note, which the review route adds to `details`. */
 export function flagReviewNotes(flag: EligibilityFlagListItem): string | null {
   return readText(asObject(flag.details)?.reviewNotes);
