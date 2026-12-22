@@ -27,13 +27,23 @@ const PDF_API_BASE = process.env.PDF_SERVER_URL
 
 const PDF_API_URL = PDF_API_BASE + "/start-job";
 
-/** Report types that generate or expose petition data; Admin-only. */
-const ADMIN_ONLY_PETITION_REPORT_TYPES: ReadonlySet<
-  GenerateReportData["type"]
-> = new Set<GenerateReportData["type"]>([
-  "designatedPetition",
-  "petitionOutcomesReport",
-]);
+/**
+ * The least privilege that may request each report type. Scoped types open to
+ * RequestAccess are limited further by `validateReportJurisdictionAccess`.
+ */
+const MIN_PRIVILEGE: Record<GenerateReportData["type"], PrivilegeLevel> = {
+  voterImport: PrivilegeLevel.Admin,
+  absenteeReport: PrivilegeLevel.Admin,
+  voterList: PrivilegeLevel.Admin,
+  ldCommittees: PrivilegeLevel.Admin,
+  designatedPetition: PrivilegeLevel.Admin,
+  petitionOutcomesReport: PrivilegeLevel.Admin,
+  committeeRoster: PrivilegeLevel.RequestAccess,
+  signInSheet: PrivilegeLevel.RequestAccess,
+  designationWeightSummary: PrivilegeLevel.RequestAccess,
+  vacancyReport: PrivilegeLevel.RequestAccess,
+  changesReport: PrivilegeLevel.RequestAccess,
+};
 
 export const POST = withPrivilege(
   PrivilegeLevel.RequestAccess,
@@ -53,29 +63,9 @@ export const POST = withPrivilege(
     const userPrivilege =
       session.user.privilegeLevel ?? PrivilegeLevel.ReadAccess;
 
-    // 4.7 hardening: legacy ldCommittees is admin-only.
-    if (
-      reportData.type === "ldCommittees" &&
-      !hasPrivilegeFor(userPrivilege, PrivilegeLevel.Admin)
-    ) {
+    if (!hasPrivilegeFor(userPrivilege, MIN_PRIVILEGE[reportData.type])) {
       return NextResponse.json(
-        {
-          error:
-            "Only admins can generate countywide ldCommittees reports. Use committeeRoster for leader-scoped rosters.",
-        },
-        { status: 403 },
-      );
-    }
-
-    // Petition reports are Admin-only (leader-petition-visibility/01).
-    if (
-      ADMIN_ONLY_PETITION_REPORT_TYPES.has(reportData.type) &&
-      !hasPrivilegeFor(userPrivilege, PrivilegeLevel.Admin)
-    ) {
-      return NextResponse.json(
-        {
-          error: `Only admins can generate ${reportData.type} reports.`,
-        },
+        { error: `Only admins can generate ${reportData.type} reports.` },
         { status: 403 },
       );
     }
