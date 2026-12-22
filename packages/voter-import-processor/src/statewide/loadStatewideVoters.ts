@@ -110,6 +110,10 @@ export async function loadStatewideVoters(
     throw new UnsupportedPostgresError("The statewide load needs Postgres 16 or later");
   }
 
+  // Also checked early: a bad value would otherwise fail only once the file is staged. This
+  // setting lasts for this statement; replaceRows sets it for the load's transaction.
+  if (options.maintenanceWorkMem) await setMaintenanceWorkMem(client, options.maintenanceWorkMem);
+
   const { rows: lockRows } = await client.query<{ locked: boolean }>(
     `SELECT pg_try_advisory_lock($1) AS locked`,
     [LOAD_LOCK_KEY],
@@ -122,6 +126,11 @@ export async function loadStatewideVoters(
   } finally {
     await client.query(`SELECT pg_advisory_unlock($1)`, [LOAD_LOCK_KEY]).catch(() => {});
   }
+}
+
+/** Sets `maintenance_work_mem` until the current transaction ends. */
+async function setMaintenanceWorkMem(client: Client, size: string): Promise<void> {
+  await client.query(`SELECT set_config('maintenance_work_mem', $1, true)`, [size]);
 }
 
 async function loadUnderLock(
@@ -217,20 +226,19 @@ async function replaceRows(
   const { snapshotDate, sourceFile, maintenanceWorkMem, rowsStaged, timed } = args;
   await client.query("BEGIN");
   try {
-    if (maintenanceWorkMem) {
-      await client.query(`SELECT set_config('maintenance_work_mem', $1, true)`, [
-        maintenanceWorkMem,
-      ]);
-    }
+    if (maintenanceWorkMem) await setMaintenanceWorkMem(client, maintenanceWorkMem);
     await client.query(`LOCK TABLE "StatewideVoterImport", "StatewideVoter" IN ACCESS EXCLUSIVE MODE`);
     // Checked again under the lock, in case another load committed since the first check.
     await assertNoOtherSnapshot(client, snapshotDate);
 
+    // loadedAt has no time zone and Prisma reads it as UTC, so don't rely on the column default,
+    // which writes the session's local time.
     const { rows: importRows } = await client.query<{ id: number }>(
-      `INSERT INTO "StatewideVoterImport" ("snapshotDate", "sourceFile", "rowCount")
-       VALUES ($1::date, $2, 0)
+      `INSERT INTO "StatewideVoterImport" ("snapshotDate", "sourceFile", "rowCount", "loadedAt")
+       VALUES ($1::date, $2, 0, now() AT TIME ZONE 'UTC')
        ON CONFLICT ("snapshotDate")
-       DO UPDATE SET "sourceFile" = EXCLUDED."sourceFile", "rowCount" = 0, "loadedAt" = now()
+       DO UPDATE SET "sourceFile" = EXCLUDED."sourceFile", "rowCount" = 0,
+                     "loadedAt" = EXCLUDED."loadedAt"
        RETURNING id`,
       [snapshotDate, sourceFile],
     );
