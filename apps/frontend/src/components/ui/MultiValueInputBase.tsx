@@ -33,6 +33,7 @@ interface MultiValueInputBaseProps
 export interface MultiValueInputBaseRef {
   addValue: (value?: string) => void;
   getInputValue: () => string;
+  focus: () => void;
 }
 
 /**
@@ -60,6 +61,7 @@ export const MultiValueInputBase = React.forwardRef<
     },
     ref,
   ) => {
+    const inputRef = React.useRef<HTMLInputElement>(null);
     const [inputValue, setInputValue] = React.useState("");
     const [values, setValues] = React.useState<string[]>(() => {
       // Initialize values from props during initial render
@@ -147,6 +149,7 @@ export const MultiValueInputBase = React.forwardRef<
     React.useImperativeHandle(ref, () => ({
       addValue,
       getInputValue: () => inputValue,
+      focus: () => inputRef.current?.focus(),
     }));
 
     const removeValue = (valueToRemove: string) => {
@@ -164,6 +167,7 @@ export const MultiValueInputBase = React.forwardRef<
       <div className={cn("flex flex-col gap-2", className)}>
         <div className="relative" onBlur={handleBlur}>
           <Input
+            ref={inputRef}
             type="text"
             placeholder={placeholder}
             value={inputValue}

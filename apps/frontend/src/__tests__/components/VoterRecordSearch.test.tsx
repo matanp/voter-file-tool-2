@@ -683,7 +683,10 @@ describe("VoterRecordSearch criteria builder", () => {
         },
       );
 
-      it("searches the street suggestion highlighted with the arrow keys", async () => {
+      it.each([
+        ["highlighted with the arrow keys", "{ArrowDown}"],
+        ["focused with Tab", "{Tab}"],
+      ])("searches the street suggestion %s", async (_, choose) => {
         const { user, handleSubmit, submittedRows } = renderSearch();
         const editor = await addFilter(user, "Address");
         await user.type(
@@ -692,9 +695,12 @@ describe("VoterRecordSearch criteria builder", () => {
         );
         await within(editor).findByRole("button", { name: "Add (enter)" });
 
-        await user.keyboard(`{ArrowDown}${shortcut}`);
+        await user.keyboard(choose);
+        await user.keyboard(shortcut);
 
-        await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(handleSubmit).toHaveBeenCalled());
+        await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+        expect(handleSubmit).toHaveBeenCalledTimes(1);
         expect(JSON.stringify(submittedRows())).toContain('["Broadway"]');
       });
     });
