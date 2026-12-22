@@ -17,7 +17,7 @@ const SENTRY_FLUSH_MS = 2000;
 export const LOST_AFTER_MS = {
   /** Long enough to wait behind two slow imports. */
   file: 60 * MINUTE_MS,
-  /** Longer, because a retry while the first import still runs would mix the two. */
+  /** Longer, because imports run one at a time, so one can wait behind several others. */
   voterImport: 180 * MINUTE_MS,
 };
 

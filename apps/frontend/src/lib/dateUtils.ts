@@ -180,6 +180,18 @@ export function formatInstantDateTime(
   return formatInstant(instant, "dateTime", timeZone);
 }
 
+/** The year an Instant falls in, in the App Time Zone. */
+export function instantYear(
+  instant: Date,
+  timeZone: string = APP_TIME_ZONE,
+): number {
+  return Number(
+    new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone }).format(
+      instant,
+    ),
+  );
+}
+
 /**
  * When an Instant was, for a list of recent things: "Today 10:15 AM",
  * "Yesterday 4:02 PM", "Nov 21, 4:02 PM", and "Nov 15, 2025" in another year.

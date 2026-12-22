@@ -23,7 +23,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('jobs refuse a file outside their upload folder before reading it', () => {
   it.each(BAD_KEYS)('voter import: %s', async (key) => {
-    await expect(processVoterImport(key, 2026, 1, 'job')).rejects.toThrow(
+    await expect(processVoterImport(key, 2026, 1, 'job', [])).rejects.toThrow(
       'not an uploaded voter file',
     );
     expect(streamFileFromR2).not.toHaveBeenCalled();

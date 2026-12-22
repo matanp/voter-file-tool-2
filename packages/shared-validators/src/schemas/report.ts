@@ -13,6 +13,7 @@ import {
   isUploadKey,
 } from '../uploadKeys';
 import { isImportYear } from '../voterImport';
+import { importVersionWarningCodeSchema } from '../voterImportVersion';
 
 // Discriminated union schemas for each field type
 const numberFieldSchema = z.object({
@@ -255,11 +256,13 @@ const voterImportReportSchema = z.object({
   year: z
     .number()
     .int()
-    .refine(isImportYear, 'Year must be last year, this year or next year'),
+    .refine((year) => isImportYear(year), 'Year must be last year, this year or next year'),
   recordEntryNumber: z
     .number()
     .int()
     .min(1, 'Record entry number must be at least 1'),
+  // The version warnings the user confirmed (see checkImportVersion).
+  confirmedWarnings: z.array(importVersionWarningCodeSchema).optional(),
 });
 
 // Internal worker job schema (2.8). Not exposed in generateReportSchema.
@@ -371,6 +374,8 @@ export const reportCompleteWebhookPayloadSchema = z.object({
   type: z.string().optional(),
   url: z.string().optional(),
   error: z.string().optional(),
+  // Set when the worker declined the job. Shown to the user, unlike `error`.
+  refusal: z.string().optional(),
   metadata: z
     .union([voterImportMetadataSchema, reportWarningsMetadataSchema])
     .optional(),
