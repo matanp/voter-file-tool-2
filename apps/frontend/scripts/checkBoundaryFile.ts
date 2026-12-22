@@ -31,11 +31,23 @@ import {
   checkBoundaryFile,
   type BoundaryCheck,
 } from "../src/lib/boundaries/boundaryCheck";
-import { parseBoundaryFile } from "../src/lib/boundaries/boundaryFile";
+import {
+  parseBoundaryFile,
+  type BoundaryFile,
+} from "../src/lib/boundaries/boundaryFile";
 import { hasPrivilegeFor } from "../src/lib/utils";
 
-const readJson = (file: string): unknown =>
-  JSON.parse(fs.readFileSync(file, "utf8"));
+const BOUNDARIES = path.join(process.cwd(), "public/boundaries");
+
+function readJson(file: string): unknown {
+  const text = fs.readFileSync(file, "utf8");
+  try {
+    return JSON.parse(text);
+  } catch {
+    // The parser's own message quotes the file, which could be a voter export named by mistake.
+    throw new Error(`${file} isn't valid JSON`);
+  }
+}
 
 const percent = (part: number, whole: number) =>
   whole === 0 ? "none" : `${((part / whole) * 100).toFixed(2)}%`;
@@ -47,7 +59,10 @@ function databaseHost(): string {
   return `${parsed.hostname}${parsed.pathname}`;
 }
 
-function printCheck({ voters: result, problems }: BoundaryCheck): void {
+function printCheck(
+  file: BoundaryFile,
+  { voters: result, problems }: BoundaryCheck,
+): void {
   const { voters, placed, inside, eds } = result;
   console.log(
     `Voters placed:        ${placed} of ${voters} (${percent(placed, voters)})`,
@@ -61,6 +76,13 @@ function printCheck({ voters: result, problems }: BoundaryCheck): void {
     for (const { code, placed, outside } of doubtful) {
       console.log(`  ${code}: ${outside} of ${placed}`);
     }
+  }
+  const checked = new Set(eds.map((ed) => ed.code));
+  const unchecked = Object.keys(file.eds).filter(
+    (code) => !checked.has(Number(code)),
+  );
+  if (unchecked.length > 0) {
+    console.log(`EDs with no placed voters: ${unchecked.join(", ")}`);
   }
   console.log(problems.length === 0 ? "\nPASSED" : "\nFAILED");
   for (const problem of problems) console.log(`  ${problem}`);
@@ -92,19 +114,23 @@ async function main() {
   console.log(`Database: ${databaseHost()}`);
 
   const [fileName, ...rest] = positionals;
-  if (!fileName || rest.length > 0 || fileName !== path.basename(fileName)) {
+  // The exact name, because it is saved on the term and the deployed app's paths are case-sensitive.
+  if (
+    !fileName ||
+    rest.length > 0 ||
+    !fs.readdirSync(BOUNDARIES).includes(fileName)
+  ) {
     throw new Error(
       "Name one file in public/boundaries, such as monroe-2024-01-31.json",
     );
   }
+  if (values.term === "") throw new Error("--term needs a value");
   if (!values["address-points"]) {
     throw new Error(
       "--address-points <file> is needed; see scripts/buildAddressPoints.py",
     );
   }
-  const file = parseBoundaryFile(
-    readJson(path.join(process.cwd(), "public/boundaries", fileName)),
-  );
+  const file = parseBoundaryFile(readJson(path.join(BOUNDARIES, fileName)));
   const addressPoints = parseAddressPoints(readJson(values["address-points"]));
 
   const term = await prisma.committeeTerm.findFirst({
@@ -130,7 +156,7 @@ async function main() {
   const input = { termId: term.id, file, addressPoints };
   if (!values.apply) {
     const check = await checkBoundaryFile(prisma, input);
-    printCheck(check);
+    printCheck(file, check);
     console.log("\nDry run: nothing changed.");
     if (check.problems.length > 0) process.exitCode = 1;
     else
@@ -146,7 +172,7 @@ async function main() {
     fileName,
     actor,
   });
-  printCheck(check);
+  printCheck(file, check);
   if (changed) {
     console.log(`\n${term.label} now uses ${fileName}.`);
   } else if (check.problems.length > 0) {

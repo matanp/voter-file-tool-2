@@ -83,6 +83,18 @@ describePg("Boundary check (PostgreSQL)", () => {
         ...district(code),
       })),
     });
+    // Another term's committees must not count.
+    await prisma.committeeTerm.create({
+      data: {
+        id: "pg-other-term",
+        label: "pg-other-term",
+        startDate: new Date("2024-01-01"),
+        endDate: new Date("2025-12-31"),
+        committeeLists: {
+          create: { cityTown: "GREECE", legDistrict: 50, electionDistrict: 4 },
+        },
+      },
+    });
     await prisma.voterRecord.createMany({
       data: eds.flatMap(({ code }) =>
         [1, 2].map((n) => ({
@@ -150,6 +162,33 @@ describePg("Boundary check (PostgreSQL)", () => {
     const { check, changed } = await apply();
     expect(changed).toBe(false);
     expect(check.problems).toHaveLength(1);
+    expect(await saved()).toEqual({ boundaryFile: null, audits: 0 });
+  });
+
+  it("waits for a committee being added, then refuses", async () => {
+    let applying: ReturnType<typeof apply> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await tx.committeeList.create({
+        data: {
+          cityTown: "GREECE",
+          legDistrict: 50,
+          electionDistrict: 4,
+          termId: TERM_ID,
+        },
+      });
+      applying = apply();
+      applying.catch(() => undefined);
+      // The new committee isn't visible to the first comparison. Hold it until the lock is awaited.
+      for (let tries = 0; ; tries++) {
+        const [row] = await prisma.$queryRaw<[{ waiting: number }]>`
+          SELECT count(*)::int AS waiting FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        if (row.waiting > 0) break;
+        if (tries === 100) throw new Error("Never waited for the term's lock");
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+    });
+    await expect(applying).rejects.toThrow("The term changed during the check");
     expect(await saved()).toEqual({ boundaryFile: null, audits: 0 });
   });
 
