@@ -19,8 +19,7 @@ apps/
 packages/
 ├── shared-prisma/  # Prisma types
 ├── shared-validators/
-├── voter-import-processor/
-└── xlsx-tester/
+└── voter-import-processor/
 ```
 
 ## Documentation
