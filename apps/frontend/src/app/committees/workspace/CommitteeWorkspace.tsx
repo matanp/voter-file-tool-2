@@ -23,6 +23,8 @@
  *   open, and nothing opens unless the user picks it.
  * - zooming, closing a committee and switching view each push a history entry,
  *   so Back undoes one step.
+ * - choosing a connected empty area zooms to it (`emptyArea`) instead of to a
+ *   town and LD.
  * - below `md` no map is drawn: the summary takes the list's place.
  *
  * First view: the grid and the first committee's detail come with the page
@@ -74,9 +76,17 @@ import {
   type CommitteeGridFilters,
 } from "./gridModel";
 import { CommitteeMap, type MapZoom } from "./map/CommitteeMap";
+import {
+  emptyAreaWith,
+  findEmptyAreas,
+  ltedCode,
+  type EmptyArea,
+} from "./map/emptyAreasModel";
 import { MapSummary } from "./map/MapSummary";
 import { OpenCommitteeBar } from "./map/OpenCommitteeBar";
 import { TOWN_TABLE_HEADING_ID } from "./map/TownTable";
+import { useBoundaryFile } from "./map/useBoundaryFile";
+import { useExpandedEds } from "./map/useExpandedEds";
 import { useLeaderCoverage } from "./map/useLeaderCoverage";
 import { useTownTableView } from "./map/useTownTableView";
 import { VIEW_SWITCH_ID, ViewSwitch } from "./map/ViewSwitch";
@@ -184,6 +194,10 @@ export function CommitteeWorkspace({
       : null;
   const onMap = mapFile !== null && url.view === "map";
   const { coverage, retry: retryCoverage } = useLeaderCoverage(onMap);
+  const { boundaries, retry: retryBoundaries } = useBoundaryFile(
+    onMap ? mapFile : null,
+  );
+  const expandedEds = useExpandedEds();
 
   // --- URL writes ----------------------------------------------------------
   // Writes build on the latest params we know of — including writes whose
@@ -338,6 +352,32 @@ export function CommitteeWorkspace({
     writeUrl,
   ]);
 
+  // --- Connected empty areas -------------------------------------------------
+  // `summary` counts every committee, so this also holds while a refresh that
+  // failed is showing the last complete grid.
+  const hasEveryCommittee =
+    gridComplete || grid.summary?.edCount === grid.rollups.length;
+  const emptyAreas = useMemo(
+    () =>
+      hasEveryCommittee && boundaries.status === "ready"
+        ? findEmptyAreas(grid.rollups, boundaries.file)
+        : null,
+    [hasEveryCommittee, boundaries, grid.rollups],
+  );
+  const chosenArea =
+    emptyAreas !== null && url.emptyArea !== null
+      ? emptyAreaWith(emptyAreas, url.emptyArea)
+      : null;
+  const outlinedEds = useMemo(
+    () => chosenArea && new Set(chosenArea.committees.map(ltedCode)),
+    [chosenArea],
+  );
+  const staleArea =
+    onMap && emptyAreas !== null && url.emptyArea !== null && chosenArea === null;
+  useEffect(() => {
+    if (staleArea) writeUrl({ emptyArea: null }, "replace");
+  }, [staleArea, writeUrl]);
+
   const [memberQuery, setMemberQuery] = useState("");
 
   // --- Focus on the map --------------------------------------------------------
@@ -404,6 +444,17 @@ export function CommitteeWorkspace({
       writeUrl({ ...next, emptyArea: null }, onMap ? "push" : "replace");
     },
     [onMap, url.town, url.ld, url.emptyArea, writeUrl],
+  );
+
+  const chooseArea = useCallback(
+    (area: EmptyArea | null) => {
+      const first = area?.committees[0];
+      writeUrl(
+        { town: null, ld: null, emptyArea: first ? ltedCode(first) : null },
+        "push",
+      );
+    },
+    [writeUrl],
   );
 
   const setView = useCallback(
@@ -668,7 +719,7 @@ export function CommitteeWorkspace({
   const mapSummary = onMap && (
     <MapSummary
       committees={
-        gridComplete || grid.summary?.edCount === grid.rollups.length
+        hasEveryCommittee
           ? "complete"
           : grid.status === "error"
             ? "failed"
@@ -681,6 +732,19 @@ export function CommitteeWorkspace({
       view={townTableView}
       onPick={isDesktop ? zoomTo : openListAt}
       pickOpens={isDesktop ? "zoom" : "list"}
+      emptyAreas={{
+        areas:
+          boundaries.status === "error"
+            ? { status: "error" }
+            : emptyAreas === null
+              ? { status: "loading" }
+              : { status: "ready", ...emptyAreas },
+        onRetry: retryBoundaries,
+        chosen: chosenArea,
+        ...(isDesktop ? { onChoose: chooseArea } : {}),
+        expanded: expandedEds,
+        onSelectCommittee: selectCommittee,
+      }}
     />
   );
   const mapLabel = isDesktop ? "Map" : "Summary";
@@ -772,6 +836,7 @@ export function CommitteeWorkspace({
                       matching={matching}
                       coverage={coverage}
                       zoom={{ town, ld }}
+                      {...(outlinedEds ? { outlinedEds } : {})}
                       selectedCommitteeId={selectedCommitteeId}
                       onSelectCommittee={selectCommittee}
                       onZoom={zoomTo}

@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 
 import { CommitteeWorkspace } from "~/app/committees/workspace/CommitteeWorkspace";
+import type * as DetailPaneModule from "~/app/committees/workspace/CommitteeDetailPane";
 import type * as HeaderModule from "~/app/committees/workspace/CommitteeWorkspaceHeader";
 import type { CommitteeMapProps } from "~/app/committees/workspace/map/CommitteeMap";
 import { GlobalContext } from "~/components/providers/GlobalContext";
@@ -103,6 +104,22 @@ jest.mock("~/app/committees/workspace/map/CommitteeMap", () => ({
   },
 }));
 
+const mockRefresh = jest.fn<void, [() => void]>();
+jest.mock("~/app/committees/workspace/CommitteeDetailPane", () => {
+  const actual = jest.requireActual<typeof DetailPaneModule>(
+    "~/app/committees/workspace/CommitteeDetailPane",
+  );
+  return {
+    ...actual,
+    CommitteeDetailPane: (
+      props: React.ComponentProps<typeof actual.CommitteeDetailPane>,
+    ) => {
+      mockRefresh(props.detail.reload);
+      return <actual.CommitteeDetailPane {...props} />;
+    },
+  };
+});
+
 const mockReportScope = jest.fn<void, [unknown]>();
 jest.mock("~/app/committees/workspace/CommitteeWorkspaceHeader", () => {
   const actual = jest.requireActual<typeof HeaderModule>(
@@ -151,6 +168,32 @@ const AREAS: AreaCoverage[] = [
   { cityTown: "ROCHESTER", legDistrict: 28, state: "noLeader", leaders: [], hasOpenInvite: false },
   { cityTown: "ROCHESTER", legDistrict: 29, state: "hasLeader", leaders: ["Sam Roe"], hasOpenInvite: false },
 ];
+
+const outline = { d: "M0 0l9 0l0 9z", b: [0, 0, 9, 9], c: [5, 5, 1] };
+const codeOf = (r: EdRollup) => r.legDistrict * 1000 + r.electionDistrict;
+/** Penfield ED 3 borders Rochester EDs 5 and 6; the two empty ones are 3 and 5. */
+const BOUNDARIES = {
+  source: { url: "https://example.com/fixture.zip", sha256: "0" },
+  crs: "EPSG:26918",
+  origin: [0, 0],
+  eds: Object.fromEntries(
+    ALL.map((r) => [codeOf(r), { ...outline, town: r.cityTown }]),
+  ),
+  towns: Object.fromEntries(ALL.map((r) => [r.cityTown, outline])),
+  areas: Object.fromEntries(
+    ALL.map((r) => [`${r.cityTown}|${r.legDistrict}`, outline]),
+  ),
+  neighbors: [
+    [1001, 1002],
+    [2003, 28005],
+    [2003, 29006],
+  ],
+};
+
+const BOUNDARY_PATH = "/boundaries/small.json";
+let boundaryReply: () => ReturnType<typeof fetchJsonResponse>;
+/** What the roster endpoint now says, for a grid that reloads. */
+let roster: EdRollup[];
 
 const COVERAGE_PATH = "/api/admin/leader-coverage";
 let coverageReply: () => ReturnType<typeof fetchJsonResponse>;
@@ -229,10 +272,13 @@ beforeEach(() => {
   setViewport(true);
   requests = [];
   coverageReply = () => fetchJsonResponse({ termId: "term-1", areas: AREAS });
+  boundaryReply = () => fetchJsonResponse(BOUNDARIES);
+  roster = ALL;
   installFetchMock(async (input: RequestInfo | URL) => {
     const { pathname, searchParams } = new URL(String(input), "http://localhost");
     requests.push(pathname);
     if (pathname === COVERAGE_PATH) return coverageReply();
+    if (pathname === BOUNDARY_PATH) return boundaryReply();
     if (pathname === "/api/committee/memberSearch") {
       return fetchJsonResponse({ hits: [HIT], truncated: false });
     }
@@ -241,9 +287,10 @@ beforeEach(() => {
       return fetchJsonResponse({
         scope: {},
         filters: scopeFilters(),
-        edRollups: ALL.slice(0, 2),
-        summary: summarizeEdRollups(ALL),
-        nextCursor: 2,
+        ...(roster === ALL
+          ? { edRollups: ALL.slice(0, 2), nextCursor: 2 }
+          : { edRollups: roster, nextCursor: null }),
+        summary: summarizeEdRollups(roster),
       });
     }
     const id = /^\/api\/committee\/(\d+)\/detail$/.exec(pathname)?.[1];
@@ -334,7 +381,7 @@ describe("what is open on the map", () => {
   it("opens nothing until something is picked", async () => {
     await renderWorkspace("view=map");
     expect(table()).toBeInTheDocument();
-    expect(requests).toEqual([COVERAGE_PATH]);
+    expect(requests).toEqual([COVERAGE_PATH, BOUNDARY_PATH]);
   });
 
   it("keeps the open committee through zooms, and Back undoes one zoom at a time", async () => {
@@ -361,7 +408,7 @@ describe("what is open on the map", () => {
     await renderWorkspace("view=map");
     await user.click(within(table()).getByRole("button", { name: "Penfield" }));
     expect(params()).toBe("view=map&town=PENFIELD");
-    expect(requests).toEqual([COVERAGE_PATH]);
+    expect(requests).toEqual([COVERAGE_PATH, BOUNDARY_PATH]);
   });
 
   it("clears a committee that isn't in the user's scope", async () => {
@@ -691,8 +738,137 @@ describe("by-town table", () => {
   });
 });
 
+const emptyAreas = () =>
+  screen.getByRole("region", { name: "Connected empty areas" });
+const areaButton = () =>
+  within(emptyAreas()).findByRole("button", { name: /^2 empty committees/ });
+
+describe("connected empty areas", () => {
+  it("lists an area's towns and coverage, whatever the filters", async () => {
+    await renderWorkspace("view=map&town=GREECE");
+    await user.click(screen.getByRole("button", { name: "Pending" }));
+    expect(await areaButton()).toHaveAccessibleName(
+      "2 empty committees Penfield 1, Rochester 1",
+    );
+    expect(emptyAreas()).toHaveTextContent(
+      "No Leader in 1 of 2 areas · Leader invited in 1 of 2",
+    );
+    expect(emptyAreas()).not.toHaveTextContent("no empty neighbor");
+  });
+
+  it("outlines the area picked, and Back returns to the earlier zoom", async () => {
+    await renderWorkspace("view=map&town=GREECE&committee=6");
+    await user.click(await screen.findByRole("button", { name: "Close and show towns" }));
+    (await areaButton()).focus();
+    await user.keyboard("{Enter}");
+    expect(params()).toBe("view=map&emptyArea=2003");
+    expect(mockMapProps.mock.lastCall?.[0]).toMatchObject({
+      zoom: { town: null, ld: null },
+      outlinedEds: new Set([2003, 28005]),
+    });
+    expect(await areaButton()).toHaveAttribute("aria-pressed", "true");
+    back();
+    expect(params()).toBe("view=map&town=GREECE");
+    expect(mockMapProps.mock.lastCall?.[0].outlinedEds).toBeUndefined();
+  });
+
+  it("zooms out when the chosen area is picked again", async () => {
+    await renderWorkspace("view=map&emptyArea=28005");
+    const button = await areaButton();
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await user.click(button);
+    expect(params()).toBe("view=map");
+  });
+
+  it.each([
+    ["has a seat filled", "29006"],
+    ["isn't a committee", "77777"],
+  ])("clears an area whose ED %s", async (_case, code) => {
+    await renderWorkspace(`view=map&emptyArea=${code}`);
+    await waitFor(() => expect(params()).toBe("view=map"));
+    expect(mockHistory.length()).toBe(1);
+  });
+
+  it("opens a committee by keyboard, and closing it returns there", async () => {
+    await renderWorkspace("view=map");
+    await areaButton();
+    within(emptyAreas())
+      .getByRole("button", { name: /^List the committees: 2 empty/ })
+      .focus();
+    await user.keyboard("{Enter}");
+    within(emptyAreas()).getByRole("button", { name: "ED 5, Rochester LD 28" }).focus();
+    await user.keyboard("{Enter}");
+    expect(await openHeading("Rochester · ED 5")).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Close and show towns" }));
+    expect(
+      within(emptyAreas()).getByRole("button", { name: "ED 5, Rochester LD 28" }),
+    ).toHaveFocus();
+  });
+
+  it("stays expanded after a trip to the List", async () => {
+    await renderWorkspace("view=map");
+    await areaButton();
+    await user.click(
+      within(emptyAreas()).getByRole("button", { name: /^List the committees/ }),
+    );
+    await user.click(viewButton("List"));
+    await user.click(viewButton("Map"));
+    expect(
+      within(emptyAreas()).getByRole("button", { name: "ED 5, Rochester LD 28" }),
+    ).toBeInTheDocument();
+    expect(requests.filter((path) => path === BOUNDARY_PATH)).toHaveLength(1);
+  });
+
+  it("follows the grid when a seat is filled, without loading the page again", async () => {
+    await renderWorkspace("view=map&emptyArea=28005&committee=5");
+    await openHeading("Rochester · ED 5");
+    roster = ALL.map((r) => (r.committeeListId === 5 ? { ...r, filled: 1 } : r));
+    await act(async () => {
+      mockRefresh.mock.lastCall?.[0]();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await user.click(screen.getByRole("button", { name: "Close and show towns" }));
+    await waitFor(() =>
+      expect(emptyAreas()).toHaveTextContent("1 with no empty neighbor"),
+    );
+    expect(emptyAreas()).not.toHaveTextContent("2 empty committees");
+    expect(params()).toBe("view=map");
+  });
+
+  it("offers Retry when the boundary file doesn't load, and keeps the chosen area", async () => {
+    boundaryReply = () => fetchJsonResponse({ error: "Not found" }, 404);
+    await renderWorkspace("view=map&emptyArea=2003");
+    const alert = await within(emptyAreas()).findByRole("alert");
+    expect(table()).toBeInTheDocument();
+    expect(params()).toBe("view=map&emptyArea=2003");
+    boundaryReply = () => fetchJsonResponse(BOUNDARIES);
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await areaButton()).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: "Connected empty areas" })).toHaveFocus();
+  });
+
+  it("isn't loaded for the List", async () => {
+    await renderWorkspace("");
+    expect(requests).not.toContain(BOUNDARY_PATH);
+  });
+});
+
 describe("below md", () => {
   beforeEach(() => setViewport(false));
+
+  it("expands an area from its name, with no map to zoom, and returns focus", async () => {
+    await renderWorkspace("view=map");
+    const button = await areaButton();
+    expect(button).not.toHaveAttribute("aria-pressed");
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(params()).toBe("view=map");
+    const ed = within(emptyAreas()).getByRole("button", { name: "ED 3, Penfield LD 2" });
+    await user.click(ed);
+    await openHeading("Penfield · ED 3");
+    await user.click(screen.getByRole("button", { name: "Back to committees" }));
+    expect(ed).toHaveFocus();
+  });
 
   it("shows the table as a Summary, and draws no map", async () => {
     await renderWorkspace("view=map");
