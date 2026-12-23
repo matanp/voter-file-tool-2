@@ -33,7 +33,7 @@ import {
 } from "~/lib/invites/display";
 import type { JurisdictionMeta, TermOption } from "./page";
 import { readableErrorMessage } from "~/lib/apiError";
-import { coversArea, type AreaLink } from "./areaLink";
+import { areaName, coversArea, type AreaLink } from "./areaLink";
 import type { SavedGrant } from "./AreaLinkPanel";
 import { CommitteesAreaLink, SavedNote } from "./CommitteesAreaLink";
 import {
@@ -472,11 +472,7 @@ export function InviteManagement({
     return "Add at least one jurisdiction above for this Leader invite.";
   })();
 
-  const openInvitesLabel =
-    openInvitesFor &&
-    (openInvitesFor.legDistrict === null
-      ? openInvitesFor.cityTown
-      : jurisdictionLabel(openInvitesFor.cityTown, openInvitesFor.legDistrict));
+  const openInvitesLabel = openInvitesFor && areaName(openInvitesFor);
   const shownInvites =
     openInvitesFor && areaOnly
       ? invites.filter((invite) =>
@@ -579,16 +575,18 @@ export function InviteManagement({
                     <MapPin className="h-4 w-4 text-muted-foreground" />
                     {invite.jurisdictions.map((j) => (
                       <Badge key={j.id} variant="outline" hoverable={false}>
-                        {j.termId === activeTermId ? (
-                          <CommitteesAreaLink
-                            cityTown={j.cityTown}
-                            legDistrict={j.legDistrict}
-                          />
-                        ) : (
-                          jurisdictionLabel(j.cityTown, j.legDistrict)
-                        )}{" "}
-                        —{" "}
-                        {j.term.label}
+                        {/* One child: the badge is a flex row, which drops the space after a link. */}
+                        <span>
+                          {j.termId === activeTermId ? (
+                            <CommitteesAreaLink
+                              cityTown={j.cityTown}
+                              legDistrict={j.legDistrict}
+                            />
+                          ) : (
+                            jurisdictionLabel(j.cityTown, j.legDistrict)
+                          )}{" "}
+                          — {j.term.label}
+                        </span>
                       </Badge>
                     ))}
                   </div>
