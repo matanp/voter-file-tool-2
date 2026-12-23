@@ -1,5 +1,11 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { CommitteeTerm } from "@prisma/client";
 import { TermsManagement } from "~/app/admin/terms/TermsManagement";
 import { MissingCommittees } from "~/app/admin/terms/MissingCommittees";
@@ -67,6 +73,11 @@ it("reloads a completed old-term preview after activating a different term", asy
     screen.queryByRole("button", { name: "Create 1 committees" }),
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Set Active" }));
+  fireEvent.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Set Active",
+    }),
+  );
   fireEvent.click(
     await screen.findByRole("button", { name: "Create 1 committees" }),
   );
