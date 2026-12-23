@@ -47,6 +47,7 @@ interface BaseComboboxProps {
   modal?: boolean;
   /** Show the list as soon as the combobox mounts. */
   defaultOpen?: boolean;
+  disabled?: boolean;
 }
 
 /** Browsers show a run of spaces as one, so people type one. */
@@ -70,6 +71,7 @@ export function BaseCombobox({
   id,
   modal = false,
   defaultOpen = false,
+  disabled,
 }: BaseComboboxProps) {
   const [open, setOpen] = React.useState(defaultOpen);
 
@@ -96,6 +98,7 @@ export function BaseCombobox({
           aria-label={ariaLabel ?? `Select ${displayLabel}`}
           aria-describedby={ariaDescribedBy}
           id={id}
+          disabled={disabled}
           className={cn(
             SEARCH_DROPDOWN_WIDTH,
             "justify-between",

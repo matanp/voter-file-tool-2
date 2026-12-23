@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -88,6 +88,9 @@ interface InviteManagementProps {
   jurisdictionMeta: JurisdictionMeta | null;
   activeTermId: string | null;
   prefillArea?: AreaLink | null;
+  /** Makes the form a Leader invite for `prefillArea` and focuses it, then calls `onInviteStarted`. */
+  startInvite?: boolean;
+  onInviteStarted?: () => void;
   /** Puts the list first and limits it to this area's open Leader invites. */
   openInvitesFor?: AreaLink | null;
   /** Says beside the form what was just saved, for a page with no `SavedPanel`. */
@@ -132,6 +135,8 @@ export function InviteManagement({
   jurisdictionMeta,
   activeTermId,
   prefillArea = null,
+  startInvite = false,
+  onInviteStarted,
   openInvitesFor = null,
   showSavedNote = false,
   onSaved,
@@ -193,9 +198,67 @@ export function InviteManagement({
       setFormData((prev) => ({ ...prev, privilegeLevel, jurisdictions }));
       setBuilderCity(builderCityForArea(prefillArea));
     }
+    // The area can be given out while this form offers it. A draft loses only the area, never its
+    // role; a form nobody has added to goes back to blank.
+    if (!prefillArea && lastPrefillArea && formData.privilegeLevel === "Leader") {
+      const { jurisdictions: filledIn } = formForArea(lastPrefillArea);
+      const holdsOnlyArea =
+        formData.jurisdictions.length === filledIn.length &&
+        filledIn.every(({ cityTown, legDistrict }) =>
+          formData.jurisdictions.some(
+            (j) => j.cityTown === cityTown && j.legDistrict === legDistrict,
+          ),
+        );
+      const builderUntouched =
+        builderCity === builderCityForArea(lastPrefillArea) &&
+        builderLeg === "";
+      if (holdsOnlyArea) {
+        const blank =
+          builderUntouched && !formData.email && !formData.customMessage;
+        setFormData((prev) => ({
+          ...prev,
+          privilegeLevel: blank
+            ? EMPTY_FORM().privilegeLevel
+            : prev.privilegeLevel,
+          jurisdictions: [],
+        }));
+        if (builderUntouched) setBuilderCity("");
+      }
+    }
   }
   // Forces the comboboxes to remount (clearing their internal state) after an add.
   const [builderKey, setBuilderKey] = useState(0);
+
+  const emailRef = useRef<HTMLInputElement>(null);
+  const startLeaderInvite = () => {
+    const { jurisdictions } = formForArea(prefillArea);
+    setFormData((prev) => ({
+      ...prev,
+      privilegeLevel: "Leader",
+      jurisdictions:
+        prefillArea && !coversArea(prev.jurisdictions, prefillArea)
+          ? [...prev.jurisdictions, ...jurisdictions]
+          : prev.jurisdictions,
+    }));
+    const city = builderCityForArea(prefillArea);
+    if (
+      prefillArea &&
+      city &&
+      city !== builderCity &&
+      !coversArea(formData.jurisdictions, prefillArea)
+    ) {
+      setBuilderCity(city);
+      setBuilderLeg("");
+    }
+    emailRef.current?.focus({ preventScroll: true });
+    emailRef.current?.scrollIntoView({ block: "center" });
+    onInviteStarted?.();
+  };
+  const startLeaderInviteRef = useRef(startLeaderInvite);
+  startLeaderInviteRef.current = startLeaderInvite;
+  useEffect(() => {
+    if (startInvite) startLeaderInviteRef.current();
+  }, [startInvite]);
 
   const hasActiveTerm = activeTermId != null;
   const hasCommitteeData =
@@ -251,6 +314,9 @@ export function InviteManagement({
       });
     },
   });
+
+  // A finished save resets the form, which would lose anything entered meanwhile.
+  const saving = createInviteMutation.loading;
 
   const deleteInviteMutation = useApiDelete<{ success: boolean }>(
     "/api/admin/invites",
@@ -637,7 +703,9 @@ export function InviteManagement({
             <div className="space-y-2">
               <Label htmlFor="email">Email Address</Label>
               <Input
+                ref={emailRef}
                 id="email"
+                disabled={saving}
                 type="email"
                 placeholder="user@example.com"
                 value={formData.email}
@@ -653,6 +721,7 @@ export function InviteManagement({
             <div className="space-y-2">
               <Label htmlFor="privilegeLevel">Privilege Level</Label>
               <Select
+                disabled={saving}
                 value={formData.privilegeLevel}
                 onValueChange={(value: InvitePrivilegeLevel) =>
                   setFormData((prev) => ({ ...prev, privilegeLevel: value }))
@@ -734,6 +803,7 @@ export function InviteManagement({
                       <Label>City/Town</Label>
                       <ComboboxDropdown
                         key={`city-${builderKey}`}
+                        disabled={saving}
                         items={cityItems}
                         initialValue={builderCity}
                         displayLabel="Select city"
@@ -749,6 +819,7 @@ export function InviteManagement({
                         <Label>Leg district</Label>
                         <ComboboxDropdown
                           key={`leg-${builderKey}`}
+                          disabled={saving}
                           items={districtItems(
                             jurisdictionMeta?.legDistrictsByCity[builderCity] ??
                               [],
@@ -764,7 +835,10 @@ export function InviteManagement({
                       type="button"
                       size="sm"
                       disabled={
-                        !builderCity || districtNeeded || builderDuplicate
+                        saving ||
+                        !builderCity ||
+                        districtNeeded ||
+                        builderDuplicate
                       }
                       aria-describedby={
                         districtNeeded
@@ -814,6 +888,7 @@ export function InviteManagement({
                             type="button"
                             variant="ghost"
                             size="sm"
+                            disabled={saving}
                             onClick={() => removeJurisdiction(index)}
                           >
                             Remove
@@ -831,6 +906,7 @@ export function InviteManagement({
             <Label htmlFor="customMessage">Custom Message (Optional)</Label>
             <Textarea
               id="customMessage"
+              disabled={saving}
               placeholder="Welcome message for the new user..."
               value={formData.customMessage}
               onChange={(e) =>
@@ -845,6 +921,7 @@ export function InviteManagement({
           <div className="space-y-2">
             <Label htmlFor="expiresInDays">Expires In (Days)</Label>
             <Select
+              disabled={saving}
               value={formData.expiresInDays?.toString()}
               onValueChange={(value) =>
                 setFormData((prev) => ({
@@ -869,7 +946,7 @@ export function InviteManagement({
             <Button
               onClick={createInvite}
               disabled={
-                createInviteMutation.loading ||
+                saving ||
                 !!emailError ||
                 !formData.email.trim() ||
                 leaderDisabledForCreate
@@ -880,7 +957,7 @@ export function InviteManagement({
                   : undefined
               }
             >
-              {createInviteMutation.loading ? "Creating..." : "Create Invite"}
+              {saving ? "Creating..." : "Create Invite"}
             </Button>
             {createDisabledReason && (
               <p

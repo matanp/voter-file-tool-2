@@ -14,6 +14,7 @@ import {
   type AreaLink,
   type AreaLinkRequest,
 } from "./areaLink";
+import type { UserWithJurisdictions } from "./page";
 
 /** A grant the Admin has just saved from either form. */
 export type SavedGrant = {
@@ -27,14 +28,14 @@ export type SavedGrant = {
 
 interface AreaLinkPanelProps {
   request: AreaLinkRequest;
-  hasLeaders: boolean;
+  leaders: UserWithJurisdictions[];
   onChooseExisting: () => void;
   onChooseInvite: () => void;
 }
 
 export function AreaLinkPanel({
   request: { area, problem, showOpenInvites },
-  hasLeaders,
+  leaders,
   onChooseExisting,
   onChooseInvite,
 }: AreaLinkPanelProps) {
@@ -47,6 +48,14 @@ export function AreaLinkPanel({
       </Alert>
     );
   }
+
+  const hasLeaders = leaders.length > 0;
+  const covering = leaders
+    .map((leader) => ({
+      ...leader,
+      jurisdictions: leader.jurisdictions.filter((j) => coversArea([j], area)),
+    }))
+    .filter((leader) => leader.jurisdictions.length > 0);
 
   return (
     <Card>
@@ -63,6 +72,22 @@ export function AreaLinkPanel({
             <AlertTitle>District needed</AlertTitle>
             <AlertDescription>{problem}</AlertDescription>
           </Alert>
+        )}
+        {covering.length > 0 && (
+          <div className="space-y-1 text-sm">
+            <p className="font-medium">Leaders already in {areaName(area)}:</p>
+            <ul className="list-disc pl-5">
+              {covering.map(({ id, name, email, jurisdictions }) => (
+                <li key={id}>
+                  {name ?? email}:{" "}
+                  {jurisdictions
+                    .map((j) => jurisdictionLabel(j.cityTown, j.legDistrict))
+                    .join(", ")}
+                </li>
+              ))}
+            </ul>
+            <p>You can still add another.</p>
+          </div>
         )}
         <div className="flex flex-wrap gap-2">
           <Button
