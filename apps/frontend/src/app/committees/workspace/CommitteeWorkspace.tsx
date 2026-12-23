@@ -380,8 +380,12 @@ export function CommitteeWorkspace({
   useEffect(() => {
     if (!focusOnceClosed.current || selectedCommitteeId !== null) return;
     focusOnceClosed.current = false;
-    if (openedFrom.current?.isConnected) openedFrom.current.focus();
-    else document.getElementById(TOWN_TABLE_HEADING_ID)?.focus();
+    // Focusing the opener does nothing if it is gone, or hidden with its pane.
+    const opener = openedFrom.current;
+    opener?.focus();
+    if (opener === null || document.activeElement !== opener) {
+      document.getElementById(TOWN_TABLE_HEADING_ID)?.focus();
+    }
   }, [selectedCommitteeId]);
 
   // --- Zoom and view -----------------------------------------------------------

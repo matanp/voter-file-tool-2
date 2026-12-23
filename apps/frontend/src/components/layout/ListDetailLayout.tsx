@@ -45,7 +45,7 @@ export interface ListDetailLayoutProps {
    * `useIsDesktop("lg")`.
    */
   splitAt?: "md" | "lg";
-  /** `wide` gives the list pane most of the width, e.g. for a map. Default `narrow`. */
+  /** `wide` gives the list pane most of the width from `lg` up, e.g. for a map. Default `narrow`. */
   listSize?: "narrow" | "wide";
 }
 

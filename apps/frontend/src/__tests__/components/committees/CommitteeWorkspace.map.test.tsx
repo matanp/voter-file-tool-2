@@ -155,6 +155,13 @@ const AREAS: AreaCoverage[] = [
 const COVERAGE_PATH = "/api/admin/leader-coverage";
 let coverageReply: () => ReturnType<typeof fetchJsonResponse>;
 let requests: string[];
+/** The roster endpoint's second page, for a workspace rendered without a seed. */
+let secondPage: () => Promise<ReturnType<typeof fetchJsonResponse>>;
+
+const scopeFilters = () => ({
+  towns: [...new Set(ALL.map((r) => r.cityTown))],
+  legDistricts: AREAS.map(({ cityTown, legDistrict }) => ({ cityTown, legDistrict })),
+});
 
 function detailFor(r: EdRollup) {
   return {
@@ -223,11 +230,21 @@ beforeEach(() => {
   requests = [];
   coverageReply = () => fetchJsonResponse({ termId: "term-1", areas: AREAS });
   installFetchMock(async (input: RequestInfo | URL) => {
-    const { pathname } = new URL(String(input), "http://localhost");
+    const { pathname, searchParams } = new URL(String(input), "http://localhost");
     requests.push(pathname);
     if (pathname === COVERAGE_PATH) return coverageReply();
     if (pathname === "/api/committee/memberSearch") {
       return fetchJsonResponse({ hits: [HIT], truncated: false });
+    }
+    if (pathname === "/api/committee/roster") {
+      if (searchParams.has("cursor")) return secondPage();
+      return fetchJsonResponse({
+        scope: {},
+        filters: scopeFilters(),
+        edRollups: ALL.slice(0, 2),
+        summary: summarizeEdRollups(ALL),
+        nextCursor: 2,
+      });
     }
     const id = /^\/api\/committee\/(\d+)\/detail$/.exec(pathname)?.[1];
     const found = ALL.find((r) => r.committeeListId === Number(id));
@@ -241,10 +258,14 @@ async function renderWorkspace(
   {
     role = PrivilegeLevel.Admin,
     boundaryFile = "small.json",
-  }: { role?: PrivilegeLevel; boundaryFile?: string | null } = {},
+    seeded = true,
+  }: {
+    role?: PrivilegeLevel;
+    boundaryFile?: string | null;
+    seeded?: boolean;
+  } = {},
 ) {
   mockHistory.reset(query);
-  const towns = [...new Set(ALL.map((r) => r.cityTown))];
   const view = render(
     <GlobalContext.Provider
       value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}
@@ -252,20 +273,18 @@ async function renderWorkspace(
       <CommitteeWorkspace
         termLabel="2024–2026"
         boundaryFile={boundaryFile}
-        seed={{
-          grid: {
-            rollups: ALL,
-            summary: summarizeEdRollups(ALL),
-            filters: {
-              towns,
-              legDistricts: AREAS.map(({ cityTown, legDistrict }) => ({
-                cityTown,
-                legDistrict,
-              })),
-            },
-          },
-          detail: null,
-        }}
+        seed={
+          seeded
+            ? {
+                grid: {
+                  rollups: ALL,
+                  summary: summarizeEdRollups(ALL),
+                  filters: scopeFilters(),
+                },
+                detail: null,
+              }
+            : null
+        }
       />
     </GlobalContext.Provider>,
   );
@@ -385,6 +404,17 @@ describe("what is open on the map", () => {
     expect(screen.getByRole("heading", { name: "By town" })).toHaveFocus();
   });
 
+  it("puts focus on the towns when the pane it was opened from is hidden", async () => {
+    await renderWorkspace("view=map");
+    const ed = screen.getByRole("button", { name: "Map ED 6" });
+    await user.click(ed);
+    const close = await screen.findByRole("button", { name: "Close and show towns" });
+    // jsdom applies no CSS, so it would focus an element inside a hidden pane.
+    jest.spyOn(ed, "focus").mockImplementation(() => undefined);
+    await user.click(close);
+    expect(screen.getByRole("heading", { name: "By town" })).toHaveFocus();
+  });
+
   it("keeps the table's sorting while a committee is open", async () => {
     await renderWorkspace("view=map");
     await user.click(within(table()).getByRole("button", { name: /^Open seats/ }));
@@ -421,6 +451,15 @@ describe("the area a report starts on", () => {
   ])("is %s", async (_case, query, expected) => {
     await renderWorkspace(query);
     expect(mockReportScope).toHaveBeenLastCalledWith(expected);
+  });
+});
+
+it("starts a report on a zoomed LD even when the filters match nothing in it", async () => {
+  await renderWorkspace("view=map&ld=29");
+  await user.click(screen.getByRole("button", { name: "Pending" }));
+  expect(mockReportScope).toHaveBeenLastCalledWith({
+    cityTown: "ROCHESTER",
+    legDistrict: 29,
   });
 });
 
@@ -512,6 +551,20 @@ describe("member search on the map", () => {
 });
 
 describe("by-town table", () => {
+  it("shows no totals while some committees are still loading", async () => {
+    secondPage = () => new Promise(() => undefined);
+    await renderWorkspace("view=map", { seeded: false });
+    expect(screen.getByText("Loading counts by town…")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("shows no totals when some committees failed to load", async () => {
+    secondPage = async () => fetchJsonResponse({ error: "x" }, 500);
+    await renderWorkspace("view=map", { seeded: false });
+    expect(await screen.findByText(/some didn't load/)).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("shows counts, coverage in words, and totals that match the header", async () => {
     await renderWorkspace("view=map");
     expect(rowOf(/^Greece/)).toHaveTextContent("LD 1 · Leader: Pat Doe");
