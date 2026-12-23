@@ -1,6 +1,6 @@
 # P2 — Election-Dates and Office-Names Deletes Have No Confirmation
 
-**Status:** Open
+**Status:** Done
 **Priority:** P2 — Medium
 **Effort:** 0.5 day
 **Source:** [WHOLE_APP_FRONTEND_STATE_INTERACTION_REVIEW_claude-opus-4-8_2026-07-10.md](../../WHOLE_APP_FRONTEND_STATE_INTERACTION_REVIEW_claude-opus-4-8_2026-07-10.md) (Finding 2)
@@ -52,11 +52,11 @@ Confirmation copy should name the item, e.g.:
 
 ## Acceptance Criteria
 
-- [ ] Deleting an election date requires an explicit confirm step before the row is removed.
-- [ ] Deleting an office name requires an explicit confirm step before the row is removed.
-- [ ] Cancelling the confirmation leaves the row and list state unchanged.
-- [ ] The confirmation dialog names the specific item being deleted.
-- [ ] Confirmation uses the Radix `AlertDialog` component (not native `confirm()`).
+- [x] Deleting an election date requires an explicit confirm step before the row is removed.
+- [x] Deleting an office name requires an explicit confirm step before the row is removed.
+- [x] Cancelling the confirmation leaves the row and list state unchanged.
+- [x] The confirmation dialog names the specific item being deleted.
+- [x] Confirmation uses the Radix `AlertDialog` component (not native `confirm()`).
 
 ## Test Plan
 
