@@ -2,6 +2,7 @@ import { areaKey } from "~/lib/boundaries/boundaryFile";
 import type { AreaCoverage } from "~/lib/committees/leaderCoverage";
 import type { EdRollup } from "~/lib/validations/committee";
 import { groupRollupsByTown, openSeats } from "../gridModel";
+import type { MapZoom } from "./CommitteeMap";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 
 export type TownTableCounts = {
@@ -27,6 +28,17 @@ export function coverageFor(
 ): AreaCoverage | null {
   if (coverage.status !== "ready") return null;
   return coverage.areas.get(areaKey(area.cityTown, area.legDistrict)) ?? null;
+}
+
+/** Whether the zoom is on this area's LD. An LD picked without a town is every area with that number. */
+export function zoomedToArea(
+  zoom: MapZoom,
+  area: { cityTown: string; legDistrict: number },
+): boolean {
+  return (
+    zoom.ld === area.legDistrict &&
+    (zoom.town === null || zoom.town === area.cityTown)
+  );
 }
 
 export function sumCounts(rows: TownTableCounts[]): TownTableCounts {

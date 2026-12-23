@@ -2,6 +2,7 @@ import {
   buildTownRows,
   sortRows,
   sumCounts,
+  zoomedToArea,
 } from "~/app/committees/workspace/map/townTableModel";
 import type { LeaderCoverage } from "~/app/committees/workspace/map/useLeaderCoverage";
 import type { LeaderCoverageState } from "~/lib/committees/leaderCoverage";
@@ -101,6 +102,21 @@ describe("buildTownRows", () => {
   it("doesn't count an area the response left out as having no Leader", () => {
     const rows = buildTownRows(ROLLUPS, ready({ "GREECE|1": "noLeader", "ROCHESTER|29": "noLeader" }));
     expect(rows.map((r) => r.noLeader)).toEqual([2, null]);
+  });
+});
+
+describe("zoomedToArea", () => {
+  const area = (cityTown: string) => ({ cityTown, legDistrict: 5 });
+
+  it("is every area with the LD when no town is picked", () => {
+    const zoom = { town: null, ld: 5 };
+    expect([area("GREECE"), area("OGDEN")].map((a) => zoomedToArea(zoom, a))).toEqual([true, true]);
+  });
+
+  it("is only the picked town's area otherwise, and none without an LD", () => {
+    const zoom = { town: "GREECE", ld: 5 };
+    expect([area("GREECE"), area("OGDEN")].map((a) => zoomedToArea(zoom, a))).toEqual([true, false]);
+    expect(zoomedToArea({ town: "GREECE", ld: null }, area("GREECE"))).toBe(false);
   });
 });
 

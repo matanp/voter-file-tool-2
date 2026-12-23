@@ -14,6 +14,12 @@ function renderSummary(committees: MapSummaryProps["committees"]) {
       coverage={{ status: "loading" }}
       onRetryCoverage={() => undefined}
       zoom={{ town: null, ld: null }}
+      view={{
+        sort: { key: "empty", direction: "descending" },
+        setSort: () => undefined,
+        toggled: new Map(),
+        setExpanded: () => undefined,
+      }}
       onPick={() => undefined}
       pickOpens="zoom"
     />,
