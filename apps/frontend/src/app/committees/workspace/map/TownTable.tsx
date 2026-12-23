@@ -84,9 +84,7 @@ export function TownTable({
   );
 
   return (
-    // `relative` keeps the rows' `sr-only` text, which is absolutely positioned, inside the
-    // scrolling pane. Without it the page itself grows and scrolls.
-    <div className="relative p-4 text-sm">
+    <div className="p-4 text-sm">
       <h2
         id={TOWN_TABLE_HEADING_ID}
         ref={headingRef}
