@@ -58,6 +58,28 @@ jest
   .spyOn(window.history, "replaceState")
   .mockImplementation((_state, _unused, href) => mockReplace(String(href)));
 
+// Jest resolves the pages-router Link, which never calls `onNavigate` without a pages router.
+// The app gets the app-router one, which calls it on every unmodified click.
+jest.mock("next/link", () => ({
+  __esModule: true,
+  default: ({
+    prefetch: _prefetch,
+    onNavigate,
+    ...props
+  }: React.ComponentProps<"a"> & {
+    prefetch?: boolean;
+    onNavigate?: (e: { preventDefault: () => void }) => void;
+  }) => (
+    <a
+      {...props}
+      onClick={(e) => {
+        e.preventDefault();
+        onNavigate?.({ preventDefault: () => undefined });
+      }}
+    />
+  ),
+}));
+
 jest.mock("next/navigation", () => {
   const { useSyncExternalStore } = jest.requireActual<typeof React>("react");
   return {
@@ -790,6 +812,38 @@ describe("CommitteeWorkspace detail loading", () => {
     expect(
       within(screen.getByRole("tabpanel")).getByRole("heading", { level: 3, name: "Roster" }),
     ).toBeInTheDocument();
+  });
+
+  it("opens Pending from the summary's count in place, with focus on the panel", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    renderWorkspace({ query: "town=GREECE&committee=2&tab=history" });
+    await waitForGrid();
+    const link = await within(detailPane()).findByRole("link", { name: "2 pending" });
+    expect(link).toHaveAttribute(
+      "href",
+      "/committees?town=GREECE&committee=2&tab=pending",
+    );
+    const requests = fetchMock.mock.calls.length;
+
+    await userEvent.click(link);
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(lastWrite(mockReplace)?.get("tab")).toBe("pending");
+    expect(screen.getByRole("tabpanel", { name: "Pending" })).toHaveFocus();
+    expect(fetchMock).toHaveBeenCalledTimes(requests);
+
+    // Already on Pending: the count still takes the user to the panel.
+    link.focus();
+    await userEvent.click(link);
+    expect(screen.getByRole("tabpanel", { name: "Pending" })).toHaveFocus();
+  });
+
+  it("names the committee in the link when it is open by default", async () => {
+    serveRoster(pagesOf([GREECE_2], 500));
+    renderWorkspace();
+    await waitForGrid();
+    const link = await within(detailPane()).findByRole("link", { name: "2 pending" });
+    expect(new URL(link.getAttribute("href")!, "http://localhost").searchParams.get("committee")).toBe("2");
   });
 
   it("shows the committee heading from the grid row while the detail is loading", async () => {

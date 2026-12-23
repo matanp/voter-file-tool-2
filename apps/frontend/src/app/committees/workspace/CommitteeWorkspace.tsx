@@ -495,6 +495,11 @@ export function CommitteeWorkspace({
     focusViewSwitch();
   }, [onMap]);
 
+  const setTab = useCallback(
+    (tab: WorkspaceTab) => writeUrl({ tab }, "replace"),
+    [writeUrl],
+  );
+
   // --- Member name search (Leader and up, by acting privilege; the
   // endpoint enforces the real role and scope) --------------------------------
   const canSearchMembers = hasPrivilegeFor(
@@ -506,8 +511,17 @@ export function CommitteeWorkspace({
   );
   // Opens a hit's committee, first loosening any filter that would hide it
   // (the invalid-selection recovery would otherwise drop it).
+  // A pending hit opens on Pending. An active one leaves Pending for the Roster,
+  // where that member is, and otherwise keeps the tab.
   const openSearchHit = useCallback(
     (hit: MemberSearchHit) => {
+      const tab: WorkspaceTab =
+        hit.status === "pending"
+          ? "pending"
+          : url.tab === "pending"
+            ? "roster"
+            : url.tab;
+      const tabPatch = tab === url.tab ? {} : { tab };
       if (onMap) {
         // The results cover the map, so close them, and zoom out if the
         // committee is outside the zoom. Filters hide nothing here.
@@ -528,10 +542,16 @@ export function CommitteeWorkspace({
           Object.keys(zoomOut).length === 0 &&
           url.emptyArea === null
         ) {
+          if (tab !== url.tab) setTab(tab);
           return;
         }
         writeUrl(
-          { committee: hit.committeeListId, emptyArea: null, ...zoomOut },
+          {
+            committee: hit.committeeListId,
+            emptyArea: null,
+            ...zoomOut,
+            ...tabPatch,
+          },
           "push",
         );
         return;
@@ -547,9 +567,13 @@ export function CommitteeWorkspace({
         hit.committeeListId === url.committeeId &&
         Object.keys(urlPatch).length === 0
       ) {
+        if (tab !== url.tab) setTab(tab);
         return;
       }
-      writeUrl({ committee: hit.committeeListId, ...urlPatch }, "push");
+      writeUrl(
+        { committee: hit.committeeListId, ...urlPatch, ...tabPatch },
+        "push",
+      );
     },
     [
       onMap,
@@ -560,14 +584,17 @@ export function CommitteeWorkspace({
       ld,
       url.committeeId,
       url.emptyArea,
+      url.tab,
+      setTab,
       writeUrl,
     ],
   );
 
-  const setTab = useCallback(
-    (tab: WorkspaceTab) => writeUrl({ tab }, "replace"),
-    [writeUrl],
-  );
+  const tabHref = (tab: WorkspaceTab) =>
+    buildWorkspaceHref(pathname, new URLSearchParams(searchParams?.toString()), {
+      committee: selectedCommitteeId,
+      tab,
+    });
 
   // --- Detail ----------------------------------------------------------------
   const loadedDetail = useCommitteeDetail(
@@ -881,6 +908,7 @@ export function CommitteeWorkspace({
                 detail={detail}
                 tab={url.tab}
                 onTabChange={setTab}
+                tabHref={tabHref}
                 onBack={backToList}
                 onAction={handleAction}
                 focusHeadingOnMount={!isDesktop}

@@ -25,7 +25,11 @@ function rowActionLabel(row: SeatRosterRow, action: string): string {
   return `${action} for ${name}`;
 }
 
-export function RosterTab({ detail, onAction = noop }: CommitteeTabProps) {
+export function RosterTab({
+  detail,
+  onAction = noop,
+  tabLink,
+}: CommitteeTabProps) {
   // Client visibility only (skills/auth-check-patterns). Contact is already
   // absent from `detail` below Admin; the acting privilege additionally hides
   // it from a Developer simulating a lower role.
@@ -87,6 +91,7 @@ export function RosterTab({ detail, onAction = noop }: CommitteeTabProps) {
           label={`Seats for ${detail.committee.cityTown} LD ${detail.committee.legDistrict} ED ${detail.committee.electionDistrict}`}
           renderRowActions={renderRowActions}
           renderVacancyAction={renderVacancyAction}
+          tabLink={tabLink}
         />
       )}
     </section>

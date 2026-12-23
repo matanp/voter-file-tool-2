@@ -393,6 +393,31 @@ describe("RosterTab row actions", () => {
     ]);
   });
 
+  it("links the exit badge to the Pending tab", () => {
+    const reported = row({
+      ...JANE,
+      occupant: {
+        ...JANE.occupant!,
+        pendingExitReport: {
+          kind: "RESIGNATION",
+          reportedAt: "2026-10-30T15:00:00.000Z",
+        },
+      },
+    });
+    render(
+      <RosterTab
+        committeeId={7}
+        detail={detailWith([reported, VACANT])}
+        onRefresh={jest.fn()}
+        tabLink={(tab) => ({ href: `/committees?committee=7&tab=${tab}` })}
+      />,
+    );
+
+    expect(
+      screen.getByRole("link", { name: "Exit reported – pending for Jane Doe" }),
+    ).toHaveAttribute("href", "/committees?committee=7&tab=pending");
+  });
+
   it("gives a Developer the Admin actions", async () => {
     renderRoster({ role: PrivilegeLevel.Developer });
     expect(await menuItemsFor("Actions for seat 1")).toEqual([

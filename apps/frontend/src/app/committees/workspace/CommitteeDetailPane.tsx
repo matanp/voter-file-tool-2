@@ -31,6 +31,8 @@ export type CommitteeDetailPaneProps = {
   detail: CommitteeDetailData;
   tab: WorkspaceTab;
   onTabChange: (tab: WorkspaceTab) => void;
+  /** The URL that opens this committee on `tab`. */
+  tabHref: (tab: WorkspaceTab) => string;
   /** Below `md` only: return to the committee list. */
   onBack: () => void;
   /** A roster action: the workspace opens the action drawer. */
@@ -48,6 +50,7 @@ export function CommitteeDetailPane({
   detail,
   tab,
   onTabChange,
+  tabHref,
   onBack,
   onAction,
   focusHeadingOnMount = false,
@@ -89,10 +92,11 @@ export function CommitteeDetailPane({
       pendingSeed={detail.pendingSeed}
       tab={tab}
       onTabChange={onTabChange}
+      tabHref={tabHref}
       onRetry={detail.reload}
       onRefresh={detail.reload}
       onAction={onAction}
-      header={
+      header={(tabLink) => (
         <>
           <CommitteeContextHeader
             committee={identity}
@@ -105,6 +109,7 @@ export function CommitteeDetailPane({
                 <CommitteeSummary
                   rollup={loaded.detail.rollup}
                   ltedWeight={loaded.detail.committee.ltedWeight}
+                  tabLink={tabLink}
                 />
               ) : (
                 <div className="h-2" aria-hidden />
@@ -112,7 +117,7 @@ export function CommitteeDetailPane({
             }
           </StreamedDetail>
         </>
-      }
+      )}
     />
   );
 }

@@ -36,10 +36,11 @@ import {
   personName,
   type PendingDecision,
 } from "./pending/PendingSubmissionItem";
+import { openSeats } from "../gridModel";
 import { useMeetingOptions } from "../meetings/useMeetingOptions";
 import type { CommitteeTabProps } from "./types";
 
-export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
+export function PendingTab({ detail, onRefresh, tabLink }: CommitteeTabProps) {
   const { actingPrivilege } = useContext(GlobalContext);
   const canDecide = hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin);
   const meetings = useMeetingOptions();
@@ -73,6 +74,10 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
   );
 
   const { pending } = detail;
+  const openSeatText =
+    openSeats(detail.rollup) > 0
+      ? `For an open seat in ED ${detail.committee.electionDistrict}`
+      : `No open seat in ED ${detail.committee.electionDistrict}`;
   const pairedReportIds = new Set(
     pending.flatMap((s) =>
       s.replacementExitReport ? [s.replacementExitReport.membershipId] : [],
@@ -108,6 +113,8 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
             <PendingSubmissionItem
               key={submission.membershipId}
               submission={submission}
+              openSeatText={openSeatText}
+              tabLink={tabLink}
               canDecide={canDecide}
               meetings={meetings}
               onDecided={onDecided}
@@ -139,6 +146,7 @@ export function PendingTab({ detail, onRefresh }: CommitteeTabProps) {
             <PendingExitReportItem
               key={`${report.membershipId}-${report.reportedAt}`}
               report={report}
+              tabLink={tabLink}
               canDecide={canDecide}
               onDecided={onExitReportDecided}
               focusAfterDecision={focusExitsHeading}

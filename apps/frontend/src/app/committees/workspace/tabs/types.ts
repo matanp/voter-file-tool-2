@@ -1,5 +1,6 @@
 import type { CommitteeDetailResponse } from "~/lib/validations/committee";
 import type { CommitteeActionHandler } from "../committeeAction";
+import type { TabLink } from "../tabLink";
 
 /**
  * The contract every detail tab implements (Roster, Pending, Seats & Weight,
@@ -34,4 +35,9 @@ export type CommitteeTabProps = {
    * never dispatch actions, and their tests, don't have to mention it.
    */
   onAction?: CommitteeActionHandler;
+  /**
+   * Links to the committee's other tabs. `CommitteeTabs` always passes it; without it the
+   * same text shows unlinked.
+   */
+  tabLink?: TabLink;
 };

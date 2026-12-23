@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useEffect, useRef } from "react";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -11,6 +11,7 @@ import {
 import type { CommitteeActionHandler } from "./committeeAction";
 import { COMMITTEE_TABS } from "./tabs/registry";
 import { StreamedDetail } from "./StreamedDetail";
+import type { TabLink } from "./tabLink";
 import type { CommitteeDetailState, PendingSeed } from "./useCommitteeDetail";
 import {
   WORKSPACE_TABS,
@@ -32,8 +33,10 @@ export type CommitteeTabsProps = {
   pendingSeed?: PendingSeed;
   tab: WorkspaceTab;
   onTabChange: (tab: WorkspaceTab) => void;
+  /** The URL that opens this committee on `tab`. */
+  tabHref: (tab: WorkspaceTab) => string;
   /** Sticky content above the tab strip: the context header and summary. */
-  header: React.ReactNode;
+  header: (tabLink: TabLink) => React.ReactNode;
   /** Retry after a failed load. */
   onRetry: () => void;
   /** Passed to the tab as `onRefresh`. */
@@ -56,13 +59,44 @@ export function CommitteeTabs({
   pendingSeed = null,
   tab,
   onTabChange,
+  tabHref,
   header,
   onRetry,
   onRefresh,
   onAction,
 }: CommitteeTabsProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const linkedTab = useRef<WorkspaceTab | null>(null);
+
+  // Following a link usually removes it with its tab, so focus moves to the
+  // panel it opened, shown from the top.
+  const showLinkedPanel = () => {
+    linkedTab.current = null;
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    panelRef.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (linkedTab.current === tab) showLinkedPanel();
+  }, [tab]);
+
+  const tabLink: TabLink = (to) => ({
+    href: tabHref(to),
+    prefetch: false,
+    onNavigate: (e) => {
+      e.preventDefault();
+      if (to === tab) {
+        showLinkedPanel();
+        return;
+      }
+      linkedTab.current = to;
+      onTabChange(to);
+    },
+  });
+
   return (
     <Tabs
+      ref={scrollRef}
       value={tab}
       onValueChange={(v) => {
         if (isWorkspaceTab(v)) onTabChange(v);
@@ -70,7 +104,7 @@ export function CommitteeTabs({
       className="min-h-0 min-w-0 flex-1 overflow-y-auto"
     >
       <div className="sticky top-0 z-10 border-b bg-white dark:bg-slate-950">
-        {header}
+        {header(tabLink)}
         <UnderlineTabsList aria-label="Committee sections">
           {WORKSPACE_TABS.map((t) => (
             <UnderlineTabsTrigger key={t} value={t}>
@@ -82,7 +116,12 @@ export function CommitteeTabs({
       {WORKSPACE_TABS.map((t) => {
         const { Component } = COMMITTEE_TABS[t];
         return (
-          <TabsContent key={t} value={t} className="m-0 min-w-0">
+          <TabsContent
+            key={t}
+            ref={t === tab ? panelRef : undefined}
+            value={t}
+            className="m-0 min-w-0"
+          >
             <StreamedDetail
               detail={detail}
               pendingSeed={VIEWER_TIME_ZONE_TABS.includes(t) ? null : pendingSeed}
@@ -94,6 +133,7 @@ export function CommitteeTabs({
                     detail={loaded.detail}
                     onRefresh={onRefresh}
                     onAction={onAction}
+                    tabLink={tabLink}
                   />
                 ) : (
                   <DetailStatus detail={loaded} onRetry={onRetry} />
