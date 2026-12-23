@@ -24,6 +24,7 @@ import {
   summarizeBulkResult,
   type PreviewRow,
 } from "./BulkAddSection";
+import { DeleteWithConfirm } from "./DeleteWithConfirm";
 import { readableErrorMessage } from "~/lib/apiError";
 
 interface ElectionDateProps {
@@ -238,13 +239,12 @@ export const ElectionDates = ({
             className="flex justify-between items-center border-b py-2"
           >
             <p>{formatElectionDateForDisplay(ed.date)}</p>
-            <Button
-              variant={"destructive"}
-              onClick={() => handleDeleteDate(ed.id)}
-              disabled={deletingIds.has(ed.id)}
-            >
-              {deletingIds.has(ed.id) ? "Deleting..." : "Delete"}
-            </Button>
+            <DeleteWithConfirm
+              kind="election date"
+              name={formatElectionDateForDisplay(ed.date)}
+              deleting={deletingIds.has(ed.id)}
+              onConfirm={() => void handleDeleteDate(ed.id)}
+            />
           </li>
         ))}
       </ul>
