@@ -40,6 +40,8 @@ interface UsersClientProps {
   prefillArea?: AreaLink | null;
   onSaved?: (grant: SavedGrant) => void;
   onRemoved?: (jurisdictionId: string) => void;
+  /** Called after any assignment is added or removed. */
+  onChanged?: () => void;
 }
 
 type AssignJurisdictionPayload = {
@@ -81,9 +83,15 @@ export function UsersClient({
   prefillArea = null,
   onSaved,
   onRemoved,
+  onChanged,
 }: UsersClientProps) {
   const { toast } = useToast();
   const [users, setUsers] = useState<UserWithJurisdictions[]>(initialUsers);
+  const [lastInitialUsers, setLastInitialUsers] = useState(initialUsers);
+  if (initialUsers !== lastInitialUsers) {
+    setLastInitialUsers(initialUsers);
+    setUsers(initialUsers);
+  }
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
   const [addCity, setAddCity] = useState<string>("");
   const [addLegDistrict, setAddLegDistrict] = useState<string>("");
@@ -109,6 +117,7 @@ export function UsersClient({
   >("/api/admin/jurisdictions", "POST", {
     onSuccess: (data, payload) => {
       toast({ title: "Jurisdiction assigned", variant: "success" });
+      onChanged?.();
       const j = data.jurisdiction;
       const targetUserId = payload?.userId;
       setUsers((prev) =>
@@ -167,6 +176,7 @@ export function UsersClient({
       onSuccess: () => {
         if (!removeConfirm) return;
         toast({ title: "Jurisdiction removed", variant: "success" });
+        onChanged?.();
         setUsers((prev) =>
           prev.map((u) =>
             u.id === removeConfirm.userId

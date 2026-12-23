@@ -20,6 +20,10 @@ jest.mock("~/lib/prisma", () => ({
     committeeList: { findMany: jest.fn() },
   },
 }));
+jest.mock("next/navigation", () => {
+  const router = { refresh: jest.fn() };
+  return { useRouter: () => router };
+});
 jest.mock("~/components/ui/use-toast", () => {
   const toast = jest.fn();
   return { useToast: () => ({ toast }) };

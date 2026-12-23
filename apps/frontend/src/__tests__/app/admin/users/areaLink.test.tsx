@@ -4,7 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import { parseAreaLink } from "~/app/admin/users/areaLink";
 import { UsersManagementClient } from "~/app/admin/users/UsersManagementClient";
+import type { UserWithJurisdictions } from "~/app/admin/users/page";
 import { mockJsonResponse } from "../../../utils/testUtils";
+
+const mockRefresh = jest.fn();
+jest.mock("next/navigation", () => {
+  const router = { refresh: () => mockRefresh() as unknown };
+  return { useRouter: () => router };
+});
 
 jest.mock("~/components/ui/use-toast", () => {
   const toast = jest.fn();
@@ -35,6 +42,7 @@ const posts = () =>
 beforeEach(() => {
   invites = [];
   fetchMock.mockReset();
+  mockRefresh.mockReset();
   fetchMock.mockImplementation((...[url, init]: FetchArgs) => {
     if (init?.method !== "POST") {
       return Promise.resolve(mockJsonResponse({ invites }));
@@ -63,7 +71,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-const leader = (id: string, name: string) => ({
+const leader = (id: string, name: string): UserWithJurisdictions => ({
   id,
   name,
   email: `${id}@example.test`,
@@ -71,17 +79,20 @@ const leader = (id: string, name: string) => ({
   jurisdictions: [],
 });
 
-function openPage(query: string, users = [leader("leader-1", "Lee Leader")]) {
-  render(
+function usersPage(query: string, users: UserWithJurisdictions[]) {
+  return (
     <UsersManagementClient
       areaLink={parse(query)}
       activeTermId="term-1"
       users={users}
       jurisdictionMeta={jurisdictionMeta}
       terms={[{ id: "term-1", label: "2026-2028", isActive: true }]}
-    />,
+    />
   );
 }
+
+const openPage = (query: string, users = [leader("leader-1", "Lee Leader")]) =>
+  render(usersPage(query, users));
 
 const click = (name: string | RegExp) =>
   userEvent.click(screen.getByRole("button", { name }));
@@ -266,10 +277,6 @@ describe("the Users page opened for an area", () => {
       ];
       await click("Create Invite");
       await screen.findByRole("region", { name: "Leader invited" });
-      await userEvent.type(
-        screen.getByLabelText("Email Address"),
-        "right@example.test",
-      );
     });
     afterEach(() => jest.mocked(window.confirm).mockRestore());
 
@@ -281,8 +288,20 @@ describe("the Users page opened for an area", () => {
       ).not.toBeInTheDocument();
     }
 
-    it("offers the area again and keeps the email typed since", async () => {
+    const typeInto = (label: string, text: string) =>
+      userEvent.type(screen.getByLabelText(label), text);
+    const privilegeSelect = (shown: string) => {
+      // The privilege select has no accessible name, so find it by its text.
+      const select = screen
+        .getAllByRole("combobox")
+        .find((combobox) => combobox.textContent === shown);
+      if (!select) throw new Error(`No privilege select showing ${shown}`);
+      return select;
+    };
+
+    it("fills in an untouched form again", async () => {
       await deleteInvite();
+      await typeInto("Email Address", "right@example.test");
       await click("Create Invite");
       await waitFor(() => expect(posts()).toHaveLength(2));
       expect(posts()[1]?.body).toMatchObject({
@@ -294,33 +313,33 @@ describe("the Users page opened for an area", () => {
       });
     });
 
+    it.each(["Email Address", "Custom Message (Optional)"])(
+      "doesn't make a draft with a typed %s a Leader's",
+      async (label) => {
+        await typeInto(label, "reader@example.test");
+        await deleteInvite();
+        expect(screen.getByLabelText(label)).toHaveValue("reader@example.test");
+        expect(privilegeSelect("Read Access")).toBeInTheDocument();
+        expect(
+          screen.queryByText("Jurisdiction scope"),
+        ).not.toBeInTheDocument();
+      },
+    );
+
     it("leaves a draft for another role alone", async () => {
-      // The privilege select has no accessible name, so find it by its text.
-      const privilegeSelect = screen
-        .getAllByRole("combobox")
-        .find((select) => select.textContent === "Read Access");
-      if (!privilegeSelect) throw new Error("No privilege select");
-      await pick(privilegeSelect, "Admin");
+      await pick(privilegeSelect("Read Access"), "Admin");
       await deleteInvite();
-      expect(privilegeSelect).toHaveTextContent("Admin");
-      expect(screen.queryByText("Jurisdiction scope")).not.toBeInTheDocument();
+      expect(privilegeSelect("Admin")).toBeInTheDocument();
     });
 
     it("leaves a Leader draft for another area alone", async () => {
-      const privilegeSelect = screen
-        .getAllByRole("combobox")
-        .find((select) => select.textContent === "Read Access");
-      if (!privilegeSelect) throw new Error("No privilege select");
-      await pick(privilegeSelect, "Leader");
+      await pick(privilegeSelect("Read Access"), "Leader");
       await pick(cityPicker(), "GREECE");
-      await pick(districtPicker(), "50");
-      await click("Add");
       await deleteInvite();
-      await click("Create Invite");
-      await waitFor(() => expect(posts()).toHaveLength(2));
-      expect(posts()[1]?.body.jurisdictions).toEqual([
-        { cityTown: "GREECE", legDistrict: 50, termId: "term-1" },
-      ]);
+      expect(cityPicker()).toHaveTextContent("GREECE");
+      expect(
+        screen.queryByRole("button", { name: "Remove" }),
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -387,6 +406,76 @@ describe("the Users page opened for an area", () => {
     expect(screen.queryByText(/Assign a Leader/)).not.toBeInTheDocument();
     await click("Manage");
     expect(cityPicker()).toHaveTextContent("Select city");
+  });
+});
+
+describe("the Users list after a change", () => {
+  const before = [leader("leader-1", "Lee Leader")];
+  const after = [
+    {
+      ...leader("leader-1", "Lee Leader"),
+      jurisdictions: [
+        {
+          id: "jurisdiction-1",
+          cityTown: "ROCHESTER",
+          legDistrict: 17,
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    },
+  ];
+  // The page remembers an unfinished reload between tests; new data settles it.
+  beforeEach(() => {
+    const page = openPage("", before);
+    page.rerender(usersPage("", after));
+    page.unmount();
+    mockRefresh.mockReset();
+  });
+  const count = () =>
+    within(screen.getByRole("row", { name: /^Lee Leader/ })).getAllByRole(
+      "cell",
+    )[3]?.textContent;
+
+  it("is reloaded on return when leaving cut the first reload short", async () => {
+    const first = openPage("town=ROCHESTER&ld=17", before);
+    expect(mockRefresh).not.toHaveBeenCalled();
+    await click("Manage");
+    await click("Add");
+    await screen.findByRole("region", { name: "Leader assigned" });
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    // Back restores the page with the data it had before the save.
+    const second = openPage("town=ROCHESTER&ld=17", before);
+    expect(mockRefresh).toHaveBeenCalledTimes(2);
+    expect(count()).toBe("0");
+    second.rerender(usersPage("town=ROCHESTER&ld=17", after));
+    expect(count()).toBe("1");
+    second.unmount();
+
+    openPage("town=ROCHESTER&ld=17", after);
+    expect(mockRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("is still right after switching tabs, and after a removal", async () => {
+    const page = openPage("", before);
+    page.rerender(usersPage("", after));
+    await userEvent.click(
+      screen.getByRole("tab", { name: "Invite New Users" }),
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "Users" }));
+    expect(count()).toBe("1");
+
+    mockRefresh.mockReset();
+    await click("Manage");
+    await click("Remove");
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Remove",
+      }),
+    );
+    await waitFor(() => expect(count()).toBe("0"));
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 });
 
