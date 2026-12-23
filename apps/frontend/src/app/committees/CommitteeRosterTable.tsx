@@ -192,7 +192,9 @@ function SeatRow({
   // (leader-petition-visibility group C is unresolved).
   const petition = seatPetitionDisplay(row);
   const exitBadge = (
-    <StatusBadge tone="warning">Exit reported – pending</StatusBadge>
+    <StatusBadge tone="warning" className={tabLink && "underline"}>
+      Exit reported – pending
+    </StatusBadge>
   );
   const vacancyLabel =
     petition.vacancyLabel !== null ? (
@@ -228,7 +230,7 @@ function SeatRow({
             {tabLink ? (
               <Link
                 {...tabLink("pending")}
-                className="rounded-full text-warning-fg underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+                className="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
               >
                 {exitBadge}
                 <span className="sr-only"> for {name}</span>
