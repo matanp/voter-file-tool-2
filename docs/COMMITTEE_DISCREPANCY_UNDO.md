@@ -210,7 +210,7 @@ Key facts that shape the design:
 
 ## API conventions (resolve + undo)
 
-Applies to §2 and §3. Follow project rules (`.cursorrules`, `AGENTS.md`).
+Applies to §2 and §3. Follow project rules (`CLAUDE.md`, `AGENTS.md`).
 
 **Request validation.** Add Zod schemas in
 `packages/shared-validators/src/schemas/`. Read the body with
