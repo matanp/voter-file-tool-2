@@ -10,10 +10,10 @@ import { AreaCoverageText } from "./AreaCoverageText";
 import {
   coverageSummary,
   groupByDistrict,
-  ltedCode,
   type EmptyArea,
   type EmptyAreas,
 } from "./emptyAreasModel";
+import { ltedCode } from "./mapModel";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 import type { ExpandedEds } from "./useExpandedEds";
 

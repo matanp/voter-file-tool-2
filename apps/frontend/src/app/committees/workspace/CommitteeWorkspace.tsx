@@ -79,9 +79,9 @@ import { CommitteeMap, type MapZoom } from "./map/CommitteeMap";
 import {
   emptyAreaWith,
   findEmptyAreas,
-  ltedCode,
   type EmptyArea,
 } from "./map/emptyAreasModel";
+import { ltedCode } from "./map/mapModel";
 import { MapSummary } from "./map/MapSummary";
 import { OpenCommitteeBar } from "./map/OpenCommitteeBar";
 import { TOWN_TABLE_HEADING_ID } from "./map/TownTable";
@@ -245,6 +245,8 @@ export function CommitteeWorkspace({
     ? scopedUrlFilters(url, scope)
     : { town: url.town, ld: url.ld };
   const townTableView = useTownTableView({ town, ld });
+  // The map unmounts on the List and during a member search, so this lives here.
+  const [markCoverage, setMarkCoverage] = useState(false);
   const ldOptions = useMemo(
     () => (scope ? legDistrictsForTown(scope, town) : []),
     [scope, town],
@@ -357,12 +359,13 @@ export function CommitteeWorkspace({
   // failed is showing the last complete grid.
   const hasEveryCommittee =
     gridComplete || grid.summary?.edCount === grid.rollups.length;
+  const borders = boundaries.status === "ready" ? boundaries.file : null;
   const emptyAreas = useMemo(
     () =>
-      hasEveryCommittee && boundaries.status === "ready"
-        ? findEmptyAreas(grid.rollups, boundaries.file)
+      hasEveryCommittee && borders !== null
+        ? findEmptyAreas(grid.rollups, borders)
         : null,
-    [hasEveryCommittee, boundaries, grid.rollups],
+    [hasEveryCommittee, borders, grid.rollups],
   );
   const chosenArea =
     emptyAreas !== null && url.emptyArea !== null
@@ -831,7 +834,8 @@ export function CommitteeWorkspace({
               ? {
                   replaceRows: isDesktop ? (
                     <CommitteeMap
-                      boundaryFile={mapFile}
+                      boundaries={boundaries}
+                      onRetryBoundaries={retryBoundaries}
                       rollups={grid.rollups}
                       matching={matching}
                       coverage={coverage}
@@ -840,6 +844,8 @@ export function CommitteeWorkspace({
                       selectedCommitteeId={selectedCommitteeId}
                       onSelectCommittee={selectCommittee}
                       onZoom={zoomTo}
+                      markCoverage={markCoverage}
+                      onMarkCoverageChange={setMarkCoverage}
                     />
                   ) : (
                     mapSummary

@@ -1,6 +1,7 @@
 import type { BoundaryFile } from "~/lib/boundaries/boundaryFile";
 import type { CoverageArea } from "~/lib/committees/leaderCoverage";
 import type { EdRollup } from "~/lib/validations/committee";
+import { ltedCode } from "./mapModel";
 import { coverageFor } from "./townTableModel";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 
@@ -22,14 +23,6 @@ export type EmptyAreas = {
   /** Empty committees the boundary file has no shape for under their town, so their neighbors aren't known. */
   unplaced: EdRollup[];
 };
-
-/** `legDistrict * 1000 + electionDistrict`, as in the boundary file. */
-export function ltedCode({
-  legDistrict,
-  electionDistrict,
-}: Pick<EdRollup, "legDistrict" | "electionDistrict">): number {
-  return legDistrict * 1000 + electionDistrict;
-}
 
 function countTowns(committees: EdRollup[]): EmptyArea["towns"] {
   const counts = new Map<string, number>();
