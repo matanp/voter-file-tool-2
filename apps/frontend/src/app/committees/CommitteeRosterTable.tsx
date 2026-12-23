@@ -118,7 +118,13 @@ export function CommitteeSeatTable({
   return (
     // `Table` wraps itself in an `overflow-auto` box, so wide content scrolls
     // inside the tab and the page never overflows at 375px.
-    <Table aria-label={label} density="comfortable">
+    // Beside the map the pane is narrow, and the pinned Actions column would
+    // cover a long email, so cells are tighter there and emails wrap.
+    <Table
+      aria-label={label}
+      density="comfortable"
+      className="md:group-data-[list-size=wide]/detail:[--table-cell-px:0.5rem] md:group-data-[list-size=wide]/detail:[--table-head-px:0.5rem]"
+    >
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead>Seat</TableHead>
@@ -221,7 +227,9 @@ function SeatRow({
         <TableCell className="text-sm text-muted-foreground">
           {row.contact ? (
             <div className="flex flex-col">
-              <span>{row.contact.email ?? "—"}</span>
+              <span className="md:group-data-[list-size=wide]/detail:[overflow-wrap:anywhere]">
+                {row.contact.email ?? "—"}
+              </span>
               <span>{row.contact.phone ?? "—"}</span>
             </div>
           ) : (

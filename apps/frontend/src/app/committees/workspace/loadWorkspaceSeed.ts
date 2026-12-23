@@ -14,7 +14,12 @@ import { loadCommitteeDetail } from "~/app/api/lib/committeeDetail";
 import { loadCommitteeGrid } from "~/app/api/lib/committeeGrid";
 import { hasPrivilegeFor } from "~/lib/utils";
 import type { CommitteeDetailResponse } from "~/lib/validations/committee";
-import { EMPTY_GRID_FILTERS, filterRollups, scopedUrlFilters } from "./gridModel";
+import {
+  committeeToOpen,
+  EMPTY_GRID_FILTERS,
+  filterRollups,
+  scopedUrlFilters,
+} from "./gridModel";
 import type { CommitteeWorkspaceSeed } from "./workspaceSeed";
 import type { WorkspaceUrlState } from "./workspaceUrlState";
 
@@ -26,11 +31,14 @@ function report(error: unknown, part: "grid" | "detail") {
 export async function loadWorkspaceSeed({
   user,
   termId,
+  hasMap,
   url,
 }: {
   /** The session's user: actual privilege, never the acting one. */
   user: { id?: string; privilegeLevel?: PrivilegeLevel | null } | undefined;
   termId: string;
+  /** Whether the term has a boundary file, without which there is no map view. */
+  hasMap: boolean;
   url: WorkspaceUrlState;
 }): Promise<CommitteeWorkspaceSeed | null> {
   const userId = user?.id;
@@ -64,14 +72,22 @@ export async function loadWorkspaceSeed({
   }
   const { rollups, summary, filters } = grid;
 
-  // The workspace's own first selection on desktop: the URL's committee when
-  // the filters show it, else the first visible row.
+  // The workspace's own first selection on desktop. A Developer acting as a
+  // Leader gets the List instead of the map, and its first detail from the API.
   const visible = filterRollups(rollups, {
     ...EMPTY_GRID_FILTERS,
     ...scopedUrlFilters(url, filters),
   });
-  const selected =
-    visible.find((r) => r.committeeListId === url.committeeId) ?? visible[0];
+  const { chosen, byDefault } = committeeToOpen({
+    committeeId: url.committeeId,
+    onMap:
+      hasMap &&
+      url.view === "map" &&
+      hasPrivilegeFor(privilegeLevel, PrivilegeLevel.Admin),
+    rollups,
+    visible,
+  });
+  const selected = chosen ?? byDefault;
 
   return {
     grid: { rollups, summary, filters },

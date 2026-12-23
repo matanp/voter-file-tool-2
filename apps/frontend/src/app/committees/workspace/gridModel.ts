@@ -98,6 +98,33 @@ export function legDistrictsForTown(
   return Array.from(lds).sort((a, b) => a - b);
 }
 
+/**
+ * Which committee is open. `chosen` is the URL's committee, if this view can show it: the List
+ * shows only `visible` rows, while the map hides nothing. `byDefault` is what desktop opens when
+ * nothing is chosen. The server's first view and the workspace must both use this, or the page
+ * arrives with the wrong committee's detail.
+ */
+export function committeeToOpen({
+  committeeId,
+  onMap,
+  rollups,
+  visible,
+}: {
+  committeeId: number | null;
+  onMap: boolean;
+  rollups: EdRollup[];
+  visible: EdRollup[];
+}): { chosen: EdRollup | null; byDefault: EdRollup | null } {
+  const candidates = onMap ? rollups : visible;
+  return {
+    chosen:
+      committeeId === null
+        ? null
+        : (candidates.find((r) => r.committeeListId === committeeId) ?? null),
+    byDefault: onMap ? null : (visible[0] ?? null),
+  };
+}
+
 /** The URL's town and LD, each ignored (null) when outside the caller's scope. */
 export function scopedUrlFilters(
   url: { town: string | null; ld: number | null },
@@ -144,14 +171,13 @@ export function reportScopeOnScreen({
 /**
  * Corrections that bring URL state back inside what the caller can see, once
  * the whole grid has loaded: a town or LD outside the caller's scope is
- * dropped, and a committee that is not among the visible rows is cleared (the
- * desktop fallback then selects the first visible committee). Returns null
- * when nothing needs to change.
+ * dropped, and a committee that is not among the `selectable` rows (on the
+ * List, the visible ones) is cleared. Returns null when nothing needs to change.
  */
 export function reconcileUrlState(
   url: { committeeId: number | null; town: string | null; ld: number | null },
   scope: RosterFilters,
-  visible: EdRollup[],
+  selectable: EdRollup[],
 ): { committee?: null; town?: null; ld?: null } | null {
   const patch: { committee?: null; town?: null; ld?: null } = {};
   const { town, ld } = scopedUrlFilters(url, scope);
@@ -159,7 +185,7 @@ export function reconcileUrlState(
   if (ld !== url.ld) patch.ld = null;
   if (
     url.committeeId !== null &&
-    !visible.some((r) => r.committeeListId === url.committeeId)
+    !selectable.some((r) => r.committeeListId === url.committeeId)
   ) {
     patch.committee = null;
   }
