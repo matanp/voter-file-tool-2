@@ -4,11 +4,15 @@
  * Tab shell for User Management: Users (jurisdiction scope) and Invite New Users.
  */
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { PrivilegeLevel } from "@prisma/client";
 import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { coversArea, type AreaLinkRequest } from "./areaLink";
+import { AreaLinkPanel, SavedPanel, type SavedGrant } from "./AreaLinkPanel";
 import { UsersClient } from "./UsersClient";
 import { InviteManagement } from "./InviteManagement";
 import type {
@@ -18,20 +22,82 @@ import type {
 } from "./page";
 
 interface UsersManagementClientProps {
+  areaLink: AreaLinkRequest | null;
   activeTermId: string | null;
   users: UserWithJurisdictions[];
   jurisdictionMeta: JurisdictionMeta | null;
   terms: TermOption[];
 }
 
+/**
+ * True from a change to anyone's jurisdictions until the page's data catches up. It outlives the
+ * page because leaving cancels a refresh in progress, and the Back button then restores the old data.
+ */
+let usersAreStale = false;
+
+type UsersTab = "users" | "invite-new-users";
+
 export function UsersManagementClient({
+  areaLink,
   activeTermId,
   users,
   jurisdictionMeta,
   terms,
 }: UsersManagementClientProps) {
+  const [tab, setTab] = useState<UsersTab>(
+    areaLink?.showOpenInvites ? "invite-new-users" : "users",
+  );
+  const router = useRouter();
+  const shownUsers = useRef(users);
+  useEffect(() => {
+    if (shownUsers.current !== users) {
+      shownUsers.current = users;
+      usersAreStale = false;
+    } else if (usersAreStale) {
+      router.refresh();
+    }
+  }, [users, router]);
+  const refreshUsers = () => {
+    usersAreStale = true;
+    router.refresh();
+  };
+
+  const [grants, setGrants] = useState<SavedGrant[]>([]);
+  // Kept from the first render: a refresh sends an equal but new object, which the forms
+  // would take for an area freed by an undo.
+  const [area] = useState(areaLink?.area ?? null);
+  const lastGrant = grants.at(-1);
+  // Once the link's area is given to someone, the forms stop offering it.
+  const areaGiven =
+    area !== null && grants.some((g) => coversArea(g.jurisdictions, area));
+  const prefillArea = areaGiven ? null : area;
+  const addGrant = (grant: SavedGrant) => setGrants((prev) => [...prev, grant]);
+  const dropGrant = (id: string) =>
+    setGrants((prev) => prev.filter((grant) => grant.id !== id));
+
   return (
-    <Tabs defaultValue="users" className="w-full">
+    <Tabs
+      value={tab}
+      onValueChange={(value) => setTab(value as UsersTab)}
+      className="w-full"
+    >
+      {areaLink && (
+        <div className="mb-6 space-y-4">
+          {lastGrant && (
+            <SavedPanel saved={lastGrant} linkedTown={area?.cityTown} />
+          )}
+          {!areaGiven && (
+            <AreaLinkPanel
+              request={areaLink}
+              hasLeaders={users.some(
+                (user) => user.privilegeLevel === PrivilegeLevel.Leader,
+              )}
+              onChooseExisting={() => setTab("users")}
+              onChooseInvite={() => setTab("invite-new-users")}
+            />
+          )}
+        </div>
+      )}
       <TabsList className="grid w-full grid-cols-2">
         <TabsTrigger value="users">Users</TabsTrigger>
         <TabsTrigger value="invite-new-users">Invite New Users</TabsTrigger>
@@ -42,6 +108,10 @@ export function UsersManagementClient({
             users={users}
             activeTermId={activeTermId}
             jurisdictionMeta={jurisdictionMeta}
+            prefillArea={prefillArea}
+            onSaved={addGrant}
+            onRemoved={dropGrant}
+            onChanged={refreshUsers}
           />
         ) : (
           <Alert variant="warning">
@@ -65,6 +135,10 @@ export function UsersManagementClient({
           terms={terms}
           jurisdictionMeta={jurisdictionMeta}
           activeTermId={activeTermId}
+          prefillArea={prefillArea}
+          openInvitesFor={areaLink?.showOpenInvites ? area : null}
+          onSaved={addGrant}
+          onRemoved={dropGrant}
         />
       </TabsContent>
     </Tabs>

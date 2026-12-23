@@ -1,0 +1,93 @@
+/**
+ * Links that open the Users page for one area:
+ *
+ *   /admin/users?town=ROCHESTER&ld=17                 assign or invite a Leader there
+ *   /admin/users?town=ROCHESTER&ld=17&invites=open    the open Leader invites for it
+ */
+
+import { parseDistrictChoice } from "./districtChoice";
+import type { JurisdictionMeta } from "./page";
+
+export type AreaLink = {
+  cityTown: string;
+  /** `null` when the link gave no usable district: never the whole town. */
+  legDistrict: number | null;
+};
+
+export type AreaLinkRequest = {
+  /** `null` when the link's town was missing or unknown. */
+  area: AreaLink | null;
+  /** What was wrong with the link, for the Admin to read. */
+  problem: string | null;
+  showOpenInvites: boolean;
+};
+
+type ReadableParams = Pick<URLSearchParams, "get">;
+
+/** `null` when the URL names no area, which is the ordinary Users page. */
+export function parseAreaLink(
+  params: ReadableParams,
+  { cityTowns, legDistrictsByCity }: JurisdictionMeta,
+): AreaLinkRequest | null {
+  const town = params.get("town")?.trim() ?? "";
+  const ld = params.get("ld")?.trim() ?? "";
+  if (town === "" && ld === "") return null;
+
+  const showOpenInvites = params.get("invites") === "open";
+  if (!cityTowns.includes(town)) {
+    return {
+      area: null,
+      problem:
+        town === ""
+          ? "The link doesn't name a city or town, so nothing is filled in."
+          : `“${town}” has no committees in the active term, so nothing is filled in.`,
+      showOpenInvites,
+    };
+  }
+
+  // `null` is "All districts", which only a person may pick.
+  const legDistrict = parseDistrictChoice(ld) ?? null;
+  if (
+    legDistrict === null ||
+    !legDistrictsByCity[town]?.includes(legDistrict)
+  ) {
+    return {
+      area: { cityTown: town, legDistrict: null },
+      problem:
+        ld === ""
+          ? "The link doesn't name a legislative district. Pick one in the form."
+          : `“${ld}” isn't a legislative district in ${town}. Pick one in the form.`,
+      showOpenInvites,
+    };
+  }
+
+  return {
+    area: { cityTown: town, legDistrict },
+    problem: null,
+    showOpenInvites,
+  };
+}
+
+/** Whether any of these gives a Leader the link's area; with no district in the link, any part of the town counts. */
+export function coversArea(
+  jurisdictions: Array<{ cityTown: string; legDistrict: number | null }>,
+  area: AreaLink,
+): boolean {
+  return jurisdictions.some(
+    (j) =>
+      j.cityTown === area.cityTown &&
+      (area.legDistrict === null ||
+        j.legDistrict === null ||
+        j.legDistrict === area.legDistrict),
+  );
+}
+
+/** The district picker's value for a link's area; "" asks for a district. */
+export function areaDistrictChoice(area: AreaLink | null): string {
+  return area?.legDistrict == null ? "" : String(area.legDistrict);
+}
+
+export function mapHref(cityTown: string): string {
+  const params = new URLSearchParams({ view: "map", town: cityTown });
+  return `/committees?${params.toString()}`;
+}
