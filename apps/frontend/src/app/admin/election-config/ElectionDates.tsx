@@ -27,6 +27,8 @@ import {
 import { DeleteWithConfirm } from "./DeleteWithConfirm";
 import { readableErrorMessage } from "~/lib/apiError";
 
+const ELECTION_YEARS_AHEAD = 10;
+
 interface ElectionDateProps {
   electionDates: ElectionDate[];
 }
@@ -273,7 +275,11 @@ export const ElectionDates = ({
         />
       ) : (
         <div className="space-y-2">
-          <DatePicker onChange={(date) => setNewDate(date)} />
+          <DatePicker
+            onChange={(date) => setNewDate(date)}
+            ariaLabel="Select election date"
+            latestYear={new Date().getFullYear() + ELECTION_YEARS_AHEAD}
+          />
           <Button
             onClick={handleAddDate}
             disabled={newDate === null || addDateMutation.loading}

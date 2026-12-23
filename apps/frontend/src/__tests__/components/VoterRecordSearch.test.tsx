@@ -436,7 +436,7 @@ describe("VoterRecordSearch criteria builder", () => {
       const { user } = renderSearch();
       const editor = await addFilter(user, "Date of Birth");
       await user.click(
-        within(editor).getByRole("button", { name: "Select date of birth" }),
+        within(editor).getByRole("button", { name: /^Select date of birth: / }),
       );
       await user.click(screen.getAllByRole("gridcell", { name: "15" })[0]!);
       await user.click(screen.getByRole("button", { name: "Done" }));
@@ -449,7 +449,7 @@ describe("VoterRecordSearch criteria builder", () => {
 
       expect(
         within(filterEditor()).getByRole("button", {
-          name: "Select date of birth",
+          name: /^Select date of birth: /,
         }),
       ).toHaveTextContent(/15/);
     });

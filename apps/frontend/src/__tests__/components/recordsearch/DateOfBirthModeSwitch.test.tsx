@@ -31,11 +31,11 @@ it("shows the chosen date of birth after editing another field and switching mod
 
   const dobEditor = await addFilter(user, "Date of Birth");
   await user.click(
-    within(dobEditor).getByRole("button", { name: "Select date of birth" }),
+    within(dobEditor).getByRole("button", { name: /^Select date of birth: / }),
   );
   await user.click(screen.getAllByRole("gridcell", { name: "15" })[0]!);
   const chosen = within(filterEditor()).getByRole("button", {
-    name: "Select date of birth",
+    name: /^Select date of birth: /,
   }).textContent;
   expect(chosen).toMatch(/15th/);
   await user.click(screen.getByRole("button", { name: "Done" }));
@@ -59,7 +59,7 @@ it("shows the chosen date of birth after editing another field and switching mod
   );
   expect(
     within(filterEditor()).getByRole("button", {
-      name: "Select date of birth",
+      name: /^Select date of birth: /,
     }),
   ).toHaveTextContent(chosen);
 });

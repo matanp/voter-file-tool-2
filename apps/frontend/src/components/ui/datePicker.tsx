@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { CalendarIcon } from "@radix-ui/react-icons";
-import { format } from "date-fns";
+import { format, getDaysInMonth, startOfMonth } from "date-fns";
+import type { CaptionProps } from "react-day-picker";
 
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
@@ -23,29 +24,106 @@ import {
 
 export interface DatePickerProps {
   initialValue?: Date;
+  /** Called with local midnight of the chosen day. */
   onChange: (date: Date) => void;
   ariaLabel?: string;
+  /** The last year offered. Defaults to the current year. */
+  latestYear?: number;
 }
 
-const NUM_YEARS = 125;
+const YEARS_BACK = 125;
+
+const MONTHS = Array.from({ length: 12 }, (_, i) =>
+  new Date(0, i).toLocaleString("default", { month: "long" }),
+);
+
+/** `date`'s day in another month, or that month's last day when it is shorter. */
+function moveToMonth(date: Date, year: number, month: number): Date {
+  const lastDay = getDaysInMonth(new Date(year, month));
+  return new Date(year, month, Math.min(date.getDate(), lastDay));
+}
+
+interface CaptionContextValue {
+  years: number[];
+  onMonthPicked: (year: number, month: number) => void;
+}
+
+const CaptionContext = React.createContext<CaptionContextValue>({
+  years: [],
+  onMonthPicked: () => undefined,
+});
+
+function MonthYearCaption({ id, displayMonth }: CaptionProps) {
+  const { years, onMonthPicked } = React.useContext(CaptionContext);
+  const year = displayMonth.getFullYear();
+  const month = displayMonth.getMonth();
+
+  return (
+    // Sticky, so it stays in reach when a short screen makes the calendar scroll.
+    // Above the days, which raise themselves to z-20 on focus.
+    <div className="sticky top-0 z-30 flex justify-center gap-2 bg-white py-2 dark:bg-slate-950">
+      <span id={id} className="sr-only">
+        {MONTHS[month]} {year}
+      </span>
+      <Select
+        value={month.toString()}
+        onValueChange={(value) => onMonthPicked(year, Number(value))}
+      >
+        <SelectTrigger aria-label="Month">
+          <SelectValue>{MONTHS[month]}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {MONTHS.map((name, index) => (
+            <SelectItem key={name} value={index.toString()}>
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select
+        value={year.toString()}
+        onValueChange={(value) => onMonthPicked(Number(value), month)}
+      >
+        <SelectTrigger aria-label="Year">
+          <SelectValue>{year}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {years.map((option) => (
+            <SelectItem key={option} value={option.toString()}>
+              {option}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+// An inline component would be a new type on every render, which remounts the
+// selects and drops the focus from the one in use.
+const CALENDAR_COMPONENTS = { Caption: MonthYearCaption };
 
 export const DatePicker: React.FC<DatePickerProps> = ({
   initialValue,
   onChange,
-  ariaLabel,
+  ariaLabel = "Select date",
+  latestYear,
 }) => {
   const [date, setDate] = React.useState<Date | undefined>(initialValue);
+  const [shownMonth, setShownMonth] = React.useState(
+    () => initialValue ?? new Date(),
+  );
   const [isOpen, setIsOpen] = React.useState(false);
   const previousInitialValueRef = React.useRef<Date | undefined>(initialValue);
 
-  const years = Array.from(
-    { length: NUM_YEARS },
-    (_, i) => new Date().getFullYear() - NUM_YEARS + i,
-  ).reverse();
+  const currentYear = new Date().getFullYear();
+  const firstYear = currentYear - YEARS_BACK;
+  const lastYear = latestYear ?? currentYear;
 
-  const months = Array.from({ length: 12 }, (_, i) =>
-    new Date(0, i).toLocaleString("default", { month: "long" }),
-  );
+  const choose = (newDate: Date) => {
+    setDate(newDate);
+    setShownMonth(newDate);
+  };
 
   // Sync internal state with initialValue prop changes
   React.useEffect(() => {
@@ -54,6 +132,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
 
     if (previousTime !== newTime) {
       setDate(initialValue);
+      if (initialValue) setShownMonth(initialValue);
       previousInitialValueRef.current = initialValue;
     }
   }, [initialValue]);
@@ -68,8 +147,26 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     }
   }, [date]);
 
+  const caption: CaptionContextValue = {
+    years: Array.from(
+      { length: lastYear - firstYear + 1 },
+      (_, i) => lastYear - i,
+    ),
+    onMonthPicked: (year, month) =>
+      choose(moveToMonth(date ?? startOfMonth(shownMonth), year, month)),
+  };
+
+  const buttonText = date ? format(date, "PPP") : "Pick a date";
+
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover
+      open={isOpen}
+      onOpenChange={(open) => {
+        // Arrow keys may have left the calendar on another month.
+        if (open && date) setShownMonth(date);
+        setIsOpen(open);
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant={"outline"}
@@ -77,91 +174,38 @@ export const DatePicker: React.FC<DatePickerProps> = ({
             `${SEARCH_DROPDOWN_WIDTH} justify-start text-left font-normal`,
             !date && "text-muted-foreground",
           )}
-          aria-label={ariaLabel ?? "Select date"}
+          aria-label={`${ariaLabel}: ${buttonText}`}
           aria-expanded={isOpen}
           aria-haspopup="dialog"
         >
           <CalendarIcon className="mr-2 h-4 w-4" aria-hidden="true" />
-          {date ? format(date, "PPP") : <span>Pick a date</span>}
+          {buttonText}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          mode="single"
-          selected={date}
-          month={date}
-          onSelect={(newDay) => {
-            setDate((currentDate) => {
-              const newDate = currentDate ? new Date(currentDate) : new Date();
-              newDate.setDate(newDay ? newDay.getDate() : newDate.getDate());
-              return newDate;
-            });
-            setIsOpen(false);
-          }}
-          initialFocus
-          components={{
-            Caption: ({ displayMonth }) => {
-              const currentYear = date
-                ? date.getFullYear().toString()
-                : displayMonth.getFullYear().toString();
-
-              const currentMonth = date
-                ? date.getMonth()
-                : displayMonth.getMonth();
-
-              return (
-                <div className="flex justify-center gap-2 py-2">
-                  <Select
-                    value={months[currentMonth]}
-                    onValueChange={(newMonth) => {
-                      setDate((currentDate) => {
-                        const newDate = currentDate
-                          ? new Date(currentDate)
-                          : new Date(displayMonth);
-                        newDate.setMonth(months.indexOf(newMonth));
-                        return newDate;
-                      });
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue>{months[currentMonth]}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {months.map((month, index) => (
-                        <SelectItem key={index} value={month}>
-                          {month}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={currentYear}
-                    onValueChange={(newYear) => {
-                      setDate((currentDate) => {
-                        const newDate = currentDate
-                          ? new Date(currentDate)
-                          : new Date(displayMonth);
-                        newDate.setFullYear(parseInt(newYear));
-                        return newDate;
-                      });
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue>{currentYear}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {years.map((year) => (
-                        <SelectItem key={year} value={year.toString()}>
-                          {year}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              );
-            },
-          }}
-        />
+      <PopoverContent
+        className="max-h-[var(--radix-popover-content-available-height)] w-auto overflow-y-auto p-0"
+        align="start"
+        collisionPadding={8}
+        aria-label={ariaLabel}
+      >
+        <CaptionContext.Provider value={caption}>
+          <Calendar
+            mode="single"
+            selected={date}
+            month={shownMonth}
+            onMonthChange={setShownMonth}
+            fromDate={new Date(firstYear, 0, 1)}
+            toDate={new Date(lastYear, 11, 31)}
+            // The first argument is undefined when the selected day is clicked again.
+            onSelect={(_, clickedDay) => {
+              choose(clickedDay);
+              setIsOpen(false);
+            }}
+            showOutsideDays={false}
+            initialFocus
+            components={CALENDAR_COMPONENTS}
+          />
+        </CaptionContext.Provider>
       </PopoverContent>
     </Popover>
   );
