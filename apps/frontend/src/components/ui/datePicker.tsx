@@ -154,7 +154,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     if (!isOpen) return;
     const frame = requestAnimationFrame(() =>
       contentRef.current
-        ?.querySelector('[role="gridcell"][aria-selected="true"]')
+        ?.querySelector('[role="gridcell"][tabindex="0"]')
         ?.scrollIntoView({ block: "nearest" }),
     );
     return () => cancelAnimationFrame(frame);

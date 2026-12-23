@@ -86,16 +86,19 @@ describe("DatePicker", () => {
     expect(lastChosen(onChange)).toEqual(new Date(2025, 5, 1));
   });
 
-  it("scrolls the chosen day into view when it opens", async () => {
+  it.each([
+    ["the chosen day", new Date(2007, 11, 31), "31"],
+    ["today when no day is chosen", undefined, String(new Date().getDate())],
+  ])("scrolls %s into view when it opens", async (_, initialValue, day) => {
     const scrolled: (string | null)[] = [];
     const spy = jest
       .spyOn(Element.prototype, "scrollIntoView")
       .mockImplementation(function (this: Element) {
         scrolled.push(this.textContent);
       });
-    const { user } = setup({ initialValue: new Date(2007, 11, 31) });
+    const { user } = setup({ initialValue });
     await open(user);
-    await waitFor(() => expect(scrolled).toContain("31"));
+    await waitFor(() => expect(scrolled).toContain(day));
     spy.mockRestore();
   });
 
