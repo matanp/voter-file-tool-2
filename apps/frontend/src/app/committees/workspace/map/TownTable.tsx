@@ -94,7 +94,8 @@ export function TownTable({
         By town
       </h2>
       <p className="mb-2 text-slate-600">
-        Counts every committee, whatever the filters.{" "}
+        This table and the empty areas below it count every committee, whatever
+        the filters.{" "}
         {pickOpens === "zoom"
           ? "Pick a town to zoom to it."
           : "Pick a town to see its committees in the List."}
