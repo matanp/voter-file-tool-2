@@ -7,26 +7,25 @@ export type BoundaryFileState =
   | { status: "error" }
   | { status: "ready"; file: BoundaryFile };
 
-/**
- * Keyed by file name; a published file never changes. The map unmounts on the List and during a
- * member search, and would otherwise load again each time it comes back.
- */
+/** Keyed by file name; a published file never changes, so leaving the page and returning reuses it. */
 const loaded = new Map<string, BoundaryFile>();
 
 /** After this a stalled request counts as failed, so the user can retry. */
 export const BOUNDARY_FILE_TIMEOUT_MS = 20_000;
 
-export function useBoundaryFile(fileName: string): {
+/** Loads nothing, and stays `loading`, while `fileName` is null. */
+export function useBoundaryFile(fileName: string | null): {
   boundaries: BoundaryFileState;
   retry: () => void;
 } {
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [, setLoadedName] = useState<string | null>(null);
-  const file = loaded.get(fileName);
+  const file = fileName === null ? undefined : loaded.get(fileName);
 
   useEffect(() => {
-    if (loaded.has(fileName)) return;
+    setFailed(null);
+    if (fileName === null || loaded.has(fileName)) return;
     let stale = false;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
@@ -49,14 +48,11 @@ export function useBoundaryFile(fileName: string): {
     };
   }, [fileName, attempt]);
 
-  const retry = useCallback(() => {
-    setFailed(null);
-    setAttempt((n) => n + 1);
-  }, []);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return {
     boundaries: file
       ? { status: "ready", file }
-      : { status: failed === fileName ? "error" : "loading" },
+      : { status: failed !== null && failed === fileName ? "error" : "loading" },
     retry,
   };
 }

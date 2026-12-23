@@ -19,15 +19,15 @@ import {
   zoomedOut,
   zoomName,
 } from "./mapModel";
-import { useBoundaryFile } from "./useBoundaryFile";
+import type { BoundaryFileState } from "./useBoundaryFile";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 
 /** The part of the county the map shows; both null for all of it. */
 export type MapZoom = { town: string | null; ld: number | null };
 
 export type CommitteeMapProps = {
-  /** `CommitteeTerm.boundaryFile`, for `loadBoundaryFile`. */
-  boundaryFile: string;
+  boundaries: BoundaryFileState;
+  onRetryBoundaries: () => void;
   /** Every committee in the user's scope, whatever the filters. */
   rollups: EdRollup[];
   /** `committeeListId`s that match the filters. Town and LD set the zoom, so they don't count. */
@@ -50,7 +50,8 @@ const CITY = "ROCHESTER";
 const WHOLE_COUNTY: MapZoom = { town: null, ld: null };
 
 export function CommitteeMap({
-  boundaryFile,
+  boundaries,
+  onRetryBoundaries,
   rollups,
   matching,
   coverage,
@@ -63,7 +64,6 @@ export function CommitteeMap({
   onMarkCoverageChange,
 }: CommitteeMapProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const { boundaries, retry } = useBoundaryFile(boundaryFile);
   const file = boundaries.status === "ready" ? boundaries.file : null;
 
   const { shapes, missing } = useMemo(
@@ -198,7 +198,7 @@ export function CommitteeMap({
             variant="outline"
             onClick={() => {
               keepFocus();
-              retry();
+              onRetryBoundaries();
             }}
           >
             Retry

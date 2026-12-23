@@ -22,6 +22,13 @@ function renderSummary(committees: MapSummaryProps["committees"]) {
       }}
       onPick={() => undefined}
       pickOpens="zoom"
+      emptyAreas={{
+        areas: { status: "loading" },
+        onRetry: () => undefined,
+        chosen: null,
+        expanded: { isExpanded: () => false, setExpanded: () => undefined },
+        onSelectCommittee: () => undefined,
+      }}
     />,
   );
 }
@@ -33,6 +40,9 @@ describe("MapSummary", () => {
   ] as const)("shows no totals when the committees are %s", (committees, text) => {
     renderSummary(committees);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Connected empty areas" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 

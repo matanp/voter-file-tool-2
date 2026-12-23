@@ -7,7 +7,10 @@ import {
   CommitteeMap,
   type CommitteeMapProps,
 } from "~/app/committees/workspace/map/CommitteeMap";
-import { BOUNDARY_FILE_TIMEOUT_MS } from "~/app/committees/workspace/map/useBoundaryFile";
+import {
+  BOUNDARY_FILE_TIMEOUT_MS,
+  useBoundaryFile,
+} from "~/app/committees/workspace/map/useBoundaryFile";
 import type { LeaderCoverage } from "~/app/committees/workspace/map/useLeaderCoverage";
 import type { AreaCoverage } from "~/lib/committees/leaderCoverage";
 import { summarizeEdRollups } from "~/lib/summarizeEdRollups";
@@ -72,9 +75,11 @@ const ids = (rollups: EdRollup[]) => new Set(rollups.map((r) => r.committeeListI
 
 function TestMap(props: Partial<CommitteeMapProps>) {
   const [markCoverage, setMarkCoverage] = React.useState(false);
+  const { boundaries, retry } = useBoundaryFile(boundaryFile);
   return (
     <CommitteeMap
-      boundaryFile={boundaryFile}
+      boundaries={boundaries}
+      onRetryBoundaries={retry}
       rollups={ALL}
       matching={ids(props.rollups ?? ALL)}
       coverage={COVERAGE}

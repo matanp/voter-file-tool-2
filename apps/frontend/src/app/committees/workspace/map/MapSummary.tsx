@@ -2,23 +2,25 @@
 import React from "react";
 
 import { ListRowsSkeleton, LoadingRegion } from "~/components/ui/page-skeleton";
+import { EmptyAreaList, type EmptyAreaListProps } from "./EmptyAreaList";
 import { TownTable, type TownTableProps } from "./TownTable";
 
 export type MapSummaryProps = TownTableProps & {
   /** `partial` while pages are still loading, `failed` when some never arrived. */
   committees: "complete" | "partial" | "failed";
+  emptyAreas: Omit<EmptyAreaListProps, "coverage">;
 };
 
 /**
- * What the map view says in words: beside the map from `md` up, and on its own below. Text about
- * every committee, such as the connected empty areas, goes under the table.
+ * What the map view says in words: beside the map from `md` up, and on its own below. Every
+ * part counts all committees, whatever the filters.
  */
-export function MapSummary({ committees, ...table }: MapSummaryProps) {
+export function MapSummary({ committees, emptyAreas, ...table }: MapSummaryProps) {
   // Totals of a partial grid would look final, so they wait for all of it.
   if (committees === "failed") {
     return (
       <p className="p-4 text-sm text-slate-600">
-        The counts by town need every committee, and some didn&apos;t load.
+        The counts by town and the connected empty areas need every committee, and some didn&apos;t load.
       </p>
     );
   }
@@ -29,5 +31,10 @@ export function MapSummary({ committees, ...table }: MapSummaryProps) {
       </LoadingRegion>
     );
   }
-  return <TownTable {...table} />;
+  return (
+    <>
+      <TownTable {...table} />
+      <EmptyAreaList {...emptyAreas} coverage={table.coverage} />
+    </>
+  );
 }
