@@ -8,6 +8,7 @@ import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
 import prisma from "~/lib/prisma";
+import { parseAreaLink } from "./areaLink";
 import { UsersManagementClient } from "./UsersManagementClient";
 
 export const dynamic = "force-dynamic";
@@ -36,16 +37,22 @@ export type TermOption = {
   isActive: boolean;
 };
 
-export default async function AdminUsersPage() {
+type SearchParams = Record<string, string | string[] | undefined>;
+
+export default async function AdminUsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
   const access = await getAdminPageAccess();
   if (!access.ok) {
     return <AdminPageAccessDenied />;
   }
 
-  return <AdminUsersContent />;
+  return <AdminUsersContent params={await searchParams} />;
 }
 
-async function AdminUsersContent() {
+async function AdminUsersContent({ params }: { params: SearchParams }) {
   let activeTermId: string | null = null;
   try {
     activeTermId = await getActiveTermId();
@@ -131,6 +138,13 @@ async function AdminUsersContent() {
     };
   }
 
+  const areaLink =
+    jurisdictionMeta &&
+    parseAreaLink(
+      { get: (name) => [params[name]].flat()[0] ?? null },
+      jurisdictionMeta,
+    );
+
   return (
     <div className="w-full p-6 space-y-6">
       <div>
@@ -141,6 +155,9 @@ async function AdminUsersContent() {
         </p>
       </div>
       <UsersManagementClient
+        // The forms read the link only when they mount, so a different link needs new ones.
+        key={JSON.stringify(areaLink)}
+        areaLink={areaLink}
         activeTermId={activeTermId}
         users={users}
         jurisdictionMeta={jurisdictionMeta}

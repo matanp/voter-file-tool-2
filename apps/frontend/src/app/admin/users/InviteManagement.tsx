@@ -33,6 +33,8 @@ import {
 } from "~/lib/invites/display";
 import type { JurisdictionMeta, TermOption } from "./page";
 import { readableErrorMessage } from "~/lib/apiError";
+import { coversArea, type AreaLink } from "./areaLink";
+import type { SavedGrant } from "./AreaLinkPanel";
 import {
   DISTRICT_NEEDED_MESSAGE,
   districtItems,
@@ -84,6 +86,11 @@ interface InviteManagementProps {
   terms: TermOption[];
   jurisdictionMeta: JurisdictionMeta | null;
   activeTermId: string | null;
+  prefillArea?: AreaLink | null;
+  /** Puts the list first and limits it to this area's open Leader invites. */
+  openInvitesFor?: AreaLink | null;
+  onSaved?: (grant: SavedGrant) => void;
+  onRemoved?: (inviteId: string) => void;
 }
 
 const EMPTY_FORM = (): {
@@ -100,15 +107,37 @@ const EMPTY_FORM = (): {
   jurisdictions: [],
 });
 
+/** An area with no district matches every open Leader invite in its town. */
+function isOpenLeaderInviteFor(
+  invite: SerializedInvite,
+  area: AreaLink,
+  termId: string | null,
+): boolean {
+  return (
+    invite.privilegeLevel === "Leader" &&
+    !invite.usedAt &&
+    new Date(invite.expiresAt) > new Date() &&
+    coversArea(
+      invite.jurisdictions.filter((j) => j.termId === termId),
+      area,
+    )
+  );
+}
+
 export function InviteManagement({
   terms,
   jurisdictionMeta,
   activeTermId,
+  prefillArea = null,
+  openInvitesFor = null,
+  onSaved,
+  onRemoved,
 }: InviteManagementProps) {
   const { toast } = useToast();
   const [invites, setInvites] = useState<SerializedInvite[]>([]);
   const [loading, setLoading] = useState(true);
-  const [formData, setFormData] = useState(EMPTY_FORM());
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [areaOnly, setAreaOnly] = useState(true);
   const [emailError, setEmailError] = useState<string | null>(null);
 
   // Jurisdiction builder state (for Leader invites).
@@ -119,8 +148,47 @@ export function InviteManagement({
   const builderTermId = activeTermId ?? "";
   const activeTermLabel =
     terms.find((t) => t.id === activeTermId)?.label ?? builderTermId;
-  const [builderCity, setBuilderCity] = useState<string>("");
+
+  const formForArea = (area: AreaLink | null) => {
+    const form = EMPTY_FORM();
+    if (!area) return form;
+    form.privilegeLevel = "Leader";
+    if (area.legDistrict !== null) {
+      form.jurisdictions = [
+        {
+          cityTown: area.cityTown,
+          legDistrict: area.legDistrict,
+          termId: builderTermId,
+          termLabel: activeTermLabel,
+        },
+      ];
+    }
+    return form;
+  };
+  // An area with no district waits in the builder, where one has to be picked.
+  const builderCityForArea = (area: AreaLink | null) =>
+    area?.legDistrict === null ? area.cityTown : "";
+
+  const [formData, setFormData] = useState(() => formForArea(prefillArea));
+  const [builderCity, setBuilderCity] = useState<string>(
+    builderCityForArea(prefillArea),
+  );
   const [builderLeg, setBuilderLeg] = useState<string>("");
+  // An undo can free the link's area. Put it back only in an untouched form: Read Access is
+  // the default role, so a draft that shows it may be meant for someone who isn't a Leader.
+  const [lastPrefillArea, setLastPrefillArea] = useState(prefillArea);
+  if (prefillArea !== lastPrefillArea) {
+    setLastPrefillArea(prefillArea);
+    const untouched =
+      !formData.email &&
+      !formData.customMessage &&
+      formData.privilegeLevel === EMPTY_FORM().privilegeLevel;
+    if (prefillArea && untouched) {
+      const { privilegeLevel, jurisdictions } = formForArea(prefillArea);
+      setFormData((prev) => ({ ...prev, privilegeLevel, jurisdictions }));
+      setBuilderCity(builderCityForArea(prefillArea));
+    }
+  }
   // Forces the comboboxes to remount (clearing their internal state) after an add.
   const [builderKey, setBuilderKey] = useState(0);
 
@@ -129,24 +197,41 @@ export function InviteManagement({
     jurisdictionMeta != null && jurisdictionMeta.cityTowns.length > 0;
   const canInviteLeader = hasActiveTerm && hasCommitteeData;
 
-  const resetForm = useCallback(() => {
-    setFormData(EMPTY_FORM());
-    setBuilderCity("");
+  const resetForm = (area: AreaLink | null) => {
+    setFormData(formForArea(area));
+    setBuilderCity(builderCityForArea(area));
     setBuilderLeg("");
     setBuilderKey((k) => k + 1);
-  }, []);
+  };
 
   // API mutation hooks
   const createInviteMutation = useApiMutation<
-    SerializedInvite,
+    { invite: { id: string } },
     CreateInviteData
   >("/api/admin/invites", "POST", {
-    onSuccess: () => {
+    onSuccess: (data, payload) => {
       toast({
         title: "Invite created",
         variant: "success",
       });
-      resetForm();
+      const jurisdictions = (payload?.jurisdictions ?? []).map((j) => ({
+        cityTown: j.cityTown,
+        legDistrict: j.legDistrict ?? null,
+      }));
+      // An invite for another role or area leaves the link's area still to be given out.
+      resetForm(
+        prefillArea && !coversArea(jurisdictions, prefillArea)
+          ? prefillArea
+          : null,
+      );
+      if (payload && jurisdictions.length > 0) {
+        onSaved?.({
+          id: data.invite.id,
+          recipient: payload.email,
+          kind: "invited",
+          jurisdictions,
+        });
+      }
       void fetchInvites(); // Refresh the list
     },
     onError: (error) => {
@@ -210,7 +295,9 @@ export function InviteManagement({
       if (response.ok) {
         const data = (await response.json()) as unknown as InvitesResponse;
         setInvites(data.invites);
+        setLoadFailed(false);
       } else {
+        setLoadFailed(true);
         toast({
           title: "Couldn't load invites",
           description: "Please try again.",
@@ -219,6 +306,7 @@ export function InviteManagement({
       }
     } catch (error) {
       console.error("Error fetching invites:", error);
+      setLoadFailed(true);
       toast({
         title: "Couldn't load invites",
         description: "Please try again.",
@@ -342,6 +430,7 @@ export function InviteManagement({
       undefined, // No payload needed since ID is in URL
       `/api/admin/invites?id=${inviteId}`,
     );
+    onRemoved?.(inviteId);
   };
 
   const cityItems = (jurisdictionMeta?.cityTowns ?? []).map((c) => ({
@@ -373,8 +462,155 @@ export function InviteManagement({
     return "Add at least one jurisdiction above for this Leader invite.";
   })();
 
+  const openInvitesLabel =
+    openInvitesFor &&
+    (openInvitesFor.legDistrict === null
+      ? openInvitesFor.cityTown
+      : jurisdictionLabel(openInvitesFor.cityTown, openInvitesFor.legDistrict));
+  const shownInvites =
+    openInvitesFor && areaOnly
+      ? invites.filter((invite) =>
+          isOpenLeaderInviteFor(invite, openInvitesFor, activeTermId),
+        )
+      : invites;
+
+  const inviteList = (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {loading || loadFailed ? "Invites" : `Invites (${shownInvites.length})`}
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">
+          You can send invitees the invite URL, or they can login directly
+          with a matching email address.
+        </p>
+        {openInvitesFor && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>
+              {areaOnly
+                ? `Showing open Leader invites that cover ${openInvitesLabel}.`
+                : "Showing all invites."}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAreaOnly((only) => !only)}
+            >
+              {areaOnly
+                ? "Show all invites"
+                : `Show only ${openInvitesLabel}`}
+            </Button>
+          </div>
+        )}
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : loadFailed ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>Couldn&apos;t load invites.</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void fetchInvites()}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : shownInvites.length === 0 ? (
+          <p className="text-muted-foreground">
+            {openInvitesFor && areaOnly
+              ? `No open Leader invites cover ${openInvitesLabel}. An invite leaves this list once it is used, expires or is deleted.`
+              : "No invites found"}
+          </p>
+        ) : (
+          <div className="space-y-4">
+            {shownInvites.map((invite) => (
+              <div
+                key={invite.id}
+                className="border rounded-lg p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Mail className="h-4 w-4 text-muted-foreground" />
+                    <span className="font-medium">{invite.email}</span>
+                    <StatusBadge tone="neutral">
+                      {privilegeLabel(invite.privilegeLevel)}
+                    </StatusBadge>
+                    {invite.usedAt ? (
+                      <Badge variant="secondary" hoverable={false}>
+                        Used
+                      </Badge>
+                    ) : new Date(invite.expiresAt) < new Date() ? (
+                      <Badge variant="destructive" hoverable={false}>
+                        Expired
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" hoverable={false}>
+                        Active
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <CopyButton
+                      onClick={() => copyInviteUrl(invite)}
+                      title="Copy invite URL"
+                    />
+                    <DeleteButton
+                      disabled={deleteInviteMutation.loading}
+                      onClick={() => deleteInvite(invite.id, invite.email)}
+                      title="Delete invite"
+                    />
+                  </div>
+                </div>
+
+                {invite.jurisdictions.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <MapPin className="h-4 w-4 text-muted-foreground" />
+                    {invite.jurisdictions.map((j) => (
+                      <Badge key={j.id} variant="outline" hoverable={false}>
+                        {jurisdictionLabel(j.cityTown, j.legDistrict)} —{" "}
+                        {j.term.label}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+
+                {invite.customMessage && (
+                  <div className="text-sm text-muted-foreground">
+                    <strong>Message for user:</strong> {invite.customMessage}
+                  </div>
+                )}
+
+                <div className="flex items-center space-x-4 text-sm text-muted-foreground">
+                  <div className="flex items-center space-x-1">
+                    <Calendar className="h-4 w-4" />
+                    <span>
+                      {invite.usedAt
+                        ? `Used: ${formatInstantDateTime(invite.usedAt)}`
+                        : `Expires: ${formatInstantDateTime(invite.expiresAt)}`}
+                    </span>
+                  </div>
+                  <div className="flex items-center space-x-1">
+                    <User className="h-4 w-4" />
+                    <span>
+                      Created:{" "}
+                      {formatInstantDateTime(invite.createdAt)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+
   return (
     <div className="space-y-6">
+      {openInvitesFor && inviteList}
+
       {/* Create Invite Form */}
       <Card>
         <CardHeader>
@@ -642,104 +878,7 @@ export function InviteManagement({
         </CardContent>
       </Card>
 
-      {/* Invites List */}
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            {loading ? "Invites" : `Invites (${invites.length})`}
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            You can send invitees the invite URL, or they can login directly
-            with a matching email address.
-          </p>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
-          ) : invites.length === 0 ? (
-            <p className="text-muted-foreground">No invites found</p>
-          ) : (
-            <div className="space-y-4">
-              {invites.map((invite) => (
-                <div
-                  key={invite.id}
-                  className="border rounded-lg p-4 space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                      <Mail className="h-4 w-4 text-muted-foreground" />
-                      <span className="font-medium">{invite.email}</span>
-                      <StatusBadge tone="neutral">
-                        {privilegeLabel(invite.privilegeLevel)}
-                      </StatusBadge>
-                      {invite.usedAt ? (
-                        <Badge variant="secondary" hoverable={false}>
-                          Used
-                        </Badge>
-                      ) : new Date(invite.expiresAt) < new Date() ? (
-                        <Badge variant="destructive" hoverable={false}>
-                          Expired
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" hoverable={false}>
-                          Active
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <CopyButton
-                        onClick={() => copyInviteUrl(invite)}
-                        title="Copy invite URL"
-                      />
-                      <DeleteButton
-                        disabled={deleteInviteMutation.loading}
-                        onClick={() => deleteInvite(invite.id, invite.email)}
-                        title="Delete invite"
-                      />
-                    </div>
-                  </div>
-
-                  {invite.jurisdictions.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <MapPin className="h-4 w-4 text-muted-foreground" />
-                      {invite.jurisdictions.map((j) => (
-                        <Badge key={j.id} variant="outline" hoverable={false}>
-                          {jurisdictionLabel(j.cityTown, j.legDistrict)} —{" "}
-                          {j.term.label}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-
-                  {invite.customMessage && (
-                    <div className="text-sm text-muted-foreground">
-                      <strong>Message for user:</strong> {invite.customMessage}
-                    </div>
-                  )}
-
-                  <div className="flex items-center space-x-4 text-sm text-muted-foreground">
-                    <div className="flex items-center space-x-1">
-                      <Calendar className="h-4 w-4" />
-                      <span>
-                        {invite.usedAt
-                          ? `Used: ${formatInstantDateTime(invite.usedAt)}`
-                          : `Expires: ${formatInstantDateTime(invite.expiresAt)}`}
-                      </span>
-                    </div>
-                    <div className="flex items-center space-x-1">
-                      <User className="h-4 w-4" />
-                      <span>
-                        Created:{" "}
-                        {formatInstantDateTime(invite.createdAt)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {!openInvitesFor && inviteList}
     </div>
   );
 }
