@@ -254,7 +254,9 @@ run with stalls as suspect.
 or with a regex; fix a run file and regenerate. Write `runs/<set>/synthesis.md` around it: completeness per story
 against `docs/SRS/SRS_USER_STORY_VALIDATION_MATRIX_2026-02-23.md`, scatter per key question, a surface × entity
 matrix (where each entity appears, where it should link but doesn't, actions that exist in one place only), ranked
-tie-in proposals, mobile. File tickets `needs-triage`, grouped by theme.
+tie-in proposals, mobile. End it with the findings grouped by theme, and ask the user which to file. Create tickets
+only for those, plus any security or data-loss finding, which is filed without asking (`docs/agents/issue-tracker.md`,
+"Filing what an agent finds").
 
 **Handoff** to another session: `runs/<set>/handoff-<set>-<n>.md` (unique across sets), opening with the
 prerequisites (`claude-with ph ch`; DevTools docked: yes/no; stack command), then what's done and what's next.
