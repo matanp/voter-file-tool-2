@@ -332,6 +332,15 @@ describe("the Users page opened for an area", () => {
       expect(privilegeSelect("Admin")).toBeInTheDocument();
     });
 
+    it("leaves an empty Leader draft alone", async () => {
+      await pick(privilegeSelect("Read Access"), "Leader");
+      await deleteInvite();
+      expect(cityPicker()).toHaveTextContent("Select city");
+      expect(
+        screen.queryByRole("button", { name: "Remove" }),
+      ).not.toBeInTheDocument();
+    });
+
     it("leaves a Leader draft for another area alone", async () => {
       await pick(privilegeSelect("Read Access"), "Leader");
       await pick(cityPicker(), "GREECE");
@@ -455,6 +464,37 @@ describe("the Users list after a change", () => {
 
     openPage("town=ROCHESTER&ld=17", after);
     expect(mockRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't refill the invite form when a reload lands", async () => {
+    const page = openPage("town=ROCHESTER&ld=17", before);
+    await click("Invite a new Leader");
+    const privilegeSelect = () =>
+      screen
+        .getAllByRole("combobox")
+        .find((select) =>
+          /^(Leader|Read Access)$/.test(select.textContent ?? ""),
+        );
+    await pick(privilegeSelect()!, "Read Access");
+    page.rerender(usersPage("town=ROCHESTER&ld=17", after));
+    expect(privilegeSelect()).toHaveTextContent("Read Access");
+  });
+
+  it("is reloaded when the Remove dialog is closed during the request", async () => {
+    openPage("", after);
+    await click("Manage");
+    await click("Remove");
+    let finish: () => void = () => undefined;
+    fetchMock.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return mockJsonResponse({ success: true });
+    });
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Remove" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(mockRefresh).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
   });
 
   it("is still right after switching tabs, and after a removal", async () => {

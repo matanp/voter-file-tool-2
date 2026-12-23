@@ -174,9 +174,10 @@ export function UsersClient({
     "DELETE",
     {
       onSuccess: () => {
+        onChanged?.();
+        // The dialog can be closed while the request is running.
         if (!removeConfirm) return;
         toast({ title: "Jurisdiction removed", variant: "success" });
-        onChanged?.();
         setUsers((prev) =>
           prev.map((u) =>
             u.id === removeConfirm.userId
