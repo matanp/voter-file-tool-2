@@ -140,7 +140,7 @@ Preserve existing asymmetries (e.g. `committeeRoster` shares `ldCommittees` XLSX
 
 **Before refactoring render paths:** add golden/snapshot tests on HTML output for at least one format.
 
-Worker-only types (e.g. `boeEligibilityFlagging`) go in `enrichedReportDataSchema` only — not `generateReportSchema`.
+Jobs only the worker may queue (e.g. `boeEligibilityFlagging`) go in `WorkerJob` in [jobOrchestration.ts](../../apps/report-server/src/jobOrchestration.ts), never in `enrichedReportDataSchema`: that is what `/start-job` accepts.
 
 ### 9. Tests
 

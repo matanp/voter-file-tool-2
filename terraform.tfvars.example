@@ -16,6 +16,7 @@ github_token = "your-github-token-here"
 port = "8080"
 callback_url = "https://opensourcepolitics.online/api/reportComplete"
 webhook_secret = "your-webhook-secret-here"
+start_job_secret = "a-different-secret-here"
 
 # Cloudflare R2 configuration
 r2_account_id = "your-r2-account-id"

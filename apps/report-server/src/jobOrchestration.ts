@@ -4,8 +4,22 @@ import type {
   ImportVersionWarningCode,
 } from '@voter-file-tool/shared-validators';
 
+/** Rescans eligibility. Only the worker queues it: after a voter import, and on a schedule. */
+export type BoeEligibilityFlaggingJob = {
+  type: 'boeEligibilityFlagging';
+  format: 'txt';
+  name?: string;
+  description?: string;
+  reportAuthor: string;
+  jobId: string;
+  termId?: string;
+  sourceReportId?: string;
+};
+
+export type WorkerJob = EnrichedReportData | BoeEligibilityFlaggingJob;
+
 export type JobOrchestrationMap = Partial<
-  Record<EnrichedReportData['type'], EnrichedReportData['type'][]>
+  Record<WorkerJob['type'], WorkerJob['type'][]>
 >;
 
 type VoterImportJob = Extract<EnrichedReportData, { type: 'voterImport' }>;
@@ -74,7 +88,7 @@ type BuildRecurringBoeFlaggingJobOptions = {
 
 export function buildRecurringBoeFlaggingJob(
   options: BuildRecurringBoeFlaggingJobOptions = {},
-): Extract<EnrichedReportData, { type: 'boeEligibilityFlagging' }> {
+): BoeEligibilityFlaggingJob {
   const createJobId = options.createJobId ?? randomUUID;
   return {
     type: 'boeEligibilityFlagging',
@@ -88,7 +102,7 @@ export function buildRecurringBoeFlaggingJob(
 }
 
 type StartRecurringBoeFlaggingScheduleOptions = {
-  enqueueJob: (job: Extract<EnrichedReportData, { type: 'boeEligibilityFlagging' }>) => void;
+  enqueueJob: (job: BoeEligibilityFlaggingJob) => void;
   schedule?: RecurringBoeFlaggingSchedule;
   createJobId?: () => string;
 };
@@ -134,14 +148,14 @@ type BuildFollowUpJobsOptions = {
 };
 
 export function buildFollowUpJobs(
-  parentJob: EnrichedReportData,
+  parentJob: WorkerJob,
   options: BuildFollowUpJobsOptions = {},
-): EnrichedReportData[] {
+): WorkerJob[] {
   const orchestrationMap = options.orchestrationMap ?? DEFAULT_JOB_ORCHESTRATION;
   const createJobId = options.createJobId ?? randomUUID;
   const followUpTypes = orchestrationMap[parentJob.type] ?? [];
 
-  const followUpJobs: EnrichedReportData[] = [];
+  const followUpJobs: WorkerJob[] = [];
 
   for (const followUpType of followUpTypes) {
     if (followUpType === 'boeEligibilityFlagging') {
@@ -168,7 +182,7 @@ type ProcessVoterImportJobOptions = BuildFollowUpJobsOptions & {
     jobId: string,
     confirmedWarnings: ImportVersionWarningCode[],
   ) => Promise<VoterImportStats>;
-  enqueueJob: (job: EnrichedReportData) => void;
+  enqueueJob: (job: WorkerJob) => void;
 };
 
 export async function processVoterImportJob(
@@ -176,7 +190,7 @@ export async function processVoterImportJob(
   options: ProcessVoterImportJobOptions,
 ): Promise<{
   metadata: VoterImportStats;
-  followUpJobs: EnrichedReportData[];
+  followUpJobs: WorkerJob[];
 }> {
   const importStats = await options.processVoterImport(
     jobData.fileKey,

@@ -363,6 +363,16 @@ describe('enrichedReportDataSchema', () => {
       jobId: 'clxxxxxxxxxxxxxxxxxxxxxxxxx',
     });
   });
+
+  it('rejects boeEligibilityFlagging, which only the worker may queue', () => {
+    const result = enrichedReportDataSchema.safeParse({
+      type: 'boeEligibilityFlagging',
+      format: 'txt',
+      reportAuthor: 'Jane Doe',
+      jobId: 'clxxxxxxxxxxxxxxxxxxxxxxxxx',
+    });
+    expect(result.error?.issues[0]?.code).toBe('invalid_union_discriminator');
+  });
 });
 
 describe('isScopedReportData', () => {

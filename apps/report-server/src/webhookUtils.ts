@@ -1,4 +1,4 @@
-import { createHmac } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
 
 /**
  * POSTs a report-complete callback and logs a non-2xx response, which would otherwise
@@ -48,4 +48,37 @@ export function createWebhookSignature(
   }
   const signature = hmac.digest('hex');
   return `sha256=${signature}`;
+}
+
+const START_JOB_MAX_AGE_SECONDS = 5 * 60;
+
+/**
+ * Whether the frontend signed this /start-job request in the last five minutes, over the
+ * timestamp header and the gzipped bytes as received. Without a secret, nothing passes.
+ * Must match `signStartJob` in apps/frontend/src/lib/webhookUtils.ts.
+ */
+export function isStartJobSigned(
+  request: { body: unknown; timestamp?: string; signature?: string },
+  secret: string | undefined,
+  nowMs = Date.now()
+): boolean {
+  const { body, timestamp, signature } = request;
+  if (!secret || !signature || !timestamp || !/^\d{1,12}$/.test(timestamp)) {
+    return false;
+  }
+  // express.raw leaves a non-Buffer here when the content type isn't JSON or the body is empty.
+  if (!Buffer.isBuffer(body)) return false;
+  const ageSeconds = Math.abs(nowMs / 1000 - Number(timestamp));
+  if (ageSeconds > START_JOB_MAX_AGE_SECONDS) return false;
+
+  const expected = Buffer.from(
+    createWebhookSignature(
+      Buffer.concat([Buffer.from(`${timestamp}.`), body]),
+      secret
+    )
+  );
+  const provided = Buffer.from(signature);
+  return (
+    provided.length === expected.length && timingSafeEqual(provided, expected)
+  );
 }

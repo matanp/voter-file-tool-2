@@ -205,6 +205,10 @@ trap 'stop; exit 143' TERM
 export FORCE_COLOR=1
 cd "$ROOT"
 
+# Both servers need the same value, so a new one each run beats any in their .env files.
+START_JOB_SECRET=${START_JOB_SECRET:-$(openssl rand -hex 32)}
+export START_JOB_SECRET
+
 PORT=$REPORT_PORT CALLBACK_URL="http://localhost:$WEB_PORT/api/reportComplete" \
   pnpm --filter node-pdf-generation dev </dev/null 2>&1 | log_to "$RUN_DIR/report.log" | prefix report &
 report_pid=$!

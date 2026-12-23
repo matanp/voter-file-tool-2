@@ -10,12 +10,23 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { ABSENTEE_STANDARD_BALLOT_REQUEST_HEADERS } from '../reportTypes/absenteeStandardBallotRequest';
+import { MAX_JOB_JSON_BYTES } from '../jobBody';
+import { createWebhookSignature } from '../webhookUtils';
 import { listen, startSentryListener, waitFor } from './helpers/sentryListener';
 
 jest.setTimeout(60_000);
 
 const APP_DIR = path.join(__dirname, '../..');
 const REPORT_ID = 'cmabcdefghijklmnopqrstuvw';
+const START_JOB_SECRET = 'start-job-secret';
+
+const sign = (body: Buffer, timestamp = Math.floor(Date.now() / 1000)) => ({
+  'x-webhook-timestamp': String(timestamp),
+  'x-webhook-signature': createWebhookSignature(
+    Buffer.concat([Buffer.from(`${timestamp}.`), body]),
+    START_JOB_SECRET
+  ),
+});
 
 const voterList = {
   type: 'voterList',
@@ -106,15 +117,18 @@ describe('the server', () => {
       R2_ACCESS_KEY_ID: 'x',
       R2_SECRET_ACCESS_KEY: 'x',
       R2_BUCKET_NAME: 'bucket',
+      START_JOB_SECRET,
       ...env,
     }, preload);
     children.push(child);
     await waitFor(() => output().includes('Server is running'), `the server\n${output()}`);
-    const post = (body: string | Buffer) =>
+    const post = (body: Buffer, headers: Record<string, string> = sign(body)) =>
       fetch(`http://127.0.0.1:${port}/start-job`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: new Uint8Array(Buffer.from(body)),
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: new Uint8Array(body),
+        // Some Node versions throw on a 401 without this.
+        credentials: 'omit',
       });
     return { output, post, postJob: (job: unknown) => post(gzipSync(JSON.stringify(job))) };
   };
@@ -168,14 +182,47 @@ describe('the server', () => {
       expect(callbacks).toEqual([expect.objectContaining({ success: false })]);
     });
 
-    it('reports a failed scan, which sends no callback', async () => {
-      await server.postJob(scan);
+    it('refuses a scan, which only the server itself may queue', async () => {
+      expect((await server.postJob(scan)).status).toBe(400);
       expect(await settledEvents()).toEqual([
-        expect.objectContaining({ failure: 'job', job_type: 'boeEligibilityFlagging' }),
+        expect.objectContaining({ failure: 'start_job' }),
       ]);
-      expect(callbacks).toEqual([]);
-      // Only scheduled scans check in.
       expect(sentry.checkIns).toEqual([]);
+    });
+
+    // Not gzip, so an attempt to unzip it would answer 500.
+    const notGzip = Buffer.from('Jane Voterly');
+    const sixMinutesAgo = Math.floor(Date.now() / 1000) - 360;
+    it.each([
+      ['no signature', {}],
+      ['a wrong signature', { ...sign(notGzip), 'x-webhook-signature': `sha256=${'0'.repeat(64)}` }],
+      ['a stale timestamp', sign(notGzip, sixMinutesAgo)],
+    ])('refuses a request with %s before unzipping it', async (_, headers) => {
+      expect((await server.post(notGzip, headers)).status).toBe(401);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(sentry.bodies).toEqual([]);
+    });
+
+    it("doesn't unzip a body because of its Content-Encoding", async () => {
+      const body = gzipSync(JSON.stringify(voterList));
+      const res = await server.post(body, { ...sign(body), 'Content-Encoding': 'gzip' });
+      expect(res.status).toBe(415);
+    });
+
+    it('accepts a job of the largest size and refuses one byte more', async () => {
+      const jobOfSize = (bytes: number) => {
+        const job = { ...voterList, description: '' };
+        job.description = 'x'.repeat(bytes - JSON.stringify(job).length);
+        return job;
+      };
+      expect((await server.postJob(jobOfSize(MAX_JOB_JSON_BYTES))).status).toBe(200);
+      await waitFor(() => callbacks.length === 1, 'the callback');
+      await settledEvents();
+      sentry.events.length = 0;
+      expect((await server.postJob(jobOfSize(MAX_JOB_JSON_BYTES + 1))).status).toBe(413);
+      expect(await settledEvents()).toEqual([
+        { failure: 'start_job', error_code: 'ERR_BUFFER_TOO_LARGE' },
+      ]);
     });
 
     it('reports a refused callback', async () => {
@@ -214,6 +261,12 @@ describe('the server', () => {
     ]);
   });
 
+  it('refuses signed jobs when it has no secret', async () => {
+    const { output, postJob } = await start({ START_JOB_SECRET: '' });
+    expect(output()).toContain('START_JOB_SECRET is not set');
+    expect((await postJob(voterList)).status).toBe(401);
+  });
+
   it('reports an invalid CALLBACK_URL, then exits', async () => {
     const { child } = run('src/index.ts', [], {
       CALLBACK_URL: 'not a url',
@@ -240,6 +293,7 @@ describe('the server', () => {
     expect(sentry.checkIns.map((c) => c.status)).toEqual(['in_progress', status]);
     expect(sentry.checkIns[1]?.check_in_id).toBe(sentry.checkIns[0]?.check_in_id);
     expect(sentry.events.map((event) => event.tags)).toEqual(tags);
+    expect(callbacks).toEqual([]);
   });
 
   it('sends nothing without a DSN', async () => {

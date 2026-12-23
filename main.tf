@@ -53,6 +53,12 @@ variable "webhook_secret" {
   sensitive   = true
 }
 
+variable "start_job_secret" {
+  type        = string
+  description = "Secret the frontend signs /start-job requests with. Must match START_JOB_SECRET on Vercel."
+  sensitive   = true
+}
+
 variable "r2_account_id" {
   type        = string
   description = "Cloudflare R2 account ID"
@@ -152,6 +158,7 @@ ${templatefile("${path.module}/infrastructure/templates/report-server.env.tpl", 
   port = var.port
   callback_url = var.callback_url
   webhook_secret = var.webhook_secret
+  start_job_secret = var.start_job_secret
   r2_account_id = var.r2_account_id
   r2_access_key_id = var.r2_access_key_id
   r2_secret_access_key = var.r2_secret_access_key

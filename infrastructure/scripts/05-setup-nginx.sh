@@ -42,6 +42,9 @@ sudo apt-get install -y nginx
 # Install certbot only if needed (can be installed later)
 sudo apt-get install -y certbot python3-certbot-nginx || echo "⚠️  certbot installation failed (optional, only needed for Let's Encrypt)"
 
+# Body size and rate limits, for whichever site config ends up in use
+sudo cp /opt/voter-file-tool/infrastructure/configs/nginx-limits.conf /etc/nginx/conf.d/report-server-limits.conf
+
 # Stop nginx temporarily (will be started after SSL setup)
 sudo systemctl stop nginx || true
 

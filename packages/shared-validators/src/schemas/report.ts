@@ -265,15 +265,6 @@ const voterImportReportSchema = z.object({
   confirmedWarnings: z.array(importVersionWarningCodeSchema).optional(),
 });
 
-// Internal worker job schema (2.8). Not exposed in generateReportSchema.
-const boeEligibilityFlaggingReportSchema = z.object({
-  type: z.literal('boeEligibilityFlagging'),
-  format: z.literal('txt'),
-  ...baseApiSchema.shape,
-  termId: z.string().min(1).optional(),
-  sourceReportId: z.string().cuid('Source report ID must be a valid CUID').optional(),
-});
-
 // Generate Report Schema - discriminated union for different report types
 const generateReportVariants = [
   designatedPetitionReportSchema,
@@ -315,7 +306,7 @@ const enrichedFieldsSchema = z.object({
 // which degrades `z.infer<typeof enrichedReportDataSchema>` to `never` for
 // consumers. Inline `.merge()` keeps the discriminant, so the inferred type is
 // correct and can be exported directly. Keep this list in sync with
-// `generateReportVariants` above (plus the worker-only boe variant).
+// `generateReportVariants` above.
 const enrichedReportVariants = [
   designatedPetitionReportSchema.merge(enrichedFieldsSchema),
   ldCommitteesReportSchema.merge(enrichedFieldsSchema),
@@ -335,10 +326,10 @@ const enrichedReportVariants = [
     includePetitionOutcomes: z.boolean().optional(),
   }),
   petitionOutcomesReportSchema.merge(enrichedFieldsSchema),
-  boeEligibilityFlaggingReportSchema.merge(enrichedFieldsSchema),
 ] as const;
 
-// Enriched report data that extends the generate report schema with additional fields
+// What the report server's `/start-job` accepts. Jobs the worker queues for itself
+// (`boeEligibilityFlagging`) stay out, so a request can't start one.
 export const enrichedReportDataSchema = z
   .discriminatedUnion('type', enrichedReportVariants)
   .superRefine((data, ctx) => {
@@ -432,8 +423,6 @@ export type EnrichedReportData = z.infer<typeof enrichedReportDataSchema>;
 // on `enrichedReportVariants`), dropping a variant would otherwise silently narrow
 // `EnrichedReportData` with no error. If this line fails to compile, add the
 // missing variant's `.merge(enrichedFieldsSchema)` to `enrichedReportVariants`.
-// (The reverse is fine: `enrichedReportVariants` intentionally adds the
-// worker-only `boeEligibilityFlagging` variant.)
 type _EnrichedCoversGenerate = Exclude<
   GenerateReportData['type'],
   EnrichedReportData['type']

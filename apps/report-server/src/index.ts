@@ -1,7 +1,6 @@
 // src/index.ts
 import './instrument'; // Loads .env and starts Sentry, so it stays the first import.
 import express, { NextFunction, Request, Response } from 'express';
-import { gunzipSync } from 'node:zlib';
 import async from 'async';
 
 import path from 'path';
@@ -28,7 +27,12 @@ import { processAbsenteeReport } from './reportProcessors';
 import { processPetitionJob } from './petitionJob';
 import { jobFailedPayload } from './jobRefusedError';
 import { processVoterImport } from './reportProcessors/voterImportProcessor';
-import { createWebhookSignature, postReportCallback } from './webhookUtils';
+import {
+  createWebhookSignature,
+  isStartJobSigned,
+  postReportCallback,
+} from './webhookUtils';
+import { MAX_JOB_JSON_BYTES, gunzipJob, isTooLarge } from './jobBody';
 import {
   formatContactInfoDate,
   resolveSignInSheetTitleScope,
@@ -61,6 +65,7 @@ import {
   processVoterImportJob,
   resolveRecurringBoeFlaggingSchedule,
   startRecurringBoeFlaggingSchedule,
+  type WorkerJob,
 } from './jobOrchestration';
 import {
   captureFailure,
@@ -70,7 +75,7 @@ import {
 
 const QUEUE_CONCURRENCY = 2;
 
-const q = async.queue(async (requestData: EnrichedReportData) => {
+const q = async.queue(async (requestData: WorkerJob) => {
   try {
     await processJob(requestData);
   } catch (error) {
@@ -80,7 +85,7 @@ const q = async.queue(async (requestData: EnrichedReportData) => {
 
 // Jobs the daily schedule queued. Only these check in with Sentry's cron monitor: a scan that
 // follows a voter import says nothing about whether the schedule is running.
-const scheduledScans = new WeakSet<EnrichedReportData>();
+const scheduledScans = new WeakSet<WorkerJob>();
 
 const recurringBoeSchedule = resolveRecurringBoeFlaggingSchedule();
 const stopRecurringBoeScheduler = startRecurringBoeFlaggingSchedule({
@@ -120,6 +125,10 @@ if (!callbackUrlResult.success) {
 
 const CALLBACK_URL: CallbackUrl = callbackUrlResult.data;
 
+if (!process.env.START_JOB_SECRET) {
+  console.error('START_JOB_SECRET is not set, so every /start-job request will be refused');
+}
+
 app.use((req, res, next) => {
   if (req.path === '/start-job') return next();
   express.json({ limit: '1mb' })(req, res, next);
@@ -129,12 +138,27 @@ app.use(express.static(path.join(__dirname, '../public')));
 
 app.post(
   '/start-job',
-  express.raw({ type: 'application/json', limit: '2mb' }), // gzipped data comes in as raw
+  // Without `inflate: false`, a Content-Encoding header would unzip the body before the signature check.
+  express.raw({ type: 'application/json', limit: '2mb', inflate: false }),
   async (req: Request, res: Response) => {
+    // Refusals aren't sent to Sentry: anyone can cause them.
+    if (
+      !isStartJobSigned(
+        {
+          body: req.body,
+          timestamp: req.get('x-webhook-timestamp'),
+          signature: req.get('x-webhook-signature'),
+        },
+        process.env.START_JOB_SECRET
+      )
+    ) {
+      console.warn('Refused a /start-job request without a valid signature');
+      return res.status(401).json({ error: 'Invalid signature' });
+    }
+
     try {
-      // Decompress the gzipped request body
       console.log('received request');
-      const decompressedBuffer = gunzipSync(req.body);
+      const decompressedBuffer = gunzipJob(req.body);
       console.log('decompressed gzip');
       const jsonString = decompressedBuffer.toString('utf-8');
       const rawRequestData = JSON.parse(jsonString);
@@ -174,6 +198,11 @@ app.post(
     } catch (error) {
       console.error('Error handling /start-job request:', error);
       captureFailure(error, { failure: 'start_job' });
+      if (isTooLarge(error)) {
+        return res.status(413).json({
+          error: `Job is over ${MAX_JOB_JSON_BYTES} bytes unzipped`,
+        });
+      }
       res.status(500).json({ error: 'Failed to start job' });
     }
   }
@@ -202,7 +231,7 @@ function extractXLSXConfig(jobData: XLSXReportData) {
   };
 }
 
-async function processJob(jobData: EnrichedReportData) {
+async function processJob(jobData: WorkerJob) {
   const finishScanCheckIn = scheduledScans.has(jobData)
     ? startScanCheckIn(recurringBoeSchedule.intervalHours)
     : undefined;

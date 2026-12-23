@@ -16,7 +16,7 @@ import prisma from "~/lib/prisma";
 import { PrivilegeLevel, JobStatus } from "@prisma/client";
 import type { Session } from "next-auth";
 import { gzipSync } from "node:zlib";
-import { createWebhookSignature } from "~/lib/webhookUtils";
+import { signStartJob } from "~/lib/webhookUtils";
 import { getUserDisplayName } from "@voter-file-tool/shared-validators";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { validateReportJurisdictionAccess } from "~/app/api/lib/committeeValidation";
@@ -159,25 +159,20 @@ export const POST = withPrivilege(
 
       const gzippedBuffer = gzipSync(JSON.stringify(enrichedReportData));
 
-      // Get webhook secret for HMAC signing
-      const webhookSecret = process.env.WEBHOOK_SECRET;
-      if (!webhookSecret) {
-        throw new Error("WEBHOOK_SECRET environment variable is not set");
+      const startJobSecret = process.env.START_JOB_SECRET;
+      if (!startJobSecret) {
+        throw new Error("START_JOB_SECRET environment variable is not set");
       }
-
-      // Create HMAC signature for the gzipped payload
-      const signature = createWebhookSignature(
-        gzippedBuffer.toString("binary"),
-        webhookSecret,
-      );
 
       const response = await fetch(PDF_API_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-webhook-signature": signature,
+          ...signStartJob(gzippedBuffer, startJobSecret),
         },
         body: new Uint8Array(gzippedBuffer),
+        // Otherwise some Node versions answer a 401 with "fetch failed", which hides a wrong secret.
+        credentials: "omit",
       });
 
       const responseData = (await response.json()) as {

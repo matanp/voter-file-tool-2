@@ -142,6 +142,8 @@ if [[ -z ${WEBHOOK_SECRET:-} && -f .env ]]; then
 fi
 [[ -n ${WEBHOOK_SECRET:-} ]] || die "WEBHOOK_SECRET isn't set in the env or apps/frontend/.env"
 export WEBHOOK_SECRET
+# Signs the jobs the frontend sends. Both servers start here, so a new value each run is enough.
+export START_JOB_SECRET="${START_JOB_SECRET:-$(openssl rand -hex 32)}"
 [[ -f ../report-server/public/tailwind.css ]] || pnpm --dir ../report-server run build:css >/dev/null
 # The callback is server to server, so it goes to the address the frontend listens on.
 CALLBACK="http://localhost:$PORT/api/reportComplete"
