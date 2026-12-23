@@ -24,6 +24,7 @@ import type { UserWithJurisdictions, JurisdictionMeta } from "./page";
 import { readableErrorMessage } from "~/lib/apiError";
 import { areaDistrictChoice, coversArea, type AreaLink } from "./areaLink";
 import type { SavedGrant } from "./AreaLinkPanel";
+import { CommitteesAreaLink, SavedNote } from "./CommitteesAreaLink";
 import {
   DISTRICT_NEEDED_MESSAGE,
   districtItems,
@@ -38,6 +39,8 @@ interface UsersClientProps {
   jurisdictionMeta: JurisdictionMeta;
   /** Fills in the form each time a Leader is opened. */
   prefillArea?: AreaLink | null;
+  /** Says beside the form what was just saved, for a page with no `SavedPanel`. */
+  showSavedNote?: boolean;
   onSaved?: (grant: SavedGrant) => void;
   onRemoved?: (jurisdictionId: string) => void;
   /** Called after any assignment is added or removed. */
@@ -81,6 +84,7 @@ export function UsersClient({
   activeTermId,
   jurisdictionMeta: { cityTowns, legDistrictsByCity },
   prefillArea = null,
+  showSavedNote = false,
   onSaved,
   onRemoved,
   onChanged,
@@ -96,6 +100,7 @@ export function UsersClient({
   const [addCity, setAddCity] = useState<string>("");
   const [addLegDistrict, setAddLegDistrict] = useState<string>("");
   const [addForUserId, setAddForUserId] = useState<string | null>(null);
+  const [lastSaved, setLastSaved] = useState<SavedGrant | null>(null);
   const [removeConfirm, setRemoveConfirm] = useState<{
     userId: string;
     jurisdiction: JurisdictionRow;
@@ -150,14 +155,16 @@ export function UsersClient({
       }
       const recipient = users.find((u) => u.id === targetUserId);
       if (recipient) {
-        onSaved?.({
+        const grant: SavedGrant = {
           id: j.id,
           recipient: recipient.name ?? recipient.email,
           kind: "assigned",
           jurisdictions: [
             { cityTown: j.cityTown, legDistrict: j.legDistrict },
           ],
-        });
+        };
+        setLastSaved(grant);
+        onSaved?.(grant);
       }
     },
     onError: (err: Error) => {
@@ -318,10 +325,10 @@ export function UsersClient({
                                     className="flex items-center justify-between py-2 border-b last:border-0"
                                   >
                                     <span className="text-sm">
-                                      {j.cityTown}
-                                      {j.legDistrict != null
-                                        ? ` — LD ${j.legDistrict}`
-                                        : " (all districts)"}{" "}
+                                      <CommitteesAreaLink
+                                        cityTown={j.cityTown}
+                                        legDistrict={j.legDistrict}
+                                      />{" "}
                                       — assigned{" "}
                                       {formatInstantDateNumeric(j.createdAt)}
                                     </span>
@@ -405,6 +412,18 @@ export function UsersClient({
                                 <p className="text-sm text-amber-600 mt-2">
                                   This jurisdiction is already assigned.
                                 </p>
+                              )}
+                              {showSavedNote && (
+                                <SavedNote
+                                  saved={
+                                    // Not under another Leader, nor once the area is removed.
+                                    user.jurisdictions.some(
+                                      (j) => j.id === lastSaved?.id,
+                                    )
+                                      ? lastSaved
+                                      : null
+                                  }
+                                />
                               )}
                             </div>
                           </CardContent>

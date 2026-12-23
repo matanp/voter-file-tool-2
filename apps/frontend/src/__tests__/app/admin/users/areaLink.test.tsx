@@ -164,7 +164,7 @@ describe("the Users page opened for an area", () => {
 
     await click("Add");
     const back = await screen.findByRole("link", { name: /Back to the map/ });
-    expect(back).toHaveAttribute("href", "/committees?view=map&town=ROCHESTER");
+    expect(back).toHaveAttribute("href", "/committees?town=ROCHESTER&ld=17&view=map");
     expect(posts()).toEqual([
       {
         url: "/api/admin/jurisdictions",
@@ -367,7 +367,7 @@ describe("the Users page opened for an area", () => {
     await click("Create Invite");
     expect(
       await screen.findByRole("link", { name: /Back to the map/ }),
-    ).toHaveAttribute("href", "/committees?view=map&town=ROCHESTER");
+    ).toHaveAttribute("href", "/committees?town=ROCHESTER&ld=17&view=map");
     expect(
       screen.getByRole("region", { name: "Leader invited" }),
     ).toHaveFocus();
@@ -422,6 +422,208 @@ describe("the Users page opened for an area", () => {
     expect(screen.queryByText(/Assign a Leader/)).not.toBeInTheDocument();
     await click("Manage");
     expect(cityPicker()).toHaveTextContent("Select city");
+  });
+});
+
+describe("the way back to the map", () => {
+  const backHref = async () =>
+    (await screen.findByRole("link", { name: /Back to the map/ })).getAttribute(
+      "href",
+    );
+
+  it("keeps the link's district when the Leader is given the whole town", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await click("Manage");
+    await pick(districtPicker(), "All districts");
+    await click("Add");
+    expect(await backHref()).toBe("/committees?town=ROCHESTER&ld=17&view=map");
+  });
+
+  it("uses the district picked when the link had none", async () => {
+    openPage("town=ROCHESTER");
+    await click("Manage");
+    await pick(districtPicker(), "25");
+    await click("Add");
+    expect(await backHref()).toBe("/committees?town=ROCHESTER&ld=25&view=map");
+  });
+
+  it("follows the saved area when it isn't the link's", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await click("Manage");
+    await pick(cityPicker(), "GREECE");
+    await pick(districtPicker(), "All districts");
+    await click("Add");
+    expect(await backHref()).toBe("/committees?town=GREECE&view=map");
+  });
+});
+
+describe("areas as links to Committees", () => {
+  const savedNote = () =>
+    screen
+      .getAllByRole("status")
+      .find((status) => /Open in Committees/.test(status.textContent ?? ""));
+  const noteLinks = () =>
+    within(savedNote()!)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href"));
+
+  const leaderWithAreas = {
+    ...leader("leader-1", "Lee Leader"),
+    jurisdictions: [
+      { id: "one", cityTown: "ROCHESTER", legDistrict: 17 },
+      { id: "all", cityTown: "GREECE", legDistrict: null },
+    ].map((j) => ({ ...j, createdAt: "2026-01-01T00:00:00.000Z" })),
+  };
+
+  it("links a Leader's areas, with no district for a whole town", async () => {
+    openPage("", [leaderWithAreas]);
+    await click("Manage");
+    expect(
+      screen.getByRole("link", { name: "ROCHESTER — LD 17 in Committees" }),
+    ).toHaveAttribute("href", "/committees?town=ROCHESTER&ld=17");
+    expect(
+      screen.getByRole("link", {
+        name: "GREECE (all districts) in Committees",
+      }),
+    ).toHaveAttribute("href", "/committees?town=GREECE");
+  });
+
+  it("links an invite's areas in the active term only", async () => {
+    const area = (id: string, legDistrict: number, termId: string) => ({
+      id,
+      cityTown: "ROCHESTER",
+      legDistrict,
+      termId,
+      term: { label: termId },
+    });
+    invites = [
+      {
+        id: "invite-1",
+        email: "new@example.test",
+        token: "token",
+        privilegeLevel: "Leader",
+        customMessage: null,
+        expiresAt: "2999-01-01T00:00:00.000Z",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        usedAt: null,
+        jurisdictions: [area("now", 17, "term-1"), area("old", 25, "term-0")],
+      },
+    ];
+    openPage("");
+    await userEvent.click(
+      screen.getByRole("tab", { name: "Invite New Users" }),
+    );
+    expect(
+      await screen.findByRole("link", {
+        name: "ROCHESTER — LD 17 in Committees",
+      }),
+    ).toHaveAttribute("href", "/committees?town=ROCHESTER&ld=17");
+    expect(screen.getByText(/ROCHESTER — LD 25/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /LD 25/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers the area just assigned beside the form, on an ordinary visit", async () => {
+    openPage("", [leader("leader-1", "Lee Leader"), leader("leader-2", "Mo")]);
+    const manage = (name: RegExp) =>
+      userEvent.click(
+        within(screen.getByRole("row", { name })).getByRole("button", {
+          name: "Manage",
+        }),
+      );
+    await manage(/^Lee Leader/);
+    await pick(cityPicker(), "ROCHESTER");
+    await pick(districtPicker(), "17");
+    await click("Add");
+    await waitFor(() =>
+      expect(savedNote()).toHaveTextContent("Assigned to Lee Leader."),
+    );
+    expect(noteLinks()).toEqual(["/committees?town=ROCHESTER&ld=17"]);
+    expect(
+      screen.queryByRole("region", { name: "Leader assigned" }),
+    ).not.toBeInTheDocument();
+
+    await manage(/^Mo/);
+    expect(savedNote()).toBeUndefined();
+  });
+
+  it("drops the note when the area is removed", async () => {
+    openPage("");
+    await click("Manage");
+    await pick(cityPicker(), "GREECE");
+    await pick(districtPicker(), "50");
+    await click("Add");
+    await waitFor(() => expect(savedNote()).toBeDefined());
+    await click("Remove");
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Remove",
+      }),
+    );
+    await waitFor(() => expect(savedNote()).toBeUndefined());
+  });
+
+  it("offers every area just invited to, until the next invite", async () => {
+    openPage("");
+    await userEvent.click(
+      screen.getByRole("tab", { name: "Invite New Users" }),
+    );
+    const email = await screen.findByLabelText("Email Address");
+    await userEvent.type(email, "new@example.test");
+    const privilege = screen
+      .getAllByRole("combobox")
+      .find((select) => select.textContent === "Read Access")!;
+    await pick(privilege, "Leader");
+    await pick(cityPicker(), "ROCHESTER");
+    await pick(districtPicker(), "17");
+    await click("Add");
+    await pick(cityPicker(), "GREECE");
+    await pick(districtPicker(), "All districts");
+    await click("Add");
+    await click("Create Invite");
+    await waitFor(() =>
+      expect(savedNote()).toHaveTextContent("Invited new@example.test."),
+    );
+    expect(noteLinks()).toEqual([
+      "/committees?town=ROCHESTER&ld=17",
+      "/committees?town=GREECE",
+    ]);
+
+    await userEvent.type(email, "reader@example.test");
+    await click("Create Invite");
+    await waitFor(() => expect(savedNote()).toBeUndefined());
+  });
+
+  it("shows only the panel at the top when the page was opened for an area", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await click("Manage");
+    await click("Add");
+    await screen.findByRole("region", { name: "Leader assigned" });
+    expect(screen.queryByText(/Open in Committees/)).not.toBeInTheDocument();
+  });
+
+  it("sends an Admin with no committees to where they are created", async () => {
+    render(
+      <UsersManagementClient
+        areaLink={null}
+        activeTermId="term-1"
+        users={[]}
+        jurisdictionMeta={{ cityTowns: [], legDistrictsByCity: {} }}
+        terms={[{ id: "term-1", label: "2026-2028", isActive: true }]}
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("tab", { name: "Invite New Users" }),
+    );
+    await screen.findByText("No invites found");
+    const privilege = screen
+      .getAllByRole("combobox")
+      .find((select) => select.textContent === "Read Access")!;
+    await pick(privilege, "Leader");
+    expect(
+      screen.getByRole("link", { name: /missing committees/i }),
+    ).toHaveAttribute("href", "/admin/terms");
   });
 });
 
