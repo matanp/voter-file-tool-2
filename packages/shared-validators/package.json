@@ -14,7 +14,7 @@
     "test:coverage": "jest --coverage"
   },
   "dependencies": {
-    "zod": "^3.22.4",
+    "zod": "^4.6.6",
     "@voter-file-tool/shared-prisma": "workspace:*"
   },
   "devDependencies": {
