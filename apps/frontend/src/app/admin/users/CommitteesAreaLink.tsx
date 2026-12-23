@@ -17,7 +17,9 @@ export function CommitteesAreaLink({
       href={committeesHref({ cityTown, legDistrict })}
       // The invite list can show dozens of these, and each would prefetch its own copy of the page.
       prefetch={false}
-      className="font-medium underline underline-offset-4"
+      // `relative` holds the hidden text here. Without it, that text escapes the users table's
+      // sideways scroll and makes the whole page scroll sideways on a phone.
+      className="relative font-medium underline underline-offset-4"
     >
       {jurisdictionLabel(cityTown, legDistrict)}
       <span className="sr-only"> in Committees</span>

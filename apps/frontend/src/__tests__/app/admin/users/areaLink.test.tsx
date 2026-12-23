@@ -488,6 +488,14 @@ describe("areas as links to Committees", () => {
     ).toHaveAttribute("href", "/committees?town=GREECE");
   });
 
+  // jsdom has no layout, so this checks the class. Without it, the hidden text widens the page on a phone.
+  it("keeps each link's hidden text inside the link", async () => {
+    openPage("", [leaderWithAreas]);
+    await click("Manage");
+    const [hidden] = await screen.findAllByText("in Committees");
+    expect(hidden?.parentElement).toHaveClass("relative");
+  });
+
   it("links an invite's areas in the active term only", async () => {
     const area = (id: string, legDistrict: number, termId: string) => ({
       id,
