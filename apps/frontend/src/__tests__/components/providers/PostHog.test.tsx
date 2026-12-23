@@ -198,6 +198,7 @@ describe("CSPostHogProvider", () => {
     loadModule("phc_test");
     const config = mockClient().initConfigs.at(-1) as {
       before_send: (e: CaptureResult) => CaptureResult | null;
+      logs: { beforeSend: () => unknown };
       session_recording: {
         maskAttributeFn: typeof maskReadableAttribute;
         maskCapturedNetworkRequestFn: (r: { name: string }) => { name: string };
@@ -205,6 +206,7 @@ describe("CSPostHogProvider", () => {
     };
     // Flags requests carry the first URL and skip before_send.
     expect(config).toHaveProperty("advanced_disable_feature_flags", true);
+    expect(config.logs.beforeSend()).toBeNull();
     const sent = config.before_send({
       ...event({ $current_url: `https://site.test/auth/invite/${token}` }),
       $set_once: { $initial_pathname: `/auth/invite/${token}` },

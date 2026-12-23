@@ -79,6 +79,10 @@ if (typeof window !== "undefined" && posthogKey) {
     // setting allows it, and a console.error can print a voter record. This
     // client-side false overrides the project setting.
     enable_recording_console_log: false,
+    // PostHog Logs can capture the console too, with the page URL. The project
+    // setting alone turns that on and a client-side false doesn't stop it, so
+    // drop every record.
+    logs: { beforeSend: () => null },
     session_recording: {
       maskAllInputs: true,
       maskTextSelector: "*",

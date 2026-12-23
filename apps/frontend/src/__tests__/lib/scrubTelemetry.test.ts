@@ -88,6 +88,7 @@ function requestEvent(type: "transaction" | undefined): Event {
         Cookie: "authjs.session-token=s3cret",
         authorization: "Bearer s3cret",
         "x-vercel-oidc-token": "s3cret",
+        forwarded: "for=192.0.2.1;proto=https;sig=s3cret",
         "x-vercel-sc-headers": '{"Authorization":"Bearer s3cret"}',
         referer: `https://site.test/auth/invite/${TOKEN}`,
         "user-agent": "jest",

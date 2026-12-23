@@ -55,8 +55,10 @@ export function scrubInviteTokens<T>(value: T): T {
 }
 
 // Besides `cookie` and `authorization`, Vercel adds credentials of its own:
-// `x-vercel-oidc-token`, `x-vercel-proxy-signature`, `x-vercel-sc-headers`.
-const CREDENTIAL_HEADER = /cookie|auth|token|secret|signature|api-?key|sc-headers/i;
+// `x-vercel-oidc-token`, `x-vercel-proxy-signature`, `x-vercel-sc-headers`, and
+// a signature inside `forwarded`.
+const CREDENTIAL_HEADER =
+  /cookie|auth|token|secret|signature|api-?key|sc-headers|^forwarded$/i;
 
 /**
  * Removes cookies, credential headers, the request body and invite tokens from
