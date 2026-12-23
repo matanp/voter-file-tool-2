@@ -64,10 +64,12 @@ const detailOf = (committeeListId: number) =>
 const seedFor = (
   query: string,
   user: Parameters<typeof loadWorkspaceSeed>[0]["user"] = ADMIN,
+  hasMap = false,
 ) =>
   loadWorkspaceSeed({
     user,
     termId: "term-1",
+    hasMap,
     url: parseWorkspaceUrlState(new URLSearchParams(query)),
   });
 
@@ -100,6 +102,30 @@ describe("loadWorkspaceSeed", () => {
 
     expect(seed?.detail?.committeeListId).toBe(expected);
     await expect(seed?.detail?.response).resolves.toEqual(detailOf(expected));
+  });
+
+  describe("on the map", () => {
+    const LEADER = { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader };
+
+    it("loads no detail when the URL names no committee", async () => {
+      const seed = await seedFor("view=map&town=GREECE", ADMIN, true);
+      expect(seed?.grid.rollups).toEqual(ROLLUPS);
+      expect(seed?.detail).toBeNull();
+      expect(mockDetail).not.toHaveBeenCalled();
+    });
+
+    it("loads the URL's committee even outside the zoom", async () => {
+      const seed = await seedFor("view=map&town=GREECE&committee=3", ADMIN, true);
+      expect(seed?.detail?.committeeListId).toBe(3);
+    });
+
+    it.each([
+      ["the term has no boundary file", ADMIN, false],
+      ["the user is a Leader", LEADER, true],
+    ])("loads the List's first committee when %s", async (_case, user, hasMap) => {
+      const seed = await seedFor("view=map", user, hasMap);
+      expect(seed?.detail?.committeeListId).toBe(1);
+    });
   });
 
   it("starts the URL committee's detail without waiting for the grid, and loads it once", async () => {
@@ -144,6 +170,7 @@ describe("loadWorkspaceSeed", () => {
     const seed = await loadWorkspaceSeed({
       user,
       termId: "term-1",
+      hasMap: true,
       url: parseWorkspaceUrlState(new URLSearchParams("committee=3")),
     });
     expect(seed).toBeNull();

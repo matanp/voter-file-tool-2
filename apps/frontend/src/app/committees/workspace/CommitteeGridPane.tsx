@@ -6,6 +6,7 @@ import { SearchX } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { ListRowsSkeleton, LoadingRegion } from "~/components/ui/page-skeleton";
 import { StatusPanel } from "~/components/ui/status-panel";
+import { cn } from "~/lib/utils";
 import {
   CommitteeFilters,
   type CommitteeFiltersProps,
@@ -28,6 +29,10 @@ export type CommitteeGridPaneProps = {
   onRetry: () => void;
   /** Member name search (Leader and up). Hits replace the grid while it holds a query. */
   memberSearch?: MemberSearchControl;
+  /** Shown above the filters. */
+  viewSwitch?: React.ReactNode;
+  /** Shown in place of the committee rows. */
+  replaceRows?: React.ReactNode;
 };
 
 export function CommitteeGridPane({
@@ -38,13 +43,17 @@ export function CommitteeGridPane({
   status,
   onRetry,
   memberSearch,
+  viewSwitch,
+  replaceRows,
 }: CommitteeGridPaneProps) {
   const resultsId = useId();
+  const showRows = replaceRows === undefined;
   const hasRows = groups.length > 0;
   const searching =
     memberSearch !== undefined && memberSearch.query.trim() !== "";
   return (
     <>
+      {viewSwitch}
       <CommitteeFilters
         {...filters}
         {...(memberSearch
@@ -69,7 +78,10 @@ export function CommitteeGridPane({
         </div>
       ) : (
         <div
-          className="min-h-0 flex-1 overflow-y-auto"
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto",
+            !showRows && "flex flex-col",
+          )}
           aria-busy={status !== "ready" && status !== "error"}
         >
           {status === "error" && (
@@ -82,19 +94,20 @@ export function CommitteeGridPane({
               </Button>
             </div>
           )}
-          {status === "loading" && !hasRows && (
+          {replaceRows}
+          {showRows && status === "loading" && !hasRows && (
             <LoadingRegion label="Loading committees…">
               <ListRowsSkeleton rows={8} />
             </LoadingRegion>
           )}
-          {hasRows && (
+          {showRows && hasRows && (
             <CommitteeGrid
               groups={groups}
               selectedCommitteeId={selectedCommitteeId}
               onSelectCommittee={onSelectCommittee}
             />
           )}
-          {!hasRows && (status === "ready" || status === "loading-more") && (
+          {showRows && !hasRows && (status === "ready" || status === "loading-more") && (
             <StatusPanel size="section" icon={SearchX} title="No committees match">
               Try another ED number or town, or clear a filter.
             </StatusPanel>

@@ -54,11 +54,24 @@ describe("parseWorkspaceUrlState", () => {
       parseWorkspaceUrlState(
         new URLSearchParams("committee=12&tab=seats&town=GREECE&ld=3"),
       ),
-    ).toEqual({ committeeId: 12, tab: "seats", town: "GREECE", ld: 3 });
+    ).toEqual({
+      committeeId: 12,
+      tab: "seats",
+      town: "GREECE",
+      ld: 3,
+      view: "list",
+      emptyArea: null,
+    });
+  });
+
+  it("reads the map view and the chosen empty area", () => {
+    expect(
+      parseWorkspaceUrlState(new URLSearchParams("view=map&emptyArea=50019")),
+    ).toMatchObject({ view: "map", emptyArea: 50019 });
   });
 
   it.each([
-    ["committee=abc&ld=-1&tab=nope&town=", "garbage"],
+    ["committee=abc&ld=-1&tab=nope&town=&view=globe&emptyArea=x", "garbage"],
     ["committee=1.5&ld=0", "non-positive / fractional ids"],
     ["", "empty"],
   ])("treats invalid values as absent (%s: %s)", (query) => {
@@ -67,6 +80,8 @@ describe("parseWorkspaceUrlState", () => {
       tab: "roster",
       town: null,
       ld: null,
+      view: "list",
+      emptyArea: null,
     });
   });
 
