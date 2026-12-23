@@ -814,7 +814,7 @@ describe("CommitteeWorkspace detail loading", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens Pending from the summary's count in place, with focus on the panel", async () => {
+  it("opens Pending from the summary's count in place, with focus on the tab", async () => {
     const fetchMock = serveRoster(pagesOf(ALL, 500));
     renderWorkspace({ query: "town=GREECE&committee=2&tab=history" });
     await waitForGrid();
@@ -829,13 +829,13 @@ describe("CommitteeWorkspace detail loading", () => {
 
     expect(mockPush).not.toHaveBeenCalled();
     expect(lastWrite(mockReplace)?.get("tab")).toBe("pending");
-    expect(screen.getByRole("tabpanel", { name: "Pending" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Pending" })).toHaveFocus();
     expect(fetchMock).toHaveBeenCalledTimes(requests);
 
-    // Already on Pending: the count still takes the user to the panel.
+    // Already on Pending: the count still takes the user to the tab.
     link.focus();
     await userEvent.click(link);
-    expect(screen.getByRole("tabpanel", { name: "Pending" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Pending" })).toHaveFocus();
   });
 
   it("names the committee in the link when it is open by default", async () => {

@@ -66,18 +66,19 @@ export function CommitteeTabs({
   onAction,
 }: CommitteeTabsProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const selectedTabRef = useRef<HTMLButtonElement>(null);
   const linkedTab = useRef<WorkspaceTab | null>(null);
 
-  // Following a link usually removes it with its tab, so focus moves to the
-  // panel it opened, shown from the top.
-  const showLinkedPanel = () => {
+  // Following a link usually removes it with its panel, so focus moves to the
+  // tab it opened, shown from the top. The new panel can't take focus yet: Radix
+  // unhides it only after this effect has run.
+  const showLinkedTab = () => {
     linkedTab.current = null;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    panelRef.current?.focus({ preventScroll: true });
+    selectedTabRef.current?.focus({ preventScroll: true });
   };
   useEffect(() => {
-    if (linkedTab.current === tab) showLinkedPanel();
+    if (linkedTab.current === tab) showLinkedTab();
   }, [tab]);
 
   const tabLink: TabLink = (to) => ({
@@ -86,7 +87,7 @@ export function CommitteeTabs({
     onNavigate: (e) => {
       e.preventDefault();
       if (to === tab) {
-        showLinkedPanel();
+        showLinkedTab();
         return;
       }
       linkedTab.current = to;
@@ -107,7 +108,11 @@ export function CommitteeTabs({
         {header(tabLink)}
         <UnderlineTabsList aria-label="Committee sections">
           {WORKSPACE_TABS.map((t) => (
-            <UnderlineTabsTrigger key={t} value={t}>
+            <UnderlineTabsTrigger
+              key={t}
+              ref={t === tab ? selectedTabRef : undefined}
+              value={t}
+            >
               {COMMITTEE_TABS[t].label}
             </UnderlineTabsTrigger>
           ))}
@@ -116,12 +121,7 @@ export function CommitteeTabs({
       {WORKSPACE_TABS.map((t) => {
         const { Component } = COMMITTEE_TABS[t];
         return (
-          <TabsContent
-            key={t}
-            ref={t === tab ? panelRef : undefined}
-            value={t}
-            className="m-0 min-w-0"
-          >
+          <TabsContent key={t} value={t} className="m-0 min-w-0">
             <StreamedDetail
               detail={detail}
               pendingSeed={VIEWER_TIME_ZONE_TABS.includes(t) ? null : pendingSeed}
