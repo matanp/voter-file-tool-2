@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
@@ -11,6 +12,18 @@ type AuthAdapter = ReturnType<typeof PrismaAdapter>;
 
 const baseAdapter = PrismaAdapter(prisma);
 const adapter: AuthAdapter = baseAdapter;
+
+/**
+ * A copy of `error` with `email` masked in its message and stack: Prisma can
+ * print query arguments in both.
+ */
+function withoutEmail(error: unknown, email: string): Error {
+  const original = error instanceof Error ? error : new Error(String(error));
+  const copy = new Error(original.message.replaceAll(email, "[email]"));
+  copy.name = original.name;
+  copy.stack = original.stack?.replaceAll(email, "[email]");
+  return copy;
+}
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter,
@@ -78,7 +91,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         user.privilegeLevel =
           privileged?.privilegeLevel ?? PrivilegeLevel.ReadAccess;
       } catch (error) {
-        console.error("Error updating user privileges:", error);
+        // The User row may still hold a level the person has since lost, so
+        // letting them in here could give them access they shouldn't have.
+        const safeError = withoutEmail(error, user.email);
+        // Sentry attaches console output to its events, so log the masked copy.
+        console.error("Error updating user privileges:", safeError);
+        Sentry.captureException(safeError, {
+          tags: { check: "sign-in-privilege-sync" },
+        });
+        return "/error?error=PrivilegeSyncFailed";
       }
 
       return true;
