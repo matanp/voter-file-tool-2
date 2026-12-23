@@ -1079,6 +1079,101 @@ describe("VoterRecordSearch criteria builder", () => {
       await user.click(backdrop!);
       await waitFor(noEditor);
     });
+
+    it("shows the fields without focusing the search box, which would open the keyboard", async () => {
+      const { user } = renderSearch();
+
+      await user.click(screen.getByRole("button", { name: "Add filter" }));
+      expect(filterEditor()).toHaveFocus();
+
+      await user.tab();
+      expect(screen.getByPlaceholderText("Find a field")).toHaveFocus();
+    });
+
+    describe("with an on-screen keyboard", () => {
+      const original = Object.getOwnPropertyDescriptor(
+        window,
+        "visualViewport",
+      );
+      let viewport: EventTarget & {
+        height: number;
+        offsetTop: number;
+        scale: number;
+      };
+      const full = window.innerHeight;
+      const change = (
+        type: "resize" | "scroll",
+        to: Partial<typeof viewport>,
+      ) =>
+        act(() => {
+          Object.assign(viewport, to);
+          viewport.dispatchEvent(new Event(type));
+        });
+      const openSheet = async () => {
+        const { user } = renderSearch();
+        await user.click(screen.getByRole("button", { name: "Add filter" }));
+        const backdrop = document.querySelector<HTMLElement>(
+          'div[aria-hidden="true"].fixed.inset-0',
+        )!;
+        // jsdom has no layout, so every element measures 0.
+        backdrop.getBoundingClientRect = () => new DOMRect(0, 0, 390, full);
+        return filterEditor();
+      };
+
+      beforeEach(() => {
+        viewport = Object.assign(new EventTarget(), {
+          height: full,
+          offsetTop: 0,
+          scale: 1,
+        });
+        Object.defineProperty(window, "visualViewport", {
+          configurable: true,
+          value: viewport,
+        });
+      });
+      afterEach(() => {
+        window.innerHeight = full;
+        if (original) {
+          Object.defineProperty(window, "visualViewport", original);
+        } else {
+          Reflect.deleteProperty(window, "visualViewport");
+        }
+      });
+
+      it("keeps the sheet above the keyboard, and puts it back when it closes", async () => {
+        const sheet = await openSheet();
+        expect(sheet.style.bottom).toBe("");
+
+        change("resize", { height: full - 350 });
+        expect(sheet).toHaveStyle({
+          bottom: "350px",
+          maxHeight: `${full - 358}px`,
+        });
+
+        // The browser scrolled the visible part down to show the input.
+        change("scroll", { offsetTop: 50 });
+        expect(sheet).toHaveStyle({ bottom: "300px" });
+
+        change("resize", { height: full, offsetTop: 0 });
+        expect(sheet.style.bottom).toBe("");
+      });
+
+      it("leaves the sheet alone when the page is only pinch-zoomed", async () => {
+        const sheet = await openSheet();
+        change("resize", { height: full / 2, scale: 2 });
+        expect(sheet.style.bottom).toBe("");
+      });
+
+      it("clears the keyboard when iOS Safari zooms in on the focused input", async () => {
+        const sheet = await openSheet();
+        // The zoom shrinks innerHeight, but not what the sheet's position is measured from.
+        window.innerHeight = full / 1.25;
+        change("resize", { height: (full - 350) / 1.25, scale: 1.25 });
+        expect(sheet).toHaveStyle({
+          bottom: `${Math.round(full - (full - 350) / 1.25)}px`,
+        });
+      });
+    });
   });
 
   it("accepts a custom dropdown list", () => {
