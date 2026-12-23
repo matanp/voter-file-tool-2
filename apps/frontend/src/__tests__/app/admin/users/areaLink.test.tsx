@@ -246,42 +246,82 @@ describe("the Users page opened for an area", () => {
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
   });
 
-  it("offers the area again when its invite is deleted, keeping what was typed", async () => {
-    const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(true);
-    openPage("town=ROCHESTER&ld=17");
-    await openInviteForm();
-    invites = [
-      {
-        id: "invite-1",
-        email: "new@example.test",
-        token: "token",
-        privilegeLevel: "Leader",
-        customMessage: null,
-        expiresAt: "2999-01-01T00:00:00.000Z",
-        createdAt: "2026-01-01T00:00:00.000Z",
-        usedAt: null,
-        jurisdictions: [],
-      },
-    ];
-    await click("Create Invite");
-    await screen.findByRole("region", { name: "Leader invited" });
-    await userEvent.type(
-      screen.getByLabelText("Email Address"),
-      "right@example.test",
-    );
-    await userEvent.click(await screen.findByTitle("Delete invite"));
+  describe("when the area's invite is deleted", () => {
+    beforeEach(async () => {
+      jest.spyOn(window, "confirm").mockReturnValue(true);
+      openPage("town=ROCHESTER&ld=17");
+      await openInviteForm();
+      invites = [
+        {
+          id: "invite-1",
+          email: "new@example.test",
+          token: "token",
+          privilegeLevel: "Leader",
+          customMessage: null,
+          expiresAt: "2999-01-01T00:00:00.000Z",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          usedAt: null,
+          jurisdictions: [],
+        },
+      ];
+      await click("Create Invite");
+      await screen.findByRole("region", { name: "Leader invited" });
+      await userEvent.type(
+        screen.getByLabelText("Email Address"),
+        "right@example.test",
+      );
+    });
+    afterEach(() => jest.mocked(window.confirm).mockRestore());
 
-    expect(
-      await screen.findByText("Assign a Leader to ROCHESTER — LD 17"),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("region", { name: "Leader invited" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Email Address")).toHaveValue(
-      "right@example.test",
-    );
-    expect(screen.getByRole("button", { name: "Create Invite" })).toBeEnabled();
-    confirmSpy.mockRestore();
+    async function deleteInvite() {
+      await userEvent.click(await screen.findByTitle("Delete invite"));
+      await screen.findByText("Assign a Leader to ROCHESTER — LD 17");
+      expect(
+        screen.queryByRole("region", { name: "Leader invited" }),
+      ).not.toBeInTheDocument();
+    }
+
+    it("offers the area again and keeps the email typed since", async () => {
+      await deleteInvite();
+      await click("Create Invite");
+      await waitFor(() => expect(posts()).toHaveLength(2));
+      expect(posts()[1]?.body).toMatchObject({
+        email: "right@example.test",
+        privilegeLevel: "Leader",
+        jurisdictions: [
+          { cityTown: "ROCHESTER", legDistrict: 17, termId: "term-1" },
+        ],
+      });
+    });
+
+    it("leaves a draft for another role alone", async () => {
+      // The privilege select has no accessible name, so find it by its text.
+      const privilegeSelect = screen
+        .getAllByRole("combobox")
+        .find((select) => select.textContent === "Read Access");
+      if (!privilegeSelect) throw new Error("No privilege select");
+      await pick(privilegeSelect, "Admin");
+      await deleteInvite();
+      expect(privilegeSelect).toHaveTextContent("Admin");
+      expect(screen.queryByText("Jurisdiction scope")).not.toBeInTheDocument();
+    });
+
+    it("leaves a Leader draft for another area alone", async () => {
+      const privilegeSelect = screen
+        .getAllByRole("combobox")
+        .find((select) => select.textContent === "Read Access");
+      if (!privilegeSelect) throw new Error("No privilege select");
+      await pick(privilegeSelect, "Leader");
+      await pick(cityPicker(), "GREECE");
+      await pick(districtPicker(), "50");
+      await click("Add");
+      await deleteInvite();
+      await click("Create Invite");
+      await waitFor(() => expect(posts()).toHaveLength(2));
+      expect(posts()[1]?.body.jurisdictions).toEqual([
+        { cityTown: "GREECE", legDistrict: 50, termId: "term-1" },
+      ]);
+    });
   });
 
   it("invites a new Leader without picking the area again", async () => {
