@@ -30,7 +30,15 @@ When driving a browser against production or a Vercel preview, open every new ta
 
 ## Vercel previews
 
-Vercel deploys `main`, plus branches named `preview/...`; other branches and their PRs get no preview (`apps/frontend/vercel.json`). To preview a commit, push it under that name: `git push origin HEAD:preview/<slug>`. Each push there uses one of the 100 deployments a day that production shares, so make one only when the user or a ticket asks for it, and delete the remote branch when done.
+Vercel deploys `main`, plus branches named `preview/...`; other branches and their PRs get no preview (`apps/frontend/vercel.json`). To preview the current commit:
+
+```sh
+git push -f origin "$(git commit-tree 'HEAD^{tree}' -p HEAD -m preview):refs/heads/preview/<slug>"
+```
+
+This pushes an empty commit on top of `HEAD` without touching your branch. A plain `HEAD:preview/<slug>` gets no preview if that commit was already pushed to another branch, because Vercel skips commits it has seen.
+
+Each push there uses one of the 100 deployments a day that production shares, so make one only when the user or a ticket asks for it. Delete the remote branch when done.
 
 ## Pushing and PRs
 
