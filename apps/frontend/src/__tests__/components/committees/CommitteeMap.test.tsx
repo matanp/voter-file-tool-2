@@ -1,12 +1,13 @@
 /** The map drawing on its own: what it draws, says, counts and passes back. */
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
   CommitteeMap,
   type CommitteeMapProps,
 } from "~/app/committees/workspace/map/CommitteeMap";
+import { BOUNDARY_FILE_TIMEOUT_MS } from "~/app/committees/workspace/map/useBoundaryFile";
 import type { LeaderCoverage } from "~/app/committees/workspace/map/useLeaderCoverage";
 import type { AreaCoverage } from "~/lib/committees/leaderCoverage";
 import { summarizeEdRollups } from "~/lib/summarizeEdRollups";
@@ -189,6 +190,22 @@ describe("drawing", () => {
   });
 });
 
+it("outlines the open committee, enlarged too, outside the zoom and the filters", async () => {
+  const outlines = (svg: HTMLElement) =>
+    [...svg.querySelectorAll("[data-selected-ed]")].map((p) => p.getAttribute("d"));
+  const { rerender } = await renderMap();
+  expect(outlines(mainMap())).toEqual([]);
+
+  rerender(<TestMap selectedCommitteeId={2001} matching={new Set([50001])} />);
+  const shape = small.eds["2001"].d;
+  expect(outlines(mainMap())).toEqual([shape, shape]);
+  expect(outlines(screen.getByRole("img", { name: "Rochester, enlarged" }))).toEqual([shape, shape]);
+
+  rerender(<TestMap selectedCommitteeId={2001} zoom={{ town: "GREECE", ld: null }} />);
+  expect(outlines(mainMap())).toEqual([shape, shape]);
+  expect(openLine()).toHaveTextContent("Open: Rochester LD 2 ED 1");
+});
+
 describe("clicks and pointing", () => {
   it("opens the ED clicked, and never lets a name or border take the click", async () => {
     await renderMap();
@@ -304,7 +321,8 @@ describe("when something is missing", () => {
     expect(
       message.compareDocumentPosition(mainMap()) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(message.closest('[role="status"]')).not.toBeNull();
+    // The pane can be scrolled when a filter is typed.
+    expect(message.closest('[role="status"]')).toHaveClass("sticky", "top-0");
   });
 
   it("says when the matches are all outside the zoom", async () => {
@@ -329,6 +347,19 @@ describe("when something is missing", () => {
     await waitFor(() => expect(mainMap()).toBeInTheDocument());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(map()).toHaveFocus();
+  });
+
+  it("offers Retry when the file never arrives", async () => {
+    jest.useFakeTimers();
+    try {
+      installFetchMock(() => new Promise(() => undefined));
+      render(<TestMap />);
+      expect(screen.getByText("Loading map…")).toBeInTheDocument();
+      act(() => jest.advanceTimersByTime(BOUNDARY_FILE_TIMEOUT_MS));
+      expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the map.");
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("loads the file once, however often the map comes back", async () => {

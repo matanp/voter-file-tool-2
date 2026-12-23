@@ -110,7 +110,7 @@ export function CommitteeMap({
   if (rollups.length === 0) return null;
 
   // The button pressed can go away, which would drop focus on the page body.
-  const keepFocus = () => rootRef.current?.focus();
+  const keepFocus = () => rootRef.current?.focus({ preventScroll: true });
   const zoomTo = (next: MapZoom) => {
     keepFocus();
     onZoom(next);
@@ -175,7 +175,8 @@ export function CommitteeMap({
         marking={markCoverage}
         onMarkingChange={onMarkCoverageChange}
       />
-      <div role="status">
+      {/* Sticky, because the pane scrolls in a short window or beside a stacked enlargement. */}
+      <div role="status" className="sticky top-0 z-10">
         {!matchesInView && (
           <p className="border-b bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {matching.size === 0 || viewName === null
