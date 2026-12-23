@@ -442,6 +442,15 @@ describe("the map's inputs", () => {
   });
 });
 
+it("keeps marking coverage after a trip to the List", async () => {
+  await renderWorkspace("view=map");
+  expect(mockMapProps.mock.lastCall?.[0].markCoverage).toBe(false);
+  act(() => mockMapProps.mock.lastCall?.[0].onMarkCoverageChange(true));
+  await user.click(viewButton("List"));
+  await user.click(viewButton("Map"));
+  expect(mockMapProps.mock.lastCall?.[0].markCoverage).toBe(true);
+});
+
 describe("the area a report starts on", () => {
   it.each([
     ["nothing, for the whole county", "view=map", null],

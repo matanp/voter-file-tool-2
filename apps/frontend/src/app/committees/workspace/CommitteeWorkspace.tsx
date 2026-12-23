@@ -231,6 +231,8 @@ export function CommitteeWorkspace({
     ? scopedUrlFilters(url, scope)
     : { town: url.town, ld: url.ld };
   const townTableView = useTownTableView({ town, ld });
+  // The map unmounts on the List and during a member search, so this lives here.
+  const [markCoverage, setMarkCoverage] = useState(false);
   const ldOptions = useMemo(
     () => (scope ? legDistrictsForTown(scope, town) : []),
     [scope, town],
@@ -775,6 +777,8 @@ export function CommitteeWorkspace({
                       selectedCommitteeId={selectedCommitteeId}
                       onSelectCommittee={selectCommittee}
                       onZoom={zoomTo}
+                      markCoverage={markCoverage}
+                      onMarkCoverageChange={setMarkCoverage}
                     />
                   ) : (
                     mapSummary
