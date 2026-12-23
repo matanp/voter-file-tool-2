@@ -1,40 +1,58 @@
-"use client";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { useApiQuery } from "~/hooks/useApiQuery";
-import {
-  boundaryFileUrl,
-  parseBoundaryFile,
-  type BoundaryFile,
-} from "~/lib/boundaries/boundaryFile";
+import { loadBoundaryFile, type BoundaryFile } from "~/lib/boundaries/boundaryFile";
 
-export type LoadedBoundaries =
+export type BoundaryFileState =
   | { status: "loading" }
   | { status: "error" }
   | { status: "ready"; file: BoundaryFile };
 
-/** Loads the term's boundary file the first time `fileName` is set. A published file never changes. */
+/** Keyed by file name; a published file never changes, so leaving the page and returning reuses it. */
+const loaded = new Map<string, BoundaryFile>();
+
+/** After this a stalled request counts as failed, so the user can retry. */
+export const BOUNDARY_FILE_TIMEOUT_MS = 20_000;
+
+/** Loads nothing, and stays `loading`, while `fileName` is null. */
 export function useBoundaryFile(fileName: string | null): {
-  boundaries: LoadedBoundaries;
+  boundaries: BoundaryFileState;
   retry: () => void;
 } {
-  const { data, error, refetch } = useApiQuery(boundaryFileUrl(fileName ?? ""), {
-    // Read only on mount, so the effect below does the loading.
-    enabled: false,
-    parseResponse: parseBoundaryFile,
-  });
-  const load = useCallback(() => {
-    void refetch().catch(() => undefined);
-  }, [refetch]);
-  const needed = fileName !== null && data === null;
-  useEffect(() => {
-    if (needed) load();
-  }, [needed, load]);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [, setLoadedName] = useState<string | null>(null);
+  const file = fileName === null ? undefined : loaded.get(fileName);
 
-  const boundaries = useMemo<LoadedBoundaries>(() => {
-    if (error !== null) return { status: "error" };
-    if (data === null) return { status: "loading" };
-    return { status: "ready", file: data };
-  }, [data, error]);
-  return { boundaries, retry: load };
+  useEffect(() => {
+    setFailed(null);
+    if (fileName === null || loaded.has(fileName)) return;
+    let stale = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      controller.abort();
+      setFailed(fileName);
+    }, BOUNDARY_FILE_TIMEOUT_MS);
+    loadBoundaryFile(fileName, controller.signal).then(
+      (result) => {
+        loaded.set(fileName, result);
+        if (!stale) setLoadedName(fileName);
+      },
+      () => {
+        if (!stale) setFailed(fileName);
+      },
+    ).finally(() => window.clearTimeout(timer));
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [fileName, attempt]);
+
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return {
+    boundaries: file
+      ? { status: "ready", file }
+      : { status: failed !== null && failed === fileName ? "error" : "loading" },
+    retry,
+  };
 }

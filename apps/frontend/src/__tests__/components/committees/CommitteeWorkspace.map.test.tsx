@@ -190,7 +190,10 @@ const BOUNDARIES = {
   ],
 };
 
-const BOUNDARY_PATH = "/boundaries/small.json";
+/** Loaded files are kept by name, so each test gets its own. */
+let boundaryName = "";
+let boundaryPath = "";
+let fileNumber = 0;
 let boundaryReply: () => ReturnType<typeof fetchJsonResponse>;
 /** What the roster endpoint now says, for a grid that reloads. */
 let roster: EdRollup[];
@@ -271,6 +274,8 @@ beforeEach(() => {
     );
   setViewport(true);
   requests = [];
+  boundaryName = `workspace-${++fileNumber}.json`;
+  boundaryPath = `/boundaries/${boundaryName}`;
   coverageReply = () => fetchJsonResponse({ termId: "term-1", areas: AREAS });
   boundaryReply = () => fetchJsonResponse(BOUNDARIES);
   roster = ALL;
@@ -278,7 +283,7 @@ beforeEach(() => {
     const { pathname, searchParams } = new URL(String(input), "http://localhost");
     requests.push(pathname);
     if (pathname === COVERAGE_PATH) return coverageReply();
-    if (pathname === BOUNDARY_PATH) return boundaryReply();
+    if (pathname === boundaryPath) return boundaryReply();
     if (pathname === "/api/committee/memberSearch") {
       return fetchJsonResponse({ hits: [HIT], truncated: false });
     }
@@ -304,7 +309,7 @@ async function renderWorkspace(
   query: string,
   {
     role = PrivilegeLevel.Admin,
-    boundaryFile = "small.json",
+    boundaryFile = boundaryName,
     seeded = true,
   }: {
     role?: PrivilegeLevel;
@@ -381,7 +386,7 @@ describe("what is open on the map", () => {
   it("opens nothing until something is picked", async () => {
     await renderWorkspace("view=map");
     expect(table()).toBeInTheDocument();
-    expect(requests).toEqual([COVERAGE_PATH, BOUNDARY_PATH]);
+    expect(requests).toEqual([COVERAGE_PATH, boundaryPath]);
   });
 
   it("keeps the open committee through zooms, and Back undoes one zoom at a time", async () => {
@@ -408,7 +413,7 @@ describe("what is open on the map", () => {
     await renderWorkspace("view=map");
     await user.click(within(table()).getByRole("button", { name: "Penfield" }));
     expect(params()).toBe("view=map&town=PENFIELD");
-    expect(requests).toEqual([COVERAGE_PATH, BOUNDARY_PATH]);
+    expect(requests).toEqual([COVERAGE_PATH, boundaryPath]);
   });
 
   it("clears a committee that isn't in the user's scope", async () => {
@@ -479,7 +484,7 @@ describe("the map's inputs", () => {
     await user.click(screen.getByRole("button", { name: "Pending" }));
     const props = mockMapProps.mock.lastCall?.[0];
     expect(props).toMatchObject({
-      boundaryFile: "small.json",
+      boundaries: { status: "ready" },
       rollups: ALL,
       zoom: { town: "PENFIELD", ld: 2 },
       selectedCommitteeId: null,
@@ -487,6 +492,15 @@ describe("the map's inputs", () => {
     });
     expect([...(props?.matching ?? [])]).toEqual([2]);
   });
+});
+
+it("keeps marking coverage after a trip to the List", async () => {
+  await renderWorkspace("view=map");
+  expect(mockMapProps.mock.lastCall?.[0].markCoverage).toBe(false);
+  act(() => mockMapProps.mock.lastCall?.[0].onMarkCoverageChange(true));
+  await user.click(viewButton("List"));
+  await user.click(viewButton("Map"));
+  expect(mockMapProps.mock.lastCall?.[0].markCoverage).toBe(true);
 });
 
 describe("the area a report starts on", () => {
@@ -816,7 +830,7 @@ describe("connected empty areas", () => {
     expect(
       within(emptyAreas()).getByRole("button", { name: "ED 5, Rochester LD 28" }),
     ).toBeInTheDocument();
-    expect(requests.filter((path) => path === BOUNDARY_PATH)).toHaveLength(1);
+    expect(requests.filter((path) => path === boundaryPath)).toHaveLength(1);
   });
 
   it("follows the grid when a seat is filled, without loading the page again", async () => {
@@ -849,7 +863,7 @@ describe("connected empty areas", () => {
 
   it("isn't loaded for the List", async () => {
     await renderWorkspace("");
-    expect(requests).not.toContain(BOUNDARY_PATH);
+    expect(requests).not.toContain(boundaryPath);
   });
 });
 
