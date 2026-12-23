@@ -29,14 +29,17 @@ function rollup(
   };
 }
 
-const outline: BoundaryFile["eds"][string] = {
-  town: "",
+const TOWNS = new Map([[1, "GREECE"], [2, "CHILI"], [3, "PARMA"], [4, "RIGA"]]);
+const outline: Omit<BoundaryFile["eds"][string], "town"> = {
   d: "",
   b: [0, 0, 0, 0],
   c: [0, 0, 0],
 };
 const boundaries = (codes: number[], neighbors: [number, number][]) => ({
-  eds: Object.fromEntries(codes.map((code) => [code, outline])),
+  eds: Object.fromEntries(codes.map((code) => [
+      code,
+      { ...outline, town: TOWNS.get(Math.floor(code / 1000)) ?? "" },
+    ])),
   neighbors,
 });
 const codes = (rollups: EdRollup[]) => rollups.map((r) => r.committeeListId);
@@ -84,6 +87,17 @@ describe("findEmptyAreas", () => {
     const areas = findEmptyAreas(emptied, FILE);
     expect(areas.connected[0]?.committees).toHaveLength(5);
     expect(codes(areas.alone)).toEqual([4001]);
+  });
+
+  it.each([
+    ["before", (r: EdRollup) => [r, ...ROLLUPS]],
+    ["after", (r: EdRollup) => [...ROLLUPS, r]],
+  ])("keeps a committee whose code another town has the shape for, listed %s it", (_when, add) => {
+    const wrongTown = rollup("CHILI", 1, 1);
+    const { connected, unplaced } = findEmptyAreas(add(wrongTown), FILE);
+    expect(unplaced).toContain(wrongTown);
+    expect(connected[0]?.committees).toHaveLength(3);
+    expect(connected[0]?.committees).not.toContain(wrongTown);
   });
 
   it("finds the area an ED is in, but not for an ED alone, filled or unknown", () => {

@@ -19,7 +19,7 @@ export type EmptyAreas = {
   connected: EmptyArea[];
   /** Empty committees with no empty neighbor. */
   alone: EdRollup[];
-  /** Empty committees the boundary file has no shape for, so their neighbors aren't known. */
+  /** Empty committees the boundary file has no shape for under their town, so their neighbors aren't known. */
   unplaced: EdRollup[];
 };
 
@@ -51,7 +51,8 @@ export function findEmptyAreas(
   for (const rollup of rollups) {
     if (rollup.filled > 0) continue;
     const code = ltedCode(rollup);
-    if (eds[code]) empty.set(code, rollup);
+    // Towns can share an LTED code, and only one of them has the shape.
+    if (eds[code]?.town === rollup.cityTown) empty.set(code, rollup);
     else unplaced.push(rollup);
   }
 
