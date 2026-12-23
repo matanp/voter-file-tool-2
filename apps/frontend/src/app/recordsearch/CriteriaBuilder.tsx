@@ -15,6 +15,7 @@ import {
   CommandItem,
   CommandList,
 } from "~/components/ui/command";
+import { useAboveKeyboard } from "~/hooks/useAboveKeyboard";
 import { blankPrompt } from "~/lib/blankFilters";
 import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
 import { SEARCH_CONFIG } from "~/lib/searchConfiguration";
@@ -103,6 +104,8 @@ export function CriteriaBuilder({
   const editingRow = editingIndex === -1 ? undefined : rows[editingIndex];
   const adding = editingId === ADDING_FILTER;
   const isOpen = adding || editingRow !== undefined;
+  const [backdrop, setBackdrop] = React.useState<HTMLDivElement | null>(null);
+  const aboveKeyboard = useAboveKeyboard(backdrop);
   // Its list opens with the editor and takes the focus. Focusing anything else would close it.
   const opensList =
     editingRow !== undefined &&
@@ -150,6 +153,13 @@ export function CriteriaBuilder({
   }, [editingId]);
   const onOpenAutoFocus = (event: Event) => {
     if (opensList) event.preventDefault();
+  };
+  // The default is "Find a field", which opens a phone's keyboard over the list of fields.
+  const onSheetOpenAutoFocus = (event: Event) => {
+    onOpenAutoFocus(event);
+    if (!adding) return;
+    event.preventDefault();
+    document.getElementById(EDITOR_ID)?.focus();
   };
 
   // A click outside, or on one of the form's buttons, moves focus where it lands; anything else
@@ -296,6 +306,7 @@ export function CriteriaBuilder({
         <DialogPrimitive.Portal>
           {/* Closes on click, not pointerdown, so the click can't land on what's under it. */}
           <div
+            ref={setBackdrop}
             aria-hidden="true"
             className="fixed inset-0 z-50 bg-black/40"
             onMouseDown={(event) => {
@@ -308,9 +319,10 @@ export function CriteriaBuilder({
             onPointerDownOutside={(event) => event.preventDefault()}
             onInteractOutside={onInteractOutside}
             onMouseDown={keepPendingChipFocus}
-            onOpenAutoFocus={onOpenAutoFocus}
+            onOpenAutoFocus={onSheetOpenAutoFocus}
             onCloseAutoFocus={restoreFocus}
             onKeyDown={submitOnEnter}
+            style={aboveKeyboard}
             className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-xl border-t bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg outline-none"
           >
             <DialogPrimitive.Title className="mb-3 text-base font-semibold">
