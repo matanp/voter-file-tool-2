@@ -1035,6 +1035,50 @@ describe("acting while a save or removal is running", () => {
     expect(email).toHaveValue("");
   });
 
+  describe("on an ordinary visit's saved note", () => {
+    const note = () => screen.queryByText(/Open in Committees/);
+
+    it("shows it only under the Leader who was given the area", async () => {
+      openPage("", twoLeaders);
+      await manage(/^Lee Leader/);
+      await pick(cityPicker(), "GREECE");
+      await pick(districtPicker(), "50");
+      const finish = holdNextRequest();
+      await click("Add");
+      await manage(/^Mo Leader/);
+      finish();
+      await waitFor(() =>
+        expect(
+          within(screen.getByRole("row", { name: /^Lee Leader/ })).getAllByRole(
+            "cell",
+          )[3],
+        ).toHaveTextContent("1"),
+      );
+      expect(note()).not.toBeInTheDocument();
+      await manage(/^Lee Leader/);
+      expect(note()).toHaveTextContent("Assigned to Lee Leader.");
+    });
+
+    it("drops it when the Remove dialog was closed before the reply", async () => {
+      openPage("", twoLeaders);
+      await manage(/^Lee Leader/);
+      await pick(cityPicker(), "GREECE");
+      await pick(districtPicker(), "50");
+      await click("Add");
+      await waitFor(() => expect(note()).toBeInTheDocument());
+      await click("Remove");
+      const finish = holdNextRequest(() =>
+        Promise.resolve(mockJsonResponse({ success: true })),
+      );
+      const dialog = within(await screen.findByRole("dialog"));
+      await userEvent.click(dialog.getByRole("button", { name: "Remove" }));
+      await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+      expect(note()).toBeInTheDocument();
+      finish();
+      await waitFor(() => expect(note()).not.toBeInTheDocument());
+    });
+  });
+
   describe("on the Remove dialog", () => {
     const users = twoLeaders.map((user, i) => ({
       ...user,
