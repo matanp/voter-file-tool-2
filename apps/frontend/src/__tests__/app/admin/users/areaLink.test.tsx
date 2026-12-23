@@ -817,6 +817,16 @@ describe("the area panel", () => {
     expect(table).not.toHaveFocus();
   });
 
+  it("can't be focused by clicking the table once focus has left it", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await click("Give it to an existing Leader");
+    const table = screen.getByRole("region", { name: "Users" });
+    expect(table).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.click(screen.getByText("Lee Leader"));
+    expect(table).not.toHaveFocus();
+  });
+
   it("stops naming a Leader as soon as their assignment is removed", async () => {
     openPage("town=ROCHESTER&ld=17", [users[0]!]);
     expect(named()).toHaveLength(1);
@@ -937,6 +947,16 @@ describe("acting while a save or removal is running", () => {
       await finish();
       expect(roleShown()).toHaveTextContent("Leader");
       expect(screen.getByText("No jurisdictions added yet.")).toBeInTheDocument();
+    });
+
+    it("forgets that choice once an invite is saved", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await openInviteForm();
+      await pick(roleShown(), "Read Access");
+      await click("Create Invite");
+      await waitFor(() => expect(roleShown()).toHaveTextContent("Leader"));
+      await finish();
+      expect(roleShown()).toHaveTextContent("Read Access");
     });
 
     it("drops the area from a draft that is for another role just then", async () => {
