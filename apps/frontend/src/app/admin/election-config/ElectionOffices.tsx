@@ -17,6 +17,7 @@ import {
   summarizeBulkResult,
   type PreviewRow,
 } from "./BulkAddSection";
+import { DeleteWithConfirm } from "./DeleteWithConfirm";
 import { readableErrorMessage } from "~/lib/apiError";
 
 interface ElectionOfficesProps {
@@ -222,14 +223,12 @@ export const ElectionOffices = ({
             className="flex justify-between items-center border-b py-2"
           >
             <p>{office.officeName}</p>
-            <Button
-              variant="destructive"
-              onClick={() => handleDeleteOffice(office.id)}
-              disabled={deletingIds.has(office.id)}
-              aria-busy={deletingIds.has(office.id)}
-            >
-              {deletingIds.has(office.id) ? "Deleting..." : "Delete"}
-            </Button>
+            <DeleteWithConfirm
+              kind="office"
+              name={office.officeName}
+              deleting={deletingIds.has(office.id)}
+              onConfirm={() => void handleDeleteOffice(office.id)}
+            />
           </li>
         ))}
       </ul>

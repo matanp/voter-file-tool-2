@@ -13,6 +13,17 @@ import type { CommitteeTerm } from "@prisma/client";
 import { Check, Pencil } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "~/components/ui/alert-dialog";
+import {
   Dialog,
   DialogContent,
   DialogFooter,
@@ -74,6 +85,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
     enabled: false,
   });
   const terms = termsQuery.data ?? [];
+  const activeTerm = terms.find((term) => term.isActive);
 
   const createTermMutation = useApiMutation<CommitteeTerm, TermFieldsPayload>(
     "/api/admin/terms",
@@ -147,7 +159,9 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
   };
 
   const handleSetActive = (id: string) => {
-    void setActiveMutation.mutate(undefined, `/api/admin/terms/${id}`);
+    setActiveMutation
+      .mutate(undefined, `/api/admin/terms/${id}`)
+      .catch(() => undefined); // onError already told the user
   };
 
   const handleOpenEdit = (term: CommitteeTerm) => {
@@ -296,15 +310,43 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
                       Edit
                     </Button>
                     {!term.isActive && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleSetActive(term.id)}
-                        disabled={setActiveMutation.loading}
-                      >
-                        <Check className="h-4 w-4 mr-1" />
-                        Set Active
-                      </Button>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={setActiveMutation.loading}
+                          >
+                            <Check className="h-4 w-4 mr-1" />
+                            Set Active
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>
+                              Make {term.label} the active term?
+                            </AlertDialogTitle>
+                            <AlertDialogDescription>
+                              {activeTerm
+                                ? `This switches everyone from ${activeTerm.label} to ${term.label}.`
+                                : `No term is active now. This sets ${term.label} for everyone.`}{" "}
+                              Committee lists, imports, petitions, eligibility
+                              and weight will use {term.label}, and Leaders will
+                              see only the areas assigned to them for that term.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            {/* The dialog fades out after a click; disabled stops a second one. */}
+                            <AlertDialogAction
+                              disabled={setActiveMutation.loading}
+                              onClick={() => handleSetActive(term.id)}
+                            >
+                              Set Active
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
                     )}
                   </div>
                 </li>
@@ -314,9 +356,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
         </CardContent>
       </Card>
 
-      <MissingCommittees
-        key={terms.find((term) => term.isActive)?.id ?? "no-active-term"}
-      />
+      <MissingCommittees key={activeTerm?.id ?? "no-active-term"} />
 
       <Dialog
         open={editingTerm !== null}
