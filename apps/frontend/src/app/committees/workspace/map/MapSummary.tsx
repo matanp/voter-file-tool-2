@@ -32,9 +32,11 @@ export function MapSummary({ committees, emptyAreas, ...table }: MapSummaryProps
     );
   }
   return (
-    <>
+    // `relative` keeps the lists' sr-only text (absolutely positioned) inside the
+    // caller's scroll area; otherwise it makes the whole page scroll.
+    <div className="relative">
       <TownTable {...table} />
       <EmptyAreaList {...emptyAreas} coverage={table.coverage} />
-    </>
+    </div>
   );
 }
