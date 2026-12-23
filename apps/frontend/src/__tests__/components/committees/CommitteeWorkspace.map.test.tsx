@@ -752,6 +752,88 @@ describe("by-town table", () => {
   });
 });
 
+describe("links to the Users page", () => {
+  const areaLinks = () => within(table()).queryAllByRole("link");
+
+  it("offers to assign a Leader only where there is none, and links an invited area to its invites", async () => {
+    await renderWorkspace("view=map&town=ROCHESTER");
+    expect(areaLinks()).toHaveLength(2);
+    expect(
+      within(rowOf(/LD 28/)).getByRole("link", { name: "Assign a Leader to Rochester LD 28" }),
+    ).toHaveAttribute("href", "/admin/users?town=ROCHESTER&ld=28");
+    expect(
+      within(rowOf(/^Penfield/)).getByRole("link", {
+        name: "Leader invited (open invites for Penfield LD 2)",
+      }),
+    ).toHaveAttribute("href", "/admin/users?town=PENFIELD&ld=2&invites=open");
+  });
+
+  it("is reached with Tab after the LD's own button", async () => {
+    await renderWorkspace("view=map&town=ROCHESTER");
+    within(table()).getByRole("button", { name: "LD 28" }).focus();
+    await user.tab();
+    expect(screen.getByRole("link", { name: "Assign a Leader to Rochester LD 28" })).toHaveFocus();
+  });
+
+  it.each([
+    ["no Leader", 5, "Assign a Leader to Rochester LD 28", "/admin/users?town=ROCHESTER&ld=28"],
+    [
+      "an open invite",
+      3,
+      "Leader invited (open invites for Penfield LD 2)",
+      "/admin/users?town=PENFIELD&ld=2&invites=open",
+    ],
+  ])("is above an open committee whose area has %s", async (_case, id, name, href) => {
+    await renderWorkspace(`view=map&committee=${id}`);
+    const close = await screen.findByRole("button", { name: "Close and show towns" });
+    const bar = close.parentElement?.parentElement;
+    if (!bar) throw new Error("no bar");
+    expect(within(bar).getByRole("link", { name })).toHaveAttribute("href", href);
+  });
+
+  it("is not above an open committee whose area has a Leader", async () => {
+    await renderWorkspace("view=map&committee=6");
+    await openHeading("Rochester · ED 6");
+    expect(screen.queryByRole("link", { name: /Rochester LD 29/ })).not.toBeInTheDocument();
+  });
+
+  it("is missing while coverage loads, when it failed, and for an area it leaves out", async () => {
+    coverageReply = () => new Promise<never>(() => undefined) as never;
+    const loading = await renderWorkspace("view=map&town=ROCHESTER");
+    expect(areaLinks()).toHaveLength(0);
+    loading.unmount();
+
+    coverageReply = () => fetchJsonResponse({ error: "x" }, 500);
+    const failed = await renderWorkspace("view=map&town=ROCHESTER");
+    await screen.findByRole("alert");
+    expect(areaLinks()).toHaveLength(0);
+    failed.unmount();
+
+    coverageReply = () => fetchJsonResponse({ termId: "term-1", areas: [] });
+    await renderWorkspace("view=map&town=ROCHESTER");
+    expect(rowOf(/LD 28/)).toHaveTextContent("Leader not known");
+    expect(areaLinks()).toHaveLength(0);
+  });
+
+  it("shows the new Leader on coming back to the town after assigning one", async () => {
+    const before = await renderWorkspace("view=map&town=ROCHESTER&ld=28");
+    expect(rowOf(/LD 28/)).toHaveTextContent("No Leader");
+    before.unmount();
+
+    coverageReply = () =>
+      fetchJsonResponse({
+        termId: "term-1",
+        areas: AREAS.map((a) =>
+          a.legDistrict === 28 ? { ...a, state: "hasLeader", leaders: ["Alex Poe"] } : a,
+        ),
+      });
+    // The Users page's link back names only the town.
+    await renderWorkspace("view=map&town=ROCHESTER");
+    expect(rowOf(/LD 28/)).toHaveTextContent("Leader: Alex Poe");
+    expect(within(rowOf(/LD 28/)).queryByRole("link")).not.toBeInTheDocument();
+  });
+});
+
 const emptyAreas = () =>
   screen.getByRole("region", { name: "Connected empty areas" });
 const areaButton = () =>
@@ -819,6 +901,23 @@ describe("connected empty areas", () => {
     ).toHaveFocus();
   });
 
+  it("links each district without a Leader to the Users page once expanded", async () => {
+    await renderWorkspace("view=map");
+    await areaButton();
+    expect(within(emptyAreas()).queryAllByRole("link")).toHaveLength(0);
+    await user.click(
+      within(emptyAreas()).getByRole("button", { name: /^List the committees/ }),
+    );
+    expect(
+      within(emptyAreas()).getByRole("link", { name: "Assign a Leader to Rochester LD 28" }),
+    ).toHaveAttribute("href", "/admin/users?town=ROCHESTER&ld=28");
+    expect(
+      within(emptyAreas()).getByRole("link", {
+        name: "Leader invited (open invites for Penfield LD 2)",
+      }),
+    ).toHaveAttribute("href", "/admin/users?town=PENFIELD&ld=2&invites=open");
+  });
+
   it("stays expanded after a trip to the List", async () => {
     await renderWorkspace("view=map");
     await areaButton();
@@ -869,6 +968,13 @@ describe("connected empty areas", () => {
 
 describe("below md", () => {
   beforeEach(() => setViewport(false));
+
+  it("links an area with no Leader to the Users page from the Summary", async () => {
+    await renderWorkspace("view=map&town=ROCHESTER");
+    expect(
+      within(table()).getByRole("link", { name: "Assign a Leader to Rochester LD 28" }),
+    ).toHaveAttribute("href", "/admin/users?town=ROCHESTER&ld=28");
+  });
 
   it("expands an area from its name, with no map to zoom, and returns focus", async () => {
     await renderWorkspace("view=map");

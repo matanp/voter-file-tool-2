@@ -2,7 +2,7 @@ import React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
-import { parseAreaLink } from "~/app/admin/users/areaLink";
+import { parseAreaLink, usersPageHref } from "~/app/admin/users/areaLink";
 import { UsersManagementClient } from "~/app/admin/users/UsersManagementClient";
 import type { UserWithJurisdictions } from "~/app/admin/users/page";
 import { mockJsonResponse } from "../../../utils/testUtils";
@@ -120,6 +120,13 @@ describe("parseAreaLink", () => {
       problem: null,
       showOpenInvites: false,
     });
+  });
+
+  it.each([true, false])("reads what usersPageHref writes, open invites: %s", (openInvites) => {
+    const area = { cityTown: "ROCHESTER", legDistrict: 17 };
+    const [path, query] = usersPageHref(area, { openInvites }).split("?");
+    expect(path).toBe("/admin/users");
+    expect(parse(query ?? "")).toEqual({ area, problem: null, showOpenInvites: openInvites });
   });
 
   it("is null when the URL names no area", () => {
