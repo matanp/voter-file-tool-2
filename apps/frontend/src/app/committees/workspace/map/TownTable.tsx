@@ -6,7 +6,7 @@ import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import type { EdRollup } from "~/lib/validations/committee";
 import { formatTownName } from "../gridModel";
-import { AreaCoverageText } from "./AreaCoverageText";
+import { AreaCoverageLinks } from "./AreaCoverageLinks";
 import type { MapZoom } from "./CommitteeMap";
 import {
   buildTownRows,
@@ -173,7 +173,7 @@ export function TownTable({
             const expanded =
               !onlyArea &&
               (toggled.get(town.cityTown) ??
-                town.areas.some((area) => zoomedToArea(zoom, area)));
+                (current || town.areas.some((area) => zoomedToArea(zoom, area))));
             return (
               <React.Fragment key={town.cityTown}>
                 <tr
@@ -212,7 +212,7 @@ export function TownTable({
                           {onlyArea ? (
                             <>
                               LD {onlyArea.legDistrict} ·{" "}
-                              <AreaCoverageText coverage={coverage} area={onlyArea} />
+                              <AreaCoverageLinks coverage={coverage} area={onlyArea} />
                             </>
                           ) : (
                             `${town.areas.length} LDs`
@@ -241,7 +241,7 @@ export function TownTable({
                           { town: zoom.town, ld: null },
                         )}
                         <span className="block text-xs [overflow-wrap:anywhere] text-slate-600">
-                          <AreaCoverageText coverage={coverage} area={area} />
+                          <AreaCoverageLinks coverage={coverage} area={area} />
                         </span>
                       </th>
                       <CountCells counts={area} />

@@ -4,7 +4,7 @@ import React, { useRef } from "react";
 import { Button } from "~/components/ui/button";
 import type { CoverageArea } from "~/lib/committees/leaderCoverage";
 import { formatTownName } from "../gridModel";
-import { AreaCoverageText } from "./AreaCoverageText";
+import { AreaCoverageLinks } from "./AreaCoverageLinks";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 
 /** Above the open committee on the map: who covers its area, and the way back to the towns. */
@@ -30,7 +30,7 @@ export function OpenCommitteeBar({
           className="min-w-0 break-words focus:outline-none"
         >
           {formatTownName(area.cityTown)} LD {area.legDistrict} ·{" "}
-          <AreaCoverageText coverage={coverage} area={area} />
+          <AreaCoverageLinks coverage={coverage} area={area} />
         </p>
       )}
       <div className="flex gap-2">

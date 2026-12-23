@@ -6,6 +6,7 @@ import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import type { EdRollup } from "~/lib/validations/committee";
 import { formatTownName } from "../gridModel";
+import { AreaCoverageLinks } from "./AreaCoverageLinks";
 import { AreaCoverageText } from "./AreaCoverageText";
 import {
   coverageSummary,
@@ -196,7 +197,7 @@ function Row({
                 {only ? (
                   <>
                     LD {only.legDistrict} ·{" "}
-                    <AreaCoverageText coverage={coverage} area={only} />
+                    <AreaCoverageLinks coverage={coverage} area={only} />
                   </>
                 ) : (
                   coverageSummary(coverage, districts)
@@ -216,7 +217,13 @@ function Row({
                   {place}
                   <span className="text-xs text-slate-600">
                     {" "}
-                    · <AreaCoverageText coverage={coverage} area={district} />
+                    ·{" "}
+                    {towns && only ? (
+                      // The line above already has this area's link.
+                      <AreaCoverageText coverage={coverage} area={district} />
+                    ) : (
+                      <AreaCoverageLinks coverage={coverage} area={district} />
+                    )}
                   </span>
                 </p>
                 <ul className="flex flex-wrap gap-x-3">

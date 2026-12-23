@@ -87,6 +87,19 @@ export function areaDistrictChoice(area: AreaLink | null): string {
   return area?.legDistrict == null ? "" : String(area.legDistrict);
 }
 
+/** Opens the Users page for one area; `openInvites` starts it on the area's open Leader invites. */
+export function usersPageHref(
+  area: { cityTown: string; legDistrict: number },
+  { openInvites = false }: { openInvites?: boolean } = {},
+): string {
+  const params = new URLSearchParams({
+    town: area.cityTown,
+    ld: String(area.legDistrict),
+  });
+  if (openInvites) params.set("invites", "open");
+  return `/admin/users?${params.toString()}`;
+}
+
 export function mapHref(cityTown: string): string {
   const params = new URLSearchParams({ view: "map", town: cityTown });
   return `/committees?${params.toString()}`;
