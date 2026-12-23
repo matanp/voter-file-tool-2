@@ -4,8 +4,9 @@
  * Tab shell for User Management: Users (jurisdiction scope) and Invite New Users.
  */
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
 import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
@@ -28,6 +29,12 @@ interface UsersManagementClientProps {
   terms: TermOption[];
 }
 
+/**
+ * True from a change to anyone's jurisdictions until the page's data catches up. It outlives the
+ * page because leaving cancels a refresh in progress, and the Back button then restores the old data.
+ */
+let usersAreStale = false;
+
 type UsersTab = "users" | "invite-new-users";
 
 export function UsersManagementClient({
@@ -40,6 +47,21 @@ export function UsersManagementClient({
   const [tab, setTab] = useState<UsersTab>(
     areaLink?.showOpenInvites ? "invite-new-users" : "users",
   );
+  const router = useRouter();
+  const shownUsers = useRef(users);
+  useEffect(() => {
+    if (shownUsers.current !== users) {
+      shownUsers.current = users;
+      usersAreStale = false;
+    } else if (usersAreStale) {
+      router.refresh();
+    }
+  }, [users, router]);
+  const refreshUsers = () => {
+    usersAreStale = true;
+    router.refresh();
+  };
+
   const [grants, setGrants] = useState<SavedGrant[]>([]);
   const area = areaLink?.area ?? null;
   const lastGrant = grants.at(-1);
@@ -87,6 +109,7 @@ export function UsersManagementClient({
             prefillArea={prefillArea}
             onSaved={addGrant}
             onRemoved={dropGrant}
+            onChanged={refreshUsers}
           />
         ) : (
           <Alert variant="warning">

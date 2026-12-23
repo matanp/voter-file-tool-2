@@ -174,17 +174,16 @@ export function InviteManagement({
     builderCityForArea(prefillArea),
   );
   const [builderLeg, setBuilderLeg] = useState<string>("");
-  // An undo can free the link's area. Put it back, but keep anything typed since, and
-  // leave a draft alone once it has its own role or areas.
+  // An undo can free the link's area. Put it back only in an untouched form: Read Access is
+  // the default role, so a draft that shows it may be meant for someone who isn't a Leader.
   const [lastPrefillArea, setLastPrefillArea] = useState(prefillArea);
   if (prefillArea !== lastPrefillArea) {
     setLastPrefillArea(prefillArea);
-    const draftIsOpen =
-      formData.jurisdictions.length === 0 &&
-      !builderCity &&
-      (formData.privilegeLevel === EMPTY_FORM().privilegeLevel ||
-        formData.privilegeLevel === "Leader");
-    if (prefillArea && draftIsOpen) {
+    const untouched =
+      !formData.email &&
+      !formData.customMessage &&
+      formData.privilegeLevel === EMPTY_FORM().privilegeLevel;
+    if (prefillArea && untouched) {
       const { privilegeLevel, jurisdictions } = formForArea(prefillArea);
       setFormData((prev) => ({ ...prev, privilegeLevel, jurisdictions }));
       setBuilderCity(builderCityForArea(prefillArea));
