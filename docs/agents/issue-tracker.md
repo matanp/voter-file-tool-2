@@ -50,6 +50,17 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
+## Filing what an agent finds
+
+- **The user picks.** Findings from a review, audit, scan, test run or simulated-user run go in one report, grouped by
+  theme with the most important first. Ask which to file, and create tickets only for those. The rest stay in the
+  report.
+- **Exception: security and data loss.** File a finding that could expose data, bypass access control, or lose or
+  corrupt data straight away as `needs-triage`, and say so in the report.
+- **Search first.** If a ticket already covers the finding, add the new evidence to that ticket. If that ticket is
+  `wontfix`, leave it closed and say so in the report.
+- Work the user asked to have ticketed needs no second yes.
+
 ## PRs, reviews and QA
 
 - **`PR:` line.** When you open a PR for a ticket, add `PR: #N` on its own line under `Status:`, and commit it in
