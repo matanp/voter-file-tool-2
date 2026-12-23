@@ -13,6 +13,9 @@ export type BoundaryFileState =
  */
 const loaded = new Map<string, BoundaryFile>();
 
+/** After this a stalled request counts as failed, so the user can retry. */
+export const BOUNDARY_FILE_TIMEOUT_MS = 20_000;
+
 export function useBoundaryFile(fileName: string): {
   boundaries: BoundaryFileState;
   retry: () => void;
@@ -24,17 +27,26 @@ export function useBoundaryFile(fileName: string): {
 
   useEffect(() => {
     if (loaded.has(fileName)) return;
+    let stale = false;
     const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      controller.abort();
+      setFailed(fileName);
+    }, BOUNDARY_FILE_TIMEOUT_MS);
     loadBoundaryFile(fileName, controller.signal).then(
       (result) => {
         loaded.set(fileName, result);
-        if (!controller.signal.aborted) setLoadedName(fileName);
+        if (!stale) setLoadedName(fileName);
       },
       () => {
-        if (!controller.signal.aborted) setFailed(fileName);
+        if (!stale) setFailed(fileName);
       },
-    );
-    return () => controller.abort();
+    ).finally(() => window.clearTimeout(timer));
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [fileName, attempt]);
 
   const retry = useCallback(() => {
