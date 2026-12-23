@@ -252,6 +252,12 @@ const HIT = {
   lastName: "Madeup",
   status: "active",
 };
+const PENDING_HIT = {
+  ...HIT,
+  membershipId: "m-6-pending",
+  firstName: "Robbie",
+  status: "pending",
+};
 
 function setViewport(desktop: boolean) {
   Object.defineProperty(window, "matchMedia", {
@@ -285,7 +291,7 @@ beforeEach(() => {
     if (pathname === COVERAGE_PATH) return coverageReply();
     if (pathname === boundaryPath) return boundaryReply();
     if (pathname === "/api/committee/memberSearch") {
-      return fetchJsonResponse({ hits: [HIT], truncated: false });
+      return fetchJsonResponse({ hits: [HIT, PENDING_HIT], truncated: false });
     }
     if (pathname === "/api/committee/roster") {
       if (searchParams.has("cursor")) return secondPage();
@@ -601,6 +607,19 @@ describe("member search on the map", () => {
     expect(screen.getByRole("button", { name: "Map ED 6" })).toBeInTheDocument();
     expect(await openHeading("Rochester · ED 6")).toHaveFocus();
     expect(mockHistory.length()).toBe(entries);
+  });
+
+  it.each([
+    ["another committee", "view=map&committee=3", 1],
+    ["the committee already open", "view=map&committee=6", 0],
+  ])("opens a pending result on Pending from %s", async (_from, query, added) => {
+    await renderWorkspace(query);
+    const entries = mockHistory.length();
+    await user.type(screen.getByRole("searchbox", { name: "Find a member by name" }), "rob");
+    await user.click(await screen.findByRole("button", { name: /Robbie Madeup/ }));
+    expect(params()).toBe("view=map&committee=6&tab=pending");
+    expect(screen.getByRole("tab", { name: "Pending", selected: true })).toBeInTheDocument();
+    expect(mockHistory.length()).toBe(entries + added);
   });
 
   it("closes the results when Map is pressed again", async () => {
