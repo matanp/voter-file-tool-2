@@ -79,3 +79,31 @@ jobs:
         env:
           POSTGRES_PRISMA_URL_TEST: postgresql://postgres:postgres@localhost:5432/voter_file_test
         run: pnpm --filter @voter-file-tool/voter-import-processor test:pg
+
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SKIP_ENV_VALIDATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      # Without SENTRY_AUTH_TOKEN the Sentry plugin creates no release and
+      # uploads no source maps. Don't give this job the token.
+      - name: Next.js build
+        env:
+          # s3Utils.ts throws on import when these are unset, and the build
+          # imports every route.
+          R2_ACCESS_KEY_ID: dummy
+          R2_SECRET_ACCESS_KEY: dummy
+        run: pnpm --filter voter-file-tool build
