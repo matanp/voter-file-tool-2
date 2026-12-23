@@ -55,7 +55,7 @@ function UsersPageLink({
       href={href}
       // The table can show dozens of these, and each would prefetch its own copy of the page.
       prefetch={false}
-      className="whitespace-nowrap rounded text-blue-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+      className="rounded text-blue-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
     >
       {children}
     </Link>
