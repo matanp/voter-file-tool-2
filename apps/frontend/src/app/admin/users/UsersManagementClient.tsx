@@ -83,9 +83,7 @@ export function UsersManagementClient({
     >
       {areaLink && (
         <div className="mb-6 space-y-4">
-          {lastGrant && (
-            <SavedPanel saved={lastGrant} linkedTown={area?.cityTown} />
-          )}
+          {lastGrant && <SavedPanel saved={lastGrant} linkedArea={area} />}
           {!areaGiven && (
             <AreaLinkPanel
               request={areaLink}
@@ -109,6 +107,7 @@ export function UsersManagementClient({
             activeTermId={activeTermId}
             jurisdictionMeta={jurisdictionMeta}
             prefillArea={prefillArea}
+            showSavedNote={!areaLink}
             onSaved={addGrant}
             onRemoved={dropGrant}
             onChanged={refreshUsers}
@@ -136,6 +135,7 @@ export function UsersManagementClient({
           jurisdictionMeta={jurisdictionMeta}
           activeTermId={activeTermId}
           prefillArea={prefillArea}
+          showSavedNote={!areaLink}
           openInvitesFor={areaLink?.showOpenInvites ? area : null}
           onSaved={addGrant}
           onRemoved={dropGrant}

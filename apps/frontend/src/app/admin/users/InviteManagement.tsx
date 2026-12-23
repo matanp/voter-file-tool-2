@@ -33,8 +33,9 @@ import {
 } from "~/lib/invites/display";
 import type { JurisdictionMeta, TermOption } from "./page";
 import { readableErrorMessage } from "~/lib/apiError";
-import { coversArea, type AreaLink } from "./areaLink";
+import { areaName, coversArea, type AreaLink } from "./areaLink";
 import type { SavedGrant } from "./AreaLinkPanel";
+import { CommitteesAreaLink, SavedNote } from "./CommitteesAreaLink";
 import {
   DISTRICT_NEEDED_MESSAGE,
   districtItems,
@@ -89,6 +90,8 @@ interface InviteManagementProps {
   prefillArea?: AreaLink | null;
   /** Puts the list first and limits it to this area's open Leader invites. */
   openInvitesFor?: AreaLink | null;
+  /** Says beside the form what was just saved, for a page with no `SavedPanel`. */
+  showSavedNote?: boolean;
   onSaved?: (grant: SavedGrant) => void;
   onRemoved?: (inviteId: string) => void;
 }
@@ -130,6 +133,7 @@ export function InviteManagement({
   activeTermId,
   prefillArea = null,
   openInvitesFor = null,
+  showSavedNote = false,
   onSaved,
   onRemoved,
 }: InviteManagementProps) {
@@ -138,6 +142,7 @@ export function InviteManagement({
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [areaOnly, setAreaOnly] = useState(true);
+  const [lastSaved, setLastSaved] = useState<SavedGrant | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
 
   // Jurisdiction builder state (for Leader invites).
@@ -224,14 +229,18 @@ export function InviteManagement({
           ? prefillArea
           : null,
       );
-      if (payload && jurisdictions.length > 0) {
-        onSaved?.({
-          id: data.invite.id,
-          recipient: payload.email,
-          kind: "invited",
-          jurisdictions,
-        });
-      }
+      const grant: SavedGrant | null =
+        payload && jurisdictions.length > 0
+          ? {
+              id: data.invite.id,
+              recipient: payload.email,
+              kind: "invited",
+              jurisdictions,
+            }
+          : null;
+      // An invite with no area clears the note, which would otherwise name an earlier person.
+      setLastSaved(grant);
+      if (grant) onSaved?.(grant);
       void fetchInvites(); // Refresh the list
     },
     onError: (error) => {
@@ -430,6 +439,7 @@ export function InviteManagement({
       undefined, // No payload needed since ID is in URL
       `/api/admin/invites?id=${inviteId}`,
     );
+    setLastSaved((saved) => (saved?.id === inviteId ? null : saved));
     onRemoved?.(inviteId);
   };
 
@@ -462,11 +472,7 @@ export function InviteManagement({
     return "Add at least one jurisdiction above for this Leader invite.";
   })();
 
-  const openInvitesLabel =
-    openInvitesFor &&
-    (openInvitesFor.legDistrict === null
-      ? openInvitesFor.cityTown
-      : jurisdictionLabel(openInvitesFor.cityTown, openInvitesFor.legDistrict));
+  const openInvitesLabel = openInvitesFor && areaName(openInvitesFor);
   const shownInvites =
     openInvitesFor && areaOnly
       ? invites.filter((invite) =>
@@ -569,8 +575,18 @@ export function InviteManagement({
                     <MapPin className="h-4 w-4 text-muted-foreground" />
                     {invite.jurisdictions.map((j) => (
                       <Badge key={j.id} variant="outline" hoverable={false}>
-                        {jurisdictionLabel(j.cityTown, j.legDistrict)} —{" "}
-                        {j.term.label}
+                        {/* One child: the badge is a flex row, which drops the space after a link. */}
+                        <span>
+                          {j.termId === activeTermId ? (
+                            <CommitteesAreaLink
+                              cityTown={j.cityTown}
+                              legDistrict={j.legDistrict}
+                            />
+                          ) : (
+                            jurisdictionLabel(j.cityTown, j.legDistrict)
+                          )}{" "}
+                          — {j.term.label}
+                        </span>
                       </Badge>
                     ))}
                   </div>
@@ -695,10 +711,10 @@ export function InviteManagement({
                         The active term is set, but no committee cities or
                         districts are loaded yet.{" "}
                         <Link
-                          href="/admin"
+                          href="/admin/terms"
                           className="font-medium underline underline-offset-4"
                         >
-                          Load committee data in Admin → Data
+                          Create missing committees in Admin → Terms
                         </Link>
                         .
                       </>
@@ -874,6 +890,7 @@ export function InviteManagement({
                 {createDisabledReason}
               </p>
             )}
+            {showSavedNote && <SavedNote saved={lastSaved} />}
           </div>
         </CardContent>
       </Card>

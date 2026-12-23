@@ -5,6 +5,8 @@
  *   /admin/users?town=ROCHESTER&ld=17&invites=open    the open Leader invites for it
  */
 
+import { buildWorkspaceHref } from "~/app/committees/workspace/workspaceUrlState";
+import { jurisdictionLabel } from "~/lib/invites/display";
 import { parseDistrictChoice } from "./districtChoice";
 import type { JurisdictionMeta } from "./page";
 
@@ -100,7 +102,21 @@ export function usersPageHref(
   return `/admin/users?${params.toString()}`;
 }
 
-export function mapHref(cityTown: string): string {
-  const params = new URLSearchParams({ view: "map", town: cityTown });
-  return `/committees?${params.toString()}`;
+/** Opens Committees on one area; a `null` district opens the whole town. */
+export function committeesHref(
+  { cityTown, legDistrict }: { cityTown: string; legDistrict: number | null },
+  { map = false }: { map?: boolean } = {},
+): string {
+  return buildWorkspaceHref("/committees", new URLSearchParams(), {
+    town: cityTown,
+    ld: legDistrict,
+    view: map ? "map" : null,
+  });
+}
+
+/** Names an area whose missing district means "not known", so it never says "all districts". */
+export function areaName({ cityTown, legDistrict }: AreaLink): string {
+  return legDistrict === null
+    ? cityTown
+    : jurisdictionLabel(cityTown, legDistrict);
 }

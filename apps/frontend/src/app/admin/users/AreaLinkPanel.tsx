@@ -7,7 +7,13 @@ import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { jurisdictionLabel } from "~/lib/invites/display";
-import { mapHref, type AreaLinkRequest } from "./areaLink";
+import {
+  areaName,
+  committeesHref,
+  coversArea,
+  type AreaLink,
+  type AreaLinkRequest,
+} from "./areaLink";
 
 /** A grant the Admin has just saved from either form. */
 export type SavedGrant = {
@@ -42,17 +48,12 @@ export function AreaLinkPanel({
     );
   }
 
-  const areaName =
-    area.legDistrict === null
-      ? area.cityTown
-      : jurisdictionLabel(area.cityTown, area.legDistrict);
-
   return (
     <Card>
       <CardHeader>
         <CardTitle>
           {showOpenInvites ? "Leader invites for" : "Assign a Leader to"}{" "}
-          {areaName}
+          {areaName(area)}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -88,19 +89,24 @@ export function AreaLinkPanel({
 
 export function SavedPanel({
   saved,
-  linkedTown,
+  linkedArea,
 }: {
   saved: SavedGrant;
-  linkedTown: string | undefined;
+  linkedArea: AreaLink | null;
 }) {
   const { kind, recipient, jurisdictions } = saved;
   // The save button can be a screen below this panel, so bring the next step into view.
   const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => panelRef.current?.focus(), [saved]);
 
-  const town =
-    jurisdictions.find((j) => j.cityTown === linkedTown)?.cityTown ??
-    jurisdictions[0]?.cityTown;
+  // A Leader given the whole town still sends the Admin back to the district they came from.
+  const mapArea =
+    linkedArea &&
+    linkedArea.legDistrict !== null &&
+    coversArea(jurisdictions, linkedArea)
+      ? linkedArea
+      : (jurisdictions.find((j) => j.cityTown === linkedArea?.cityTown) ??
+        jurisdictions[0]);
   const title = kind === "assigned" ? "Leader assigned" : "Leader invited";
 
   return (
@@ -115,9 +121,11 @@ export function SavedPanel({
             .map((j) => jurisdictionLabel(j.cityTown, j.legDistrict))
             .join(", ")}
         </p>
-        {town && (
+        {mapArea && (
           <Button asChild>
-            <Link href={mapHref(town)}>Back to the map at {town}</Link>
+            <Link href={committeesHref(mapArea, { map: true })}>
+              Back to the map at {areaName(mapArea)}
+            </Link>
           </Button>
         )}
       </CardContent>
