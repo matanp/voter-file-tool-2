@@ -603,6 +603,44 @@ describe("areas as links to Committees", () => {
     await waitFor(() => expect(savedNote()).toBeUndefined());
   });
 
+  it("drops the note when the invite it names is deleted", async () => {
+    const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
+    openPage("");
+    await userEvent.click(
+      screen.getByRole("tab", { name: "Invite New Users" }),
+    );
+    await userEvent.type(
+      await screen.findByLabelText("Email Address"),
+      "new@example.test",
+    );
+    const privilege = screen
+      .getAllByRole("combobox")
+      .find((select) => select.textContent === "Read Access")!;
+    await pick(privilege, "Leader");
+    await pick(cityPicker(), "ROCHESTER");
+    await pick(districtPicker(), "17");
+    await click("Add");
+    invites = [
+      {
+        id: "invite-1",
+        email: "new@example.test",
+        token: "token",
+        privilegeLevel: "Leader",
+        customMessage: null,
+        expiresAt: "2999-01-01T00:00:00.000Z",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        usedAt: null,
+        jurisdictions: [],
+      },
+    ];
+    await click("Create Invite");
+    await waitFor(() => expect(savedNote()).toBeDefined());
+
+    await userEvent.click(await screen.findByTitle("Delete invite"));
+    await waitFor(() => expect(savedNote()).toBeUndefined());
+    confirm.mockRestore();
+  });
+
   it("shows only the panel at the top when the page was opened for an area", async () => {
     openPage("town=ROCHESTER&ld=17");
     await click("Manage");
