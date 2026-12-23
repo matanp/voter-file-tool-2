@@ -104,7 +104,8 @@ export function CriteriaBuilder({
   const editingRow = editingIndex === -1 ? undefined : rows[editingIndex];
   const adding = editingId === ADDING_FILTER;
   const isOpen = adding || editingRow !== undefined;
-  const aboveKeyboard = useAboveKeyboard(isOpen && asSheet);
+  const [backdrop, setBackdrop] = React.useState<HTMLDivElement | null>(null);
+  const aboveKeyboard = useAboveKeyboard(backdrop);
   // Its list opens with the editor and takes the focus. Focusing anything else would close it.
   const opensList =
     editingRow !== undefined &&
@@ -305,6 +306,7 @@ export function CriteriaBuilder({
         <DialogPrimitive.Portal>
           {/* Closes on click, not pointerdown, so the click can't land on what's under it. */}
           <div
+            ref={setBackdrop}
             aria-hidden="true"
             className="fixed inset-0 z-50 bg-black/40"
             onMouseDown={(event) => {
@@ -317,7 +319,6 @@ export function CriteriaBuilder({
             onPointerDownOutside={(event) => event.preventDefault()}
             onInteractOutside={onInteractOutside}
             onMouseDown={keepPendingChipFocus}
-            tabIndex={-1}
             onOpenAutoFocus={onSheetOpenAutoFocus}
             onCloseAutoFocus={restoreFocus}
             onKeyDown={submitOnEnter}

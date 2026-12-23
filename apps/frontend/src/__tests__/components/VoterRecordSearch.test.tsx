@@ -1100,15 +1100,29 @@ describe("VoterRecordSearch criteria builder", () => {
         offsetTop: number;
         scale: number;
       };
-      const resizeTo = (size: Partial<typeof viewport>) =>
+      const full = window.innerHeight;
+      const change = (
+        type: "resize" | "scroll",
+        to: Partial<typeof viewport>,
+      ) =>
         act(() => {
-          Object.assign(viewport, size);
-          viewport.dispatchEvent(new Event("resize"));
+          Object.assign(viewport, to);
+          viewport.dispatchEvent(new Event(type));
         });
+      const openSheet = async () => {
+        const { user } = renderSearch();
+        await user.click(screen.getByRole("button", { name: "Add filter" }));
+        const backdrop = document.querySelector<HTMLElement>(
+          'div[aria-hidden="true"].fixed.inset-0',
+        )!;
+        // jsdom has no layout, so every element measures 0.
+        backdrop.getBoundingClientRect = () => new DOMRect(0, 0, 390, full);
+        return filterEditor();
+      };
 
       beforeEach(() => {
         viewport = Object.assign(new EventTarget(), {
-          height: window.innerHeight,
+          height: full,
           offsetTop: 0,
           scale: 1,
         });
@@ -1118,6 +1132,7 @@ describe("VoterRecordSearch criteria builder", () => {
         });
       });
       afterEach(() => {
+        window.innerHeight = full;
         if (original) {
           Object.defineProperty(window, "visualViewport", original);
         } else {
@@ -1126,31 +1141,37 @@ describe("VoterRecordSearch criteria builder", () => {
       });
 
       it("keeps the sheet above the keyboard, and puts it back when it closes", async () => {
-        const { user } = renderSearch();
-        await user.click(screen.getByRole("button", { name: "Add filter" }));
-        const sheet = filterEditor();
+        const sheet = await openSheet();
         expect(sheet.style.bottom).toBe("");
 
-        const full = window.innerHeight;
-        resizeTo({ height: full - 350 });
+        change("resize", { height: full - 350 });
         expect(sheet).toHaveStyle({
           bottom: "350px",
           maxHeight: `${full - 358}px`,
         });
 
         // The browser scrolled the visible part down to show the input.
-        resizeTo({ offsetTop: 50 });
+        change("scroll", { offsetTop: 50 });
         expect(sheet).toHaveStyle({ bottom: "300px" });
 
-        resizeTo({ height: full, offsetTop: 0 });
+        change("resize", { height: full, offsetTop: 0 });
         expect(sheet.style.bottom).toBe("");
       });
 
       it("leaves the sheet alone when the page is only pinch-zoomed", async () => {
-        const { user } = renderSearch();
-        await user.click(screen.getByRole("button", { name: "Add filter" }));
-        resizeTo({ height: window.innerHeight / 2, scale: 2 });
-        expect(filterEditor().style.bottom).toBe("");
+        const sheet = await openSheet();
+        change("resize", { height: full / 2, scale: 2 });
+        expect(sheet.style.bottom).toBe("");
+      });
+
+      it("clears the keyboard when iOS Safari zooms in on the focused input", async () => {
+        const sheet = await openSheet();
+        // The zoom shrinks innerHeight, but not what the sheet's position is measured from.
+        window.innerHeight = full / 1.25;
+        change("resize", { height: (full - 350) / 1.25, scale: 1.25 });
+        expect(sheet).toHaveStyle({
+          bottom: `${Math.round(full - (full - 350) / 1.25)}px`,
+        });
       });
     });
   });
