@@ -1,11 +1,25 @@
 /**
  * The three Sentry configs report only when NEXT_PUBLIC_SENTRY_DSN is set, so
- * local, test and offline runs don't send to the production project.
+ * local, test and offline runs don't send to the production project. What they
+ * do send goes through the shared scrubber.
  */
-const mockInit = jest.fn<void, [{ dsn?: string; enabled?: boolean }]>();
+interface InitOptions {
+  dsn?: string;
+  enabled?: boolean;
+  beforeSend?: (event: object) => unknown;
+  beforeSendTransaction?: (event: object) => unknown;
+  beforeSendSpan?: (span: object) => unknown;
+  integrations?: Array<{ name?: string; options?: unknown }>;
+}
+const mockInit = jest.fn<void, [InitOptions]>();
+let mockReplay: object = {};
 jest.mock("@sentry/nextjs", () => ({
-  init: (options: { dsn?: string; enabled?: boolean }) => mockInit(options),
-  replayIntegration: () => ({}),
+  init: (options: InitOptions) => mockInit(options),
+  replayIntegration: () => mockReplay,
+  requestDataIntegration: (options: unknown) => ({
+    name: "RequestData",
+    options,
+  }),
 }));
 
 const CONFIGS = {
@@ -43,5 +57,38 @@ describe.each(Object.entries(CONFIGS))("sentry.%s.config", (_name, path) => {
     expect(initOptionsWith(path, dsn)).toEqual(
       expect.objectContaining({ enabled: false }),
     );
+  });
+
+  it("scrubs errors, transactions and spans", () => {
+    const options = initOptionsWith(path, "https://key@o1.ingest.sentry.io/2");
+    const token = "ab".repeat(32);
+    const event = () => ({
+      transaction: `/auth/invite/${token}`,
+      request: { cookies: { a: "b" }, data: "body", headers: { cookie: "a=b" } },
+    });
+    const clean = { transaction: "/auth/invite/:token", request: { headers: {} } };
+    expect(options.beforeSend?.(event())).toEqual(clean);
+    expect(options.beforeSendTransaction?.(event())).toEqual(clean);
+    expect(
+      options.beforeSendSpan?.({ description: `/auth/invite/${token}` }),
+    ).toEqual({ description: "/auth/invite/:token" });
+  });
+});
+
+describe.each(["server", "edge"] as const)("sentry.%s.config", (name) => {
+  it("doesn't attach cookies or bodies in the first place", () => {
+    expect(initOptionsWith(CONFIGS[name], undefined).integrations).toEqual([
+      {
+        name: "RequestData",
+        options: { include: { cookies: false, data: false } },
+      },
+    ]);
+  });
+});
+
+describe("sentry.client.config", () => {
+  it("leaves replay out when the SDK no longer has the recorder options", () => {
+    mockReplay = {};
+    expect(initOptionsWith(CONFIGS.client, undefined).integrations).toEqual([]);
   });
 });

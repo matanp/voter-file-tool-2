@@ -193,6 +193,38 @@ describe("CSPostHogProvider", () => {
     window.history.replaceState(null, "", "/");
   });
 
+  it("keeps invite tokens out of events and replays", () => {
+    const token = "ab".repeat(32);
+    loadModule("phc_test");
+    const config = mockClient().initConfigs.at(-1) as {
+      before_send: (e: CaptureResult) => CaptureResult | null;
+      session_recording: {
+        maskAttributeFn: typeof maskReadableAttribute;
+        maskCapturedNetworkRequestFn: (r: { name: string }) => { name: string };
+      };
+    };
+    // Flags requests carry the first URL and skip before_send.
+    expect(config).toHaveProperty("advanced_disable_feature_flags", true);
+    const sent = config.before_send({
+      ...event({ $current_url: `https://site.test/auth/invite/${token}` }),
+      $set_once: { $initial_pathname: `/auth/invite/${token}` },
+    });
+    expect(sent?.properties.$current_url).toBe(
+      "https://site.test/auth/invite/:token",
+    );
+    expect(sent?.$set_once).toEqual({
+      $initial_pathname: "/auth/invite/:token",
+    });
+
+    const replay = config.session_recording;
+    expect(replay.maskAttributeFn("href", `/auth/invite/${token}`)).toBe(
+      "/auth/invite/:token",
+    );
+    expect(
+      replay.maskCapturedNetworkRequestFn({ name: `/api/auth/invite/${token}` }),
+    ).toEqual({ name: "/api/auth/invite/:token" });
+  });
+
   it("resets PostHog when an identified session ends", () => {
     mockUseSession.mockReturnValue(authed());
     const { rerender } = render(<Provider>x</Provider>);
