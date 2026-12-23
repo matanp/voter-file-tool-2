@@ -63,7 +63,9 @@ export function UsersManagementClient({
   };
 
   const [grants, setGrants] = useState<SavedGrant[]>([]);
-  const area = areaLink?.area ?? null;
+  // Kept from the first render: a refresh sends an equal but new object, which the forms
+  // would take for an area freed by an undo.
+  const [area] = useState(areaLink?.area ?? null);
   const lastGrant = grants.at(-1);
   // Once the link's area is given to someone, the forms stop offering it.
   const areaGiven =
