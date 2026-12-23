@@ -3,6 +3,7 @@ import {
   COMMITTEE_ROSTER_COLUMN_ORDER,
   type CommitteeRosterColumn,
 } from '../committeeRosterConfig';
+import { REPORT_TIME_ZONE } from '../reportTimeZone';
 
 export type CommitteeMember = {
   name: string;
@@ -93,6 +94,8 @@ type LDCommitteesArray = {
 
 interface CommitteeReportProps {
   groupedCommittees: LDCommitteesArray;
+  /** Dates the title and footer. Every slice of one report needs the same value. */
+  generatedAt: Date;
   /**
    * Committee Roster columns after Serve ED. When set, the table uses a fixed
    * layout and every cell is one truncated line so pagination stays correct.
@@ -108,7 +111,20 @@ interface CommitteeReportProps {
 }
 
 const CommitteeReport = React.forwardRef<HTMLDivElement, CommitteeReportProps>(
-  ({ groupedCommittees, columns, pageRange }, ref) => {
+  ({ groupedCommittees, generatedAt, columns, pageRange }, ref) => {
+    const titleDate = generatedAt.toLocaleDateString('en-US', {
+      timeZone: REPORT_TIME_ZONE,
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+    const footerDate = generatedAt.toLocaleDateString('en-US', {
+      timeZone: REPORT_TIME_ZONE,
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
     const pages = paginateCommittees(groupedCommittees);
     const rosterColumns = columns
       ? COMMITTEE_ROSTER_COLUMN_ORDER.filter((column) => columns.includes(column))
@@ -150,7 +166,7 @@ const CommitteeReport = React.forwardRef<HTMLDivElement, CommitteeReportProps>(
                   {...hook('title')}
                   className={`text-center text-xl font-black${rosterColumns ? '' : ' pt-4'}`}
                 >
-                  Monroe County Democratic Committee List as of May 15, 2025
+                  Monroe County Democratic Committee List as of {titleDate}
                 </h2>
 
                 <h3 className="text-lg font-semibold mt-6 mb-1 ml-2">
@@ -279,12 +295,7 @@ const CommitteeReport = React.forwardRef<HTMLDivElement, CommitteeReportProps>(
                 className="mt-auto mb-4 flex w-full text-sm"
               >
                 <p {...hook('footer-text')} className="ml-4">
-                  {new Date(Date.now()).toLocaleDateString('en-US', {
-                    weekday: 'long',
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric',
-                  })}
+                  {footerDate}
                 </p>
                 <p {...hook('page-number')} className="ml-auto mr-4">
                   Page {firstPage + i + 1} of {numPages}

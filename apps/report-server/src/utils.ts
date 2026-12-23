@@ -278,7 +278,7 @@ function transformToCommitteeMemberFormat(
 export const generateCommitteeReportHTML = (
   groupedCommittees: CommitteeReportStructure[],
   columns?: CommitteeRosterColumn[],
-) => committeeReportHTML(transformToCommitteeMemberFormat(groupedCommittees), columns);
+) => committeeReportHTML(transformToCommitteeMemberFormat(groupedCommittees), new Date(), columns);
 
 /**
  * Pages per PDF slice for committee reports. Chrome's peak follows how many pages it prints at
@@ -318,11 +318,12 @@ export const generateCommitteeReportHTMLChunks = (
         'Download it as XLSX instead, or narrow the roster to one jurisdiction.',
     );
   }
-  if (pageCount <= pagesPerPdf) return [committeeReportHTML(committees, columns)];
+  const generatedAt = new Date();
+  if (pageCount <= pagesPerPdf) return [committeeReportHTML(committees, generatedAt, columns)];
   const slices: string[] = [];
   for (let start = 0; start < pageCount; start += pagesPerPdf) {
     slices.push(
-      committeeReportHTML(committees, columns, {
+      committeeReportHTML(committees, generatedAt, columns, {
         start,
         end: Math.min(start + pagesPerPdf, pageCount),
       }),
@@ -333,6 +334,7 @@ export const generateCommitteeReportHTMLChunks = (
 
 function committeeReportHTML(
   committees: CommitteeForReport[],
+  generatedAt: Date,
   columns?: CommitteeRosterColumn[],
   pageRange?: { start: number; end: number },
 ): string {
@@ -341,6 +343,7 @@ function committeeReportHTML(
   const html = ReactDOMServer.renderToStaticMarkup(
     React.createElement(CommitteeReport, {
       groupedCommittees: committees,
+      generatedAt,
       columns,
       pageRange,
     }),

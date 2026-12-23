@@ -19,6 +19,8 @@ function member(overrides: Partial<CommitteeMember> = {}): CommitteeMember {
   };
 }
 
+const generatedAt = new Date('2026-01-15T12:00:00Z');
+
 const groupedCommittees = [
   {
     cityTown: 'ROCHESTER',
@@ -40,18 +42,9 @@ function bodyCells(html: string): string[] {
 }
 
 describe('CommitteeReport', () => {
-  // The footer prints today's date; freeze it so snapshots match in any time zone.
-  beforeAll(() => {
-    jest.useFakeTimers().setSystemTime(new Date('2026-01-15T12:00:00Z'));
-  });
-
-  afterAll(() => {
-    jest.useRealTimers();
-  });
-
   it('renders the legacy columns when columns is omitted', () => {
     const html = ReactDOMServer.renderToStaticMarkup(
-      React.createElement(CommitteeReport, { groupedCommittees }),
+      React.createElement(CommitteeReport, { groupedCommittees, generatedAt }),
     );
 
     expect(headerCells(html)).toEqual([
@@ -72,6 +65,7 @@ describe('CommitteeReport', () => {
     const html = ReactDOMServer.renderToStaticMarkup(
       React.createElement(CommitteeReport, {
         groupedCommittees,
+        generatedAt,
         columns: ['telephone', 'name', 'address'],
       }),
     );
@@ -87,6 +81,7 @@ describe('CommitteeReport', () => {
     const html = ReactDOMServer.renderToStaticMarkup(
       React.createElement(CommitteeReport, {
         groupedCommittees,
+        generatedAt,
         columns: ['name', 'address', 'mailingAddress', 'telephone', 'email'],
       }),
     );
@@ -110,6 +105,7 @@ describe('CommitteeReport', () => {
   it('renders empty cells for a member with no mailing address, phone, or email', () => {
     const html = ReactDOMServer.renderToStaticMarkup(
       React.createElement(CommitteeReport, {
+        generatedAt,
         groupedCommittees: [
           {
             cityTown: 'BRIGHTON',
@@ -129,9 +125,32 @@ describe('CommitteeReport', () => {
     expect(html).toContain('<td class="pl-2 py-0 h-5 leading-5 truncate"></td>');
   });
 
+  it.each([
+    ['11:30pm in winter, already the next day in UTC', '2026-01-16T04:30:00Z', 'January 15, 2026', 'Thursday, January 15, 2026'],
+    ['11:30pm in summer, already the next day in UTC', '2026-07-16T03:30:00Z', 'July 15, 2026', 'Wednesday, July 15, 2026'],
+    ['12:30am, still the day before in Pacific time', '2026-01-15T05:30:00Z', 'January 15, 2026', 'Thursday, January 15, 2026'],
+  ])('dates the title and footer by the Eastern day it was generated: %s', (_when, instant, title, footer) => {
+    // Jest runs in Eastern, so rendering alone can't show that the zone is explicit.
+    const format = jest.spyOn(Date.prototype, 'toLocaleDateString');
+    const html = ReactDOMServer.renderToStaticMarkup(
+      React.createElement(CommitteeReport, {
+        groupedCommittees,
+        generatedAt: new Date(instant),
+        columns: ['name'],
+      }),
+    );
+    const options = format.mock.calls.map((call) => call[1]);
+    format.mockRestore();
+
+    expect(html).toContain(`Democratic Committee List as of ${title}</h2>`);
+    expect(html).toContain(`>${footer}</p>`);
+    expect(options.length).toBeGreaterThan(0);
+    options.forEach((o) => expect(o).toMatchObject({ timeZone: 'America/New_York' }));
+  });
+
   it('should match the legacy layout snapshot when columns is omitted', () => {
     const html = ReactDOMServer.renderToStaticMarkup(
-      React.createElement(CommitteeReport, { groupedCommittees }),
+      React.createElement(CommitteeReport, { groupedCommittees, generatedAt }),
     );
 
     expect(html).toMatchSnapshot();
@@ -141,6 +160,7 @@ describe('CommitteeReport', () => {
     const html = ReactDOMServer.renderToStaticMarkup(
       React.createElement(CommitteeReport, {
         groupedCommittees,
+        generatedAt,
         columns: ['name', 'address', 'mailingAddress', 'telephone', 'email'],
       }),
     );
