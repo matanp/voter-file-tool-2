@@ -901,6 +901,23 @@ describe("connected empty areas", () => {
     ).toHaveFocus();
   });
 
+  it("links each district without a Leader to the Users page once expanded", async () => {
+    await renderWorkspace("view=map");
+    await areaButton();
+    expect(within(emptyAreas()).queryAllByRole("link")).toHaveLength(0);
+    await user.click(
+      within(emptyAreas()).getByRole("button", { name: /^List the committees/ }),
+    );
+    expect(
+      within(emptyAreas()).getByRole("link", { name: "Assign a Leader to Rochester LD 28" }),
+    ).toHaveAttribute("href", "/admin/users?town=ROCHESTER&ld=28");
+    expect(
+      within(emptyAreas()).getByRole("link", {
+        name: "Leader invited (open invites for Penfield LD 2)",
+      }),
+    ).toHaveAttribute("href", "/admin/users?town=PENFIELD&ld=2&invites=open");
+  });
+
   it("stays expanded after a trip to the List", async () => {
     await renderWorkspace("view=map");
     await areaButton();
