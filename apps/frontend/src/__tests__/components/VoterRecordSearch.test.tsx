@@ -1079,6 +1079,80 @@ describe("VoterRecordSearch criteria builder", () => {
       await user.click(backdrop!);
       await waitFor(noEditor);
     });
+
+    it("shows the fields without focusing the search box, which would open the keyboard", async () => {
+      const { user } = renderSearch();
+
+      await user.click(screen.getByRole("button", { name: "Add filter" }));
+      expect(filterEditor()).toHaveFocus();
+
+      await user.tab();
+      expect(screen.getByPlaceholderText("Find a field")).toHaveFocus();
+    });
+
+    describe("with an on-screen keyboard", () => {
+      const original = Object.getOwnPropertyDescriptor(
+        window,
+        "visualViewport",
+      );
+      let viewport: EventTarget & {
+        height: number;
+        offsetTop: number;
+        scale: number;
+      };
+      const resizeTo = (size: Partial<typeof viewport>) =>
+        act(() => {
+          Object.assign(viewport, size);
+          viewport.dispatchEvent(new Event("resize"));
+        });
+
+      beforeEach(() => {
+        viewport = Object.assign(new EventTarget(), {
+          height: window.innerHeight,
+          offsetTop: 0,
+          scale: 1,
+        });
+        Object.defineProperty(window, "visualViewport", {
+          configurable: true,
+          value: viewport,
+        });
+      });
+      afterEach(() => {
+        if (original) {
+          Object.defineProperty(window, "visualViewport", original);
+        } else {
+          Reflect.deleteProperty(window, "visualViewport");
+        }
+      });
+
+      it("keeps the sheet above the keyboard, and puts it back when it closes", async () => {
+        const { user } = renderSearch();
+        await user.click(screen.getByRole("button", { name: "Add filter" }));
+        const sheet = filterEditor();
+        expect(sheet.style.bottom).toBe("");
+
+        const full = window.innerHeight;
+        resizeTo({ height: full - 350 });
+        expect(sheet).toHaveStyle({
+          bottom: "350px",
+          maxHeight: `${full - 358}px`,
+        });
+
+        // The browser scrolled the visible part down to show the input.
+        resizeTo({ offsetTop: 50 });
+        expect(sheet).toHaveStyle({ bottom: "300px" });
+
+        resizeTo({ height: full, offsetTop: 0 });
+        expect(sheet.style.bottom).toBe("");
+      });
+
+      it("leaves the sheet alone when the page is only pinch-zoomed", async () => {
+        const { user } = renderSearch();
+        await user.click(screen.getByRole("button", { name: "Add filter" }));
+        resizeTo({ height: window.innerHeight / 2, scale: 2 });
+        expect(filterEditor().style.bottom).toBe("");
+      });
+    });
   });
 
   it("accepts a custom dropdown list", () => {
