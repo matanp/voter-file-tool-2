@@ -73,6 +73,7 @@ describe("/error (Auth.js sign-in errors)", () => {
   it.each([
     ["Verification", /expired or has already been used/],
     ["AccessDenied", /accepting an invitation/],
+    ["PrivilegeSyncFailed", /couldn't check your access level.*Try again/],
     ["SomethingNew", /Sign-in could not be completed/],
   ])("explains %s without echoing the code", (code, message) => {
     mockErrorCode = code;
