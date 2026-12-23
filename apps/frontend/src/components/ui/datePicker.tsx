@@ -147,6 +147,19 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     }
   }, [date]);
 
+  // On a short screen the calendar scrolls. It gets the focus before it is given
+  // its height, so the focused day can still be out of view.
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const frame = requestAnimationFrame(() =>
+      contentRef.current
+        ?.querySelector('[role="gridcell"][aria-selected="true"]')
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen]);
+
   const caption: CaptionContextValue = {
     years: Array.from(
       { length: lastYear - firstYear + 1 },
@@ -183,7 +196,9 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="max-h-[var(--radix-popover-content-available-height)] w-auto overflow-y-auto p-0"
+        ref={contentRef}
+        // The scroll padding keeps a focused day out from under the sticky caption.
+        className="max-h-[var(--radix-popover-content-available-height)] w-auto scroll-pt-14 overflow-y-auto p-0"
         align="start"
         collisionPadding={8}
         aria-label={ariaLabel}
