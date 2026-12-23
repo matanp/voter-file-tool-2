@@ -45,7 +45,10 @@ export interface ListDetailLayoutProps {
    * `useIsDesktop("lg")`.
    */
   splitAt?: "md" | "lg";
-  /** `wide` gives the list pane most of the width from `lg` up, e.g. for a map. Default `narrow`. */
+  /**
+   * `wide` gives the list pane most of the width from `lg` up, e.g. for a map. Default `narrow`.
+   * Detail content can adapt to it with `group-data-[list-size=wide]/detail:` classes.
+   */
   listSize?: "narrow" | "wide";
 }
 
@@ -160,7 +163,9 @@ export function ListDetailLayout({
       <section
         id={detailId}
         aria-label={detailLabel}
+        data-list-size={listSize}
         className={cn(
+          "group/detail",
           showDetail ? "flex" : split.detailHidden,
           "min-h-0 min-w-0 flex-1 flex-col",
         )}

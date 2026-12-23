@@ -609,6 +609,66 @@ describe("by-town table", () => {
     expect(ld).toHaveFocus();
   });
 
+  it("zooms out in one press from a town and its only LD", async () => {
+    await renderWorkspace("view=map&town=GREECE&ld=1");
+    const greece = within(table()).getByRole("button", { name: "Greece" });
+    expect(rowOf(/^Greece/)).toHaveClass("bg-blue-50");
+    expect(greece).toHaveAttribute("aria-pressed", "true");
+    expect(greece).toHaveClass("font-semibold");
+    await user.click(greece);
+    expect(params()).toBe("view=map");
+    expect(greece).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("highlights the town of an only LD picked without a town", async () => {
+    await renderWorkspace("view=map");
+    await user.selectOptions(screen.getByLabelText("Legislative district"), "2");
+    expect(params()).toBe("view=map&ld=2");
+    expect(rowOf(/^Penfield/)).toHaveClass("bg-blue-50");
+    await user.click(within(table()).getByRole("button", { name: "Penfield" }));
+    expect(params()).toBe("view=map");
+  });
+
+  it("expands to an LD picked without a town, even in a town collapsed before", async () => {
+    await renderWorkspace("view=map&town=ROCHESTER&ld=29");
+    await user.click(
+      within(table()).getByRole("button", { name: "Rochester by legislative district" }),
+    );
+    expect(within(table()).queryByRole("button", { name: "LD 29" })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Town"), "");
+    await user.selectOptions(screen.getByLabelText("Legislative district"), "28");
+
+    expect(params()).toBe("view=map&ld=28");
+    const ld = within(table()).getByRole("button", { name: "LD 28" });
+    expect(ld).toHaveAttribute("aria-pressed", "true");
+    expect(rowOf(/LD 28/)).toHaveClass("bg-blue-50");
+    expect(rowOf(/LD 29/)).not.toHaveClass("bg-blue-50");
+    expect(rowOf(/2 LDs/)).not.toHaveClass("bg-blue-50");
+
+    await user.click(ld);
+    expect(params()).toBe("view=map");
+    expect(ld).toHaveFocus();
+  });
+
+  it.each([
+    ["Map", true],
+    ["Summary", false],
+  ])("keeps its sort and expanded towns from %s to the List and back", async (name, desktop) => {
+    setViewport(desktop);
+    await renderWorkspace("view=map");
+    await user.click(within(table()).getByRole("button", { name: /^Open seats/ }));
+    await user.click(
+      within(table()).getByRole("button", { name: "Rochester by legislative district" }),
+    );
+    await user.click(viewButton("List"));
+    expect(screen.queryByRole("table", { name: "By town" })).not.toBeInTheDocument();
+    await user.click(viewButton(name));
+    expect(
+      within(table()).getByRole("columnheader", { name: /^Open seats/ }),
+    ).toHaveAttribute("aria-sort", "descending");
+    expect(rowOf(/LD 28/)).toBeInTheDocument();
+  });
+
   it("says coverage failed, never 'No Leader', until Retry works", async () => {
     coverageReply = () => fetchJsonResponse({ error: "Internal server error" }, 500);
     await renderWorkspace("view=map&town=ROCHESTER&ld=28");

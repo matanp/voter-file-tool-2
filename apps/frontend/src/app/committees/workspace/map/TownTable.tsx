@@ -1,5 +1,5 @@
 "use client";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
@@ -12,10 +12,11 @@ import {
   buildTownRows,
   sortRows,
   sumCounts,
+  zoomedToArea,
   type TownTableCounts,
-  type TownTableSort,
 } from "./townTableModel";
 import type { LeaderCoverage } from "./useLeaderCoverage";
+import type { TownTableView } from "./useTownTableView";
 
 export const TOWN_TABLE_HEADING_ID = "by-town-heading";
 
@@ -34,6 +35,7 @@ export type TownTableProps = {
   coverage: LeaderCoverage;
   onRetryCoverage: () => void;
   zoom: MapZoom;
+  view: TownTableView;
   onPick: (zoom: MapZoom) => void;
   /** `zoom`: picking a place zooms the map, and picking it again zooms out. `list`: it opens the List there. */
   pickOpens: "zoom" | "list";
@@ -44,19 +46,11 @@ export function TownTable({
   coverage,
   onRetryCoverage,
   zoom,
+  view: { sort, setSort, toggled, setExpanded },
   onPick,
   pickOpens,
 }: TownTableProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [sort, setSort] = useState<TownTableSort>({
-    key: "empty",
-    direction: "descending",
-  });
-  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(
-    () => new Map(),
-  );
-  const setExpanded = (town: string, expanded: boolean) =>
-    setToggled((prev) => new Map(prev).set(town, expanded));
   const rows = useMemo(() => buildTownRows(rollups, coverage), [rollups, coverage]);
   const sorted = useMemo(
     () =>
@@ -67,25 +61,27 @@ export function TownTable({
     [rows, sort],
   );
 
-  const pickButton = (label: string, target: MapZoom, zoomedOut: MapZoom) => {
-    const current = zoom.town === target.town && zoom.ld === target.ld;
-    return (
-      <button
-        type="button"
-        aria-pressed={pickOpens === "zoom" ? current : undefined}
-        onClick={() => {
-          // Zooming out must not collapse the LD row that has focus.
-          if (target.town !== null && target.ld !== null) {
-            setExpanded(target.town, true);
-          }
-          onPick(pickOpens === "zoom" && current ? zoomedOut : target);
-        }}
-        className={cn("text-left underline", FOCUS, current && "font-semibold")}
-      >
-        {label}
-      </button>
-    );
-  };
+  const pickButton = (
+    label: string,
+    current: boolean,
+    target: MapZoom,
+    zoomedOut: MapZoom,
+  ) => (
+    <button
+      type="button"
+      aria-pressed={pickOpens === "zoom" ? current : undefined}
+      onClick={() => {
+        // Zooming out must not collapse the LD row that has focus.
+        if (target.town !== null && target.ld !== null) {
+          setExpanded(target.town, true);
+        }
+        onPick(pickOpens === "zoom" && current ? zoomedOut : target);
+      }}
+      className={cn("text-left underline", FOCUS, current && "font-semibold")}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div className="p-4 text-sm">
@@ -148,15 +144,16 @@ export function TownTable({
                       })
                     }
                     className={cn(
-                      "text-right",
+                      "relative text-right",
                       FOCUS,
                       !active && "text-slate-600 underline",
                     )}
                   >
                     {label}
                     {active && (
-                      <span aria-hidden>
-                        {sort.direction === "descending" ? " ↓" : " ↑"}
+                      // Out of the layout, so sorting never rewraps the header.
+                      <span aria-hidden className="absolute">
+                        {sort.direction === "descending" ? "↓" : "↑"}
                       </span>
                     )}
                   </button>
@@ -169,18 +166,19 @@ export function TownTable({
           {sorted.map((town) => {
             const name = formatTownName(town.cityTown);
             const onlyArea = town.areas.length === 1 ? town.areas[0] : undefined;
+            const current =
+              (zoom.town === town.cityTown && zoom.ld === null) ||
+              (onlyArea !== undefined && zoomedToArea(zoom, onlyArea));
             const expanded =
               !onlyArea &&
               (toggled.get(town.cityTown) ??
-                (zoom.town === town.cityTown && zoom.ld !== null));
+                town.areas.some((area) => zoomedToArea(zoom, area)));
             return (
               <React.Fragment key={town.cityTown}>
                 <tr
                   className={cn(
                     "border-b align-top",
-                    zoom.town === town.cityTown &&
-                      (zoom.ld === null || onlyArea) &&
-                      "bg-blue-50",
+                    current && "bg-blue-50",
                   )}
                 >
                   <th scope="row" className="py-1.5 text-left font-normal">
@@ -205,6 +203,7 @@ export function TownTable({
                       <span className="min-w-0">
                         {pickButton(
                           name,
+                          current,
                           { town: town.cityTown, ld: null },
                           { town: null, ld: null },
                         )}
@@ -229,17 +228,16 @@ export function TownTable({
                       key={area.legDistrict}
                       className={cn(
                         "border-b align-top",
-                        zoom.town === area.cityTown && zoom.ld === area.legDistrict
-                          ? "bg-blue-50"
-                          : "bg-slate-50",
+                        zoomedToArea(zoom, area) ? "bg-blue-50" : "bg-slate-50",
                       )}
                     >
                       <th scope="row" className="py-1.5 pl-6 text-left font-normal">
                         <span className="sr-only">{name} </span>
                         {pickButton(
                           `LD ${area.legDistrict}`,
+                          zoomedToArea(zoom, area),
                           { town: area.cityTown, ld: area.legDistrict },
-                          { town: area.cityTown, ld: null },
+                          { town: zoom.town, ld: null },
                         )}
                         <span className="block text-xs [overflow-wrap:anywhere] text-slate-600">
                           <AreaCoverageText coverage={coverage} area={area} />

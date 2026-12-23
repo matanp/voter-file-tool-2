@@ -78,6 +78,7 @@ import { MapSummary } from "./map/MapSummary";
 import { OpenCommitteeBar } from "./map/OpenCommitteeBar";
 import { TOWN_TABLE_HEADING_ID } from "./map/TownTable";
 import { useLeaderCoverage } from "./map/useLeaderCoverage";
+import { useTownTableView } from "./map/useTownTableView";
 import { VIEW_SWITCH_ID, ViewSwitch } from "./map/ViewSwitch";
 import { useCommitteeDetail } from "./useCommitteeDetail";
 import { useCommitteeGridData } from "./useCommitteeGridData";
@@ -229,6 +230,7 @@ export function CommitteeWorkspace({
   const { town, ld } = scope
     ? scopedUrlFilters(url, scope)
     : { town: url.town, ld: url.ld };
+  const townTableView = useTownTableView({ town, ld });
   const ldOptions = useMemo(
     () => (scope ? legDistrictsForTown(scope, town) : []),
     [scope, town],
@@ -676,6 +678,7 @@ export function CommitteeWorkspace({
       coverage={coverage}
       onRetryCoverage={retryCoverage}
       zoom={{ town, ld }}
+      view={townTableView}
       onPick={isDesktop ? zoomTo : openListAt}
       pickOpens={isDesktop ? "zoom" : "list"}
     />
@@ -783,8 +786,7 @@ export function CommitteeWorkspace({
         detail={
           <>
             {onMap && isDesktop && (
-              // Hidden rather than removed, to keep its sorting, expanded towns
-              // and scroll position.
+              // Hidden rather than removed, to keep its scroll position.
               <div
                 hidden={selectedCommitteeId !== null}
                 className="min-h-0 flex-1 overflow-y-auto"
