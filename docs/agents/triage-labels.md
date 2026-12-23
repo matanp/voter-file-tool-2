@@ -20,6 +20,17 @@ Status: ready-for-agent
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), write the corresponding value from this table into the issue's `Status:` line.
 
+A ticket we've decided to leave for now is `Status: deferred`, and must say what would make us pick it up again, on its
+own line under the status:
+
+```markdown
+Status: deferred
+Reopen when: the first upstream sync that breaks something the typecheck missed
+```
+
+Skip deferred tickets when picking work. When the trigger happens, set the status back to `needs-triage` and remove the
+`Reopen when:` line.
+
 A finished ticket of any kind is marked `Status: resolved`. Don't use `done`, `closed` or similar.
 
 `/wayfinder` also uses `open` (unclaimed) and `claimed` on wayfinding tickets; those are separate from this vocabulary.
