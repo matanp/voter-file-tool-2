@@ -1,0 +1,220 @@
+import * as Sentry from "@sentry/nextjs";
+import { PrivilegeLevel } from "@prisma/client";
+import type { PrivilegedUser, User } from "@prisma/client";
+import { prismaMock } from "./utils/mocks";
+
+// jest.setup mocks ~/auth for every test; this one needs the real module so
+// it can check the config ~/auth hands to NextAuth.
+jest.unmock("~/auth");
+
+type SessionCallback = (params: {
+  session: Record<string, unknown>;
+  user: Record<string, unknown>;
+}) => unknown;
+
+type SignInUser = {
+  id: string;
+  email: string;
+  privilegeLevel?: PrivilegeLevel;
+};
+
+type AuthConfig = {
+  callbacks: {
+    session: SessionCallback;
+    signIn: (params: { user: SignInUser }) => Promise<boolean | string>;
+  };
+  events: { createUser: (message: { user: SignInUser }) => Promise<void> };
+};
+
+const mockNextAuth = jest.fn((_config: unknown) => ({
+  handlers: {},
+  signIn: jest.fn(),
+  signOut: jest.fn(),
+  auth: jest.fn(),
+}));
+
+jest.mock("next-auth", () => ({
+  __esModule: true,
+  default: (config: unknown) => mockNextAuth(config),
+}));
+jest.mock("next-auth/providers/google", () => ({
+  __esModule: true,
+  default: jest.fn(() => ({ id: "google" })),
+}));
+jest.mock("@auth/prisma-adapter", () => ({
+  PrismaAdapter: jest.fn(() => ({})),
+}));
+
+function authConfig(): AuthConfig {
+  jest.isolateModules(() => {
+    require("~/auth");
+  });
+  return mockNextAuth.mock.calls.at(-1)?.[0] as AuthConfig;
+}
+
+// What Auth.js passes the session callback with database sessions: the
+// Session row spread into `session`, and the whole User row as `user`.
+const userRow = {
+  id: "user-1",
+  name: "Test User",
+  email: "Test.User@Example.com",
+  emailVerified: null,
+  image: null,
+  privilegeLevel: PrivilegeLevel.Admin,
+  createdAt: new Date("2026-01-01T00:00:00.000Z"),
+  updatedAt: new Date("2026-02-01T00:00:00.000Z"),
+};
+const sessionArg = {
+  sessionToken: "secret-session-token",
+  userId: "user-1",
+  expires: new Date("2027-01-01T00:00:00.000Z"),
+  createdAt: new Date("2026-01-01T00:00:00.000Z"),
+  updatedAt: new Date("2026-02-01T00:00:00.000Z"),
+  user: userRow,
+};
+
+describe("the session callback in ~/auth", () => {
+  it("hands out the app session built from the user row, without the session token", () => {
+    const result = authConfig().callbacks.session({
+      session: sessionArg,
+      user: userRow,
+    });
+
+    expect(JSON.stringify(result)).not.toContain("secret-session-token");
+    expect(result).toEqual({
+      user: {
+        id: "user-1",
+        name: "Test User",
+        email: "test.user@example.com",
+        image: null,
+        privilegeLevel: PrivilegeLevel.Admin,
+      },
+      privilegeLevel: PrivilegeLevel.Admin,
+      expires: "2027-01-01T00:00:00.000Z",
+    });
+  });
+});
+
+const EMAIL = "test.user@example.com";
+
+function grant(privilegeLevel: PrivilegeLevel): PrivilegedUser {
+  return { id: 1, email: EMAIL, privilegeLevel };
+}
+
+describe("the signIn callback in ~/auth, for an existing user", () => {
+  let consoleError: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.mocked(Sentry.captureException).mockClear();
+    consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    // Stored as Admin, so any other grant needs an update.
+    prismaMock.user.findUnique.mockResolvedValue({
+      ...userRow,
+      email: EMAIL,
+    } as User);
+  });
+
+  afterEach(() => consoleError.mockRestore());
+
+  const signIn = (user: SignInUser) =>
+    authConfig().callbacks.signIn({ user });
+
+  const failure = () =>
+    new Error(`Can't reach the database (where: { email: "${EMAIL}" })`);
+
+  it.each([
+    [
+      "the PrivilegedUser read throws",
+      () => prismaMock.privilegedUser.findUnique.mockRejectedValue(failure()),
+    ],
+    [
+      "lowering the User row to the grant throws",
+      () => {
+        prismaMock.privilegedUser.findUnique.mockResolvedValue(
+          grant(PrivilegeLevel.Leader),
+        );
+        prismaMock.user.update.mockRejectedValue(failure());
+      },
+    ],
+    [
+      "resetting a User row with no grant throws",
+      () => {
+        prismaMock.privilegedUser.findUnique.mockResolvedValue(null);
+        prismaMock.user.update.mockRejectedValue(failure());
+      },
+    ],
+  ])("refuses the sign-in when %s", async (_name, arrange) => {
+    arrange();
+
+    // Auth.js lets the person in only on `true`; a string redirects them.
+    expect(await signIn({ id: "user-1", email: "Test.User@Example.com" })).toBe(
+      "/error?error=PrivilegeSyncFailed",
+    );
+
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+    const reported = jest.mocked(Sentry.captureException).mock
+      .calls[0]?.[0] as Error;
+    expect(reported.message).toContain("Can't reach the database");
+    expect(`${reported.message}\n${reported.stack}`).not.toContain(EMAIL);
+    // Sentry attaches console output to its events as breadcrumbs.
+    for (const arg of consoleError.mock.calls.flat() as unknown[]) {
+      const text = arg instanceof Error ? `${arg.message}${arg.stack}` : arg;
+      expect(String(text)).not.toContain(EMAIL);
+    }
+  });
+
+  it("signs in at the grant's level, updating a User row that differs", async () => {
+    prismaMock.privilegedUser.findUnique.mockResolvedValue(
+      grant(PrivilegeLevel.Leader),
+    );
+    const user: SignInUser = { id: "user-1", email: EMAIL };
+
+    expect(await signIn(user)).toBe(true);
+    expect(user.privilegeLevel).toBe(PrivilegeLevel.Leader);
+    expect(prismaMock.user.update).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: { privilegeLevel: PrivilegeLevel.Leader },
+    });
+  });
+
+  it("signs in without an update when the grant already matches", async () => {
+    prismaMock.privilegedUser.findUnique.mockResolvedValue(
+      grant(PrivilegeLevel.Admin),
+    );
+    const user: SignInUser = { id: "user-1", email: EMAIL };
+
+    expect(await signIn(user)).toBe(true);
+    expect(user.privilegeLevel).toBe(PrivilegeLevel.Admin);
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  it("signs in as ReadAccess when there is no grant", async () => {
+    prismaMock.privilegedUser.findUnique.mockResolvedValue(null);
+    const user: SignInUser = { id: "user-1", email: EMAIL };
+
+    expect(await signIn(user)).toBe(true);
+    expect(user.privilegeLevel).toBe(PrivilegeLevel.ReadAccess);
+    expect(prismaMock.user.update).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: { privilegeLevel: PrivilegeLevel.ReadAccess },
+    });
+  });
+});
+
+describe("the createUser event in ~/auth", () => {
+  it("writes no level when the grant can't be read, leaving the ReadAccess default", async () => {
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    prismaMock.privilegedUser.findUnique.mockRejectedValue(new Error("down"));
+    const user: SignInUser = { id: "user-1", email: EMAIL };
+
+    await authConfig().events.createUser({ user });
+
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+    expect(user.privilegeLevel).toBeUndefined();
+    consoleError.mockRestore();
+  });
+});
