@@ -120,6 +120,8 @@ export function UsersClient({
   )?.id;
   useEffect(() => {
     if (!focusLeaders) return;
+    // Focusable only for the jump: otherwise a click on any cell would focus and ring the table.
+    if (tableRef.current) tableRef.current.tabIndex = -1;
     tableRef.current?.focus({ preventScroll: true });
     firstLeaderRef.current?.scrollIntoView({ block: "center" });
     onFocused?.();
@@ -283,7 +285,7 @@ export function UsersClient({
     <div className="space-y-4">
       <div
         ref={tableRef}
-        tabIndex={-1}
+        onBlur={(e) => e.currentTarget.removeAttribute("tabindex")}
         role="region"
         aria-label="Users"
         className="border rounded-lg overflow-hidden focus:outline-none focus:ring-2 focus:ring-slate-950 focus:ring-offset-2"

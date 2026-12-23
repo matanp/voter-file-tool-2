@@ -790,10 +790,45 @@ describe("the area panel", () => {
         await choose("Invite a new Leader");
         const email = screen.getByLabelText("Email Address");
         expect(email).toHaveFocus();
-        expect(scrollIntoView.mock.contexts).toEqual([email]);
+        // It scrolls again if the invite list above it was still loading.
+        expect(new Set(scrollIntoView.mock.contexts)).toEqual(new Set([email]));
       }
     },
   );
+
+  it.each([
+    ["scrolls to the form again", false, 1],
+    ["leaves the Admin alone if they moved on", true, 0],
+  ])("%s once the list above it loads", async (_what, moveOn, scrolls) => {
+    const finish = holdNextRequest();
+    openPage("town=ROCHESTER&ld=17&invites=open");
+    await click("Invite a new Leader");
+    if (moveOn) await userEvent.tab();
+    scrollIntoView.mockClear();
+    finish();
+    await screen.findByText("Invites (0)");
+    expect(scrollIntoView).toHaveBeenCalledTimes(scrolls);
+  });
+
+  it("can't be focused by clicking the table", async () => {
+    openPage("");
+    const table = screen.getByRole("region", { name: "Users" });
+    await userEvent.click(screen.getByText("Lee Leader"));
+    expect(table).not.toHaveFocus();
+  });
+
+  it("stops naming a Leader as soon as their assignment is removed", async () => {
+    openPage("town=ROCHESTER&ld=17", [users[0]!]);
+    expect(named()).toHaveLength(1);
+    await click("Manage");
+    await userEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Remove",
+      }),
+    );
+    await waitFor(() => expect(named()).toEqual([]));
+  });
 
   it("doesn't move focus when a tab is opened by hand later", async () => {
     openPage("town=ROCHESTER&ld=17");
@@ -857,10 +892,106 @@ describe("acting while a save or removal is running", () => {
     expect(screen.getByText("No jurisdictions added yet.")).toBeInTheDocument();
   });
 
+  describe("on an invite form open when the area is given out", () => {
+    const inviteTab = () => screen.getByRole("tab", { name: "Invite New Users" });
+    const roleShown = () =>
+      screen
+        .getAllByRole("combobox")
+        .find((box) => /^(Leader|Admin|Read Access)$/.test(box.textContent ?? ""))!;
+
+    /** Opens the page and starts giving its area to Lee; the returned function finishes that. */
+    async function startAssigning(query: string, district?: string) {
+      openPage(query, twoLeaders);
+      await manage(/^Lee Leader/);
+      if (district) await pick(districtPicker(), district);
+      const finish = holdNextRequest();
+      await click("Add");
+      return async () => {
+        finish();
+        await screen.findByRole("region", { name: "Leader assigned" });
+      };
+    }
+
+    it("keeps a draft that also has another area", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await userEvent.click(inviteTab());
+      await pick(cityPicker(), "GREECE");
+      await pick(districtPicker(), "50");
+      await click("Add");
+      await finish();
+      expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(2);
+      expect(roleShown()).toHaveTextContent("Leader");
+    });
+
+    it("blanks an untouched form", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await userEvent.click(inviteTab());
+      expect(roleShown()).toHaveTextContent("Leader");
+      await finish();
+      expect(roleShown()).toHaveTextContent("Read Access");
+    });
+
+    it("keeps the Leader role the Admin asked for", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await click("Invite a new Leader");
+      await finish();
+      expect(roleShown()).toHaveTextContent("Leader");
+      expect(screen.getByText("No jurisdictions added yet.")).toBeInTheDocument();
+    });
+
+    it("drops the area from a draft that is for another role just then", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await userEvent.click(inviteTab());
+      await pick(roleShown(), "Admin");
+      await finish();
+      expect(roleShown()).toHaveTextContent("Admin");
+      await pick(roleShown(), "Leader");
+      expect(screen.getByText("No jurisdictions added yet.")).toBeInTheDocument();
+    });
+
+    it("clears a waiting town", async () => {
+      const finish = await startAssigning("town=ROCHESTER", "17");
+      await openInviteForm();
+      expect(cityPicker()).toHaveTextContent("ROCHESTER");
+      await finish();
+      expect(cityPicker()).toHaveTextContent("Select city");
+    });
+  });
+
+  it("puts a town back in the builder when a new Leader is chosen", async () => {
+    openPage("town=ROCHESTER");
+    await openInviteForm();
+    await pick(cityPicker(), "GREECE");
+    await click("Invite a new Leader");
+    expect(cityPicker()).toHaveTextContent("ROCHESTER");
+    expect(districtPicker()).toHaveTextContent("Select district");
+  });
+
+  it("focuses the email field once a running save ends", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await openInviteForm();
+    await click("Remove");
+    await pick(
+      screen
+        .getAllByRole("combobox")
+        .find((box) => box.textContent === "Leader")!,
+      "Read Access",
+    );
+    const finish = holdNextRequest();
+    await click("Create Invite");
+    await click("Invite a new Leader");
+    const email = screen.getByLabelText("Email Address");
+    expect(email).not.toHaveFocus();
+    finish();
+    await waitFor(() => expect(email).toHaveFocus());
+  });
+
   it("locks the invite form until the save finishes", async () => {
     openPage("town=ROCHESTER&ld=17");
     await openInviteForm();
     await pick(cityPicker(), "GREECE");
+    await pick(districtPicker(), "50");
+    expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
     const finish = holdNextRequest();
     await click("Create Invite");
 
@@ -875,6 +1006,7 @@ describe("acting while a save or removal is running", () => {
       message,
       ...comboboxes,
       screen.getByRole("button", { name: "Remove" }),
+      screen.getByRole("button", { name: "Add" }),
     ].forEach((control) => expect(control).toBeDisabled());
 
     finish();

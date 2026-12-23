@@ -80,8 +80,20 @@ export function UsersManagementClient({
     area !== null && grants.some((g) => coversArea(g.jurisdictions, area));
   const prefillArea = areaGiven ? null : area;
   const addGrant = (grant: SavedGrant) => setGrants((prev) => [...prev, grant]);
-  const dropGrant = (id: string) =>
+  // `users` still has a removed assignment until the refresh lands.
+  const [removedIds, setRemovedIds] = useState<string[]>([]);
+  const dropGrant = (id: string) => {
     setGrants((prev) => prev.filter((grant) => grant.id !== id));
+    setRemovedIds((prev) => [...prev, id]);
+  };
+  const leaders = users
+    .filter((user) => user.privilegeLevel === PrivilegeLevel.Leader)
+    .map((user) => ({
+      ...user,
+      jurisdictions: user.jurisdictions.filter(
+        (j) => !removedIds.includes(j.id),
+      ),
+    }));
 
   return (
     <Tabs
@@ -95,9 +107,7 @@ export function UsersManagementClient({
           {!areaGiven && (
             <AreaLinkPanel
               request={areaLink}
-              leaders={users.filter(
-                (user) => user.privilegeLevel === PrivilegeLevel.Leader,
-              )}
+              leaders={leaders}
               onChooseExisting={() => chooseTab("users")}
               onChooseInvite={() => chooseTab("invite-new-users")}
             />

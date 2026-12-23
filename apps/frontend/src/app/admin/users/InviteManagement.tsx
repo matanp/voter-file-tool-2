@@ -184,6 +184,8 @@ export function InviteManagement({
     builderCityForArea(prefillArea),
   );
   const [builderLeg, setBuilderLeg] = useState<string>("");
+  /** The Admin pressed "Invite a new Leader" for this draft, so its role is their choice. */
+  const [leaderChosen, setLeaderChosen] = useState(false);
   // An undo can free the link's area. Put it back only in an untouched form: Read Access is
   // the default role, so a draft that shows it may be meant for someone who isn't a Leader.
   const [lastPrefillArea, setLastPrefillArea] = useState(prefillArea);
@@ -200,7 +202,7 @@ export function InviteManagement({
     }
     // The area can be given out while this form offers it. A draft loses only the area, never its
     // role; a form nobody has added to goes back to blank.
-    if (!prefillArea && lastPrefillArea && formData.privilegeLevel === "Leader") {
+    if (!prefillArea && lastPrefillArea) {
       const { jurisdictions: filledIn } = formForArea(lastPrefillArea);
       const holdsOnlyArea =
         formData.jurisdictions.length === filledIn.length &&
@@ -214,7 +216,11 @@ export function InviteManagement({
         builderLeg === "";
       if (holdsOnlyArea) {
         const blank =
-          builderUntouched && !formData.email && !formData.customMessage;
+          formData.privilegeLevel === "Leader" &&
+          !leaderChosen &&
+          builderUntouched &&
+          !formData.email &&
+          !formData.customMessage;
         setFormData((prev) => ({
           ...prev,
           privilegeLevel: blank
@@ -230,6 +236,12 @@ export function InviteManagement({
   const [builderKey, setBuilderKey] = useState(0);
 
   const emailRef = useRef<HTMLInputElement>(null);
+  const focusEmail = () => {
+    emailRef.current?.focus({ preventScroll: true });
+    emailRef.current?.scrollIntoView({ block: "center" });
+  };
+  /** Set while a jump to the email field has to be repeated; what had focus at the time. */
+  const focusedAtJump = useRef<Element | null>(null);
   const startLeaderInvite = () => {
     const { jurisdictions } = formForArea(prefillArea);
     setFormData((prev) => ({
@@ -250,8 +262,12 @@ export function InviteManagement({
       setBuilderCity(city);
       setBuilderLeg("");
     }
-    emailRef.current?.focus({ preventScroll: true });
-    emailRef.current?.scrollIntoView({ block: "center" });
+    setLeaderChosen(true);
+    focusEmail();
+    // The list above the form pushes it down when it loads, and a disabled field can't take focus.
+    if (saving || (loading && openInvitesFor)) {
+      focusedAtJump.current = document.activeElement;
+    }
     onInviteStarted?.();
   };
   const startLeaderInviteRef = useRef(startLeaderInvite);
@@ -267,6 +283,7 @@ export function InviteManagement({
 
   const resetForm = (area: AreaLink | null) => {
     setFormData(formForArea(area));
+    setLeaderChosen(false);
     setBuilderCity(builderCityForArea(area));
     setBuilderLeg("");
     setBuilderKey((k) => k + 1);
@@ -317,6 +334,12 @@ export function InviteManagement({
 
   // A finished save resets the form, which would lose anything entered meanwhile.
   const saving = createInviteMutation.loading;
+  useEffect(() => {
+    if (saving || loading || !focusedAtJump.current) return;
+    // Leave the Admin where they are if they have moved on since.
+    if (document.activeElement === focusedAtJump.current) focusEmail();
+    focusedAtJump.current = null;
+  }, [saving, loading]);
 
   const deleteInviteMutation = useApiDelete<{ success: boolean }>(
     "/api/admin/invites",
