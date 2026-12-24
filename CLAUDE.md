@@ -33,10 +33,11 @@ When driving a browser against production or a Vercel preview, open every new ta
 Vercel deploys `main`, plus branches named `preview/...`; other branches and their PRs get no preview (`apps/frontend/vercel.json`). To preview the current commit:
 
 ```sh
-git push -f origin "$(git commit-tree 'HEAD^{tree}' -p HEAD -m preview):refs/heads/preview/<slug>"
+commit=$(git commit-tree 'HEAD^{tree}' -p HEAD -m preview) &&
+  git push -f origin "${commit}:refs/heads/preview/<slug>"
 ```
 
-This pushes an empty commit on top of `HEAD` without touching your branch. A plain `HEAD:preview/<slug>` gets no preview if that commit was already pushed to another branch, because Vercel skips commits it has seen.
+This pushes an empty commit on top of `HEAD` without touching your branch. Name the slug after your branch, because `-f` replaces whatever is on that preview branch. Keep the `&&`: with an empty `commit`, the push would delete the preview branch. A plain `HEAD:preview/<slug>` gets no preview if that commit was already pushed to another branch, because Vercel skips commits it has seen.
 
 Each push there uses one of the 100 deployments a day that production shares, so make one only when the user or a ticket asks for it. Delete the remote branch when done.
 
@@ -47,7 +48,7 @@ Agents push and open PRs on their own; the user merges.
 - **When:** once the work is committed and the checks relevant to the change pass (the affected tests, plus typecheck/lint), push the feature branch and open a PR without asking. Don't ask for confirmation first.
 - **Draft or ready:** open a normal PR when the work is finished. Open a draft only when something known is left (a failing or skipped test, a deferred piece), and say what in the PR body.
 - **Merging:** never merge unless the current request explicitly says to merge that PR.
-- **Never push to `main`.** Use `--force-with-lease` only on your own feature branch.
+- **Never push to `main`.** Use `--force-with-lease` only on your own feature branch. The one exception is `-f` to a `preview/...` branch, as above.
 - **Existing PRs:** before pushing more commits to a branch with a PR, check `gh pr view <N> --json state`. If it's merged or closed, open a new PR instead of pushing to the dead one.
 - **Unpushed commits:** if you stop with local commits that an open PR doesn't include yet, say so plainly.
 
