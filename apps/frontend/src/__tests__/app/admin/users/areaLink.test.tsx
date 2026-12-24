@@ -886,6 +886,19 @@ describe("acting while a save or removal is running", () => {
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
   });
 
+  it("keeps a district picked in another Leader's form during the save", async () => {
+    openPage("town=ROCHESTER&ld=17", twoLeaders);
+    await manage(/^Lee Leader/);
+    const finish = holdNextRequest();
+    await click("Add");
+    await manage(/^Mo Leader/);
+    await pick(districtPicker(), "25");
+    finish();
+    await screen.findByRole("region", { name: "Leader assigned" });
+    expect(cityPicker()).toHaveTextContent("ROCHESTER");
+    expect(districtPicker()).toHaveTextContent("25");
+  });
+
   it("takes the area out of an invite being typed, and keeps the rest", async () => {
     openPage("town=ROCHESTER&ld=17", twoLeaders);
     await manage(/^Lee Leader/);
@@ -949,12 +962,62 @@ describe("acting while a save or removal is running", () => {
       expect(screen.getByText("No jurisdictions added yet.")).toBeInTheDocument();
     });
 
+    it.each<[string, () => Promise<void>]>([
+      [
+        "a typed email",
+        () =>
+          userEvent.type(
+            screen.getByLabelText("Email Address"),
+            "new@example.test",
+          ),
+      ],
+      [
+        "a typed message",
+        () =>
+          userEvent.type(
+            screen.getByLabelText("Custom Message (Optional)"),
+            "Welcome",
+          ),
+      ],
+      [
+        "a changed expiry",
+        () => pick(screen.getByText("7 days").closest("button")!, "30 days"),
+      ],
+      [
+        "Leader picked by hand",
+        async () => {
+          await pick(roleShown(), "Admin");
+          await pick(roleShown(), "Leader");
+        },
+      ],
+    ])("keeps the role of a draft with %s", async (_, edit) => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await userEvent.click(inviteTab());
+      await edit();
+      await finish();
+      expect(roleShown()).toHaveTextContent("Leader");
+      expect(screen.getByText("No jurisdictions added yet.")).toBeInTheDocument();
+    });
+
+    it("keeps a different town waiting to be added", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await userEvent.click(inviteTab());
+      await pick(cityPicker(), "GREECE");
+      await finish();
+      expect(roleShown()).toHaveTextContent("Leader");
+      expect(cityPicker()).toHaveTextContent("GREECE");
+    });
+
     it("forgets that choice once an invite is saved", async () => {
       const finish = await startAssigning("town=ROCHESTER&ld=17");
       await openInviteForm();
-      await pick(roleShown(), "Read Access");
+      await click("Remove");
+      await pick(cityPicker(), "GREECE");
+      await pick(districtPicker(), "50");
+      await click("Add");
       await click("Create Invite");
-      await waitFor(() => expect(roleShown()).toHaveTextContent("Leader"));
+      await screen.findByRole("region", { name: "Leader invited" });
+      expect(roleShown()).toHaveTextContent("Leader");
       await finish();
       expect(roleShown()).toHaveTextContent("Read Access");
     });
@@ -985,6 +1048,23 @@ describe("acting while a save or removal is running", () => {
     await click("Invite a new Leader");
     expect(cityPicker()).toHaveTextContent("ROCHESTER");
     expect(districtPicker()).toHaveTextContent("Select district");
+  });
+
+  it("keeps a district already picked when a new Leader is chosen again", async () => {
+    openPage("town=ROCHESTER");
+    await openInviteForm();
+    await pick(districtPicker(), "25");
+    await click("Invite a new Leader");
+    expect(districtPicker()).toHaveTextContent("25");
+  });
+
+  it("doesn't put the town back once one of its districts is in the draft", async () => {
+    openPage("town=ROCHESTER");
+    await openInviteForm();
+    await pick(districtPicker(), "25");
+    await click("Add");
+    await click("Invite a new Leader");
+    expect(cityPicker()).toHaveTextContent("Select city");
   });
 
   it("focuses the email field once a running save ends", async () => {

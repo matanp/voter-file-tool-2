@@ -184,7 +184,7 @@ export function InviteManagement({
     builderCityForArea(prefillArea),
   );
   const [builderLeg, setBuilderLeg] = useState<string>("");
-  /** The Admin pressed "Invite a new Leader" for this draft, so its role is their choice. */
+  /** The Admin picked Leader for this draft, by the panel's button or in the select; the link alone doesn't count. */
   const [leaderChosen, setLeaderChosen] = useState(false);
   // An undo can free the link's area. Put it back only in an untouched form: Read Access is
   // the default role, so a draft that shows it may be meant for someone who isn't a Leader.
@@ -200,8 +200,8 @@ export function InviteManagement({
       setFormData((prev) => ({ ...prev, privilegeLevel, jurisdictions }));
       setBuilderCity(builderCityForArea(prefillArea));
     }
-    // The area can be given out while this form offers it. A draft loses only the area, never its
-    // role; a form nobody has added to goes back to blank.
+    // The area can be given out while this form offers it. A draft holding just that area loses it but
+    // keeps its role; one with other areas too is left alone; an untouched form goes back to blank.
     if (!prefillArea && lastPrefillArea) {
       const { jurisdictions: filledIn } = formForArea(lastPrefillArea);
       const holdsOnlyArea =
@@ -220,7 +220,8 @@ export function InviteManagement({
           !leaderChosen &&
           builderUntouched &&
           !formData.email &&
-          !formData.customMessage;
+          !formData.customMessage &&
+          formData.expiresInDays === EMPTY_FORM().expiresInDays;
         setFormData((prev) => ({
           ...prev,
           privilegeLevel: blank
@@ -746,9 +747,10 @@ export function InviteManagement({
               <Select
                 disabled={saving}
                 value={formData.privilegeLevel}
-                onValueChange={(value: InvitePrivilegeLevel) =>
-                  setFormData((prev) => ({ ...prev, privilegeLevel: value }))
-                }
+                onValueChange={(value: InvitePrivilegeLevel) => {
+                  setLeaderChosen(value === "Leader");
+                  setFormData((prev) => ({ ...prev, privilegeLevel: value }));
+                }}
               >
                 <SelectTrigger>
                   <SelectValue />
