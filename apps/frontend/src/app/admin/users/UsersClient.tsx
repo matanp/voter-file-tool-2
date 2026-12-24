@@ -4,7 +4,7 @@
  * SRS 3.1 — Admin users client: table of Leader+ users with jurisdiction management.
  */
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { PrivilegeLevel } from "@prisma/client";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
@@ -41,6 +41,9 @@ interface UsersClientProps {
   prefillArea?: AreaLink | null;
   /** Says beside the form what was just saved, for a page with no `SavedPanel`. */
   showSavedNote?: boolean;
+  /** Moves focus to the table and scrolls to its first Leader, then calls `onFocused`. */
+  focusLeaders?: boolean;
+  onFocused?: () => void;
   onSaved?: (grant: SavedGrant) => void;
   onRemoved?: (jurisdictionId: string) => void;
   /** Called after any assignment is added or removed. */
@@ -85,6 +88,8 @@ export function UsersClient({
   jurisdictionMeta: { cityTowns, legDistrictsByCity },
   prefillArea = null,
   showSavedNote = false,
+  focusLeaders = false,
+  onFocused,
   onSaved,
   onRemoved,
   onChanged,
@@ -105,13 +110,33 @@ export function UsersClient({
     userId: string;
     jurisdiction: JurisdictionRow;
   } | null>(null);
+  // The row being deleted. The dialog can be closed, or opened for another row, before the reply.
+  const removing = useRef<typeof removeConfirm>(null);
 
-  // An undo can free the link's area while a blank form is open.
+  const tableRef = useRef<HTMLDivElement>(null);
+  const firstLeaderRef = useRef<HTMLTableRowElement>(null);
+  const firstLeaderId = users.find(
+    (u) => u.privilegeLevel === PrivilegeLevel.Leader,
+  )?.id;
+  useEffect(() => {
+    if (!focusLeaders) return;
+    // Focusable only for the jump: otherwise a click on any cell would focus and ring the table.
+    if (tableRef.current) tableRef.current.tabIndex = -1;
+    tableRef.current?.focus({ preventScroll: true });
+    firstLeaderRef.current?.scrollIntoView({ block: "center" });
+    onFocused?.();
+  }, [focusLeaders, onFocused]);
+
+  // While a form is open, an undo can free the link's area, and a save started elsewhere can give
+  // it out. Follow that only if the form is blank, or still holds the area it was filled in with.
   const [lastPrefillArea, setLastPrefillArea] = useState(prefillArea);
   if (prefillArea !== lastPrefillArea) {
     setLastPrefillArea(prefillArea);
-    if (prefillArea && expandedUserId && !addCity) {
-      setAddCity(prefillArea.cityTown);
+    const untouched =
+      addCity === (lastPrefillArea?.cityTown ?? "") &&
+      addLegDistrict === areaDistrictChoice(lastPrefillArea);
+    if (expandedUserId && untouched) {
+      setAddCity(prefillArea?.cityTown ?? "");
       setAddLegDistrict(areaDistrictChoice(prefillArea));
     }
   }
@@ -176,29 +201,34 @@ export function UsersClient({
     },
   });
 
+  const closeRemovedDialog = () =>
+    setRemoveConfirm((open) =>
+      open?.jurisdiction.id === removing.current?.jurisdiction.id ? null : open,
+    );
+
   const deleteMutation = useApiMutation<{ success: true }, void>(
     "/api/admin/jurisdictions/[id]",
     "DELETE",
     {
       onSuccess: () => {
         onChanged?.();
-        // The dialog can be closed while the request is running.
-        if (!removeConfirm) return;
+        const removed = removing.current;
+        if (!removed) return;
         toast({ title: "Jurisdiction removed", variant: "success" });
         setUsers((prev) =>
           prev.map((u) =>
-            u.id === removeConfirm.userId
+            u.id === removed.userId
               ? {
                   ...u,
                   jurisdictions: u.jurisdictions.filter(
-                    (j) => j.id !== removeConfirm.jurisdiction.id,
+                    (j) => j.id !== removed.jurisdiction.id,
                   ),
                 }
               : u,
           ),
         );
-        onRemoved?.(removeConfirm.jurisdiction.id);
-        setRemoveConfirm(null);
+        onRemoved?.(removed.jurisdiction.id);
+        closeRemovedDialog();
       },
       onError: (err: Error) => {
         toast({
@@ -206,7 +236,7 @@ export function UsersClient({
           description: readableErrorMessage(err),
           variant: "destructive",
         });
-        setRemoveConfirm(null);
+        closeRemovedDialog();
       },
     },
   );
@@ -235,6 +265,7 @@ export function UsersClient({
 
   const handleRemoveConfirm = useCallback(() => {
     if (!removeConfirm) return;
+    removing.current = removeConfirm;
     void deleteMutation.mutate(
       undefined,
       `/api/admin/jurisdictions/${removeConfirm.jurisdiction.id}`,
@@ -252,7 +283,13 @@ export function UsersClient({
 
   return (
     <div className="space-y-4">
-      <div className="border rounded-lg overflow-hidden">
+      <div
+        ref={tableRef}
+        onBlur={(e) => e.currentTarget.removeAttribute("tabindex")}
+        role="region"
+        aria-label="Users"
+        className="border rounded-lg overflow-hidden focus:outline-none focus:ring-2 focus:ring-slate-950 focus:ring-offset-2"
+      >
         <table className="w-full text-sm">
           <thead className="bg-muted/50">
             <tr>
@@ -270,7 +307,10 @@ export function UsersClient({
               const jurisdictionCount = user.jurisdictions.length;
               return (
                 <React.Fragment key={user.id}>
-                  <tr className="border-t">
+                  <tr
+                    ref={user.id === firstLeaderId ? firstLeaderRef : undefined}
+                    className="border-t"
+                  >
                     <td className="p-3">{user.name ?? "—"}</td>
                     <td className="p-3">{user.email}</td>
                     <td className="p-3">{roleLabel(user.privilegeLevel)}</td>

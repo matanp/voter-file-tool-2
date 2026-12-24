@@ -47,6 +47,14 @@ export function UsersManagementClient({
   const [tab, setTab] = useState<UsersTab>(
     areaLink?.showOpenInvites ? "invite-new-users" : "users",
   );
+  // The tab whose content should take focus. Only the open tab is mounted, so its content does the
+  // focusing, then clears this so that a later visit to the tab doesn't focus it again.
+  const [jumpTo, setJumpTo] = useState<UsersTab | null>(null);
+  const chooseTab = (next: UsersTab) => {
+    setTab(next);
+    setJumpTo(next);
+  };
+  const endJump = () => setJumpTo(null);
   const router = useRouter();
   const shownUsers = useRef(users);
   useEffect(() => {
@@ -72,8 +80,20 @@ export function UsersManagementClient({
     area !== null && grants.some((g) => coversArea(g.jurisdictions, area));
   const prefillArea = areaGiven ? null : area;
   const addGrant = (grant: SavedGrant) => setGrants((prev) => [...prev, grant]);
-  const dropGrant = (id: string) =>
+  // `users` still has a removed assignment until the refresh lands.
+  const [removedIds, setRemovedIds] = useState<string[]>([]);
+  const dropGrant = (id: string) => {
     setGrants((prev) => prev.filter((grant) => grant.id !== id));
+    setRemovedIds((prev) => [...prev, id]);
+  };
+  const leaders = users
+    .filter((user) => user.privilegeLevel === PrivilegeLevel.Leader)
+    .map((user) => ({
+      ...user,
+      jurisdictions: user.jurisdictions.filter(
+        (j) => !removedIds.includes(j.id),
+      ),
+    }));
 
   return (
     <Tabs
@@ -87,11 +107,9 @@ export function UsersManagementClient({
           {!areaGiven && (
             <AreaLinkPanel
               request={areaLink}
-              hasLeaders={users.some(
-                (user) => user.privilegeLevel === PrivilegeLevel.Leader,
-              )}
-              onChooseExisting={() => setTab("users")}
-              onChooseInvite={() => setTab("invite-new-users")}
+              leaders={leaders}
+              onChooseExisting={() => chooseTab("users")}
+              onChooseInvite={() => chooseTab("invite-new-users")}
             />
           )}
         </div>
@@ -108,6 +126,8 @@ export function UsersManagementClient({
             jurisdictionMeta={jurisdictionMeta}
             prefillArea={prefillArea}
             showSavedNote={!areaLink}
+            focusLeaders={jumpTo === "users"}
+            onFocused={endJump}
             onSaved={addGrant}
             onRemoved={dropGrant}
             onChanged={refreshUsers}
@@ -136,6 +156,8 @@ export function UsersManagementClient({
           activeTermId={activeTermId}
           prefillArea={prefillArea}
           showSavedNote={!areaLink}
+          startInvite={jumpTo === "invite-new-users"}
+          onInviteStarted={endJump}
           openInvitesFor={areaLink?.showOpenInvites ? area : null}
           onSaved={addGrant}
           onRemoved={dropGrant}

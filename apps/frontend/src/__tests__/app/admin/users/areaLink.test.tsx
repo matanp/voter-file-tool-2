@@ -39,7 +39,26 @@ const posts = () =>
       body: JSON.parse(String(init?.body)) as Record<string, unknown>,
     }));
 
+const scrollIntoView = jest.fn();
+const originalScrollIntoView = Object.getOwnPropertyDescriptor(
+  Element.prototype,
+  "scrollIntoView",
+);
+
+/** Holds the next request until the returned function is called. */
+function holdNextRequest(respond = fetchMock.getMockImplementation()!) {
+  let finish: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (finish = resolve));
+  fetchMock.mockImplementationOnce(async (...args: FetchArgs) => {
+    await held;
+    return respond(...args) as unknown;
+  });
+  return () => finish();
+}
+
 beforeEach(() => {
+  scrollIntoView.mockReset();
+  Element.prototype.scrollIntoView = scrollIntoView;
   invites = [];
   fetchMock.mockReset();
   mockRefresh.mockReset();
@@ -69,6 +88,15 @@ beforeEach(() => {
 });
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  if (originalScrollIntoView) {
+    Object.defineProperty(
+      Element.prototype,
+      "scrollIntoView",
+      originalScrollIntoView,
+    );
+  } else {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  }
 });
 
 const leader = (id: string, name: string): UserWithJurisdictions => ({
@@ -332,6 +360,38 @@ describe("the Users page opened for an area", () => {
         ).not.toBeInTheDocument();
       },
     );
+
+    it("doesn't make a draft with a changed expiry a Leader's", async () => {
+      await pick(screen.getByText("7 days").closest("button")!, "30 days");
+      await deleteInvite();
+      expect(privilegeSelect("Read Access")).toBeInTheDocument();
+      expect(privilegeSelect("30 days")).toBeInTheDocument();
+    });
+
+    it("keeps Read Access when it was picked by hand", async () => {
+      await pick(privilegeSelect("Read Access"), "Admin");
+      await pick(privilegeSelect("Admin"), "Read Access");
+      await deleteInvite();
+      expect(privilegeSelect("Read Access")).toBeInTheDocument();
+    });
+
+    it("fills in the area and keeps the draft's text when a new Leader is chosen", async () => {
+      await typeInto("Email Address", "right@example.test");
+      await typeInto("Custom Message (Optional)", "Welcome");
+      await deleteInvite();
+      await click("Invite a new Leader");
+      expect(screen.getByLabelText("Email Address")).toHaveFocus();
+      await click("Create Invite");
+      await waitFor(() => expect(posts()).toHaveLength(2));
+      expect(posts()[1]?.body).toMatchObject({
+        email: "right@example.test",
+        customMessage: "Welcome",
+        privilegeLevel: "Leader",
+        jurisdictions: [
+          { cityTown: "ROCHESTER", legDistrict: 17, termId: "term-1" },
+        ],
+      });
+    });
 
     it("leaves a draft for another role alone", async () => {
       await pick(privilegeSelect("Read Access"), "Admin");
@@ -670,6 +730,508 @@ describe("areas as links to Committees", () => {
     expect(
       screen.getByRole("link", { name: /missing committees/i }),
     ).toHaveAttribute("href", "/admin/terms");
+  });
+});
+
+describe("the area panel", () => {
+  const withAreas = (
+    id: string,
+    name: string,
+    areas: Array<[cityTown: string, legDistrict: number | null]>,
+  ): UserWithJurisdictions => ({
+    ...leader(id, name),
+    jurisdictions: areas.map(([cityTown, legDistrict], i) => ({
+      id: `${id}-${i}`,
+      cityTown,
+      legDistrict,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    })),
+  });
+  const users = [
+    withAreas("one", "Dee District", [
+      ["ROCHESTER", 17],
+      ["GREECE", 50],
+    ]),
+    withAreas("two", "Tay Town", [["ROCHESTER", null]]),
+    withAreas("three", "Ola Other", [["ROCHESTER", 25]]),
+    {
+      ...withAreas("four", "Ada Admin", [["ROCHESTER", 17]]),
+      privilegeLevel: PrivilegeLevel.Admin,
+    },
+  ];
+  const named = () =>
+    screen.queryAllByRole("listitem").map((item) => item.textContent);
+
+  it("names the Leaders who already cover the area, whole towns included", () => {
+    openPage("town=ROCHESTER&ld=17", users);
+    expect(named()).toEqual([
+      "Dee District: ROCHESTER — LD 17",
+      "Tay Town: ROCHESTER (all districts)",
+    ]);
+    expect(
+      screen.getByRole("button", { name: "Give it to an existing Leader" }),
+    ).toBeEnabled();
+  });
+
+  it("names everyone in the town when the link has no district", () => {
+    openPage("town=ROCHESTER", users);
+    expect(named()).toHaveLength(3);
+  });
+
+  it("says nothing extra when nobody covers it", () => {
+    openPage("town=GREECE&ld=50", [users[1]!, users[2]!]);
+    expect(screen.queryByText(/Leaders already in/)).not.toBeInTheDocument();
+    expect(named()).toEqual([]);
+  });
+
+  it.each(["", "&invites=open"])(
+    "moves to each button's next step from town=ROCHESTER&ld=17%s, by mouse and keyboard",
+    async (query) => {
+      openPage(`town=ROCHESTER&ld=17${query}`);
+      for (const press of ["mouse", "keyboard", "mouse"]) {
+        const choose = async (name: string) => {
+          scrollIntoView.mockClear();
+          if (press === "mouse") return click(name);
+          screen.getByRole("button", { name }).focus();
+          await userEvent.keyboard("{Enter}");
+        };
+        await choose("Give it to an existing Leader");
+        expect(screen.getByRole("region", { name: "Users" })).toHaveFocus();
+        expect(scrollIntoView.mock.contexts).toEqual([
+          screen.getByRole("row", { name: /^Lee Leader/ }),
+        ]);
+
+        await choose("Invite a new Leader");
+        const email = screen.getByLabelText("Email Address");
+        expect(email).toHaveFocus();
+        // It scrolls again if the invite list above it was still loading.
+        expect(new Set(scrollIntoView.mock.contexts)).toEqual(new Set([email]));
+      }
+    },
+  );
+
+  it.each([
+    ["scrolls to the form again", false, 1],
+    ["leaves the Admin alone if they moved on", true, 0],
+  ])("%s once the list above it loads", async (_what, moveOn, scrolls) => {
+    const finish = holdNextRequest();
+    openPage("town=ROCHESTER&ld=17&invites=open");
+    await click("Invite a new Leader");
+    if (moveOn) await userEvent.tab();
+    scrollIntoView.mockClear();
+    finish();
+    await screen.findByText("Invites (0)");
+    expect(scrollIntoView).toHaveBeenCalledTimes(scrolls);
+  });
+
+  it("can't be focused by clicking the table", async () => {
+    openPage("");
+    const table = screen.getByRole("region", { name: "Users" });
+    await userEvent.click(screen.getByText("Lee Leader"));
+    expect(table).not.toHaveFocus();
+  });
+
+  it("can't be focused by clicking the table once focus has left it", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await click("Give it to an existing Leader");
+    const table = screen.getByRole("region", { name: "Users" });
+    expect(table).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.click(screen.getByText("Lee Leader"));
+    expect(table).not.toHaveFocus();
+  });
+
+  it("stops naming a Leader as soon as their assignment is removed", async () => {
+    openPage("town=ROCHESTER&ld=17", [users[0]!]);
+    expect(named()).toHaveLength(1);
+    await click("Manage");
+    await userEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Remove",
+      }),
+    );
+    await waitFor(() => expect(named()).toEqual([]));
+  });
+
+  it("doesn't move focus when a tab is opened by hand later", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await click("Invite a new Leader");
+    await userEvent.click(screen.getByRole("tab", { name: "Users" }));
+    scrollIntoView.mockClear();
+    const inviteTab = screen.getByRole("tab", { name: "Invite New Users" });
+    await userEvent.click(inviteTab);
+    expect(inviteTab).toHaveFocus();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("never turns a missing district into the whole town", async () => {
+    openPage("town=ROCHESTER");
+    await openInviteForm();
+    await click("Invite a new Leader");
+    expect(cityPicker()).toHaveTextContent("ROCHESTER");
+    expect(districtPicker()).toHaveTextContent("Select district");
+    expect(screen.getByRole("button", { name: "Create Invite" })).toBeDisabled();
+  });
+});
+
+describe("acting while a save or removal is running", () => {
+  const manage = (name: RegExp) =>
+    userEvent.click(
+      within(screen.getByRole("row", { name })).getByRole("button", {
+        name: "Manage",
+      }),
+    );
+  const twoLeaders = [
+    leader("leader-1", "Lee Leader"),
+    leader("leader-2", "Mo Leader"),
+  ];
+
+  it("stops offering the area in another Leader's form once it's given out", async () => {
+    openPage("town=ROCHESTER&ld=17", twoLeaders);
+    await manage(/^Lee Leader/);
+    const finish = holdNextRequest();
+    await click("Add");
+    await manage(/^Mo Leader/);
+    expect(districtPicker()).toHaveTextContent("17");
+    finish();
+    await screen.findByRole("region", { name: "Leader assigned" });
+    expect(cityPicker()).toHaveTextContent("Select city");
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+  });
+
+  it("keeps a district picked in another Leader's form during the save", async () => {
+    openPage("town=ROCHESTER&ld=17", twoLeaders);
+    await manage(/^Lee Leader/);
+    const finish = holdNextRequest();
+    await click("Add");
+    await manage(/^Mo Leader/);
+    await pick(districtPicker(), "25");
+    finish();
+    await screen.findByRole("region", { name: "Leader assigned" });
+    expect(cityPicker()).toHaveTextContent("ROCHESTER");
+    expect(districtPicker()).toHaveTextContent("25");
+  });
+
+  it("takes the area out of an invite being typed, and keeps the rest", async () => {
+    openPage("town=ROCHESTER&ld=17", twoLeaders);
+    await manage(/^Lee Leader/);
+    const finish = holdNextRequest();
+    await click("Add");
+    await openInviteForm();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+    finish();
+    await screen.findByRole("region", { name: "Leader assigned" });
+    expect(screen.getByLabelText("Email Address")).toHaveValue(
+      "new@example.test",
+    );
+    expect(screen.getByText("Jurisdiction scope")).toBeInTheDocument();
+    expect(screen.getByText("No jurisdictions added yet.")).toBeInTheDocument();
+  });
+
+  describe("on an invite form open when the area is given out", () => {
+    const inviteTab = () => screen.getByRole("tab", { name: "Invite New Users" });
+    const roleShown = () =>
+      screen
+        .getAllByRole("combobox")
+        .find((box) => /^(Leader|Admin|Read Access)$/.test(box.textContent ?? ""))!;
+
+    /** Opens the page and starts giving its area to Lee; the returned function finishes that. */
+    async function startAssigning(query: string, district?: string) {
+      openPage(query, twoLeaders);
+      await manage(/^Lee Leader/);
+      if (district) await pick(districtPicker(), district);
+      const finish = holdNextRequest();
+      await click("Add");
+      return async () => {
+        finish();
+        await screen.findByRole("region", { name: "Leader assigned" });
+      };
+    }
+
+    it("keeps a draft that also has another area", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await userEvent.click(inviteTab());
+      await pick(cityPicker(), "GREECE");
+      await pick(districtPicker(), "50");
+      await click("Add");
+      await finish();
+      expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(2);
+      expect(roleShown()).toHaveTextContent("Leader");
+    });
+
+    it("blanks an untouched form", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await userEvent.click(inviteTab());
+      expect(roleShown()).toHaveTextContent("Leader");
+      await finish();
+      expect(roleShown()).toHaveTextContent("Read Access");
+    });
+
+    it("keeps the Leader role the Admin asked for", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await click("Invite a new Leader");
+      await finish();
+      expect(roleShown()).toHaveTextContent("Leader");
+      expect(screen.getByText("No jurisdictions added yet.")).toBeInTheDocument();
+    });
+
+    it.each<[string, () => Promise<void>]>([
+      [
+        "a typed email",
+        () =>
+          userEvent.type(
+            screen.getByLabelText("Email Address"),
+            "new@example.test",
+          ),
+      ],
+      [
+        "a typed message",
+        () =>
+          userEvent.type(
+            screen.getByLabelText("Custom Message (Optional)"),
+            "Welcome",
+          ),
+      ],
+      [
+        "a changed expiry",
+        () => pick(screen.getByText("7 days").closest("button")!, "30 days"),
+      ],
+      [
+        "Leader picked by hand",
+        async () => {
+          await pick(roleShown(), "Admin");
+          await pick(roleShown(), "Leader");
+        },
+      ],
+    ])("keeps the role of a draft with %s", async (_, edit) => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await userEvent.click(inviteTab());
+      await edit();
+      await finish();
+      expect(roleShown()).toHaveTextContent("Leader");
+      expect(screen.getByText("No jurisdictions added yet.")).toBeInTheDocument();
+    });
+
+    it("keeps a different town waiting to be added", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await userEvent.click(inviteTab());
+      await pick(cityPicker(), "GREECE");
+      await finish();
+      expect(roleShown()).toHaveTextContent("Leader");
+      expect(cityPicker()).toHaveTextContent("GREECE");
+    });
+
+    it("forgets that choice once an invite is saved", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await openInviteForm();
+      await click("Remove");
+      await pick(cityPicker(), "GREECE");
+      await pick(districtPicker(), "50");
+      await click("Add");
+      await click("Create Invite");
+      await screen.findByRole("region", { name: "Leader invited" });
+      expect(roleShown()).toHaveTextContent("Leader");
+      await finish();
+      expect(roleShown()).toHaveTextContent("Read Access");
+    });
+
+    it("drops the area from a draft that is for another role just then", async () => {
+      const finish = await startAssigning("town=ROCHESTER&ld=17");
+      await userEvent.click(inviteTab());
+      await pick(roleShown(), "Admin");
+      await finish();
+      expect(roleShown()).toHaveTextContent("Admin");
+      await pick(roleShown(), "Leader");
+      expect(screen.getByText("No jurisdictions added yet.")).toBeInTheDocument();
+    });
+
+    it("clears a waiting town", async () => {
+      const finish = await startAssigning("town=ROCHESTER", "17");
+      await openInviteForm();
+      expect(cityPicker()).toHaveTextContent("ROCHESTER");
+      await finish();
+      expect(cityPicker()).toHaveTextContent("Select city");
+    });
+  });
+
+  it("puts a town back in the builder when a new Leader is chosen", async () => {
+    openPage("town=ROCHESTER");
+    await openInviteForm();
+    await pick(cityPicker(), "GREECE");
+    await click("Invite a new Leader");
+    expect(cityPicker()).toHaveTextContent("ROCHESTER");
+    expect(districtPicker()).toHaveTextContent("Select district");
+  });
+
+  it("keeps a district already picked when a new Leader is chosen again", async () => {
+    openPage("town=ROCHESTER");
+    await openInviteForm();
+    await pick(districtPicker(), "25");
+    await click("Invite a new Leader");
+    expect(districtPicker()).toHaveTextContent("25");
+  });
+
+  it("doesn't put the town back once one of its districts is in the draft", async () => {
+    openPage("town=ROCHESTER");
+    await openInviteForm();
+    await pick(districtPicker(), "25");
+    await click("Add");
+    await click("Invite a new Leader");
+    expect(cityPicker()).toHaveTextContent("Select city");
+  });
+
+  it("focuses the email field once a running save ends", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await openInviteForm();
+    await click("Remove");
+    await pick(
+      screen
+        .getAllByRole("combobox")
+        .find((box) => box.textContent === "Leader")!,
+      "Read Access",
+    );
+    const finish = holdNextRequest();
+    await click("Create Invite");
+    await click("Invite a new Leader");
+    const email = screen.getByLabelText("Email Address");
+    expect(email).not.toHaveFocus();
+    finish();
+    await waitFor(() => expect(email).toHaveFocus());
+  });
+
+  it("locks the invite form until the save finishes", async () => {
+    openPage("town=ROCHESTER&ld=17");
+    await openInviteForm();
+    await pick(cityPicker(), "GREECE");
+    await pick(districtPicker(), "50");
+    expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
+    const finish = holdNextRequest();
+    await click("Create Invite");
+
+    const email = screen.getByLabelText("Email Address");
+    const message = screen.getByLabelText("Custom Message (Optional)");
+    const comboboxes = within(screen.getByRole("tabpanel")).getAllByRole(
+      "combobox",
+    );
+    expect(comboboxes).toHaveLength(4);
+    [
+      email,
+      message,
+      ...comboboxes,
+      screen.getByRole("button", { name: "Remove" }),
+      screen.getByRole("button", { name: "Add" }),
+    ].forEach((control) => expect(control).toBeDisabled());
+
+    finish();
+    await waitFor(() => expect(email).toBeEnabled());
+    expect(message).toBeEnabled();
+    expect(email).toHaveValue("");
+  });
+
+  describe("on an ordinary visit's saved note", () => {
+    const note = () => screen.queryByText(/Open in Committees/);
+
+    it("shows it only under the Leader who was given the area", async () => {
+      openPage("", twoLeaders);
+      await manage(/^Lee Leader/);
+      await pick(cityPicker(), "GREECE");
+      await pick(districtPicker(), "50");
+      const finish = holdNextRequest();
+      await click("Add");
+      await manage(/^Mo Leader/);
+      finish();
+      await waitFor(() =>
+        expect(
+          within(screen.getByRole("row", { name: /^Lee Leader/ })).getAllByRole(
+            "cell",
+          )[3],
+        ).toHaveTextContent("1"),
+      );
+      expect(note()).not.toBeInTheDocument();
+      await manage(/^Lee Leader/);
+      expect(note()).toHaveTextContent("Assigned to Lee Leader.");
+    });
+
+    it("drops it when the Remove dialog was closed before the reply", async () => {
+      openPage("", twoLeaders);
+      await manage(/^Lee Leader/);
+      await pick(cityPicker(), "GREECE");
+      await pick(districtPicker(), "50");
+      await click("Add");
+      await waitFor(() => expect(note()).toBeInTheDocument());
+      await click("Remove");
+      const finish = holdNextRequest(() =>
+        Promise.resolve(mockJsonResponse({ success: true })),
+      );
+      const dialog = within(await screen.findByRole("dialog"));
+      await userEvent.click(dialog.getByRole("button", { name: "Remove" }));
+      await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+      expect(note()).toBeInTheDocument();
+      finish();
+      await waitFor(() => expect(note()).not.toBeInTheDocument());
+    });
+  });
+
+  describe("on the Remove dialog", () => {
+    const users = twoLeaders.map((user, i) => ({
+      ...user,
+      jurisdictions: [
+        {
+          id: `held-${i}`,
+          cityTown: "GREECE",
+          legDistrict: 50,
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    }));
+    const count = (name: RegExp) =>
+      // An open dialog hides the table from assistive technology.
+      within(screen.getByRole("row", { name, hidden: true })).getAllByRole(
+        "cell",
+        { hidden: true },
+      )[3]?.textContent;
+    const inDialog = async (name: string) =>
+      userEvent.click(
+        within(await screen.findByRole("dialog")).getByRole("button", { name }),
+      );
+
+    it("removes only the row it was confirmed for when another's is open", async () => {
+      openPage("", users);
+      await manage(/^Lee Leader/);
+      await click("Remove");
+      const finish = holdNextRequest(() =>
+        Promise.resolve(mockJsonResponse({ success: true })),
+      );
+      await inDialog("Remove");
+      await inDialog("Cancel");
+      await manage(/^Mo Leader/);
+      await click("Remove");
+      finish();
+      await waitFor(() => expect(count(/^Lee Leader/)).toBe("0"));
+      expect(count(/^Mo Leader/)).toBe("1");
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("offers the area again when the dialog was closed first", async () => {
+      openPage("town=ROCHESTER&ld=17");
+      await click("Manage");
+      await click("Add");
+      await screen.findByRole("region", { name: "Leader assigned" });
+      await click("Remove");
+      const finish = holdNextRequest(() =>
+        Promise.resolve(mockJsonResponse({ success: true })),
+      );
+      await inDialog("Remove");
+      await inDialog("Cancel");
+      finish();
+      expect(
+        await screen.findByText("Assign a Leader to ROCHESTER — LD 17"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: "Leader assigned" }),
+      ).not.toBeInTheDocument();
+    });
   });
 });
 
