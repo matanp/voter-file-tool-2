@@ -1,5 +1,5 @@
 import { PAPER } from '../common';
-import { FIXED_DATE_LONG, edsOf, memberEmail, memberMailing, memberPhone, memberToken, members, range } from './shared';
+import { FIXED_DATE, FIXED_DATE_LONG, edsOf, memberEmail, memberMailing, memberPhone, memberToken, members, range } from './shared';
 import type { CommitteeSpec, Expectations, Fixture, FixtureFamily, MemberSpec } from './types';
 
 /**
@@ -8,7 +8,7 @@ import type { CommitteeSpec, Expectations, Fixture, FixtureFamily, MemberSpec } 
  * a page holds 30 units, each member is one unit and each ED group costs one more.
  */
 const PAGE_BUDGET = 30;
-const TITLE = 'Monroe County Democratic Committee List as of May 15, 2025';
+const TITLE = `Monroe County Democratic Committee List as of ${FIXED_DATE}`;
 
 type RosterColumn = 'name' | 'address' | 'mailingAddress' | 'telephone' | 'email';
 const HEADER: Record<RosterColumn, string> = {

@@ -1,11 +1,11 @@
 import { resolveMemberContact } from './memberContact';
+import { REPORT_TIME_ZONE } from './reportTimeZone';
 
 /** The first page also carries the title, so it holds one row fewer (as in the reference sheet). */
 export const SIGN_IN_SHEET_FIRST_PAGE_ROWS = 7;
 export const SIGN_IN_SHEET_ROWS_PER_PAGE = 8;
 
 const ROCHESTER = 'ROCHESTER';
-const CONTACT_DATE_TIME_ZONE = 'America/New_York';
 const CALENDAR_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH_NAMES = [
   'January',
@@ -233,15 +233,14 @@ export function formatMeetingLine(
 
 /**
  * Formats the footer's "Contact info as of" date: when the BOE data was last
- * imported, or `now` if it never was. The zone is explicit because the report
- * server has no `TZ` set.
+ * imported, or `now` if it never was.
  */
 export function formatContactInfoDate(
   latestImportCompletedAt: Date | null,
   now: Date,
 ): string {
   return (latestImportCompletedAt ?? now).toLocaleDateString('en-US', {
-    timeZone: CONTACT_DATE_TIME_ZONE,
+    timeZone: REPORT_TIME_ZONE,
     year: 'numeric',
     month: 'numeric',
     day: 'numeric',

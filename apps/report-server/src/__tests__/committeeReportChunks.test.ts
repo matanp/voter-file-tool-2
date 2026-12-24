@@ -1,3 +1,4 @@
+import ReactDOMServer from 'react-dom/server';
 import { COMMITTEE_ROSTER_COLUMN_ORDER } from '../committeeRosterConfig';
 import {
   COMMITTEE_REPORT_MAX_PAGES,
@@ -40,6 +41,26 @@ describe('generateCommitteeReportHTMLChunks', () => {
     const slices = generateCommitteeReportHTMLChunks(fivePages, undefined, 2);
     const numbers = slices.map((s) => [...s.matchAll(/Page (\d+) of (\d+)/g)].map((m) => `${m[1]}/${m[2]}`));
     expect(numbers).toEqual([['1/5', '2/5'], ['3/5', '4/5'], ['5/5']]);
+  });
+
+  it('dates every slice the same when midnight passes between them', () => {
+    const render = ReactDOMServer.renderToStaticMarkup;
+    const spy = jest.spyOn(ReactDOMServer, 'renderToStaticMarkup').mockImplementation((element) => {
+      const html = render(element);
+      jest.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+      return html;
+    });
+    try {
+      const slices = generateCommitteeReportHTMLChunks(fivePages, undefined, 2);
+      expect(slices).toHaveLength(3);
+      for (const slice of slices) {
+        expect(slice).toContain('Committee List as of January 15, 2026</h2>');
+        expect(slice).toContain('Thursday, January 15, 2026');
+      }
+    } finally {
+      spy.mockRestore();
+      jest.setSystemTime(new Date('2026-01-15T12:00:00Z'));
+    }
   });
 
   it('gives each slice its own complete document with the stylesheet', () => {

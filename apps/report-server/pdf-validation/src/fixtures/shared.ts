@@ -7,6 +7,8 @@ import type { CommitteeSpec, MailingSpec, MemberSpec } from './types';
 export const FIXED_NOW = '2026-03-02T15:00:00.000Z';
 /** FIXED_NOW formatted as the reports' footers print it, written out independently. */
 export const FIXED_DATE_LONG = 'Monday, March 2, 2026';
+/** FIXED_NOW formatted as the committee report's title prints it, written out independently. */
+export const FIXED_DATE = 'March 2, 2026';
 export const REPORT_AUTHOR = 'Validation Author';
 
 /** Fixed-width so no token is a prefix of another. */
