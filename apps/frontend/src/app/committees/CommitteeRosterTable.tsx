@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import {
   Table,
   TableBody,
@@ -11,6 +12,7 @@ import {
 } from "~/components/ui/table";
 import { StatusBadge } from "~/components/ui/status-badge";
 import type { EdRollup, SeatRosterRow } from "~/lib/validations/committee";
+import type { TabLink } from "./workspace/tabLink";
 import {
   SHOW_MEMBERSHIP_TYPE,
   seatPetitionDisplay,
@@ -72,6 +74,8 @@ export interface CommitteeSeatTableProps {
    * it on narrow screens.
    */
   renderVacancyAction?: (row: SeatRosterRow) => React.ReactNode;
+  /** Links a pending exit to the Pending tab. */
+  tabLink?: TabLink;
 }
 
 /**
@@ -93,6 +97,7 @@ export function CommitteeSeatTable({
   label,
   renderRowActions,
   renderVacancyAction,
+  tabLink,
 }: CommitteeSeatTableProps) {
   const showContact = isAdmin && rows.some((row) => row.contact !== undefined);
   const { seated, unassigned } = splitCommitteeRows(rows);
@@ -112,6 +117,7 @@ export function CommitteeSeatTable({
       showContact={showContact}
       actions={showActions ? (actions.get(row) ?? null) : undefined}
       vacancyAction={renderVacancyAction?.(row) ?? null}
+      tabLink={tabLink}
     />
   );
 
@@ -169,6 +175,7 @@ interface SeatRowProps {
   actions?: React.ReactNode;
   /** A vacant row's action: in the Contact cell, else beside the vacancy text. */
   vacancyAction?: React.ReactNode;
+  tabLink?: TabLink;
 }
 
 function SeatRow({
@@ -176,6 +183,7 @@ function SeatRow({
   showContact,
   actions,
   vacancyAction,
+  tabLink,
 }: SeatRowProps) {
   const name = row.occupant
     ? `${row.occupant.firstName} ${row.occupant.lastName}`.trim()
@@ -183,6 +191,11 @@ function SeatRow({
   // Every petitioned/appointed display goes through this one helper
   // (leader-petition-visibility group C is unresolved).
   const petition = seatPetitionDisplay(row);
+  const exitBadge = (
+    <StatusBadge tone="warning" className={tabLink && "underline"}>
+      Exit reported – pending
+    </StatusBadge>
+  );
   const vacancyLabel =
     petition.vacancyLabel !== null ? (
       <span className="text-muted-foreground">{petition.vacancyLabel}</span>
@@ -214,7 +227,17 @@ function SeatRow({
           // Still ACTIVE and seated until an Admin confirms the report.
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>{name}</span>
-            <StatusBadge tone="warning">Exit reported – pending</StatusBadge>
+            {tabLink ? (
+              <Link
+                {...tabLink("pending")}
+                className="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+              >
+                {exitBadge}
+                <span className="sr-only"> for {name}</span>
+              </Link>
+            ) : (
+              exitBadge
+            )}
           </div>
         ) : (
           name

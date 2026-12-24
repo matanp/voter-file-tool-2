@@ -839,6 +839,60 @@ describe("PendingTab: reported exits", () => {
   });
 });
 
+describe("PendingTab: seats", () => {
+  const PAIRED: PendingExitReport = {
+    ...ADMIN_EXIT_REPORT,
+    membershipId: "m-old",
+    firstName: "Old",
+    lastName: "Member",
+    seatNumber: 2,
+  };
+
+  function renderSeats(detail: Partial<CommitteeDetailResponse>) {
+    serve();
+    render(
+      <PendingTab
+        committeeId={2}
+        detail={{ ...detailWith([]), ...detail }}
+        onRefresh={jest.fn()}
+        tabLink={(tab) => ({ href: `/committees?committee=2&tab=${tab}` })}
+      />,
+    );
+  }
+  const rosterLinks = (name: string) => {
+    const links = within(item(name)).getAllByRole("link", { name: /on the Roster/ });
+    for (const link of links) {
+      expect(link).toHaveAttribute("href", "/committees?committee=2&tab=roster");
+    }
+    return links.map((link) => link.textContent);
+  };
+
+  it("links a plain add to the ED's open seats", () => {
+    renderSeats({ pending: [SECOND_SUBMISSION] });
+    expect(rosterLinks("Sam Roe")).toEqual(["For an open seat in ED 2 on the Roster"]);
+  });
+
+  it("says so when the ED has no open seat left", () => {
+    const { rollup } = detailWith([]);
+    renderSeats({ pending: [SECOND_SUBMISSION], rollup: { ...rollup, filled: 4 } });
+    expect(rosterLinks("Sam Roe")).toEqual(["No open seat in ED 2 on the Roster"]);
+  });
+
+  it("links a replacement once, to the outgoing member's seat", () => {
+    renderSeats({ pending: [{ ...ADMIN_SUBMISSION, replacementExitReport: PAIRED }] });
+    expect(item("Jane Doe")).toHaveTextContent("Replaces Old Member · Seat 2");
+    expect(rosterLinks("Jane Doe")).toEqual(["Seat 2 on the Roster"]);
+  });
+
+  it.each([
+    [3, "Seat 3 on the Roster"],
+    [null, "Unassigned on the Roster"],
+  ])("links a reported exit to its seat (%s)", (seatNumber, text) => {
+    renderSeats({ pendingExitReports: [{ ...ADMIN_EXIT_REPORT, seatNumber }] });
+    expect(rosterLinks("Rita Reported")).toEqual([text]);
+  });
+});
+
 describe("PendingTab: a replacement (ticket 09)", () => {
   const PAIRED_REPORT: PendingExitReport = {
     ...ADMIN_EXIT_REPORT,

@@ -372,6 +372,40 @@ describe("opening a hit", () => {
     expect(pushed?.get("town")).toBe("ROCHESTER");
     expect(pushed?.get("ld")).toBeNull();
   });
+
+  async function openHit(query: string, name: RegExp) {
+    serve();
+    renderWorkspace(PrivilegeLevel.Leader, query);
+    await waitForGrid();
+    await userEvent.type(searchBox(), "smi");
+    mockPush.mockClear();
+    mockReplace.mockClear();
+    await userEvent.click(await within(list()).findByRole("button", { name }));
+  }
+  const selectedTab = () => screen.getByRole("tab", { selected: true });
+
+  it("opens a pending hit on its Pending tab", async () => {
+    await openHit("", /John Smith/);
+    expect(lastPush()?.get("committee")).toBe("6");
+    expect(lastPush()?.get("tab")).toBe("pending");
+    expect(selectedTab()).toHaveAccessibleName("Pending");
+  });
+
+  it("switches to Pending when the pending hit's committee is already open", async () => {
+    await openHit("committee=6", /John Smith/);
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockUrl.get().toString()).toBe("committee=6&tab=pending");
+    expect(selectedTab()).toHaveAccessibleName("Pending");
+  });
+
+  it.each([
+    ["committee=6&tab=pending", "roster"],
+    ["committee=6&tab=seats", "seats"],
+  ])("opens an active hit from %s on %s", async (query, tab) => {
+    await openHit(query, /Jane Smith/);
+    expect(lastPush()?.get("committee")).toBe("1");
+    expect(lastPush()?.get("tab")).toBe(tab);
+  });
 });
 
 describe("filtersToReveal", () => {

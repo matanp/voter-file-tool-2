@@ -26,6 +26,7 @@
  * Pending tab renders it inside the candidate's item (`as="div"`).
  */
 import React, { useId, useRef, useState } from "react";
+import Link from "next/link";
 
 import {
   AlertDialog,
@@ -49,7 +50,12 @@ import { REMOVAL_REASON_LABELS } from "~/lib/removalReasonLabels";
 import type { PendingExitReport } from "~/lib/validations/committee";
 import { confirmExitReport, rejectExitReport } from "../../adapters";
 import { ViewLetterLink } from "../../drawer/ResignationLetterField";
-import { personName, type PendingDecision } from "./PendingSubmissionItem";
+import { TAB_LINK_CLASS, type TabLink } from "../../tabLink";
+import {
+  personName,
+  seatText,
+  type PendingDecision,
+} from "./PendingSubmissionItem";
 import { PendingRow } from "./PendingRow";
 
 export type PendingExitReportItemProps = {
@@ -73,6 +79,8 @@ export type PendingExitReportItemProps = {
   layout?: "card" | "row";
   /** `div` when nested inside a replacement's submission item (card layout). */
   as?: "li" | "div";
+  /** Links the seat to the Roster tab (card layout). */
+  tabLink?: TabLink;
 };
 
 function reportedByText(
@@ -94,6 +102,7 @@ export function PendingExitReportItem({
   focusAfterDecision,
   layout = "card",
   as: Container = "li",
+  tabLink,
 }: PendingExitReportItemProps) {
   const ids = useId();
   const name = personName(report);
@@ -345,9 +354,17 @@ export function PendingExitReportItem({
       <div>
         <p id={`${ids}-name`} className="font-medium">
           {name}
-          {report.seatNumber !== null && (
-            <span className="font-normal text-slate-500"> · Seat {report.seatNumber}</span>
-          )}
+          <span className="font-normal text-slate-500">
+            {" · "}
+            {tabLink ? (
+              <Link {...tabLink("roster")} className={TAB_LINK_CLASS}>
+                {seatText(report.seatNumber)}
+                <span className="sr-only"> on the Roster</span>
+              </Link>
+            ) : (
+              seatText(report.seatNumber)
+            )}
+          </span>
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600">
           <Badge

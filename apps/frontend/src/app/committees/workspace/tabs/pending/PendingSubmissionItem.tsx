@@ -17,6 +17,7 @@
  * candidate rejects the report too.
  */
 import React, { useId, useState } from "react";
+import Link from "next/link";
 import type { SimpleApiResponse } from "@voter-file-tool/shared-validators";
 
 import { Button } from "~/components/ui/button";
@@ -30,6 +31,7 @@ import type {
 } from "~/lib/validations/committee";
 import { MeetingPicker } from "../../meetings/MeetingPicker";
 import type { MeetingOptions } from "../../meetings/useMeetingOptions";
+import { TAB_LINK_CLASS, type TabLink } from "../../tabLink";
 import { PendingExitReportItem } from "./PendingExitReportItem";
 import { ApiError, readableErrorMessage } from "~/lib/apiError";
 
@@ -43,6 +45,10 @@ type HandleRequestPayload = {
 
 export type PendingSubmissionItemProps = {
   submission: PendingMembership;
+  /** Names the seat of a plain add. A replacement names the outgoing member's seat instead. */
+  openSeatText: string;
+  /** Links the seat to the Roster tab. */
+  tabLink?: TabLink;
   /** Acting Admin: show Admin-only context and the accept/reject controls. */
   canDecide: boolean;
   /** The tab's shared meeting list; the accept picker loads it when it first shows. */
@@ -61,6 +67,11 @@ export function personName(p: {
   lastName: string | null;
 }): string {
   return sharedPersonName(p, "Unnamed voter");
+}
+
+/** How a pending item names a member's seat; an active member can have none. */
+export function seatText(seatNumber: number | null): string {
+  return seatNumber === null ? "Unassigned" : `Seat ${seatNumber}`;
 }
 
 /** `eligibilityWarnings` entries are untyped snapshots; show their message. */
@@ -89,6 +100,8 @@ function submittedByText(s: PendingMembership, canDecide: boolean): string {
 
 export function PendingSubmissionItem({
   submission,
+  openSeatText,
+  tabLink,
   canDecide,
   meetings,
   onDecided,
@@ -136,6 +149,11 @@ export function PendingSubmissionItem({
 
   const busy = inFlight !== null || decided !== null;
   const warnings = submission.eligibilityWarnings ?? [];
+  const seat = submission.replacementExitReport
+    ? seatText(submission.replacementExitReport.seatNumber)
+    : submission.replacementFor
+      ? null
+      : openSeatText;
 
   return (
     <li
@@ -154,11 +172,21 @@ export function PendingSubmissionItem({
           Submitted {formatInstantDateForDisplay(submission.submittedAt)}
           {submittedByText(submission, canDecide)}
         </p>
-        {submission.replacementFor && (
-          <p className="text-slate-600">
-            Replaces {personName(submission.replacementFor)}
-          </p>
-        )}
+        <p className="text-slate-600">
+          {submission.replacementFor && (
+            <>Replaces {personName(submission.replacementFor)}</>
+          )}
+          {submission.replacementExitReport && " · "}
+          {seat !== null &&
+            (tabLink ? (
+              <Link {...tabLink("roster")} className={TAB_LINK_CLASS}>
+                {seat}
+                <span className="sr-only"> on the Roster</span>
+              </Link>
+            ) : (
+              seat
+            ))}
+        </p>
       </div>
 
       {submission.replacementExitReport && (
