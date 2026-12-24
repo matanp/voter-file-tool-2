@@ -129,11 +129,6 @@ if (!process.env.START_JOB_SECRET) {
   console.error('START_JOB_SECRET is not set, so every /start-job request will be refused');
 }
 
-app.use((req, res, next) => {
-  if (req.path === '/start-job') return next();
-  express.json({ limit: '1mb' })(req, res, next);
-});
-
 app.use(express.static(path.join(__dirname, '../public')));
 
 app.post(
@@ -208,11 +203,16 @@ app.post(
   }
 );
 
-// A body express.raw rejects (over the size limit, for example) never reaches the handler above.
+// A body express.raw rejects never reaches the signature check above, so anyone can cause its 4xx errors
+// (over the size limit, for example). They go to the log only. If the frontend sent the job, it reports
+// the refusal to Sentry itself.
 app.use(
   '/start-job',
   (error: unknown, _req: Request, _res: Response, next: NextFunction) => {
-    captureFailure(error, { failure: 'start_job' });
+    const status = (error as { status?: unknown } | null)?.status;
+    const isClientError =
+      typeof status === 'number' && status >= 400 && status < 500;
+    if (!isClientError) captureFailure(error, { failure: 'start_job' });
     next(error);
   }
 );

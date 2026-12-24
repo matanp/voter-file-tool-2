@@ -122,8 +122,12 @@ describe('the server', () => {
     }, preload);
     children.push(child);
     await waitFor(() => output().includes('Server is running'), `the server\n${output()}`);
-    const post = (body: Buffer, headers: Record<string, string> = sign(body)) =>
-      fetch(`http://127.0.0.1:${port}/start-job`, {
+    const post = (
+      body: Buffer,
+      headers: Record<string, string> = sign(body),
+      path = '/start-job'
+    ) =>
+      fetch(`http://127.0.0.1:${port}${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...headers },
         body: new Uint8Array(body),
@@ -203,10 +207,20 @@ describe('the server', () => {
       expect(sentry.bodies).toEqual([]);
     });
 
-    it("doesn't unzip a body because of its Content-Encoding", async () => {
-      const body = gzipSync(JSON.stringify(voterList));
-      const res = await server.post(body, { ...sign(body), 'Content-Encoding': 'gzip' });
-      expect(res.status).toBe(415);
+    it.each(['/start-job/', '/START-JOB'])('refuses an unsigned request to %s', async (path) => {
+      expect((await server.post(notGzip, {}, path)).status).toBe(401);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(sentry.bodies).toEqual([]);
+    });
+
+    it.each([
+      ['has a Content-Encoding', gzipSync(JSON.stringify(voterList)), { 'Content-Encoding': 'gzip' }, 415],
+      ['is over the size limit', Buffer.alloc(2 * 1024 * 1024 + 1, 'Voterly '), {}, 413],
+    ])('only logs a body that %s, signed or not', async (_, body, headers, status) => {
+      expect((await server.post(body, { ...headers })).status).toBe(status);
+      expect((await server.post(body, { ...sign(body), ...headers })).status).toBe(status);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(sentry.bodies).toEqual([]);
     });
 
     it('accepts a job of the largest size and refuses one byte more', async () => {
@@ -241,7 +255,6 @@ describe('the server', () => {
       ['fails validation', () => gzipSync(JSON.stringify({ ...voterList, format: 'Voterly' }))],
       ['is not JSON', () => gzipSync('Jane Voterly')],
       ['is not gzip', () => Buffer.from('Jane Voterly')],
-      ['is over the size limit', () => Buffer.alloc(2 * 1024 * 1024 + 1, 'Voterly ')],
     ])('reports a body that %s', async (_, body) => {
       expect((await server.post(body())).ok).toBe(false);
       expect(await settledEvents()).toEqual([

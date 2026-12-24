@@ -132,9 +132,9 @@ The `/start-job` endpoint uses `gunzipSync` on the raw request body. The `limit:
 
 `GET /api/sentry-example-api` is now gated: when `NODE_ENV === 'production'` the route returns 404. The endpoint remains available in development for Sentry verification.
 
-### 17. Missing Nginx Rate Limiting — **RESOLVED**
+### 17. Missing Nginx Rate Limiting — **PARTLY RESOLVED**
 
-**Status:** `infrastructure/configs/nginx-limits.conf` limits `/start-job` per client address, and body size everywhere.
+**Status:** `infrastructure/configs/nginx-limits.conf` limits `/start-job` per client address, and body size everywhere, but only for requests that go through nginx. Port 8080 skips it while that port is open (see finding #4). New instances get the file during setup; on an existing one it has to be installed by hand (see [DEPLOYMENT_SETUP.md](../../infrastructure/DEPLOYMENT_SETUP.md)).
 
 No `limit_req_zone` or `limit_req` directives in any nginx config. Report generation is expensive (Puppeteer launches Chrome). An attacker could trigger many concurrent report jobs.
 

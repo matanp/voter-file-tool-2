@@ -163,6 +163,10 @@ export const POST = withPrivilege(
       if (!startJobSecret) {
         throw new Error("START_JOB_SECRET environment variable is not set");
       }
+      // Without it the job would run, then its callback would be refused.
+      if (!process.env.WEBHOOK_SECRET) {
+        throw new Error("WEBHOOK_SECRET environment variable is not set");
+      }
 
       const response = await fetch(PDF_API_URL, {
         method: "POST",
@@ -175,14 +179,21 @@ export const POST = withPrivilege(
         credentials: "omit",
       });
 
+      // Checked before parsing: nginx and Express send some refusals as HTML.
+      if (!response.ok) {
+        throw new Error(
+          `The report server refused the job: HTTP ${response.status}`,
+        );
+      }
+
       const responseData = (await response.json()) as {
         success: boolean;
         message: string;
         numJobs: number;
       };
 
-      if (!response.ok || !responseData.success) {
-        throw new Error(`Failed to start report job: ${response.statusText}`);
+      if (!responseData.success) {
+        throw new Error("The report server didn't start the job");
       }
 
       await prisma.report.update({

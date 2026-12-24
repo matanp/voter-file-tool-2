@@ -1,7 +1,7 @@
 /**
  * Tests for POST /api/generateReport.
  * Tested: 401/403 auth, ldCommittees + voterList success, 400 for invalid body,
- * 500 when START_JOB_SECRET missing, 500 + FAILED when PDF API fails or returns success=false,
+ * 500 when START_JOB_SECRET or WEBHOOK_SECRET missing, 500 + FAILED when PDF API fails or returns success=false,
  * 500 when session missing user.id (Gap 1), HMAC/gzip request format (Gap 2).
  */
 import { POST } from "~/app/api/generateReport/route";
@@ -28,6 +28,7 @@ import {
 import { hasPrivilegeFor } from "~/lib/utils";
 import { instantYear } from "~/lib/dateUtils";
 import { gunzipSync } from "node:zlib";
+import * as Sentry from "@sentry/nextjs";
 import { isStartJobSigned } from "../../../../report-server/src/webhookUtils";
 
 const MOCK_REPORT_ID = "cltestreportid123456789";
@@ -38,7 +39,11 @@ describe("/api/generateReport", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env = { ...originalEnv, START_JOB_SECRET: "test-start-job-secret" };
+    process.env = {
+      ...originalEnv,
+      START_JOB_SECRET: "test-start-job-secret",
+      WEBHOOK_SECRET: "test-webhook-secret",
+    };
     globalThis.fetch = jest
       .fn()
       .mockResolvedValue(
@@ -959,11 +964,10 @@ describe("/api/generateReport", () => {
       expect(globalThis.fetch).not.toHaveBeenCalled();
     });
 
-    it("should return 500 when START_JOB_SECRET is not set", async () => {
-      const savedSecret = process.env.START_JOB_SECRET;
-      delete process.env.START_JOB_SECRET;
-
-      try {
+    it.each(["START_JOB_SECRET", "WEBHOOK_SECRET"])(
+      "should return 500 and start no job when %s is not set",
+      async (name) => {
+        delete process.env[name];
         mockAuthSession(
           createMockSession({
             user: { id: "user-1", privilegeLevel: PrivilegeLevel.RequestAccess },
@@ -975,20 +979,53 @@ describe("/api/generateReport", () => {
         } as never);
         prismaMock.report.update.mockResolvedValue({} as never);
 
-        const request = createMockRequest({
-          type: "ldCommittees",
-          name: "Test Report",
-          format: "pdf",
-        });
-
-        const response = await POST(request);
+        const response = await POST(
+          createMockRequest({
+            type: "ldCommittees",
+            name: "Test Report",
+            format: "pdf",
+          }),
+        );
 
         expect(response.status).toBe(500);
         const json = await parseJsonResponse<ErrorResponseBody>(response);
         expect(json.error).toBe("Internal server error");
-      } finally {
-        process.env.START_JOB_SECRET = savedSecret;
-      }
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+      },
+    );
+
+    it("should report the status when the refusal is an HTML page", async () => {
+      mockAuthSession(
+        createMockSession({
+          user: { id: "user-1", privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
+      mockHasPrivilege(true);
+      prismaMock.report.create.mockResolvedValue({
+        id: MOCK_REPORT_ID,
+      } as never);
+      prismaMock.report.update.mockResolvedValue({} as never);
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 429,
+        json: () => Promise.reject(new SyntaxError("Unexpected token '<'")),
+      });
+
+      const response = await POST(
+        createMockRequest({
+          type: "ldCommittees",
+          name: "Test Report",
+          format: "pdf",
+        }),
+      );
+
+      expect(response.status).toBe(500);
+      expect(Sentry.captureException).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: "The report server refused the job: HTTP 429",
+        }),
+        expect.anything(),
+      );
     });
 
     it("should return 500 and mark report FAILED when PDF API fails", async () => {
