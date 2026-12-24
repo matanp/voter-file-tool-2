@@ -361,6 +361,20 @@ describe("the Users page opened for an area", () => {
       },
     );
 
+    it("doesn't make a draft with a changed expiry a Leader's", async () => {
+      await pick(screen.getByText("7 days").closest("button")!, "30 days");
+      await deleteInvite();
+      expect(privilegeSelect("Read Access")).toBeInTheDocument();
+      expect(privilegeSelect("30 days")).toBeInTheDocument();
+    });
+
+    it("keeps Read Access when it was picked by hand", async () => {
+      await pick(privilegeSelect("Read Access"), "Admin");
+      await pick(privilegeSelect("Admin"), "Read Access");
+      await deleteInvite();
+      expect(privilegeSelect("Read Access")).toBeInTheDocument();
+    });
+
     it("fills in the area and keeps the draft's text when a new Leader is chosen", async () => {
       await typeInto("Email Address", "right@example.test");
       await typeInto("Custom Message (Optional)", "Welcome");

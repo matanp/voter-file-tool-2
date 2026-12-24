@@ -184,8 +184,8 @@ export function InviteManagement({
     builderCityForArea(prefillArea),
   );
   const [builderLeg, setBuilderLeg] = useState<string>("");
-  /** The Admin picked Leader for this draft, by the panel's button or in the select; the link alone doesn't count. */
-  const [leaderChosen, setLeaderChosen] = useState(false);
+  /** The Admin set this draft's role, by the panel's button or by changing the select; the link alone doesn't count. */
+  const [roleChosen, setRoleChosen] = useState(false);
   // An undo can free the link's area. Put it back only in an untouched form: Read Access is
   // the default role, so a draft that shows it may be meant for someone who isn't a Leader.
   const [lastPrefillArea, setLastPrefillArea] = useState(prefillArea);
@@ -194,6 +194,8 @@ export function InviteManagement({
     const untouched =
       !formData.email &&
       !formData.customMessage &&
+      !roleChosen &&
+      formData.expiresInDays === EMPTY_FORM().expiresInDays &&
       formData.privilegeLevel === EMPTY_FORM().privilegeLevel;
     if (prefillArea && untouched) {
       const { privilegeLevel, jurisdictions } = formForArea(prefillArea);
@@ -217,7 +219,7 @@ export function InviteManagement({
       if (holdsOnlyArea) {
         const blank =
           formData.privilegeLevel === "Leader" &&
-          !leaderChosen &&
+          !roleChosen &&
           builderUntouched &&
           !formData.email &&
           !formData.customMessage &&
@@ -263,7 +265,7 @@ export function InviteManagement({
       setBuilderCity(city);
       setBuilderLeg("");
     }
-    setLeaderChosen(true);
+    setRoleChosen(true);
     focusEmail();
     // The list above the form pushes it down when it loads, and a disabled field can't take focus.
     if (saving || (loading && openInvitesFor)) {
@@ -284,7 +286,7 @@ export function InviteManagement({
 
   const resetForm = (area: AreaLink | null) => {
     setFormData(formForArea(area));
-    setLeaderChosen(false);
+    setRoleChosen(false);
     setBuilderCity(builderCityForArea(area));
     setBuilderLeg("");
     setBuilderKey((k) => k + 1);
@@ -748,7 +750,7 @@ export function InviteManagement({
                 disabled={saving}
                 value={formData.privilegeLevel}
                 onValueChange={(value: InvitePrivilegeLevel) => {
-                  setLeaderChosen(value === "Leader");
+                  setRoleChosen(true);
                   setFormData((prev) => ({ ...prev, privilegeLevel: value }));
                 }}
               >
