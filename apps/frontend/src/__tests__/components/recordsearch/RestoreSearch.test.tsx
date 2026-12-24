@@ -322,11 +322,11 @@ describe("restoring on Back", () => {
     const app = openVoters();
     const editor = await addFilter(app.user, "Date of Birth");
     await app.user.click(
-      within(editor).getByRole("button", { name: "Select date of birth" }),
+      within(editor).getByRole("button", { name: /^Select date of birth: / }),
     );
     await app.user.click(screen.getAllByRole("gridcell", { name: "15" })[0]!);
     const date = within(filterEditor()).getByRole("button", {
-      name: "Select date of birth",
+      name: /^Select date of birth: /,
     }).textContent;
     await app.user.click(screen.getByRole("button", { name: "Done" }));
     await app.user.click(screen.getByRole("button", { name: "Search" }));
@@ -343,7 +343,7 @@ describe("restoring on Back", () => {
     );
     expect(
       within(filterEditor()).getByRole("button", {
-        name: "Select date of birth",
+        name: /^Select date of birth: /,
       }),
     ).toHaveTextContent(date);
     expect(window.localStorage.getItem(SEARCH_MODE_STORAGE_KEY)).toBe("simple");

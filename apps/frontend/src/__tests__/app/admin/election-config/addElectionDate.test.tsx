@@ -1,0 +1,46 @@
+import React from "react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ElectionDates } from "~/app/admin/election-config/ElectionDates";
+import { mockJsonResponse } from "../../../utils/testUtils";
+
+jest.mock("~/components/ui/use-toast", () => ({
+  useToast: () => ({ toast: jest.fn() }),
+}));
+
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+it("adds an election date next year with the picker", async () => {
+  const nextYear = new Date().getFullYear() + 1;
+  const fetchMock = jest
+    .fn()
+    .mockResolvedValue(
+      mockJsonResponse({ id: 8, date: `${nextYear}-11-02T00:00:00.000Z` }),
+    );
+  globalThis.fetch = fetchMock;
+  const user = userEvent.setup();
+  render(<ElectionDates electionDates={[]} />);
+
+  await user.click(
+    screen.getByRole("button", { name: /^Select election date: / }),
+  );
+  for (const [select, option] of [
+    ["Year", String(nextYear)],
+    ["Month", "November"],
+  ] as const) {
+    screen.getByRole("combobox", { name: select }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: option }));
+  }
+  await user.click(screen.getByRole("gridcell", { name: "2" }));
+  await user.click(screen.getByRole("button", { name: "Add Election Date" }));
+
+  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/admin/electionDates");
+  expect(JSON.parse(init.body as string)).toEqual({
+    date: `${nextYear}-11-02`,
+  });
+});

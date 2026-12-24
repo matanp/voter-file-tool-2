@@ -102,7 +102,7 @@ describe("SearchRow Real Component Integration", () => {
         name: /Select date of birth/,
       });
       expect(dateButton).toBeInTheDocument();
-      expect(dateButton).toHaveAttribute("aria-label", "Select date of birth");
+      expect(dateButton).toHaveAccessibleName(/^Select date of birth: /);
     });
   });
 
