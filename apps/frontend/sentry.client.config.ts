@@ -3,6 +3,8 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from "@sentry/nextjs";
+import { scrubbedReplayIntegrations } from "~/lib/scrubbedReplay";
+import { sentryScrubOptions } from "~/lib/scrubTelemetry";
 
 // Off unless NEXT_PUBLIC_SENTRY_DSN is set (Vercel production and preview set
 // it), so local, test and offline runs don't report to the production project.
@@ -11,11 +13,10 @@ const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 Sentry.init({
   dsn,
   enabled: Boolean(dsn),
+  ...sentryScrubOptions,
 
   // Add optional integrations for additional features
-  integrations: [
-    Sentry.replayIntegration(),
-  ],
+  integrations: scrubbedReplayIntegrations(),
 
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
   tracesSampleRate: 1,

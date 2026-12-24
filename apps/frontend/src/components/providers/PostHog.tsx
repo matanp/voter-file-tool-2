@@ -4,6 +4,7 @@ import posthog from "posthog-js";
 import { PostHogProvider } from "posthog-js/react";
 import { useEffect, useRef } from "react";
 import { addQaTags, resolveQaTags, tabSessionStorage } from "~/lib/qaTags";
+import { scrubInviteTokens } from "~/lib/scrubTelemetry";
 
 // Attributes that hold readable text, which can name a voter (e.g. a chip's
 // "Remove MAIN ST" label). Replays mask these like text; layout attributes
@@ -23,7 +24,9 @@ const READABLE_ATTRIBUTES = new Set([
 ]);
 
 export function maskReadableAttribute(name: string, value: string): string {
-  return READABLE_ATTRIBUTES.has(name) ? "*".repeat(value.length) : value;
+  return READABLE_ATTRIBUTES.has(name)
+    ? "*".repeat(value.length)
+    : scrubInviteTokens(value);
 }
 
 /**
@@ -42,6 +45,9 @@ export function isLocalHost(hostname: string): boolean {
 
 const posthogKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 if (typeof window !== "undefined" && posthogKey) {
+  const tagQaEvent = addQaTags(
+    resolveQaTags(window.location.search, tabSessionStorage()),
+  );
   posthog.init(posthogKey, {
     api_host: "/ingest",
     ui_host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
@@ -58,6 +64,10 @@ if (typeof window !== "undefined" && posthogKey) {
     capture_pageleave: true,
     // Uncaught errors and unhandled rejections → PostHog Error Tracking.
     capture_exceptions: true,
+    // The app uses no feature flags or surveys. Each flags request would send
+    // the visitor's first URL, invite token included, and `before_send` doesn't
+    // run on it.
+    advanced_disable_feature_flags: true,
     // Voter data (names, addresses, DOBs, phones) is on screen almost
     // everywhere, so nothing on-screen leaves the browser: replays mask all
     // text and inputs, and autocapture drops element text and attributes
@@ -69,16 +79,25 @@ if (typeof window !== "undefined" && posthogKey) {
     // setting allows it, and a console.error can print a voter record. This
     // client-side false overrides the project setting.
     enable_recording_console_log: false,
+    // PostHog Logs can capture the console too, with the page URL. The project
+    // setting alone turns that on and a client-side false doesn't stop it, so
+    // drop every record.
+    logs: { beforeSend: () => null },
     session_recording: {
       maskAllInputs: true,
       maskTextSelector: "*",
       maskAttributeFn: maskReadableAttribute,
+      // Applies to the replay's own page URLs as well as recorded requests.
+      // Snapshots are compressed before `before_send`, so it can't reach them.
+      maskCapturedNetworkRequestFn: scrubInviteTokens,
+      // Setting that function turns off PostHog's own redaction of request
+      // bodies and headers, so keep both out whatever the project settings say.
+      recordBody: false,
+      recordHeaders: false,
     },
     // Runs on every event, including the initial pageview, autocapture,
     // rage clicks, exceptions and pageleave.
-    before_send: addQaTags(
-      resolveQaTags(window.location.search, tabSessionStorage()),
-    ),
+    before_send: (event) => scrubInviteTokens(tagQaEvent(event)),
   });
 }
 export function CSPostHogProvider({ children }: { children: React.ReactNode }) {
