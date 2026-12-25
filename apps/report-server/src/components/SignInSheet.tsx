@@ -1,8 +1,7 @@
 import React from 'react';
 import {
   formatMeetingLine,
-  paginateSignInSheetRows,
-  type SignInSheetData,
+  type SignInSheetPage,
 } from '../signInSheetHelpers';
 import {
   CELL_BORDER_PX,
@@ -87,18 +86,18 @@ const OnFileValue = ({
   );
 
 interface SignInSheetProps {
-  sheets: SignInSheetData[];
+  pages: SignInSheetPage[];
   meetingName?: string;
   meetingDate?: string;
   contactInfoDate: string;
 }
 
 /**
- * Renders one sign-in sheet per committee on Legal landscape pages. Each page
+ * Renders sign-in sheet pages on Legal landscape paper. Each page
  * div is exactly paper-sized, which is what puts every page on its own sheet.
  */
 const SignInSheet = React.forwardRef<HTMLDivElement, SignInSheetProps>(
-  ({ sheets, meetingName, meetingDate, contactInfoDate }, ref) => {
+  ({ pages, meetingName, meetingDate, contactInfoDate }, ref) => {
     const meetingLine = formatMeetingLine(meetingName, meetingDate);
     const reportName = meetingName
       ? `${meetingName} Sign-In Sheet`
@@ -106,16 +105,16 @@ const SignInSheet = React.forwardRef<HTMLDivElement, SignInSheetProps>(
 
     return (
       <div ref={ref}>
-        {sheets.flatMap(({ committeeLabel, rows }, sheetIndex) =>
-          paginateSignInSheetRows(rows).map((pageRows, pageIndex) => (
+        {pages.map(
+          ({ committeeLabel, memberCount, pageNumber, rows }, index) => (
             <div
-              key={`${sheetIndex}-${pageIndex}`}
+              key={index}
               data-sign-in-page
               className="overflow-hidden bg-white"
               style={PAGE_STYLE}
             >
               <div className="flex h-full flex-col">
-                {pageIndex === 0 && (
+                {pageNumber === 1 && (
                   <div data-sign-in-title className="pb-2 text-center">
                     <h1 className="text-[26px] font-bold leading-[1.167]">
                       {committeeLabel} Committee
@@ -154,7 +153,7 @@ const SignInSheet = React.forwardRef<HTMLDivElement, SignInSheetProps>(
                     </tr>
                   </thead>
                   <tbody>
-                    {pageRows.map((row, rowIndex) => (
+                    {rows.map((row, rowIndex) => (
                       <tr
                         key={rowIndex}
                         data-sign-in-row
@@ -198,16 +197,16 @@ const SignInSheet = React.forwardRef<HTMLDivElement, SignInSheetProps>(
                 >
                   <span data-sign-in-footer-text className="min-w-0">
                     {committeeLabel} Democratic Committee | {reportName} |{' '}
-                    {rows.length} eligible members | Contact info as of{' '}
+                    {memberCount} eligible members | Contact info as of{' '}
                     {contactInfoDate}
                   </span>
                   <span data-sign-in-page-number className="shrink-0">
-                    Page {pageIndex + 1}
+                    Page {pageNumber}
                   </span>
                 </div>
               </div>
             </div>
-          )),
+          ),
         )}
       </div>
     );

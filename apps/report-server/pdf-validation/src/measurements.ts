@@ -20,6 +20,7 @@ export const MEASURED_FIXTURES = [
   'roster-large-800x4',
   'legacy-large-800x4',
   'signin-151',
+  'signin-sliced',
   'petition-10-long',
   'weights-200',
   'vacancy-200',

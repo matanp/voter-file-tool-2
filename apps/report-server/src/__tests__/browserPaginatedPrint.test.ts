@@ -10,7 +10,7 @@ import {
   generateDesignationWeightSummaryHTML,
   generateHTML,
   generatePDFAndUpload,
-  generateSignInSheetHTML,
+  generateSignInSheetHTMLChunks,
   generatePetitionOutcomesReportHTML,
   generateVacancyReportHTML,
 } from '../utils';
@@ -101,7 +101,7 @@ describe('print rules for browser-paginated reports', () => {
   it.each([
     ['weight summary', () => generateDesignationWeightSummaryHTML([], 'Countywide', 'Tester')],
     ['committee roster', () => generateCommitteeReportHTML([])],
-    ['sign-in sheet', () => generateSignInSheetHTML([], { contactInfoDate: 'March 1, 2026' })],
+    ['sign-in sheet', () => generateSignInSheetHTMLChunks([], { contactInfoDate: 'March 1, 2026' }).join('')],
     [
       'designating petition',
       () => generateHTML([{ name: 'Test Candidate', address: '1 Test St', office: 'Member' }], [], 'DEM', '2026-06-23', 1),

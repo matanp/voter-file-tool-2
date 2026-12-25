@@ -214,7 +214,7 @@ the run directory, the baseline cache and the compiled harness. Homebrew Poppler
    ```bash
    pnpm -s run pdf-validation render --mode full --browser both --measured --failure-scenarios
    ```
-   This takes roughly 25–30 minutes: 9 fixtures × 2 browsers × 3 repetitions, each with a 10 s
+   This takes roughly 25–30 minutes: 10 fixtures × 2 browsers × 3 repetitions, each with a 10 s
    idle baseline (full Chrome took about 135 s of render time per pass on the box), then 10
    scenarios. `shell` is harness-installed. On the Mac, `verify` it and do the LLM
    pass as in step 2. The summary's **Memory** table compares full Chrome with headless-shell on

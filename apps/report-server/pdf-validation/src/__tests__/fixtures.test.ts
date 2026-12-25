@@ -33,6 +33,7 @@ describe('fixture manifest v1', () => {
     ['signin-8-missing-contacts', 2],
     ['signin-17', 3],
     ['signin-151', 19],
+    ['signin-sliced', 41],
     ['signin-multi-jurisdiction', 4],
     ['weights-quick', 1],
     ['weights-20', 1],

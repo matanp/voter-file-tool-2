@@ -100,6 +100,15 @@ export const signInFamily: FixtureFamily = {
     ),
     signInFixture('signin-17', 'full', '17 members: 7 + 8 + 2 rows on 3 pages', { scope: 'countywide', meetingName: MEETING, committees: [brighton(members(201, 17))] }),
     signInFixture('signin-151', 'full', '151 members: 7 then 8 per page; 19 pages', { scope: 'countywide', meetingName: MEETING, committees: [brighton(members(301, 151))] }),
+    signInFixture('signin-sliced', 'full', 'Three sheets of 19 + 3 + 19 pages, printed in slices of 20 that split the second and third sheets; 41 pages', {
+      scope: 'countywide',
+      meetingName: MEETING,
+      committees: [
+        brighton(members(701, 151)),
+        { cityTown: 'GREECE', legDistrict: 5, electionDistrict: 1, members: members(901, 17) },
+        { cityTown: 'ROCHESTER', legDistrict: 26, electionDistrict: 3, members: members(1001, 151) },
+      ],
+    }),
     signInFixture('signin-multi-jurisdiction', 'full', 'Brighton (17) then Rochester LD 26 (1): page numbers reset per sheet; 4 pages', {
       scope: 'countywide',
       meetingName: MEETING,
