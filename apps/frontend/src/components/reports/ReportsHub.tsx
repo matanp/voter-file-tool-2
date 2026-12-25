@@ -39,6 +39,7 @@ import { DeleteReportDialog } from "./DeleteReportDialog";
 import { FirstReport } from "./FirstReport";
 import { GenerateReportDrawer } from "./GenerateReportDrawer";
 import { NewReportMenu } from "./NewReportMenu";
+import { openedReports } from "./openedReports";
 import { ReportRow, reportDisplayTitle, type RowHandlers } from "./ReportRow";
 import { useReportDrawerWithUrl } from "./useReportDrawer";
 import { useReportEdits } from "./useReportEdits";
@@ -145,12 +146,17 @@ export function ReportsHub({
    */
   const [awaited, setAwaited] = useState<ReadonlySet<string>>(new Set());
   const awaitReports = useCallback((ids: string[]) => {
+    const unopened = ids.filter((id) => !openedReports.has(id));
     setAwaited((prev) =>
-      ids.every((id) => prev.has(id)) ? prev : new Set([...prev, ...ids]),
+      unopened.every((id) => prev.has(id))
+        ? prev
+        : new Set([...prev, ...unopened]),
     );
   }, []);
-  const stopAwaiting = (id: string) =>
+  const stopAwaiting = (id: string) => {
+    openedReports.add(id);
     setAwaited((prev) => new Set([...prev].filter((other) => other !== id)));
+  };
   const focusRename = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
   // The latest request wins, so a slow poll can't overwrite a newer filter.

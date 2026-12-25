@@ -16,6 +16,7 @@ import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import { CommitteeWorkspaceHeader } from "~/app/committees/workspace/CommitteeWorkspaceHeader";
 import { GlobalContext } from "~/components/providers/GlobalContext";
+import { openedReports } from "~/components/reports/openedReports";
 import { ReportsHub } from "~/components/reports/ReportsHub";
 import type { ReportScopeDefault } from "~/components/reports/ScopedReportForm";
 import {
@@ -184,6 +185,7 @@ async function pick(button: string, item: RegExp) {
 beforeEach(() => {
   window.history.replaceState(null, "", "/reports");
   mockTrackers.clear();
+  openedReports.clear();
   mockRealPrivilegeHierarchy();
 });
 
@@ -585,6 +587,67 @@ describe("on /reports", () => {
         screen.getByRole("link", { name: `Open ${DONE.title}` }),
       );
       expect(rowOf("Other roster")).toContainElement(screen.getByText("Ready"));
+    });
+
+    it.each([
+      ["mounts the page again", true],
+      ["keeps the page mounted", false],
+    ])(
+      "doesn't mark an opened report again when Back %s with old data",
+      async (_, remounts) => {
+        serveLists(finished);
+        const view = renderAs(
+          PrivilegeLevel.Admin,
+          <Hub key="first" initial={running} />,
+        );
+        const poll = () =>
+          act(() => {
+            document.dispatchEvent(new Event("visibilitychange"));
+          });
+        poll();
+        await screen.findByText("Ready");
+        ignoreNavigation();
+        await userEvent.click(
+          screen.getByRole("link", { name: `Open ${DONE.title}` }),
+        );
+
+        view.rerender(
+          <GlobalContext.Provider
+            value={{
+              actingPrivilege: PrivilegeLevel.Admin,
+              setActingPrivilege: jest.fn(),
+            }}
+          >
+            <Hub key={remounts ? "again" : "first"} initial={{ ...running }} />
+            <Toaster />
+          </GlobalContext.Provider>,
+        );
+        expect(screen.getByText("Generating…")).toBeInTheDocument();
+        poll();
+        await waitFor(() =>
+          expect(screen.queryByText("Generating…")).not.toBeInTheDocument(),
+        );
+
+        expect(rowOf(DONE.title!)).toBeInTheDocument();
+        expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+      },
+    );
+
+    it("clears on a middle click of the toast's link", async () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+      await generate();
+      await screen.findByText("Ready");
+      act(() => mockTrackers.get("new-job")?.onComplete(""));
+      const toastLink = await screen.findByRole("link", {
+        name: /^(Open|Download)$/,
+      });
+      fireEvent(
+        toastLink,
+        new MouseEvent("auxclick", { bubbles: true, button: 1 }),
+      );
+
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     });
 
     it("clears on a middle click, which opens the file too", async () => {
