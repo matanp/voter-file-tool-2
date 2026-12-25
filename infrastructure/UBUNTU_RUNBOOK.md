@@ -40,15 +40,13 @@ sudo bash /opt/voter-file-tool/infrastructure/scripts/00-setup-all.sh
 
 ## 2. Add the secrets and start
 
-They go over SSH and stay out of Terraform. This copies them from the current server without saving them on your machine:
+They go over SSH and stay out of Terraform. From the repo root on your machine, this copies them from the current server without saving them locally:
 
 ```bash
-ssh report-server 'cat /opt/voter-file-tool/apps/report-server/.env' |
-  ssh report-server-ubuntu 'umask 077; cat > /opt/voter-file-tool/apps/report-server/.env
-    printf "\nBOE_FLAGGING_RESCAN_ENABLED=false\n" >> /opt/voter-file-tool/apps/report-server/.env'
+bash infrastructure/scripts/copy-env.sh report-server report-server-ubuntu
 ```
 
-The last line keeps the daily BOE scan, which is on by default, from running on both servers. The last value in the file wins.
+It turns the daily BOE scan off in the copy, so that only the current server scans. If the copy is cut short or a required setting is missing or empty, it fails and leaves the new server's `.env` as it was.
 
 With no server to copy from, fill in [.env.example](../apps/report-server/.env.example) on the new one, mode 600. `WEBHOOK_SECRET` and `START_JOB_SECRET` must match Vercel.
 
@@ -73,6 +71,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/j
 
 - **Reboot:** `sudo reboot`, reconnect, and run the same checks without starting anything by hand.
 - **From outside:** `nc -zvw5 <static ip> 8080` must fail, and 22 and 80 must connect.
+- **Current server's version:** steps 3 and 5 need it to run the same commit, including the scripts used below. A deploy loses jobs, so first run `sudo systemctl stop nginx` on it and wait: in `pm2 logs report-server`, every `received request` since the last start needs its `done` (a refused request or a failed callback has an error instead). Then run `pnpm deploy:report-server` on your machine and `sudo systemctl start nginx` on the server, even if the deploy failed.
 - **Exports:** while no reports run, `node infrastructure/scripts/check-largest-export.cjs` in `/opt/voter-file-tool` on both servers, with the same commit deployed. It uses made-up data and no storage. The two `sha256` values must match and the peaks should be close. A real export needs more memory; step 5 measures one.
 - **PDFs:** fonts can differ between the servers, so compare every report type with [pdf-validation](../apps/report-server/pdf-validation/README.md). It writes only under its own prefix in storage. Copy `pdf-validation/.env.validation` over if the current server has one. On each server, in `apps/report-server`:
 
@@ -100,20 +99,29 @@ sudo certbot certonly --nginx -d <domain> --agree-tos -m <email>
 
 ## 5. Switch
 
-Queued jobs live in memory, so each server has to finish its own.
+Queued jobs live in memory, so a restart loses them, and each server has to finish its own. `set-boe-scan.sh` restarts a server safely: it stops nginx so that no job can arrive, waits until the log says `Job queue is empty` (that covers waiting jobs and the scan that follows a voter import), changes the setting, restarts, checks the log and starts nginx. Meanwhile the site marks new reports as failed, and people can ask again, so pick a time when no import is running. Ctrl-C while it waits starts nginx again and changes nothing. If it fails or the connection drops, check `systemctl is-active nginx` and the last `re-scan` line in the log.
 
 1. Lower the TTL of the domain's A record on Vercel to 60 seconds, and wait out the old TTL.
-2. Check that no report or import is running, in the app and in `pm2 logs report-server` on the current server.
-3. Point the A record at the new static IP. `dig +short <domain>` shows when it has changed.
-4. On the new server, `sudo certbot renew --dry-run` must pass. It can't before the switch.
-5. Make one PDF and one large voter-list export from the site. Both must appear in the new server's `pm2 logs report-server`, and `pm2 status` must show no restarts. Note the peak memory: `grep VmHWM /proc/$(pm2 pid report-server)/status`.
-6. Move the BOE scan. Once the older server is idle, add `BOE_FLAGGING_RESCAN_ENABLED=false` to its `.env` and run `pm2 restart report-server` there. Then, while no report or import is running on the new server, remove that line from its `.env` and restart it too: a restart loses its jobs. A server scans 10 minutes after it starts, then daily.
-7. In `~/.ssh/config`, rename `report-server` to `report-server-old` and `report-server-ubuntu` to `report-server`. From here `pnpm deploy:report-server` deploys to the new server.
-8. Put the TTL back.
+2. Point the A record at the new static IP. `dig +short <domain>` shows when it has changed.
+3. On the new server, `sudo certbot renew --dry-run` must pass. It can't before the switch.
+4. Make one PDF and one large voter-list export from the site. Both must appear in the new server's `pm2 logs report-server`, and `pm2 status` must show no restarts. Note the peak memory: `grep VmHWM /proc/$(pm2 pid report-server)/status`.
+5. Move the BOE scan, in this order, so that only one server ever scans. Go on to the second server only if the first ends with `✅`. A server scans 10 minutes after it starts, then daily.
+
+   ```bash
+   bash /opt/voter-file-tool/infrastructure/scripts/set-boe-scan.sh off    # on the older server
+   bash /opt/voter-file-tool/infrastructure/scripts/set-boe-scan.sh on     # then on the new one
+   ```
+
+6. In `~/.ssh/config`, rename `report-server` to `report-server-old` and `report-server-ubuntu` to `report-server`. From here `pnpm deploy:report-server` deploys to the new server.
+7. Put the TTL back.
 
 ## Going back
 
-Point the A record at the older server's IP, and swap the BOE scan setting and the SSH aliases back, restarting each server only while it's idle. Leave the new server running until its jobs finish. The older server can't renew its certificate while DNS points elsewhere, so check the date with `sudo certbot certificates` before relying on it.
+1. On the older server, check the certificate's date with `sudo certbot certificates`: it can't renew while DNS points elsewhere. Check that `systemctl is-active nginx` says `active`.
+2. Point the A record at the older server's IP, and wait until `dig +short <domain>` shows it.
+3. If the BOE scan was moved, run `set-boe-scan.sh off` on the new server, as in step 5. It waits for that server's jobs. If the server can't be reached, stop its instance in the Lightsail console instead, and if you ever start it again, turn its scan off within 10 minutes.
+4. Only after that, run `set-boe-scan.sh on` on the older server.
+5. Swap the SSH aliases back if they were changed.
 
 ## Deleting the older server
 
@@ -126,4 +134,45 @@ After about a week without problems:
 
 ## Rebuilding this server
 
-`terraform apply -replace=aws_lightsail_instance.report_server` deletes the server, builds a new one and moves the static IP to it, so reports are down until steps 2 and 4 are done. First save the `.env` and `/etc/letsencrypt` somewhere safe, or be ready to recreate them.
+For after the switch, when `report-server` is this server. Terraform deletes it and builds a new one on the same static IP. Reports are down from step 2 until step 6.
+
+1. On your machine, save the secrets and the certificate:
+
+   ```bash
+   mkdir -m 700 ~/report-server-rebuild
+   scp report-server:/opt/voter-file-tool/apps/report-server/.env ~/report-server-rebuild/env
+   ssh report-server 'sudo tar -C /etc -cz letsencrypt' > ~/report-server-rebuild/letsencrypt.tgz
+   grep -c = ~/report-server-rebuild/env
+   tar -tzf ~/report-server-rebuild/letsencrypt.tgz | grep live/    # lists fullchain.pem and privkey.pem
+   ```
+
+   Don't go on until both files are good: the next steps delete the originals. If the server is already gone, fill in `.env.example` instead, and get a new certificate in step 6 as in [step 4](#4-certificate).
+2. On the server, `bash /opt/voter-file-tool/infrastructure/scripts/finish-jobs.sh`. It stops nginx and waits for the jobs to finish. To call the rebuild off after this, run `sudo systemctl start nginx`.
+3. In `infrastructure/ubuntu-report-server`, on your machine:
+
+   ```bash
+   terraform apply -replace=aws_lightsail_instance.report_server
+   ```
+
+   The plan must replace the instance, its ports and the static IP attachment, and leave the static IP itself alone. If the apply stops halfway, run plain `terraform apply` to finish it.
+4. The new server has a new SSH host key on the same IP, so SSH refuses to connect until you remove the old one. Compare the fingerprint SSH then shows with the one AWS gives before you accept it, because the secrets go over this connection:
+
+   ```bash
+   ssh-keygen -R <static ip>
+   aws lightsail get-instance-access-details --instance-name report-server-ubuntu --region us-east-2 --query 'accessDetails.hostKeys[].[algorithm,fingerprintSHA256]' --output text
+   ssh report-server sudo tail -f /var/log/user-data.log
+   ```
+
+   Wait for setup to end with the `report-server not started` warning, as in [step 1](#1-create).
+5. Restore both, then deploy. Each line runs only if the one before it worked:
+
+   ```bash
+   scp ~/report-server-rebuild/env report-server:/opt/voter-file-tool/apps/report-server/.env.new &&
+     ssh report-server 'cd /opt/voter-file-tool/apps/report-server && chmod 600 .env.new && mv .env.new .env' &&
+     ssh report-server 'sudo tar -C /etc -xz' < ~/report-server-rebuild/letsencrypt.tgz &&
+     pnpm deploy:report-server
+   ```
+
+6. `ssh report-server 'bash /opt/voter-file-tool/infrastructure/scripts/enable-https.sh <domain>'`. Reports work again from here.
+7. Run the checks in [step 3](#3-check-it-before-any-traffic) up to and including "From outside", with two differences. The `curl` prints 301, because nginx now redirects to HTTPS. The last `re-scan` line must say **enabled**, because this is the only server that scans. If it says disabled, run `set-boe-scan.sh on` on the server. For the reboot, run `finish-jobs.sh` first, because the server is in use; nginx starts again with it. Then `sudo certbot renew --dry-run` must pass, and a report made from the site must finish.
+8. Delete `~/report-server-rebuild`: it holds secrets.

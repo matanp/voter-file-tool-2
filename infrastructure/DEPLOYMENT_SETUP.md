@@ -6,7 +6,7 @@ The repo root's `main.tf` describes the older Bitnami server. AWS no longer crea
 
 ## Settings
 
-They live in `/opt/voter-file-tool/apps/report-server/.env` on the server; [.env.example](../apps/report-server/.env.example) describes each one. After a change, run `pm2 restart report-server`, which loses any report in progress.
+They live in `/opt/voter-file-tool/apps/report-server/.env` on the server; [.env.example](../apps/report-server/.env.example) describes each one. After a change, run `bash /opt/voter-file-tool/infrastructure/scripts/finish-jobs.sh`, which stops nginx and waits for running and waiting jobs, then `pm2 restart report-server` and `sudo systemctl start nginx`. A restart without it loses those jobs.
 
 **WEBHOOK_SECRET:** Set the same value in the server's `.env` and your frontend environment (Vercel). A mismatch makes the frontend refuse report callbacks, so reports stay "Generating". Sentry reports it if `SENTRY_DSN` is set.
 

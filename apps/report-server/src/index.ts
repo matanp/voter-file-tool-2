@@ -83,6 +83,17 @@ const q = async.queue(async (requestData: WorkerJob) => {
   }
 }, QUEUE_CONCURRENCY);
 
+// infrastructure/scripts/finish-jobs.sh reads these two messages, and "Server is running on", to tell whether a
+// restart would lose a job, so every job has to be queued through here.
+const QUEUE_EMPTY_MESSAGE = 'Job queue is empty';
+const enqueueJob = (job: WorkerJob) => {
+  q.push(job);
+  console.log(`Queued ${job.type} job ${job.jobId}`);
+};
+q.drain(() => {
+  console.log(QUEUE_EMPTY_MESSAGE);
+});
+
 // Jobs the daily schedule queued. Only these check in with Sentry's cron monitor: a scan that
 // follows a voter import says nothing about whether the schedule is running.
 const scheduledScans = new WeakSet<WorkerJob>();
@@ -92,7 +103,7 @@ const stopRecurringBoeScheduler = startRecurringBoeFlaggingSchedule({
   schedule: recurringBoeSchedule,
   enqueueJob: (job) => {
     scheduledScans.add(job);
-    q.push(job);
+    enqueueJob(job);
   },
 });
 
@@ -183,7 +194,7 @@ app.post(
 
       const jobsAhead = q.length();
 
-      q.push(requestData);
+      enqueueJob(requestData);
 
       res.status(200).json({
         success: true,
@@ -323,9 +334,7 @@ async function processJob(jobData: WorkerJob) {
 
       const voterImportResult = await processVoterImportJob(jobData, {
         processVoterImport,
-        enqueueJob: (job) => {
-          q.push(job);
-        },
+        enqueueJob,
       });
 
       // For voter import, we don't generate a file to download, so fileName is empty
@@ -561,6 +570,7 @@ async function processJob(jobData: WorkerJob) {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server is running on http://0.0.0.0:${PORT}`);
+  console.log(QUEUE_EMPTY_MESSAGE);
 });
 
 process.on('beforeExit', () => {
