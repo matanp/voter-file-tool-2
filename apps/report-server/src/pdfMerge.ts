@@ -23,14 +23,15 @@ import PDFObjectCopier from 'pdf-lib/cjs/core/PDFObjectCopier';
  * pdf-lib's copyPages drops the structure tree, so this copies it explicitly:
  * - Pages keep their marked-content IDs (they are per page). Each page's /StructParents key,
  *   and the ParentTree entry it names, move up by the keys of the slices before it.
- * - Chrome names elements after DOM nodes (`node00000017`), and every browser counts from the
- *   same start, so two slices reuse the same IDs. Each slice's IDs, and the table-cell
+ * - Chrome names elements after DOM nodes (`node00000017`), and every browser counts from
+ *   nearly the same start, so two slices can reuse the same IDs. Each slice's IDs, and the table-cell
  *   /Headers that refer to them, get a per-slice prefix. Without that, a cell's header could
  *   resolve to another slice's header cell.
  *
  * It refuses (throws) shapes it doesn't handle rather than writing a wrong tree: a slice
  * without a structure tree, a root that isn't a single Document element, or an object-level
- * /StructParent (links, form fields). Chrome writes none of those for the committee reports.
+ * /StructParent (links, form fields). Chrome writes none of those for the committee reports or
+ * the sign-in sheet.
  *
  * It also assumes, without checking, more of what Chrome writes today: each element's attribute
  * dicts are its own (a shared one would get its /Headers prefixed twice); element IDs are plain

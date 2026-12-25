@@ -13,7 +13,8 @@ export const DEFAULT_MEASURE = { repetitions: 3, intervalMs: 100, idleMs: 10_000
 
 /**
  * The large fixture of each family, plus one ordinary roster as the single-report reference
- * (ticket 08). Together they cover every PDF job type.
+ * and a second sign-in sheet: `signin-151` fits in one print, while `signin-sliced` is printed
+ * in slices and merged. Together they cover every PDF job type.
  */
 export const MEASURED_FIXTURES = [
   'roster-ed45-split',
