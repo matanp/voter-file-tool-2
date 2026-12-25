@@ -107,7 +107,8 @@ function patchStorage(s3) {
   };
   s3.downloadFileFromR2 = (key) => fs.promises.readFile(file(key));
   s3.streamFileFromR2 = async (key) => fs.createReadStream(file(key));
-  wrap(s3, ['uploadFileToR2', 'downloadFileFromR2', 'streamFileFromR2']);
+  // streamFileFromR2 stays unwrapped: work done while reading the stream would count under its already finished span.
+  wrap(s3, ['uploadFileToR2', 'downloadFileFromR2']);
 }
 
 /** One span per Prisma call. A call with `include` runs several SQL statements, one after another. */
@@ -117,11 +118,10 @@ function patchPrisma(module) {
   });
 }
 
-// [path ending or endings, patch]. Every entry must match a module the server loads; driver.cjs fails the run otherwise.
+// [path ending, patch]. Every entry must match a module the server loads; driver.cjs fails the run otherwise.
 const PATCHES = [
   ['/async/dist/async.js', patchQueue],
-  // Puppeteer 26 is ESM only; up to 23 it shipped a CommonJS build.
-  [['/puppeteer/lib/puppeteer/puppeteer.js', '/puppeteer/lib/cjs/puppeteer/puppeteer.js'], patchPuppeteer],
+  ['/puppeteer/lib/puppeteer/puppeteer.js', patchPuppeteer],
   ['/report-server/dist/lib/prisma.js', patchPrisma],
   ['/report-server/dist/s3Utils.js', patchStorage],
   ['/report-server/dist/committeeMappingHelpers.js', (m) => wrap(m, named(m, /^(fetch|map)/))],
@@ -135,16 +135,15 @@ const PATCHES = [
   ['/voter-import-processor/dist/dropdownListProcessor.js', (m) => wrap(m, ['bulkSaveDropdownLists'])],
   ['/shared-prisma/dist/boeEligibilityFlagging.js', (m) => wrap(m, ['runBoeEligibilityFlagging'])],
 ];
-const endings = (patch) => [patch[0]].flat();
-const pending = new Set(PATCHES.map((patch) => endings(patch).join(' or ')));
+const pending = new Set(PATCHES.map(([ending]) => ending));
 
 const loadJs = Module._extensions['.js'];
 Module._extensions['.js'] = function (module, filename) {
   loadJs(module, filename);
-  const patch = PATCHES.find((p) => endings(p).some((ending) => filename.endsWith(ending)));
+  const patch = PATCHES.find(([ending]) => filename.endsWith(ending));
   if (!patch) return;
   patch[1](module.exports);
-  pending.delete(endings(patch).join(' or '));
+  pending.delete(patch[0]);
 };
 
 // processJob catches its own errors, and eligibility jobs send no callback, so this log line is the only signal.

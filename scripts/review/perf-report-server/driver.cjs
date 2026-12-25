@@ -117,7 +117,7 @@ async function makeInput(kind, rows) {
       if (!out.write(`${cells.join(',')}\n`)) await new Promise((resolve) => out.once('drain', resolve));
     }
     await new Promise((resolve) => out.end(resolve));
-    return {};
+    return { rows };
   }
   const { PrismaClient } = requireServer('@prisma/client');
   const fields = Object.keys(requireServer('@voter-file-tool/voter-import-processor').exampleVoterRecord);
@@ -127,7 +127,8 @@ async function makeInput(kind, rows) {
   const out = fs.createWriteStream(`${FILES}/voters.csv`);
   const cell = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
   let last = '';
-  for (let done = 0; done < rows; ) {
+  let done = 0;
+  while (done < rows) {
     const page = await prisma.$queryRawUnsafe(`select ${select} from "VoterRecord" where "VRCNUM" > $1 order by "VRCNUM" limit $2`, last, Math.min(5000, rows - done));
     if (page.length === 0) break;
     for (const row of page) out.write(`${fields.map((f) => cell(row[f])).join(',')}\n`);
@@ -136,7 +137,7 @@ async function makeInput(kind, rows) {
   }
   await new Promise((resolve) => out.end(resolve));
   await prisma.$disconnect();
-  return { year: Number(latest.year), entry: Number(latest.entry) };
+  return { rows: done, year: Number(latest.year), entry: Number(latest.entry) };
 }
 
 const inputInChild = (kind, rows) =>
@@ -151,21 +152,26 @@ const inputInChild = (kind, rows) =>
 const read = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
 const PAGE_KB = 4;
 
+/** Pid and resident MB of every Chrome process in the container, whichever server started it. */
+function chromeProcesses() {
+  const found = [];
+  for (const pid of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(pid)) continue;
+    const stat = read(`/proc/${pid}/stat`);
+    if (/\((chrom|headless)/.test(stat)) found.push({ pid: Number(pid), rssMb: residentMb(stat) });
+  }
+  return found;
+}
+const residentMb = (stat) => ((Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[21]) || 0) * PAGE_KB) / 1024;
+
 /**
  * MB. `needed` is what the server and Chrome can't give back: the container's anonymous memory plus swap, without this
  * driver. Judge headroom by it. `node` and `chrome` are resident sizes, comparable with pdf-validation's; Chrome's counts
  * memory its processes share once per process, so it overstates.
  */
 function sampleMemory(serverPid) {
-  let node = 0;
-  let chrome = 0;
-  for (const pid of fs.readdirSync('/proc')) {
-    if (!/^\d+$/.test(pid)) continue;
-    const stat = read(`/proc/${pid}/stat`);
-    const rssMb = (Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[21]) * PAGE_KB) / 1024;
-    if (Number(pid) === serverPid) node = rssMb;
-    else if (/\((chrom|headless)/.test(stat)) chrome += rssMb;
-  }
+  const node = residentMb(read(`/proc/${serverPid}/stat`));
+  const chrome = chromeProcesses().reduce((sum, p) => sum + p.rssMb, 0);
   const swap = Number(read('/sys/fs/cgroup/memory.swap.current')) / 2 ** 20;
   const anon = Number(/^anon (\d+)/m.exec(read('/sys/fs/cgroup/memory.stat'))?.[1] ?? 0) / 2 ** 20;
   const own = Number(/RssAnon:\s+(\d+)/.exec(read('/proc/self/status'))?.[1] ?? 0) / 1024;
@@ -174,12 +180,18 @@ function sampleMemory(serverPid) {
 const oomKills = () => Number(/oom_kill (\d+)/.exec(read('/sys/fs/cgroup/memory.events'))?.[1] ?? 0);
 
 /** Samples memory, and times a small request to the server: while its event loop is blocked, /start-job can't answer either. */
-function startSampler(serverPid) {
+function startSampler(serverPid, pm2LimitMb) {
   const peak = { needed: 0, node: 0, chrome: 0, swap: 0 };
+  let overPm2Ms = 0;
+  let sampledAt = now();
   let stall = 0;
   let on = true;
   const memory = setInterval(() => {
-    for (const [k, v] of Object.entries(sampleMemory(serverPid))) peak[k] = Math.max(peak[k], v);
+    const sample = sampleMemory(serverPid);
+    for (const [k, v] of Object.entries(sample)) peak[k] = Math.max(peak[k], v);
+    const at = now();
+    if (sample.node > pm2LimitMb) overPm2Ms += at - sampledAt;
+    sampledAt = at;
   }, 50);
   const probing = (async () => {
     while (on) {
@@ -193,7 +205,7 @@ function startSampler(serverPid) {
     on = false;
     clearInterval(memory);
     await probing;
-    return { peakMb: peak, stallMs: stall };
+    return { peakMb: peak, stallMs: stall, overPm2Ms };
   };
 }
 
@@ -235,6 +247,24 @@ async function startServer(log) {
   return server;
 }
 
+/**
+ * Leaves nothing running that the next group would measure. SIGKILL, because Puppeteer answers SIGTERM by closing Chrome
+ * without ending node. Chrome outlives a killed or crashed node, so it is killed separately.
+ */
+async function stopServer(server) {
+  if (!server.exited) {
+    const gone = new Promise((resolve) => server.child.once('exit', resolve));
+    server.child.kill('SIGKILL');
+    await gone;
+  }
+  const deadline = now() + 10_000;
+  for (let left = chromeProcesses(); left.length; left = chromeProcesses()) {
+    if (now() > deadline) throw new Error('Chrome is still running after SIGKILL, so later memory figures would be wrong');
+    for (const { pid } of left) try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    await sleep(50);
+  }
+}
+
 const START_JOB_SECRET = randomBytes(16).toString('hex');
 
 /** Signed the way the frontend signs it: HMAC-SHA256 of `<unix seconds>.<gzipped body>`. */
@@ -250,10 +280,10 @@ async function post(body) {
 }
 
 /** Posts every case of a group in order, then waits for the queue to empty, follow-up jobs included. */
-async function runOnce(server, names, seed) {
+async function runOnce(server, names, seed, pm2LimitMb) {
   server.jobs.clear();
   const oomBefore = oomKills();
-  const stop = startSampler(server.child.pid);
+  const stop = startSampler(server.child.pid, pm2LimitMb);
   const labels = new Map();
   const sentAt = new Map();
   let failure = null;
@@ -277,7 +307,7 @@ async function runOnce(server, names, seed) {
     await sleep(200);
     failure = server.exited ? `server died (${server.exited})` : error.message;
   }
-  const { peakMb, stallMs } = await stop();
+  const { peakMb, stallMs, overPm2Ms } = await stop();
   const jobs = [...server.jobs].map(([id, j]) => {
     const top = j.spans.filter((s) => !s.span.includes(' > ')).sort((a, b) => a.start - b.start);
     let covered = 0;
@@ -301,7 +331,7 @@ async function runOnce(server, names, seed) {
       totalMs: j.end ? j.end - sent : null, waitMs: j.start ? j.start - sent : null, spans,
     };
   });
-  return { jobs, peakMb, stallMs, oomKills: oomKills() - oomBefore, failure };
+  return { jobs, peakMb, stallMs, overPm2Ms, oomKills: oomKills() - oomBefore, failure };
 }
 
 // ------------------------------------------------------------------ report
@@ -316,7 +346,7 @@ const busy = (spans) => {
 const isBad = (run) => Boolean(run.failure || run.oomKills || run.jobs.some((j) => j.error));
 
 /** Failed runs are listed with their own peaks and left out of every median. */
-function print(group, sizes, all, pm2) {
+function print(group, sizes, all, pm2LimitMb) {
   const runs = all.filter((r) => !isBad(r) && !r.warmUp);
   console.log(`\n## ${group}: ${runs.length} good run(s)${sizes ? ` · input ${sizes}` : ''}`);
   for (const [i, run] of all.entries()) {
@@ -332,7 +362,12 @@ function print(group, sizes, all, pm2) {
   console.log(`  peak MB, median: needed ${peak('needed')} · swap ${peak('swap')} · resident: node ${peak('node')}, chrome ${peak('chrome')}`);
   const over = Math.max(...runs.map((r) => r.peakMb.needed)) - BOX_RAM_MB;
   if (over > 0) console.log(`  about ${Math.round(over)} MB more than the box has in RAM, so it would swap there`);
-  if (pm2) console.log(`  node passed PM2's ${pm2.limitMb} MB limit, and was still over it for ${pm2.heldMs >= PM2_WATCH_MS ? 'at least ' : ''}${ms(pm2.heldMs)} after the job (PM2 checks every 30 s)`);
+  const passed = runs.filter((r) => r.peakMb.node > pm2LimitMb);
+  if (passed.length) {
+    const total = (r) => r.overPm2Ms + r.heldPm2Ms;
+    const worst = passed.reduce((a, b) => (total(b) > total(a) ? b : a));
+    console.log(`  node passed PM2's ${pm2LimitMb} MB limit in ${passed.length} run(s), at worst for ${worst.heldPm2Ms >= PM2_WATCH_MS ? 'at least ' : ''}${ms(total(worst))}: ${ms(worst.overPm2Ms)} during the run and ${ms(worst.heldPm2Ms)} after it (PM2 checks every 30 s)`);
+  }
   console.log(`  longest stall of the server: ${range(runs.map((r) => r.stallMs))}`);
   for (const name of new Set(runs.flatMap((r) => r.jobs.map((j) => j.case)))) {
     const jobs = runs.flatMap((r) => r.jobs).filter((j) => j.case === name && j.totalMs != null && !j.error);
@@ -348,11 +383,11 @@ function print(group, sizes, all, pm2) {
 }
 
 const PM2_WATCH_MS = 35_000;
-/** After a run that passed PM2's limit: how long node's memory stays over it. A short spike between PM2's checks does no harm. */
+/** After a run that passed PM2's limit: how many ms node's memory stays over it. A short spike between PM2's checks does no harm. */
 async function watchPm2Limit(server, limitMb) {
   const start = now();
   while (now() - start < PM2_WATCH_MS && !server.exited && sampleMemory(server.child.pid).node > limitMb) await sleep(250);
-  return { limitMb, heldMs: now() - start };
+  return now() - start;
 }
 
 async function main() {
@@ -379,8 +414,9 @@ async function main() {
   if (!groups.length) die(`name at least one case: ${Object.keys(CASES).join(' ')}`);
   for (const name of groups.flat()) if (!CASES[name]) die(`unknown case '${name}'; run the list command`);
   // Two full-size imports back to back ran Docker's VM out of memory and crashed the shared Postgres.
-  if (groups.flat().includes('import') && (rows ?? CASES.import[0]) > 200_000 && (warmUp || runs > 1)) {
-    die('an import over 200,000 rows runs once: use --runs 1 --no-warmup');
+  const imports = groups.flat().filter((name) => name === 'import').length;
+  if (imports && (rows ?? CASES.import[0]) > 200_000 && (warmUp || runs > 1 || imports > 1)) {
+    die('an import over 200,000 rows runs once: use --runs 1 --no-warmup, and name import once');
   }
 
   const { roundTripMs, ...data } = await inputInChild('round-trip', 0);
@@ -396,29 +432,28 @@ async function main() {
   for (const names of groups) {
     const group = names.join('+');
     let seed = {};
-    const sizes = [...new Set(names)].filter((n) => CASES[n][0]).map((n) => `${n} ${size(n)} rows`).join(', ');
-    if (names.includes('absentee-xlsx')) await inputInChild('absentee', size('absentee-xlsx'));
-    if (names.includes('import')) seed = await inputInChild('voters', size('import'));
+    const written = [];
+    if (names.includes('absentee-xlsx')) written.push(`absentee-xlsx ${(await inputInChild('absentee', size('absentee-xlsx'))).rows} rows`);
+    if (names.includes('import')) {
+      seed = await inputInChild('voters', size('import'));
+      written.push(`import ${seed.rows} rows`);
+    }
+    const sizes = written.join(', ');
     const server = await startServer(log);
     const results = [];
     if (!warmUp) await inputInChild('clear-query-stats', 0);
     for (let i = warmUp ? 0 : 1; i <= runs; i++) {
-      const run = await runOnce(server, names, seed);
+      const run = await runOnce(server, names, seed, pm2LimitMb);
+      run.heldPm2Ms = !isBad(run) && run.peakMb.node > pm2LimitMb ? await watchPm2Limit(server, pm2LimitMb) : 0;
       if (i > 0 || isBad(run)) results.push({ ...run, warmUp: i === 0 });
       if (run.failure) break;
       if (i === 0) await inputInChild('clear-query-stats', 0);
       await sleep(500);
     }
-    const passedLimit = results.some((r) => !isBad(r) && r.peakMb.node > pm2LimitMb);
-    const pm2 = passedLimit && !server.exited ? await watchPm2Limit(server, pm2LimitMb) : null;
-    if (!server.exited) {
-      const gone = new Promise((resolve) => server.child.once('exit', resolve));
-      server.child.kill();
-      await gone;
-    }
+    await stopServer(server);
     bad ||= results.some(isBad);
-    print(group, sizes, results, pm2);
-    fs.appendFileSync(`${out}/results.jsonl`, `${JSON.stringify({ at: new Date().toISOString(), group, sizes, data, pm2, conditions: process.env.PERF_CONDITIONS, roundTripMs, runs: results })}\n`);
+    print(group, sizes, results, pm2LimitMb);
+    fs.appendFileSync(`${out}/results.jsonl`, `${JSON.stringify({ at: new Date().toISOString(), group, sizes, data, pm2LimitMb, conditions: process.env.PERF_CONDITIONS, roundTripMs, runs: results })}\n`);
   }
   callback.close();
   callback.closeAllConnections();

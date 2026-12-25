@@ -81,8 +81,8 @@ measure that wait.
 ## Job traces (before lane work)
 
 Trace every job type in `enrichedReportDataSchema`: the two committee reports, sign-in sheet, weight summary, vacancy,
-changes, petition outcomes, designating petition, voter list, absentee, voter import, and eligibility flagging. Where
-PDF and XLSX differ, trace both. Record for each:
+changes, petition outcomes, designating petition, voter list, absentee and voter import. Add eligibility flagging, which
+only the server queues (`WorkerJob` in `jobOrchestration.ts`). Where PDF and XLSX differ, trace both. Record for each:
 
 | Stage | Record |
 | --- | --- |
@@ -179,15 +179,15 @@ How to read the output:
 - `server thread busy` is how long the one thread ran JavaScript during that span, **for any job**. A slow `db` span that is
   mostly busy time was waiting for another job's work, not for the database. Measure the job alone before blaming a query.
 - `needed` is memory the server and Chrome can't give back; judge headroom by it. `node` (resident) is what PM2
-  compares with its limit. `chrome` (resident) counts shared pages more than once, so only compare it with other
+  compares with its limit; the PM2 line gives the longest time over it, during one run and after it. `chrome` (resident) counts shared pages more than once, so only compare it with other
   resident figures, such as the ones from `pdf-validation`.
 - Memory is sampled every 50 ms, so a short spike can be missed.
 
 - `queries` adds up all measured runs of the last group, so divide by the number of runs.
 
 What the lab doesn't show: upload and download time and buffers, the box's burstable CPU, an archive table the size of
-production's, and the pinned Chrome build (it uses Debian's Chromium). Waits inside
-`page.setContent` may depend on that build, so check one against a box run before making it a finding. Petition outcomes have almost no rows in this data: judge that
+production's, and, on an Apple silicon Mac, the box's x64 Chrome: the lab runs the same pinned version built for arm64.
+Waits inside `page.setContent` may depend on the build, so check one against a box run before making it a finding. Petition outcomes have almost no rows in this data: judge that
 report by its code, or add rows to `vft_perf_rs` and say so.
 
 ### 3. The box
