@@ -92,7 +92,7 @@ export const xlsxConfigSchema = z
     // Column order (if not specified, uses default order)
     columnOrder: z.array(z.string()).optional(),
     // Custom column headers (if not specified, uses field names)
-    columnHeaders: z.record(z.string()).optional(),
+    columnHeaders: z.record(z.string(), z.string()).optional(),
   })
   .optional();
 
@@ -181,8 +181,8 @@ const signInSheetReportSchema = z.object({
     .string()
     .trim()
     .max(100)
-    .optional()
-    .transform((value) => value || undefined),
+    .transform((value) => value || undefined)
+    .optional(),
 });
 
 const designationWeightSummaryReportSchema = z.object({

@@ -101,15 +101,9 @@ export const ElectionOffices = ({
       },
       onError: (error) => {
         console.error("Failed to add office", error);
-        const description =
-          error instanceof Error
-            ? error.message
-            : typeof error === "string"
-              ? error
-              : "Failed to add office name. Please try again.";
         toast({
           title: "Couldn't add the office name",
-          description,
+          description: readableErrorMessage(error),
           variant: "destructive",
         });
       },

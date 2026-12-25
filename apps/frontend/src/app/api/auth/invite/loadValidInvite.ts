@@ -69,7 +69,7 @@ function tokenValidationError(
     error: {
       status: 400,
       error: "Invalid invite link",
-      details: tokenValidation.error.errors.map((err) => ({
+      details: tokenValidation.error.issues.map((err) => ({
         field: err.path.join("."),
         message: err.message,
       })),

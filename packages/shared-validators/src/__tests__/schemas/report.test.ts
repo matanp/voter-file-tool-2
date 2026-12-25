@@ -371,7 +371,9 @@ describe('enrichedReportDataSchema', () => {
       reportAuthor: 'Jane Doe',
       jobId: 'clxxxxxxxxxxxxxxxxxxxxxxxxx',
     });
-    expect(result.error?.issues[0]?.code).toBe('invalid_union_discriminator');
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ code: 'invalid_union', path: ['type'] }),
+    ]);
   });
 });
 

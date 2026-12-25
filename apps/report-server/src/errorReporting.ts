@@ -100,7 +100,7 @@ export function captureFailure(
  */
 export function invalidStartJobBody(
   body: unknown,
-  issues: { path: (string | number)[]; code: string }[]
+  issues: { path: PropertyKey[]; code: string }[]
 ): { error: Error; job: JobRef } {
   const fields = issues
     .map(({ path, code }) => {
@@ -111,8 +111,7 @@ export function invalidStartJobBody(
     .join(', ');
   const { type, jobId } = (body ?? {}) as Record<string, unknown>;
   const typeIsKnown = !issues.some(
-    ({ path, code }) =>
-      path.length === 0 || code === 'invalid_union_discriminator'
+    ({ path }) => path.length === 0 || path[0] === 'type'
   );
   return {
     error: new Error(`Invalid /start-job body: ${fields}`),
