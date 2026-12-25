@@ -805,6 +805,48 @@ describe("on /reports", () => {
         ]);
       });
 
+      it("lists a report once when it failed while the server read the list", () => {
+        const failedNow: HubReport = { ...NEW_JOB, status: "FAILED" };
+        serveLists(running);
+        renderAs(
+          PrivilegeLevel.Admin,
+          <Hub
+            initial={{
+              ...running,
+              pinned: [NEW_JOB, OLDER_JOB, failedNow, FAILED],
+              counts: { ...counts, failed: 2 },
+            }}
+          />,
+        );
+        expect(order()).toEqual([
+          "Older job",
+          NEW_JOB.title,
+          "Failed roster",
+          "Older roster",
+        ]);
+      });
+
+      it.each([
+        ["under Public", { filter: "public" }, "?filter=public"],
+        ["on page 2", { page: 2, totalPages: 2 }, "?page=2"],
+      ] as const)(
+        "leaves a Ready report in date order %s, where jobs aren't pinned",
+        async (_, view, search) => {
+          const newer: HubReport = { ...OLD, title: "Newer roster" };
+          serveLists({ ...finished, ...view, reports: [newer, DONE] });
+          window.history.replaceState(null, "", `/reports${search}`);
+          renderAs(
+            PrivilegeLevel.Admin,
+            <Hub
+              initial={{ ...running, ...view, pinned: [], reports: [newer] }}
+            />,
+          );
+          poll();
+          await screen.findByText("Ready");
+          expect(order()).toEqual(["Newer roster", NEW_JOB.title]);
+        },
+      );
+
       it("leaves a finished import, which never says Ready, under the failed ones", async () => {
         const importing: HubReport = { ...NEW_JOB, reportType: "VoterImport" };
         serveLists({

@@ -337,13 +337,12 @@ export function ReportsHub({
     data.page === 1 && (data.filter === "all" || data.filter === "mine");
   const keepsPlace = (report: HubReport) =>
     viewPinsJobs && isJustFinished(report) && hasOpenableFile(report);
-  // The server reads the two lists at once, so a job that finishes in between
-  // can be in both.
-  const finishedIds = new Set(data.reports.map((r) => r.id));
-  const pinned = data.pinned.filter((r) => !finishedIds.has(r.id));
-  const failedPins = pinned.filter((r) => r.status === "FAILED");
+  const failedPins = data.pinned.filter((r) => r.status === "FAILED");
+  // The server reads running, failed and finished reports at once, so a job
+  // that ends in between can also be listed as still running.
+  const endedIds = new Set([...failedPins, ...data.reports].map((r) => r.id));
   const topRows = [
-    ...pinned.filter((r) => r.status !== "FAILED"),
+    ...data.pinned.filter((r) => r.status !== "FAILED" && !endedIds.has(r.id)),
     ...data.reports.filter(keepsPlace),
   ].sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt));
   const otherRows = data.reports.filter((r) => !keepsPlace(r));
