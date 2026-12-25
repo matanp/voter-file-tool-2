@@ -40,7 +40,12 @@ import { FirstReport } from "./FirstReport";
 import { GenerateReportDrawer } from "./GenerateReportDrawer";
 import { NewReportMenu } from "./NewReportMenu";
 import { openedReports } from "./openedReports";
-import { ReportRow, reportDisplayTitle, type RowHandlers } from "./ReportRow";
+import {
+  hasOpenableFile,
+  ReportRow,
+  reportDisplayTitle,
+  type RowHandlers,
+} from "./ReportRow";
 import { useReportDrawerWithUrl } from "./useReportDrawer";
 import { useReportEdits } from "./useReportEdits";
 
@@ -324,7 +329,25 @@ export function ReportsHub({
     }
   };
 
-  const rows = [...data.pinned, ...data.reports];
+  const isJustFinished = (report: HubReport) =>
+    report.status === "COMPLETED" && awaited.has(report.id);
+  // Where jobs are pinned, a "Ready" report keeps the place it had while
+  // generating, above the failed ones, until it's opened.
+  const viewPinsJobs =
+    data.page === 1 && (data.filter === "all" || data.filter === "mine");
+  const keepsPlace = (report: HubReport) =>
+    viewPinsJobs && isJustFinished(report) && hasOpenableFile(report);
+  // The server reads the two lists at once, so a job that finishes in between
+  // can be in both.
+  const finishedIds = new Set(data.reports.map((r) => r.id));
+  const pinned = data.pinned.filter((r) => !finishedIds.has(r.id));
+  const failedPins = pinned.filter((r) => r.status === "FAILED");
+  const topRows = [
+    ...pinned.filter((r) => r.status !== "FAILED"),
+    ...data.reports.filter(keepsPlace),
+  ].sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt));
+  const otherRows = data.reports.filter((r) => !keepsPlace(r));
+  const rows = [...topRows, ...failedPins, ...otherRows];
   // For a save that fails later, after other renders.
   const latest = useRef({ rows, renaming });
   latest.current = { rows: error ? [] : rows, renaming };
@@ -391,7 +414,7 @@ export function ReportsHub({
     <ReportRow
       key={report.id}
       report={edits.apply(report)}
-      justFinished={report.status === "COMPLETED" && awaited.has(report.id)}
+      justFinished={isJustFinished(report)}
       canTogglePublic={canTogglePublic}
       renameValue={renaming?.reportId === report.id ? renaming.value : null}
       takeRenameFocus={takeRenameFocus}
@@ -424,10 +447,9 @@ export function ReportsHub({
     if (answersQueue()) queuedSeq.current = null;
   }, [data]);
   // All and Mine pin only the newest failed jobs; point to the rest.
-  const shownFailed = data.pinned.filter((r) => r.status === "FAILED").length;
   const hiddenFailed =
     data.page === 1 && (filter === "all" || filter === "mine")
-      ? counts.failed - shownFailed
+      ? counts.failed - failedPins.length
       : 0;
   // The filter the list answers, which a chip click is ahead of.
   const empty = emptyCopy(data.filter);
@@ -542,20 +564,28 @@ export function ReportsHub({
           </StatusPanel>
         ) : (
           <ul aria-label="Reports">
-            {data.pinned.map(renderRow)}
-            {hiddenFailed > 0 && (
-              <li className="border-b border-slate-100 px-4 py-1.5 pl-11 text-xs">
-                <button
-                  type="button"
-                  className="text-danger-fg underline-offset-2 hover:underline"
-                  onClick={() => navigate("failed", 1)}
+            {/* One keyed array, so a row that moves isn't mounted again and
+                keeps its focus and open menu. */}
+            {[
+              ...topRows.map(renderRow),
+              ...failedPins.map(renderRow),
+              hiddenFailed > 0 && (
+                <li
+                  key="more-failed"
+                  className="border-b border-slate-100 px-4 py-1.5 pl-11 text-xs"
                 >
-                  {hiddenFailed} more failed{" "}
-                  {hiddenFailed === 1 ? "report" : "reports"}
-                </button>
-              </li>
-            )}
-            {data.reports.map(renderRow)}
+                  <button
+                    type="button"
+                    className="text-danger-fg underline-offset-2 hover:underline"
+                    onClick={() => navigate("failed", 1)}
+                  >
+                    {hiddenFailed} more failed{" "}
+                    {hiddenFailed === 1 ? "report" : "reports"}
+                  </button>
+                </li>
+              ),
+              ...otherRows.map(renderRow),
+            ]}
           </ul>
         )}
       </div>

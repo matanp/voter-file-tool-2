@@ -187,6 +187,15 @@ function rowMenuItems(
 
 const ROW_BUTTON = "h-7 w-7 p-0 text-xs md:w-28 md:px-3";
 
+/** The same rule as the file route's: a stored file, and not an import. */
+export function hasOpenableFile(report: HubReport): boolean {
+  return (
+    report.hasFile &&
+    report.reportType !== "VoterImport" &&
+    report.fileType !== null
+  );
+}
+
 export function ReportRow({
   report,
   justFinished,
@@ -228,8 +237,7 @@ export function ReportRow({
     report.importStats !== null &&
     report.importStats.recordsUpdated === 0 &&
     report.importStats.recordsProcessed > report.importStats.recordsCreated;
-  // The same rule as the file route's: a stored file, and not an import.
-  const canOpenFile = report.hasFile && !isImport && report.fileType !== null;
+  const canOpenFile = hasOpenableFile(report);
   const opensInTab = canOpenFile && report.fileType === "PDF";
   // A middle click opens the file too, but fires no `click`.
   const onAuxClick = (event: MouseEvent) => {

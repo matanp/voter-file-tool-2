@@ -710,6 +710,121 @@ describe("on /reports", () => {
       expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     });
 
+    describe("with a failed report pinned", () => {
+      const FAILED: HubReport = {
+        ...NEW_JOB,
+        id: "failed",
+        title: "Failed roster",
+        status: "FAILED",
+        requestedAt: "2026-12-19T12:00:00.000Z",
+      };
+      const OLDER_JOB: HubReport = {
+        ...NEW_JOB,
+        id: "older-job",
+        title: "Older job",
+        requestedAt: "2026-12-19T14:00:00.000Z",
+      };
+      const counts = { total: 3, running: 1, failed: 5 };
+      const order = () =>
+        within(screen.getByRole("list", { name: "Reports" }))
+          .getAllByRole("listitem")
+          .map(
+            (row) =>
+              row.querySelector("[title]")?.getAttribute("title") ??
+              row.textContent,
+          );
+      const poll = () =>
+        act(() => {
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+
+      it("keeps a Ready report's row in place until it's opened, then files it under the failed ones", async () => {
+        serveLists({
+          ...finished,
+          pinned: [OLDER_JOB, FAILED],
+          runningIds: ["older-job"],
+          counts,
+        });
+        renderAs(
+          PrivilegeLevel.Admin,
+          <Hub
+            initial={{
+              ...running,
+              pinned: [NEW_JOB, OLDER_JOB, FAILED],
+              runningIds: ["new-job", "older-job"],
+              counts: { ...counts, running: 2 },
+            }}
+          />,
+        );
+        const before = order();
+        const row = rowOf(NEW_JOB.title!);
+        expect(before).toEqual([
+          NEW_JOB.title,
+          "Older job",
+          "Failed roster",
+          "4 more failed reports",
+          "Older roster",
+        ]);
+
+        poll();
+        await screen.findByText("Ready");
+        expect(order()).toEqual(before);
+        expect(rowOf(DONE.title!)).toBe(row);
+
+        ignoreNavigation();
+        const link = screen.getByRole("link", { name: `Open ${DONE.title}` });
+        await userEvent.click(link);
+        expect(order()).toEqual([
+          "Older job",
+          "Failed roster",
+          "4 more failed reports",
+          NEW_JOB.title,
+          "Older roster",
+        ]);
+        expect(link).toHaveFocus();
+      });
+
+      it("lists a report once when it finished while the server read the list", async () => {
+        serveLists({
+          ...finished,
+          pinned: [NEW_JOB, FAILED],
+          runningIds: ["new-job"],
+          counts,
+        });
+        renderAs(
+          PrivilegeLevel.Admin,
+          <Hub initial={{ ...running, pinned: [NEW_JOB, FAILED], counts }} />,
+        );
+        poll();
+        await screen.findByText("Ready");
+        expect(order()).toEqual([
+          NEW_JOB.title,
+          "Failed roster",
+          "4 more failed reports",
+          "Older roster",
+        ]);
+      });
+
+      it("leaves a finished import, which never says Ready, under the failed ones", async () => {
+        const importing: HubReport = { ...NEW_JOB, reportType: "VoterImport" };
+        serveLists({
+          ...finished,
+          pinned: [FAILED],
+          reports: [{ ...DONE, reportType: "VoterImport" }, OLD],
+          counts: { ...counts, running: 0 },
+        });
+        renderAs(
+          PrivilegeLevel.Admin,
+          <Hub initial={{ ...running, pinned: [importing, FAILED], counts }} />,
+        );
+        poll();
+        await waitFor(() =>
+          expect(screen.queryByText("Generating…")).not.toBeInTheDocument(),
+        );
+        expect(order()[0]).toBe("Failed roster");
+      });
+    });
+
     it("doesn't mark reports that were finished when the page loaded", () => {
       serveLists(finished);
       renderAs(PrivilegeLevel.Admin, <Hub initial={finished} />);
