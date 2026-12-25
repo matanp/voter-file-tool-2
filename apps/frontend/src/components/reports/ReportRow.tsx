@@ -257,11 +257,10 @@ export function ReportRow({
   return (
     <li
       ref={row}
-      // The minimum heights are the two-line and one-line rows' own, so a row
-      // keeps its height while the rename input replaces its lines. A phone row
-      // whose second line wraps is taller, and shrinks to this.
+      // The minimum heights are the three-, two- and one-line rows' own, so a row
+      // keeps its height while the rename input replaces its lines.
       className={cn(
-        "group flex min-h-[3.4375rem] items-center gap-3 border-b border-slate-100 px-4 py-1.5 last:border-b-0 hover:bg-slate-50 has-[[data-menu][data-state=open]]:bg-slate-100 md:min-h-[3.5625rem] lg:min-h-[2.5625rem]",
+        "group flex min-h-[4.6875rem] items-center gap-3 border-b border-slate-100 px-4 py-1.5 last:border-b-0 hover:bg-slate-50 has-[[data-menu][data-state=open]]:bg-slate-100 md:min-h-[3.5625rem] lg:min-h-[2.5625rem]",
         renaming && "bg-slate-100 hover:bg-slate-100",
       )}
     >
@@ -335,12 +334,16 @@ export function ReportRow({
                     </button>
                   )}
                 </div>
+                {/* Phones have room for one of type and author; who made it matters more. */}
+                <p className="mt-0.5 truncate text-xs leading-5 text-muted-foreground md:hidden">
+                  {report.author ? `by ${report.author}` : typeLabel}
+                </p>
                 <p className="mt-0.5 hidden truncate text-xs leading-5 text-muted-foreground md:block lg:hidden">
                   {typeLabel}
                 </p>
               </div>
-              {/* On phones, what doesn't fit wraps. The type column lines up because everything after it has a fixed width. */}
-              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-xs leading-5 text-muted-foreground md:mt-0 md:shrink-0 md:flex-nowrap lg:gap-x-4">
+              {/* On narrow phones the date wraps below a wide badge. The type column lines up because everything after it has a fixed width. */}
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs leading-5 text-muted-foreground md:shrink-0 md:flex-nowrap lg:gap-x-4">
                 {report.status === "COMPLETED" ? (
                   report.importStats && (
                     <>
@@ -373,15 +376,11 @@ export function ReportRow({
                 <span className="hidden w-44 shrink-0 truncate lg:block">
                   {typeLabel}
                 </span>
-                {/* "Today" depends on the clock: filled in after hydration, the column keeps its width meanwhile. */}
-                <span className="shrink-0 whitespace-nowrap tabular-nums md:w-36 md:text-right">
+                {/* "Today" depends on the clock: filled in after hydration, its space is kept meanwhile, so nothing moves or wraps when it appears. */}
+                <span className="min-h-5 min-w-[7.375rem] shrink-0 whitespace-nowrap tabular-nums md:w-36 md:text-right">
                   {hasMounted
                     ? formatRecentInstant(report.requestedAt, new Date())
                     : null}
-                </span>
-                {/* Phones have room for one of type and author; who made it matters more. */}
-                <span className="min-w-0 truncate md:hidden">
-                  {report.author ? `by ${report.author}` : typeLabel}
                 </span>
               </div>
             </div>
@@ -428,7 +427,7 @@ export function ReportRow({
                 </Link>
               </Button>
             ) : (
-              <span className="w-7 md:w-28" aria-hidden />
+              <span className="hidden w-28 md:block" aria-hidden />
             )}
             {items.length > 0 ? (
               <RowActionMenu
@@ -438,7 +437,15 @@ export function ReportRow({
                 data-menu=""
               />
             ) : (
-              <span className="w-7" aria-hidden />
+              // Keeps the button in line with other rows'. Without one, phones
+              // need the space for the badge and date.
+              <span
+                className={cn(
+                  "w-7",
+                  !canOpenFile && !retryForm && "max-md:hidden",
+                )}
+                aria-hidden
+              />
             )}
           </div>
         </>

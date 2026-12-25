@@ -280,6 +280,7 @@ describe("ReportsHub rows", () => {
       expect(screen.queryAllByText("No voters updated")).toHaveLength(
         marked ? 1 : 0,
       );
+      expect(screen.getByText("10 records")).toBeInTheDocument();
     },
   );
 
