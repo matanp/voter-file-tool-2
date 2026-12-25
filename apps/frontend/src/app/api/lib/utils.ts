@@ -37,6 +37,18 @@ function nameMatches(claimed: string, record: VoterRecord): boolean {
 }
 
 /**
+ * County exports put "APT" in front of the stored apartment even when it names its own unit
+ * ("APT LOT 5"), where `formatVoterStreetAddress` prints "LOT 5". Either form matches.
+ */
+function addressMatches(claimed: string, record: VoterRecord): boolean {
+  if (claimed === formatVoterStreetAddress(record)) return true;
+  const apartment = record.apartment?.trim().replace(/\s+/g, " ");
+  if (!apartment) return false;
+  const withoutApartment = formatVoterStreetAddress({ ...record, apartment: null });
+  return claimed === `${withoutApartment} APT ${apartment}`;
+}
+
+/**
  * The voter attributes an import compares against the voter file. `claimedField` names the
  * canonical roster entry's field; `discrepancyKey` is the key stored on the discrepancy
  * record, kept as it is so discrepancy resolution and its audit metadata are unaffected.
@@ -55,6 +67,7 @@ const DISCREPENCY_FIELDS = [
     claimedField: "address1",
     discrepancyKey: "res address1",
     existingField: formatVoterStreetAddress,
+    matches: addressMatches,
   },
   { claimedField: "city", discrepancyKey: "res city", existingField: "city" },
   { claimedField: "state", discrepancyKey: "res state", existingField: "state" },
