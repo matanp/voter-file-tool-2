@@ -3,6 +3,7 @@
 ## Basis
 
 - **Branch:** `feat/performance-review-vector` · **Commit:** `84a2f1ac` · **Date:** 2026-12-19 · **Model:** `claude-opus-5-5`
+- **Since then:** a rebase replaced that commit, so it isn't in the branch's history, and some files named here have been moved or removed. Paths and line references are as of 2026-12-19.
 - **Deliverable:** `docs/WHOLE_APP_PERFORMANCE_REVIEW_claude-opus-5-5_2026-12-19.md`
 - **Review run:** `.review/runs/WHOLE_APP_PERFORMANCE_REVIEW_claude-opus-5-5_2026-12-19-84a2f1ac`
 - **Product files:** 512 · **checksum:** `fe9dd04348cfd6c6976993a1b063b0a602d0c35511ea1a54878971d4e77f4ea8` · **algorithm:** sha256
@@ -55,12 +56,15 @@
 
 **#221 fixed how `/committees` loads.** Its main content now shows in 680 ms for an Admin and 516 ms for a Leader, throttled. The findings below about that page cover what remains: using it, saving changes, and the gap before rows respond.
 
-**No finding is High.** Four numbers reach a High line, and none is firm enough:
+**No finding is High.** These numbers reach a High line, and none is firm enough:
 
 - **Clearing a `/committees` filter** takes 776–792 ms throttled, but field INP p75 for the page is 232 ms (41 readings), and nothing shows how often people clear one (finding 1).
 - **Opening the petition outcome list** takes 552 ms throttled, on a page with 5 or fewer views in 30 days (finding 7).
-- **Two server p95s are over 2 s:** member search (2,152 ms, 36 calls) and `/admin/weighted-table` (2,370 ms, 70 calls). Each rests on a few slow calls with typical times far lower (finding 5).
+- **Two server p95s are over 2 s:** member search (2,152 ms, 36 calls) and `/admin/weighted-table` (2,370 ms, 70 calls; 4,000 ms for its 21 real page renders). Each rests on a few slow calls with typical times far lower (finding 5).
 - **`/committees` LCP p75 is 4,064 ms in the field** (30 readings, 10 people), mostly from before #221. Sentry's p75 was 3,628 ms over 30 days (53 loads) and 1,410 ms in the last 24 hours (14 loads).
+- **Confirming a batch of submissions** takes 2.9 s for five and 4.5 s for eight, and ten time out, but only with 17 ms added per round trip, which is an estimate of production's delay (finding 6).
+- **Changing max seats** takes 25.0 s with the same added delay, and 1.0 s without it. It's a rarely used setting (finding 9).
+- **The missing-committees list** takes about 2.5 s in production, from 2 calls, and only one card on a setup page waits for it (B4).
 
 ## Plan of action
 
