@@ -18,6 +18,7 @@
     "test": "tsx scripts/run-tests.ts",
     "prepare": "pnpm run build:packages",
     "db:setup": "./scripts/setup-dev-db.sh",
+    "db:check:prod": "node scripts/db-check-prod.mjs",
     "db:deploy:prod": "node scripts/db-deploy-prod.mjs",
     "deploy:report-server": "ssh -tt report-server 'bash -lic \"bash /opt/voter-file-tool/scripts/deploy-lightsail.sh\"'",
     "db:synthetic": "pnpm --filter voter-file-tool run db:synthetic",

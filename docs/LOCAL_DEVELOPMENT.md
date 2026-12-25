@@ -103,6 +103,14 @@ WHERE migration_name = '<name>' AND finished_at IS NULL AND rolled_back_at IS NU
 
 Fix the migration, commit it, and run `pnpm db:deploy:prod` again.
 
+### Read-only checks on production
+
+`pnpm db:check:prod <file.sql>...` runs SQL files against production and prints the results. The maintainer runs it by hand; agents don't. It needs `psql` and uses the same Keychain items as `db:deploy:prod`.
+
+- Each file runs in one read-only transaction and may hold only `SELECT` and `WITH` statements. Backslashes and dollar quotes are refused, so no `psql` commands. The lines `\pset pager off`, `BEGIN READ ONLY;` and `ROLLBACK;` are skipped, so files written for plain `psql` work too.
+- Each result is also saved in a `data` folder beside the SQL file. The script doesn't filter what a query returns, so write checks that return counts, not voter details.
+- A query that runs longer than 5 minutes is stopped.
+
 ## R2 (object storage)
 
 Use a **separate dev R2 instance** in the cloud (different bucket/credentials from production).

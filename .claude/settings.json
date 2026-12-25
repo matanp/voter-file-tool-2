@@ -98,6 +98,9 @@
       "Bash(pnpm *db:deploy:prod*)",
       "Bash(npm *db:deploy:prod*)",
       "Bash(node *db-deploy-prod*)",
+      "Bash(pnpm *db:check:prod*)",
+      "Bash(npm *db:check:prod*)",
+      "Bash(node *db-check-prod*)",
       "Bash(security find-generic-password*)",
       "Bash(/usr/bin/security find-generic-password*)"
     ]
