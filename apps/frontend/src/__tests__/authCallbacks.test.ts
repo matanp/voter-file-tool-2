@@ -26,11 +26,12 @@ type AuthConfig = {
   events: { createUser: (message: { user: SignInUser }) => Promise<void> };
 };
 
+const mockAuth = jest.fn();
 const mockNextAuth = jest.fn((_config: unknown) => ({
   handlers: {},
   signIn: jest.fn(),
   signOut: jest.fn(),
-  auth: jest.fn(),
+  auth: mockAuth,
 }));
 
 jest.mock("next-auth", () => ({
@@ -106,6 +107,7 @@ describe("the signIn callback in ~/auth, for an existing user", () => {
 
   beforeEach(() => {
     jest.mocked(Sentry.captureException).mockClear();
+    mockAuth.mockReset().mockResolvedValue(null);
     consoleError = jest
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
@@ -163,6 +165,26 @@ describe("the signIn callback in ~/auth, for an existing user", () => {
       const text = arg instanceof Error ? `${arg.message}${arg.stack}` : arg;
       expect(String(text)).not.toContain(EMAIL);
     }
+  });
+
+  it("refuses a different person while someone is signed in, changing nothing", async () => {
+    mockAuth.mockResolvedValue({ user: { email: "someone.else@example.com" } });
+
+    expect(await signIn({ id: "google-sub", email: EMAIL })).toBe(
+      "/error?error=SignedInAsSomeoneElse",
+    );
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  it("lets the signed-in person sign in again, whatever the email's case", async () => {
+    mockAuth.mockResolvedValue({ user: { email: EMAIL } });
+    prismaMock.privilegedUser.findUnique.mockResolvedValue(
+      grant(PrivilegeLevel.Admin),
+    );
+
+    expect(await signIn({ id: "user-1", email: "Test.User@Example.com" })).toBe(
+      true,
+    );
   });
 
   it("signs in at the grant's level, updating a User row that differs", async () => {
