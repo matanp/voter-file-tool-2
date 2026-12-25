@@ -92,7 +92,8 @@ first, on Admin > Committee Terms.
   39. `statevid` (the state voter ID)
 
   These are the app's names for the fields; they don't appear in the file. Fields 28, 37 and 38 must be `mm/dd/yyyy` in
-  every row. A blank or differently written date stops the import, and so does a header row.
+  every row. A blank date, or one that isn't three numbers separated by `/`, stops the import, and so does a header row.
+  **Check the order of the date parts before loading:** `yyyy/mm/dd` or `dd/mm/yyyy` gives no error and saves wrong dates.
 - **Loads with:** Admin > Voter Import. The import runs on the report server, and its progress is on the Reports page.
 
 The importer doesn't check the number of fields, so check the layout before loading. An import that fails partway keeps
@@ -152,7 +153,8 @@ without an error, with the problems above.
 ## Weighted table
 
 - **What it is:** the voting weight of one committee seat in each LTED. From MCDC.
-- **How often:** unknown. The known files are dated January 2025 and January 2026.
+- **How often:** no fixed schedule; for example, after an election. The known files are dated January 2025 and January
+  2026.
 - **Name:** has changed: `Weighted Table 20250110.xlsx`, then `Base Committee Weight by LTED 20260109.xlsx`.
 - **Format:** `.xlsx`. Reads only the first sheet, with the header in its first row:
 
@@ -186,12 +188,15 @@ send `POST /api/admin/bulkLoadCommittees`:
 ```
 
 `dryRun` is `true` unless you send `false`. A dry run reports what would change and writes nothing. Read it before
-applying. The endpoint isn't available on Vercel.
+applying. The endpoint isn't available on Vercel. It writes to whichever database the local app is connected to, so check
+that first.
 
 - **The roster always goes into the active term.** The import doesn't check which term the file is for, so check it
   yourself: loading an old roster would remove current members.
 - **It replaces the membership of each committee it lists.** Active members the file leaves out are removed. Committees
   the file doesn't mention keep their members.
+- **A rejected row counts as missing from the file.** If that person is an active member of a committee the file lists,
+  applying removes them. Fix rejected rows before applying.
 - **People who don't match the voter file aren't seated.** A voter ID that isn't loaded, or a name or address that
   differs, goes to Admin > Discrepancies.
 - **Nothing is applied if a committee would have more members than it has seats.**
