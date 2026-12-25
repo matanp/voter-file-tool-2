@@ -10,7 +10,7 @@ const membership: HistoryMembershipRow = {
   voterRecordId: "V1",
   seatNumber: 1,
   submissionMetadata: null,
-  voterRecord: { firstName: "Ada", middleInitial: null, lastName: "Added", suffixName: null },
+  voterRecord: { firstName: "Ada", middleInitial: "Q", lastName: "Added", suffixName: "JR" },
   status: "ACTIVE",
   resignationLetterKey: null,
   resignationLetterContentType: null,

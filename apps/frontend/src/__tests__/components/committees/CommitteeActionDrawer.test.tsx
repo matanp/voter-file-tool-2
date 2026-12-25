@@ -332,6 +332,32 @@ describe("CommitteeActionDrawer: find candidate", () => {
     ).toBeEnabled();
   });
 
+  it("shows a candidate's whole name and street address", async () => {
+    serve({
+      "/api/fetchFilteredData": [
+        {
+          body: {
+            data: [
+              {
+                ...JANE,
+                middleInitial: "Q",
+                suffixName: "JR",
+                halfAddress: "-1",
+                apartment: "4",
+              },
+            ],
+            totalRecords: 1,
+          },
+        },
+      ],
+      "/api/committee/eligibility": [{ body: preflight() }],
+    });
+    renderDrawer();
+
+    await searchAndSelect("Jane Q Doe JR");
+    expect(drawer()).toHaveTextContent("12 1/2 Main St APT 4, GREECE");
+  });
+
   it("searches everyone when only-eligible is unchecked, and says when nothing matched", async () => {
     const fetchMock = serve({
       "/api/fetchFilteredData": [{ body: { data: [], totalRecords: 0 } }],

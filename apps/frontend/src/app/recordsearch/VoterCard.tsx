@@ -1,7 +1,10 @@
 import React from "react";
 import type { VoterRecord } from "@prisma/client";
 
-import { VILLAGE_WARD_LABEL } from "@voter-file-tool/shared-validators";
+import {
+  formatCityStateZip,
+  VILLAGE_WARD_LABEL,
+} from "@voter-file-tool/shared-validators";
 
 import { formatCalendarDateNumeric } from "~/lib/dateUtils";
 import { getTown, getVillageWard } from "~/lib/voterRecordFormatters";
@@ -106,14 +109,7 @@ export const VoterCard = ({
     age === null ? null : `Age ${age}`,
     presentText(record.gender),
   ].filter((part) => part !== null);
-  const cityLine = [
-    presentText(record.city),
-    [presentText(record.state), presentText(record.zipCode)]
-      .filter((part) => part !== null)
-      .join(" "),
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const cityLine = formatCityStateZip({ ...record, zip: record.zipCode });
 
   const Name = headingLevel;
   const heading = showName && headingLevel === "h3" ? "h4" : "h3";

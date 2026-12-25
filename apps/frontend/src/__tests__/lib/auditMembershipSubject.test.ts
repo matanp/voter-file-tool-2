@@ -9,7 +9,9 @@ import { createMockCommittee, createMockVoterRecord, DEFAULT_ACTIVE_TERM_ID } fr
 describe("auditMembershipSubject", () => {
   const voterRecord = createMockVoterRecord({
     firstName: "Jane",
+    middleInitial: "Q",
     lastName: "Smith",
+    suffixName: "JR",
   });
   const committee = createMockCommittee();
   const term = { id: DEFAULT_ACTIVE_TERM_ID, label: "2024–2026" };
@@ -23,7 +25,7 @@ describe("auditMembershipSubject", () => {
     });
 
     expect(subject).toEqual({
-      memberName: "Jane Smith",
+      memberName: "Jane Q Smith JR",
       voterRecordId: "TEST123456",
       committeeListId: 1,
       termId: DEFAULT_ACTIVE_TERM_ID,
@@ -75,7 +77,7 @@ describe("auditMembershipSubject", () => {
       seatNumber: 3,
     });
 
-    expect(subject.memberName).toBe("Jane Smith");
+    expect(subject.memberName).toBe("Jane Q Smith JR");
     expect(subject.seatNumber).toBe(3);
   });
 });

@@ -141,7 +141,7 @@ function hit(
 }
 
 const HITS = [
-  hit(GREECE_1, "Jane", "Smith"),
+  { ...hit(GREECE_1, "Jane", "Smith"), middleInitial: "Q", suffixName: "JR" },
   hit(ROCHESTER_29, "John", "Smith", "pending"),
 ];
 
@@ -262,7 +262,7 @@ describe("member search results", () => {
     });
     const items = within(members).getAllByRole("button");
     expect(items.map((b) => b.textContent)).toEqual([
-      "Jane SmithGreece · LD 1 · ED 1Active",
+      "Jane Q Smith JRGreece · LD 1 · ED 1Active",
       "John SmithRochester · LD 29 · ED 7Pending",
     ]);
     expect(searchRequests(fetchMock)).toEqual(["smi"]);
@@ -328,13 +328,13 @@ describe("opening a hit", () => {
     await waitForGrid();
     await userEvent.type(searchBox(), "smi");
     const jane = await within(list()).findByRole("button", {
-      name: /Jane Smith/,
+      name: /Jane Q Smith JR/,
     });
     await userEvent.click(jane);
     expect(lastPush()?.get("committee")).toBe("1");
     await waitFor(() =>
       expect(
-        within(list()).getByRole("button", { name: /Jane Smith/ }),
+        within(list()).getByRole("button", { name: /Jane Q Smith JR/ }),
       ).toHaveAttribute("aria-current", "true"),
     );
   });
@@ -349,7 +349,7 @@ describe("opening a hit", () => {
     );
     await userEvent.type(searchBox(), "smi");
     await userEvent.click(
-      await within(list()).findByRole("button", { name: /Jane Smith/ }),
+      await within(list()).findByRole("button", { name: /Jane Q Smith JR/ }),
     );
     const pushed = lastPush();
     expect(pushed?.get("committee")).toBe("1");
@@ -404,7 +404,7 @@ describe("opening a hit", () => {
     ["committee=6&tab=pending", "roster"],
     ["committee=6&tab=seats", "seats"],
   ])("opens an active hit from %s on %s", async (query, tab) => {
-    await openHit(query, /Jane Smith/);
+    await openHit(query, /Jane Q Smith JR/);
     expect(lastPush()?.get("committee")).toBe("1");
     expect(lastPush()?.get("tab")).toBe(tab);
   });

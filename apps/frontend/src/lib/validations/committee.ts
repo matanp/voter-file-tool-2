@@ -1363,9 +1363,9 @@ export const MEMBER_SEARCH_MAX_LENGTH = 60;
 export const MEMBER_SEARCH_LIMIT = 25;
 
 /**
- * Splits a name query into words; each word must match the first or the last
- * name. "jane doe", "doe jane" and "doe, jane" all find Jane Doe. Only the
- * first four words count, which bounds the size of the database filter.
+ * Splits a name query into words; each word must match a part of the name (see
+ * `memberNameWhere`). "jane doe", "doe jane" and "doe, jane" all find Jane Doe.
+ * Only the first four words count, which bounds the size of the database filter.
  */
 export function memberSearchTerms(q: string): string[] {
   return q

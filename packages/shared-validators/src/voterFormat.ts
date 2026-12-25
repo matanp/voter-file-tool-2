@@ -68,6 +68,15 @@ export function formatHalfAddress(value: string | null | undefined): string {
   return half === '-1' ? '1/2' : half;
 }
 
+/**
+ * The stored values a searched half address stands for. Screens print the
+ * county's -1 as "1/2", so a search for "1/2" has to find it.
+ */
+export function halfAddressSearchValues(value: string): string[] {
+  const half = clean(value);
+  return half === '1/2' ? ['1/2', '-1'] : [half];
+}
+
 /** "LOT 5", "UNIT3" or "# 7": the stored apartment already says what it is. */
 const UNIT_WORD =
   /^(#|(APT|APARTMENT|UNIT|LOT|STE|SUITE|FL|FLOOR|RM|ROOM|BLDG)([\s.#-]|\d))/i;

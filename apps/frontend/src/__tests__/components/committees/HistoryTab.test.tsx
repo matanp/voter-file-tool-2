@@ -120,7 +120,7 @@ const PETITION_CONTEXT: PetitionOutcomeContext[] = [
   {
     id: "pc-lost",
     voterRecordId: "V-LOU",
-    voter: { VRCNUM: "V-LOU", firstName: "Lou", middleInitial: null, lastName: "Loser", suffixName: null },
+    voter: { VRCNUM: "V-LOU", firstName: "Lou", middleInitial: "Q", lastName: "Loser", suffixName: "JR" },
     seatNumber: null,
     petitionSeatNumber: 2,
     status: "PETITIONED_LOST",
@@ -278,7 +278,7 @@ describe("HistoryTab", () => {
       const rows = within(section).getAllByRole("row").slice(1);
       expect(rows.map((r) => r.textContent)).toEqual([
         "1Ron ResignedNow resigned30Jun 24, 2025",
-        "2Lou LoserLost12Jun 24, 2025",
+        "2Lou Q Loser JRLost12Jun 24, 2025",
         "2Pat PenderWon41Jun 24, 2025",
       ]);
       expect(

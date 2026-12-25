@@ -56,9 +56,9 @@ function row(n: number, status = "ACTIVE") {
     status,
     voterRecord: {
       firstName: "Jane",
-      middleInitial: null,
+      middleInitial: "Q",
       lastName: `Smith${String(n)}`,
-      suffixName: null,
+      suffixName: "JR",
     },
     committeeList: {
       id: n,
@@ -151,7 +151,7 @@ describe("GET /api/committee/memberSearch query", () => {
     expect(prismaMock.committeeMembership.findMany).not.toHaveBeenCalled();
   });
 
-  it("every word must match the first or last name, case-insensitively", async () => {
+  it("every word must match a part of the name, case-insensitively", async () => {
     signIn(PrivilegeLevel.Admin);
     await GET(request("  Doe,  Jane "));
     expect(lastQuery().where?.voterRecord).toEqual({
@@ -159,6 +159,10 @@ describe("GET /api/committee/memberSearch query", () => {
         OR: [
           { firstName: { contains: term, mode: "insensitive" } },
           { lastName: { contains: term, mode: "insensitive" } },
+          { middleInitial: { equals: term, mode: "insensitive" } },
+          { middleInitial: { equals: `${term}.`, mode: "insensitive" } },
+          { suffixName: { equals: term, mode: "insensitive" } },
+          { suffixName: { equals: `${term}.`, mode: "insensitive" } },
         ],
       })),
     });
@@ -167,12 +171,17 @@ describe("GET /api/committee/memberSearch query", () => {
   it("escapes LIKE wildcards so contains matches them literally", async () => {
     signIn(PrivilegeLevel.Admin);
     await GET(request("ab%_\\"));
+    const escaped = "ab\\%\\_\\\\";
     expect(lastQuery().where?.voterRecord).toEqual({
       AND: [
         {
           OR: [
-            { firstName: { contains: "ab\\%\\_\\\\", mode: "insensitive" } },
-            { lastName: { contains: "ab\\%\\_\\\\", mode: "insensitive" } },
+            { firstName: { contains: escaped, mode: "insensitive" } },
+            { lastName: { contains: escaped, mode: "insensitive" } },
+            { middleInitial: { equals: escaped, mode: "insensitive" } },
+            { middleInitial: { equals: `${escaped}.`, mode: "insensitive" } },
+            { suffixName: { equals: escaped, mode: "insensitive" } },
+            { suffixName: { equals: `${escaped}.`, mode: "insensitive" } },
           ],
         },
       ],
@@ -200,9 +209,9 @@ describe("GET /api/committee/memberSearch query", () => {
       membershipId: "m1",
       committeeListId: 1,
       firstName: "Jane",
-      middleInitial: null,
+      middleInitial: "Q",
       lastName: "Smith1",
-      suffixName: null,
+      suffixName: "JR",
       status: "active",
       cityTown: "GREECE",
       legDistrict: 1,

@@ -7,6 +7,7 @@ import {
   isDateValuesSearchField,
   isDateRangeSearchField,
 } from './searchQueryFieldGuards';
+import { halfAddressSearchValues } from './voterFormat';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -221,6 +222,15 @@ export function buildPrismaWhereClause(
         query = {
           ...query,
           [fieldField]: { in: upperCaseValues },
+        };
+      } else if (fieldField === searchableFieldEnum.enum.halfAddress) {
+        query = {
+          ...query,
+          [fieldField]: {
+            in: validValues.flatMap((value: unknown) =>
+              halfAddressSearchValues(String(value))
+            ),
+          },
         };
       } else {
         query = { ...query, [fieldField]: { in: validValues } };
