@@ -1793,6 +1793,54 @@ describe("ReportsHub Try again", () => {
     expect(window.location.search).toBe("?filter=public");
   });
 
+  describe("when the user follows a link while the rerun is starting", () => {
+    const onFailed = hubData({
+      filter: "failed",
+      reports: failedList.pinned,
+      counts: failedList.counts,
+    });
+    const clickTryAgain = async () => {
+      let answer = (_: Response) => undefined as void;
+      serve(
+        () => new Promise<Response>((resolve) => (answer = resolve)),
+        hubData({}),
+      );
+      window.history.replaceState({ router: 1 }, "", "/reports?filter=failed");
+      const view = render(
+        withPrivilege(PrivilegeLevel.Admin, <Hub initial={onFailed} />),
+      );
+      await userEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+      return {
+        view,
+        accept: () =>
+          act(async () =>
+            answer(jsonReply(200, { reportId: "f1", jobsAhead: 0 })),
+          ),
+      };
+    };
+
+    it("leaves the next page's URL alone", async () => {
+      const { view, accept } = await clickTryAgain();
+      view.unmount();
+      window.history.replaceState(null, "", "/committees?city=ROCHESTER");
+
+      await accept();
+
+      expect(window.location.pathname + window.location.search).toBe(
+        "/committees?city=ROCHESTER",
+      );
+    });
+
+    it("keeps the router's state, so the link isn't cancelled", async () => {
+      const { accept } = await clickTryAgain();
+
+      await accept();
+
+      expect(window.location.search).toBe("");
+      expect(window.history.state).toEqual({ router: 1 });
+    });
+  });
+
   it("offers Try again again when the list can't be reloaded", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     global.fetch = jest.fn((url: string) =>

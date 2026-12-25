@@ -21,7 +21,7 @@ import { savedReportOptions } from "~/lib/reportOptions";
 type RouteContext = { params?: Promise<{ id: string }> };
 
 const NOT_FAILED =
-  "This report is already running or finished. Check its row in the list.";
+  "This report is already running or finished. Look for it under All.";
 
 async function rerunReportHandler(
   _req: NextRequest,

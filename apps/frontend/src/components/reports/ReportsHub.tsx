@@ -121,7 +121,7 @@ function runKey(report: HubReport): string {
 
 function rerunFailureMessage(error: unknown): string {
   if (error instanceof RequestTimeoutError) {
-    return "The server took too long to answer. The report may still have started, so check its row before you try again.";
+    return "The server took too long to answer. The report may still have started, so check for it under All before you try again.";
   }
   return readableErrorMessage(error, "Try again in a moment.");
 }
@@ -285,10 +285,14 @@ export function ReportsHub({
     [load],
   );
 
-  const navigate = (nextFilter: ReportsHubFilter, nextPage: number) => {
+  const navigate = (
+    nextFilter: ReportsHubFilter,
+    nextPage: number,
+    historyState: unknown = null,
+  ) => {
     setFilter(nextFilter);
     setPage(nextPage);
-    replaceUrl(nextFilter, nextPage);
+    replaceUrl(nextFilter, nextPage, historyState);
     const loaded = load({ filter: nextFilter, page: nextPage });
     // Paging from the bottom of a long list: start the new page at its top.
     if (nextPage !== page && sectionRef.current) {
@@ -314,7 +318,11 @@ export function ReportsHub({
   // The header's New report, or FirstReport's while the list is empty.
   const newReportRef = useRef<HTMLButtonElement>(null);
   /** Settles once the list has been asked for again, whether or not that worked. */
-  const showNewJob = async (reportId: string, userWaited: boolean) => {
+  const showNewJob = async (
+    reportId: string,
+    userWaited: boolean,
+    historyState: unknown = null,
+  ) => {
     // A quick job can finish before the list ever shows it generating.
     awaitReports([reportId]);
     const shown = current.current;
@@ -324,7 +332,7 @@ export function ReportsHub({
     const loaded =
       !userWaited || (pinsJobs && shown.page === 1)
         ? reload()
-        : navigate(pinsJobs ? shown.filter : "all", 1);
+        : navigate(pinsJobs ? shown.filter : "all", 1, historyState);
     // Both start their request at once.
     queuedSeq.current = requestSeq.current;
     await loaded;
@@ -335,8 +343,15 @@ export function ReportsHub({
     options: ScopedReportData | null = null,
   ) => drawer.open(type, { returnFocusTo: trigger, options });
 
-  /** Runs with a rerun on its way, until the list that should show it arrives or fails. */
+  /** Runs with a rerun on its way, until the list request that follows it ends. */
   const [rerunning, setRerunning] = useState<ReadonlySet<string>>(new Set());
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const { mutate: requestRerun } = useApiMutation<{ reportId: string }>(
     "/api/reports",
   );
@@ -365,9 +380,16 @@ export function ReportsHub({
       return;
     }
     trackReportRequested(report.id, options);
+    // Gone with the page: a late answer mustn't change the next one's URL.
+    if (!mounted.current) return;
     // The button goes away once the row is generating.
     if (document.activeElement === trigger) newReportRef.current?.focus();
-    await showNewJob(report.id, sameView(clickedOn, current.current));
+    // The router's own state, so a link clicked meanwhile keeps loading.
+    await showNewJob(
+      report.id,
+      sameView(clickedOn, current.current),
+      window.history.state,
+    );
     notRerunning();
   };
 
