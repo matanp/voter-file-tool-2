@@ -307,4 +307,53 @@ describe("ReportStatusTracker with realtime", () => {
     expect(mockUseChannel).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("does nothing more for a finished report when the session ends", async () => {
+    fetchMock.mockResolvedValue(
+      statusResponse("COMPLETED", "https://r2.test/g"),
+    );
+    const onError = jest.fn();
+    const ui = () => (
+      <ReportStatusTracker reportId="job-16" onError={onError} />
+    );
+    const { rerender } = await renderTracker(ui());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    mockSession = null;
+    fetchMock.mockResolvedValue(fetchJsonResponse({ error: "x" }, 404));
+    rerender(ui());
+    await tick();
+    await tick();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late answer about the report it tracked before", async () => {
+    const onComplete = jest.fn();
+    const { rerender } = await renderTracker(
+      <ReportStatusTracker reportId="job-a" onComplete={onComplete} />,
+    );
+    let answerA: (res: ReturnType<typeof statusResponse>) => void = () =>
+      undefined;
+    fetchMock.mockReturnValueOnce(
+      new Promise<ReturnType<typeof statusResponse>>((resolve) => {
+        answerA = resolve;
+      }),
+    );
+    await message({ status: "COMPLETED" });
+
+    rerender(<ReportStatusTracker reportId="job-b" onComplete={onComplete} />);
+    await act(async () => undefined);
+    await act(async () =>
+      answerA(statusResponse("COMPLETED", "https://r2.test/a")),
+    );
+    expect(onComplete).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValue(
+      statusResponse("COMPLETED", "https://r2.test/b"),
+    );
+    await message({ status: "COMPLETED" });
+    expect(onComplete.mock.calls).toEqual([["https://r2.test/b"]]);
+  });
 });

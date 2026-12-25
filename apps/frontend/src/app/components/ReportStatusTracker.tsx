@@ -30,7 +30,7 @@ interface ReportStatusTrackerProps {
 
 /**
  * Handles a report's final status once, whichever check finds it: records it
- * and calls back. Returns whether the status was final.
+ * and calls back. `finish` returns whether the status was final.
  */
 function useReportFinisher({
   reportId,
@@ -41,12 +41,14 @@ function useReportFinisher({
   const callbacks = useRef({ onComplete, onError });
   callbacks.current = { onComplete, onError };
   const finished = useRef(false);
+  const [done, setDone] = useState(false);
 
-  return useCallback(
+  const finish = useCallback(
     ({ status, url, refusal }: ReportStatusResponse): boolean => {
       if (status !== "COMPLETED" && status !== "FAILED") return false;
       if (finished.current) return true;
       finished.current = true;
+      setDone(true);
       trackReportStatus(reportId, status);
       if (status === "COMPLETED") {
         if (url) callbacks.current.onComplete?.(url);
@@ -57,14 +59,23 @@ function useReportFinisher({
     },
     [reportId],
   );
+  return { finish, done };
 }
 
-type Finish = ReturnType<typeof useReportFinisher>;
+type Finish = ReturnType<typeof useReportFinisher>["finish"];
 
+/**
+ * Keyed by report: a form can swap in a new report while a check for the last
+ * one is in flight, and that answer mustn't finish the new one.
+ */
 export function ReportStatusTracker(props: ReportStatusTrackerProps) {
+  return <SingleReportTracker key={props.reportId} {...props} />;
+}
+
+function SingleReportTracker(props: ReportStatusTrackerProps) {
   const { reportId, onError } = props;
   const userId = useSession().data?.user.id;
-  const finish = useReportFinisher(props);
+  const { finish, done } = useReportFinisher(props);
   const [realtime, setRealtime] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
@@ -77,7 +88,9 @@ export function ReportStatusTracker(props: ReportStatusTrackerProps) {
   }, []);
   const stopRealtime = useCallback(() => setRealtime(false), []);
 
-  if (realtime === null) return null;
+  // A form can keep this mounted after the report finishes. Without the `done`
+  // check, a session that ends later would start polling for it again.
+  if (realtime === null || done) return null;
   return realtime && userId ? (
     <RealtimeReportStatus
       reportId={reportId}
