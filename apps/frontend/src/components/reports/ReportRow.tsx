@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ReportType } from "@prisma/client";
 import type { ScopeReportType } from "@voter-file-tool/shared-validators";
 import {
+  CheckCircle2,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -104,9 +105,16 @@ export type RowHandlers = {
   onTogglePublic: (report: HubReport) => void;
   /** Opens the drawer on a failed report's form. */
   onTryAgain: (type: ScopeReportType, trigger: HTMLButtonElement) => void;
+  /** The user opened or downloaded the file. */
+  onOpened: (report: HubReport) => void;
 };
 
-function trackOpened(report: HubReport, via: "download" | "view") {
+function reportOpened(
+  report: HubReport,
+  via: "download" | "view",
+  handlers: RowHandlers,
+) {
+  handlers.onOpened(report);
   track("report_downloaded", {
     report_type: report.reportType,
     // Lowercase, as report_requested's format is.
@@ -142,7 +150,7 @@ function rowMenuItems(
       label: "Download",
       icon: Download,
       href: reportFileHref(report.id),
-      onSelect: () => trackOpened(report, "download"),
+      onSelect: () => reportOpened(report, "download", handlers),
     });
   }
   if (canRename(report)) {
@@ -182,12 +190,15 @@ const ROW_BUTTON = "h-7 w-7 p-0 text-xs md:w-28 md:px-3";
 
 export function ReportRow({
   report,
+  justFinished,
   canTogglePublic,
   renameValue,
   takeRenameFocus,
   handlers,
 }: {
   report: HubReport;
+  /** Finished while the user was on the page, and not opened yet. */
+  justFinished: boolean;
   canTogglePublic: boolean;
   /** The rename input's text, or null while this row isn't being renamed. */
   renameValue: string | null;
@@ -227,11 +238,11 @@ export function ReportRow({
         href: reportFileHref(report.id, true),
         target: "_blank",
         rel: "noopener",
-        onClick: () => trackOpened(report, "view"),
+        onClick: () => reportOpened(report, "view", handlers),
       }
     : {
         href: reportFileHref(report.id),
-        onClick: () => trackOpened(report, "download"),
+        onClick: () => reportOpened(report, "download", handlers),
       };
   const FileIcon = opensInTab ? ExternalLink : Download;
   const fileAction = opensInTab ? "Open" : "Download";
@@ -254,6 +265,7 @@ export function ReportRow({
       // keeps its height while the rename input replaces its lines.
       className={cn(
         "group flex min-h-[3.4375rem] items-center gap-3 border-b border-slate-100 px-4 py-1.5 last:border-b-0 hover:bg-slate-50 has-[[data-menu][data-state=open]]:bg-slate-100 md:min-h-[2.5625rem]",
+        justFinished && "bg-success-bg hover:bg-success-bg",
         renaming && "bg-slate-100 hover:bg-slate-100",
       )}
     >
@@ -297,6 +309,16 @@ export function ReportRow({
                   <p className="truncate text-sm font-medium" title={fullTitle}>
                     {title}
                   </p>
+                )}
+                {justFinished && (
+                  // The row's tint is the badge's own background.
+                  <StatusBadge
+                    tone="success"
+                    icon={<CheckCircle2 className="h-3 w-3" aria-hidden />}
+                    className="shrink-0 bg-success-fg text-white"
+                  >
+                    Ready
+                  </StatusBadge>
                 )}
                 {showType && (
                   <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">

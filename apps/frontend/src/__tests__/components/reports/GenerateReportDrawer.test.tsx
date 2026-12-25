@@ -415,6 +415,113 @@ describe("on /reports", () => {
     await waitFor(() => expect(listQueries).toHaveLength(2));
   });
 
+  describe("marking the finished report as Ready", () => {
+    const DONE: HubReport = {
+      ...NEW_JOB,
+      status: "COMPLETED",
+      fileType: "PDF",
+      hasFile: true,
+    };
+    const OLD: HubReport = { ...DONE, id: "old", title: "Older roster" };
+    const running = hubData({
+      pinned: [NEW_JOB],
+      reports: [OLD],
+      jobsSignature: "new-job|0",
+      counts: { total: 2, running: 1, failed: 0 },
+    });
+    const finished = hubData({
+      reports: [DONE, OLD],
+      counts: { total: 2, running: 0, failed: 0 },
+    });
+
+    /** Answers the list with each of `lists` in turn, then the last again. */
+    function serveLists(...lists: ReportsHubData[]) {
+      installFetchMock(async (input) => {
+        const url = new URL(input as string, "http://localhost");
+        switch (url.pathname) {
+          case "/api/reports/formOptions":
+            return fetchJsonResponse(ADMIN_FORM);
+          case "/api/generateReport":
+            return fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 });
+          case "/api/reports/status":
+            return fetchJsonResponse({ signature: "|0" });
+          case "/api/reports":
+            return fetchJsonResponse(
+              lists.length > 1 ? lists.shift() : lists[0],
+            );
+          default:
+            return new Promise<FetchJsonResponse>(() => undefined);
+        }
+      });
+    }
+    async function generate() {
+      const dialog = await pick("New report", /^Committee Roster/);
+      await userEvent.click(
+        await within(dialog).findByRole("button", { name: "Generate Report" }),
+      );
+      await waitFor(() => expect(mockTrackers.has("new-job")).toBe(true));
+    }
+    const rowOf = (title: string) => screen.getByTitle(title).closest("li")!;
+    const ignoreNavigation = () =>
+      window.addEventListener("click", (event) => event.preventDefault(), {
+        once: true,
+      });
+
+    it("marks only the new one, until it's opened from its row", async () => {
+      serveLists(running, finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+      await generate();
+      await screen.findByText("Generating…");
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+
+      act(() => mockTrackers.get("new-job")?.onComplete(""));
+
+      const badge = await screen.findByText("Ready");
+      expect(rowOf(DONE.title!)).toContainElement(badge);
+      expect(screen.getAllByText("Ready")).toHaveLength(1);
+
+      ignoreNavigation();
+      await userEvent.click(
+        screen.getByRole("link", { name: `Open ${DONE.title}` }),
+      );
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+
+    it("marks one that finished before the list showed it generating, until it's opened from the toast", async () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+      await generate();
+      await screen.findByText("Ready");
+
+      act(() => mockTrackers.get("new-job")?.onComplete(""));
+      const toastLink = await screen.findByRole("link", {
+        name: /^(Open|Download)$/,
+      });
+      ignoreNavigation();
+      await userEvent.click(toastLink);
+
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+
+    it("marks one that was already generating when the page loaded", async () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={running} />);
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      const badge = await screen.findByText("Ready");
+      expect(rowOf(DONE.title!)).toContainElement(badge);
+    });
+
+    it("doesn't mark reports that were finished when the page loaded", () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={finished} />);
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+  });
+
   it("says when the job fails, without the worker's raw error", async () => {
     serve();
     renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);

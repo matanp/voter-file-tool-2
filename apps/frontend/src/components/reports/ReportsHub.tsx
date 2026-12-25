@@ -139,6 +139,18 @@ export function ReportsHub({
     reportId: string;
     value: string;
   } | null>(null);
+  /**
+   * Reports the user started here or saw generating here, until they open
+   * them. Their rows say "Ready" once finished.
+   */
+  const [awaited, setAwaited] = useState<ReadonlySet<string>>(new Set());
+  const awaitReports = useCallback((ids: string[]) => {
+    setAwaited((prev) =>
+      ids.every((id) => prev.has(id)) ? prev : new Set([...prev, ...ids]),
+    );
+  }, []);
+  const stopAwaiting = (id: string) =>
+    setAwaited((prev) => new Set([...prev].filter((other) => other !== id)));
   const focusRename = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
   // The latest request wins, so a slow poll can't overwrite a newer filter.
@@ -257,6 +269,12 @@ export function ReportsHub({
     }
   };
 
+  useEffect(() => {
+    awaitReports(
+      data.pinned.filter((r) => r.status !== "FAILED").map((r) => r.id),
+    );
+  }, [data.pinned, awaitReports]);
+
   // Reload the list only when a job started, finished or failed.
   useReportJobsPoll({
     signature: data.jobsSignature,
@@ -267,7 +285,9 @@ export function ReportsHub({
   const drawer = useReportDrawerWithUrl();
   // The header's New report, or FirstReport's while the list is empty.
   const newReportRef = useRef<HTMLButtonElement>(null);
-  const showNewJob = (drawerWasOpen: boolean) => {
+  const showNewJob = (reportId: string, drawerWasOpen: boolean) => {
+    // A quick job can finish before the list ever shows it generating.
+    awaitReports([reportId]);
     const shown = current.current;
     const pinsJobs = shown.filter === "all" || shown.filter === "mine";
     // Running jobs are pinned on the first page of All and Mine; go there,
@@ -353,6 +373,7 @@ export function ReportsHub({
     onDelete: (report, trigger) => setDialog({ open: true, report, trigger }),
     onTogglePublic: (report) => void togglePublic(report),
     onTryAgain: openDrawer,
+    onOpened: (report) => stopAwaiting(report.id),
   };
   const closeDialog = (open: boolean) => {
     if (!open) setDialog((d) => d && { ...d, open: false });
@@ -366,6 +387,7 @@ export function ReportsHub({
     <ReportRow
       key={report.id}
       report={edits.apply(report)}
+      justFinished={report.status === "COMPLETED" && awaited.has(report.id)}
       canTogglePublic={canTogglePublic}
       renameValue={renaming?.reportId === report.id ? renaming.value : null}
       takeRenameFocus={takeRenameFocus}
@@ -574,6 +596,7 @@ export function ReportsHub({
         onClose={drawer.close}
         onQueued={showNewJob}
         onSettled={() => void reload()}
+        onOpened={stopAwaiting}
         fallbackFocus={() => newReportRef.current}
       />
       <DeleteReportDialog
