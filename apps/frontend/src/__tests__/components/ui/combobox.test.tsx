@@ -115,7 +115,7 @@ describe("ComboboxDropdown", () => {
 });
 
 describe("MultiSelectCombobox", () => {
-  function setup() {
+  function setup(props: { defaultOpen?: boolean } = {}) {
     const onSelect = jest.fn();
     function TownFilter() {
       const [value, setValue] = React.useState<string[]>([]);
@@ -129,6 +129,7 @@ describe("MultiSelectCombobox", () => {
             setValue(next);
             onSelect(next);
           }}
+          {...props}
         />
       );
     }
@@ -195,6 +196,15 @@ describe("MultiSelectCombobox", () => {
     await user.keyboard("{Escape}");
     expect(badge("GREECE")).toBeInTheDocument();
     expect(badge("BRIGHTON")).toBeInTheDocument();
+  });
+
+  it("holds the badges back when the list starts open too", async () => {
+    const { user } = setup({ defaultOpen: true });
+    await user.click(screen.getByRole("option", { name: "GREECE" }));
+    expect(badge("GREECE")).not.toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(badge("GREECE")).toBeInTheDocument();
   });
 
   it("keeps the badges it opened with until the list closes", async () => {
