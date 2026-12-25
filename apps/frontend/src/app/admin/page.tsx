@@ -1,7 +1,14 @@
-import { redirect } from "next/navigation";
+import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
+import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
+import { AdminHome } from "./AdminHome";
+import { loadAdminHome } from "./loadAdminHome";
 
-const AdminPage = () => {
-  redirect("/admin/audit");
-};
+export const dynamic = "force-dynamic";
 
-export default AdminPage;
+export default async function AdminPage() {
+  const access = await getAdminPageAccess();
+  if (!access.ok) {
+    return <AdminPageAccessDenied />;
+  }
+  return <AdminHome home={await loadAdminHome()} />;
+}

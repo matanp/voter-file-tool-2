@@ -145,6 +145,8 @@ async function AdminUsersContent({ params }: { params: SearchParams }) {
       jurisdictionMeta,
     );
 
+  const startOnInvites = [params.tab].flat()[0] === "invites";
+
   return (
     <div className="w-full p-6 space-y-6">
       <div>
@@ -156,8 +158,9 @@ async function AdminUsersContent({ params }: { params: SearchParams }) {
       </div>
       <UsersManagementClient
         // The forms read the link only when they mount, so a different link needs new ones.
-        key={JSON.stringify(areaLink)}
+        key={JSON.stringify([areaLink, startOnInvites])}
         areaLink={areaLink}
+        startOnInvites={startOnInvites}
         activeTermId={activeTermId}
         users={users}
         jurisdictionMeta={jurisdictionMeta}

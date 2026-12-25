@@ -3,6 +3,7 @@
  *
  *   /admin/users?town=ROCHESTER&ld=17                 assign or invite a Leader there
  *   /admin/users?town=ROCHESTER&ld=17&invites=open    the open Leader invites for it
+ *   /admin/users?tab=invites                          every invite
  */
 
 import { buildWorkspaceHref } from "~/app/committees/workspace/workspaceUrlState";
@@ -88,6 +89,9 @@ export function coversArea(
 export function areaDistrictChoice(area: AreaLink | null): string {
   return area?.legDistrict == null ? "" : String(area.legDistrict);
 }
+
+/** Opens the Users page on the list of invites. */
+export const INVITES_HREF = "/admin/users?tab=invites";
 
 /** Opens the Users page for one area; `openInvites` starts it on the area's open Leader invites. */
 export function usersPageHref(

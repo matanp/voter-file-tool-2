@@ -97,3 +97,13 @@ it("follows the URL's area from one link to the next, and back to none", async (
   await manage();
   expect(cityPicker()).toHaveTextContent("Select city");
 });
+
+it("opens on the invites, list first, from the Admin home's link", async () => {
+  render(await pageFor({ tab: "invites" }));
+
+  const list = await screen.findByText("Invites (0)");
+  const form = screen.getByText("Create New Invite");
+  expect(
+    list.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
