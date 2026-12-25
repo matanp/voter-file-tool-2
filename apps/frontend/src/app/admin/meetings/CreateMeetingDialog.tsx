@@ -24,6 +24,7 @@ import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import type { MeetingSummary } from "./MeetingsManagement";
 import { readableErrorMessage } from "~/lib/apiError";
+import { MEETING_NOTES_MAX } from "~/lib/validations/committee";
 
 interface CreateMeetingDialogProps {
   open: boolean;
@@ -143,6 +144,7 @@ export function CreateMeetingDialog({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Meeting notes..."
+              maxLength={MEETING_NOTES_MAX}
               rows={3}
             />
           </div>

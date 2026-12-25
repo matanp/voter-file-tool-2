@@ -2,7 +2,10 @@ import * as Sentry from "@sentry/nextjs";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-import { canonicalizeAuthEmail } from "@voter-file-tool/shared-validators";
+import {
+  authEmailsEqual,
+  canonicalizeAuthEmail,
+} from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import { PrivilegeLevel } from "@prisma/client";
 import { findValidUnusedInvite } from "~/lib/applyPendingInvite";
@@ -25,6 +28,15 @@ function withoutEmail(error: unknown, email: string): Error {
   return copy;
 }
 
+/**
+ * The email this browser is already signed in with while a sign-in runs. Null
+ * when signed out, and also when the session can't be read.
+ */
+async function liveSessionEmail(): Promise<string | null> {
+  const session = await auth();
+  return session?.user?.email ?? null;
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter,
   callbacks: {
@@ -35,6 +47,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (!user.email) return false;
 
       user.email = canonicalizeAuthEmail(user.email);
+
+      // Auth.js links an unknown Google account to whoever is signed in, for
+      // good. On a shared computer that can be a different person.
+      const signedInAs = await liveSessionEmail();
+      if (signedInAs && !authEmailsEqual(signedInAs, user.email)) {
+        return "/error?error=SignedInAsSomeoneElse";
+      }
 
       const existingUser = await prisma.user.findUnique({
         where: { email: user.email },

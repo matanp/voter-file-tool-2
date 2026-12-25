@@ -19,4 +19,11 @@ const config = {
   moduleFileExtensions: ["ts", "tsx", "js", "jsx", "json"],
 };
 
-module.exports = createJestConfig(config);
+// next/jest builds its own transformIgnorePatterns, so this replaces them afterwards.
+// next-auth and what it imports ship only ES modules, which Jest can't load untransformed.
+module.exports = async () => ({
+  ...(await createJestConfig(config)()),
+  transformIgnorePatterns: [
+    "/node_modules/(?!.*(next-auth|@auth|jose|oauth4webapi|preact))",
+  ],
+});

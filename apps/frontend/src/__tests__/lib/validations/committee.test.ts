@@ -1,4 +1,4 @@
-import type { ZodTypeAny } from "zod";
+import type { ZodError, ZodTypeAny } from "zod";
 import {
   MEMBER_EMAIL_MESSAGE,
   MEMBER_PHONE_MESSAGE,
@@ -8,6 +8,10 @@ import {
   removeCommitteeDataSchema,
   reportExitDataSchema,
   resignCommitteeDataSchema,
+  MEETING_NOTES_MAX,
+  bulkDecisionSchema,
+  createMeetingSchema,
+  recordPetitionOutcomeSchema,
 } from "~/lib/validations/committee";
 
 const target = {
@@ -386,5 +390,45 @@ describe("committeeDataSchema meetingRecordId", () => {
     expect(
       committeeDataSchema.safeParse({ ...target, meetingRecordId: "  " }).success,
     ).toBe(false);
+  });
+});
+
+describe("messages people see from the admin tables", () => {
+  const messages = (result: { error?: ZodError }) =>
+    result.error?.issues.map(({ message }) => message);
+
+  it("says how long meeting notes can be", () => {
+    const result = createMeetingSchema.safeParse({
+      meetingDate: "2026-06-23",
+      notes: "x".repeat(MEETING_NOTES_MAX + 1),
+    });
+    expect(messages(result)).toEqual([
+      "Meeting notes can be at most 2,000 characters",
+    ]);
+  });
+
+  it("says how long a rejection note can be", () => {
+    const decide = (rejectionNote: string) =>
+      bulkDecisionSchema.safeParse({
+        decisions: [{ membershipId: "m1", decision: "reject", rejectionNote }],
+      });
+    expect(decide("x".repeat(1000)).success).toBe(true);
+    expect(messages(decide("x".repeat(1001)))).toEqual([
+      "Rejection notes can be at most 1,000 characters",
+    ]);
+  });
+
+  it.each([
+    [-5, "Vote count can't be negative"],
+    [1.5, "Vote count must be a whole number"],
+    ["many", "Vote count must be a number"],
+  ])("explains why a vote count of %j is refused", (voteCount, message) => {
+    const result = recordPetitionOutcomeSchema.safeParse({
+      committeeListId: 1,
+      seatNumber: 1,
+      primaryDate: "2026-06-23",
+      candidates: [{ voterRecordId: "v1", voteCount, outcome: "UNOPPOSED" }],
+    });
+    expect(messages(result)).toEqual([message]);
   });
 });

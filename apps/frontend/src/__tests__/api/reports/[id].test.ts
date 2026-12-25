@@ -3,6 +3,7 @@
  * Tested: 401/403 auth, 404/400/403 validation, success paths, 500 errors.
  */
 import { GET, PATCH, DELETE } from "~/app/api/reports/[id]/route";
+import { refusalMetadata } from "~/lib/reportRefusal";
 import { getPresignedReadUrl } from "~/lib/s3Utils";
 import { NextRequest } from "next/server";
 import { PrivilegeLevel, type Report } from "@prisma/client";
@@ -45,7 +46,7 @@ describe("/api/reports/[id]", () => {
   });
 
   describe("GET /api/reports/[id]", () => {
-    type StatusRow = Pick<Report, "status" | "fileKey">;
+    type StatusRow = Pick<Report, "status" | "fileKey" | "metadata">;
     const getRequest = () =>
       new NextRequest(`http://localhost:3000/api/reports/${REPORT_ID}`);
     const asOwner = () => {
@@ -72,6 +73,7 @@ describe("/api/reports/[id]", () => {
             selectedRow<StatusRow>({
               status: "PROCESSING",
               fileKey: null,
+              metadata: null,
             }),
           );
         },
@@ -88,6 +90,7 @@ describe("/api/reports/[id]", () => {
         selectedRow<StatusRow>({
           status: "PROCESSING",
           fileKey: null,
+          metadata: null,
         }),
       );
 
@@ -101,6 +104,7 @@ describe("/api/reports/[id]", () => {
       expect(await parseJsonResponse(res)).toEqual({
         status: "PROCESSING",
         url: null,
+        refusal: null,
       });
       expect(getPresignedReadUrl).not.toHaveBeenCalled();
     });
@@ -111,6 +115,7 @@ describe("/api/reports/[id]", () => {
         selectedRow<StatusRow>({
           status: "COMPLETED",
           fileKey: "reports/a.pdf",
+          metadata: null,
         }),
       );
 
@@ -120,6 +125,36 @@ describe("/api/reports/[id]", () => {
       expect(await parseJsonResponse(res)).toEqual({
         status: "COMPLETED",
         url: "https://r2.test/read",
+        refusal: null,
+      });
+    });
+
+    it("returns the reason a job was refused, and nothing else from metadata", async () => {
+      asOwner();
+      const answer = async (metadata: StatusRow["metadata"]) => {
+        prismaMock.report.findFirst.mockResolvedValue(
+          selectedRow<StatusRow>({
+            status: "FAILED",
+            fileKey: null,
+            metadata,
+          }),
+        );
+        return parseJsonResponse(await GET(getRequest(), routeContext));
+      };
+
+      expect(
+        await answer({
+          ...refusalMetadata("Too old."),
+        } as StatusRow["metadata"]),
+      ).toEqual({
+        status: "FAILED",
+        url: null,
+        refusal: "Too old.",
+      });
+      expect(await answer({ failureReason: "job_lost" })).toEqual({
+        status: "FAILED",
+        url: null,
+        refusal: null,
       });
     });
 
@@ -335,7 +370,11 @@ describe("/api/reports/[id]", () => {
       ["blank", "   "],
       ["over 200 characters", "x".repeat(201)],
     ])("should return 422 when the title is %s", async (_label, title) => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
 
       const response = await PATCH(createPatchRequest({ title }), routeContext);
@@ -345,7 +384,11 @@ describe("/api/reports/[id]", () => {
     });
 
     it("should store a trimmed title", async () => {
-      mockAuthSession(createMockSession({ user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess } }));
+      mockAuthSession(
+        createMockSession({
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+        }),
+      );
       mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,

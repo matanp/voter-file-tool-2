@@ -119,9 +119,10 @@ describe("POST /api/reportComplete", () => {
     mockPublish.mockReset().mockResolvedValue(undefined);
     mockAblyKeys.length = 0;
     prismaMock.report.findUnique.mockResolvedValue(
-      selectedRow<Pick<Report, "status" | "metadata">>({
+      selectedRow<Pick<Report, "status" | "metadata" | "generatedById">>({
         status: JobStatus.PROCESSING,
         metadata: null,
+        generatedById: "user-7",
       }),
     );
     // The route doesn't read what update returns.
@@ -153,14 +154,11 @@ describe("POST /api/reportComplete", () => {
       }),
     );
     expect(mockAblyKeys).toEqual(["ably-key"]);
+    // Exactly these fields: no file URL.
     expect(mockPublish).toHaveBeenCalledWith(
-      `report-status-${JOB_ID}`,
+      `report-status:user-7:${JOB_ID}`,
       "report",
-      expect.objectContaining({
-        jobId: JOB_ID,
-        status: JobStatus.COMPLETED,
-        url: "https://r2.test/read",
-      }),
+      { jobId: JOB_ID, status: JobStatus.COMPLETED },
     );
     expect(prismaMock.report.update.mock.invocationCallOrder[0]).toBeLessThan(
       mockPublish.mock.invocationCallOrder[0]!,
@@ -170,9 +168,10 @@ describe("POST /api/reportComplete", () => {
   describe("for a report that is already failed", () => {
     const found = (metadata: Report["metadata"]) =>
       prismaMock.report.findUnique.mockResolvedValue(
-        selectedRow<Pick<Report, "status" | "metadata">>({
+        selectedRow<Pick<Report, "status" | "metadata" | "generatedById">>({
           status: JobStatus.FAILED,
           metadata,
+          generatedById: "user-7",
         }),
       );
     const LOST = { failureReason: "job_lost" };
@@ -244,7 +243,7 @@ describe("POST /api/reportComplete", () => {
 
     expect(res.status).toBe(422);
     expect(JSON.stringify(await res.json())).toContain(
-      '"path":["metadata","recordsProcessed"]',
+      '"path":["recordsProcessed"]',
     );
     expect(console.error).toHaveBeenCalledWith(
       "Report callback failed validation:",
@@ -265,6 +264,18 @@ describe("POST /api/reportComplete", () => {
     expect(prismaMock.report.update).toHaveBeenCalledTimes(1);
     expect(mockAblyKeys).toEqual([]);
     expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it("publishes a failure without its error text", async () => {
+    await POST(
+      signedRequest({ success: false, jobId: JOB_ID, error: "Jane Example" }),
+    );
+
+    expect(mockPublish).toHaveBeenCalledWith(
+      `report-status:user-7:${JOB_ID}`,
+      "report",
+      { jobId: JOB_ID, status: JobStatus.FAILED },
+    );
   });
 
   it("still succeeds when the publish fails after the report is saved", async () => {

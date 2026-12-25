@@ -4,7 +4,7 @@ import { z } from 'zod';
  * A request-validation 422's per-field messages: top-level body field →
  * messages. Forms show each message beside its field.
  */
-export const fieldErrorsSchema = z.record(z.string().array());
+export const fieldErrorsSchema = z.record(z.string(), z.string().array());
 export type FieldErrors = z.infer<typeof fieldErrorsSchema>;
 
 /** The 422 body a route sends when a request fails its schema. */
@@ -22,7 +22,7 @@ export type ValidationErrorResponse = z.infer<
 export function zodFieldErrors(error: z.ZodError): FieldErrors {
   const result: FieldErrors = {};
   for (const [field, messages] of Object.entries(
-    error.flatten().fieldErrors,
+    error.flatten().fieldErrors as Record<string, string[] | undefined>,
   )) {
     if (messages && messages.length > 0) result[field] = messages;
   }

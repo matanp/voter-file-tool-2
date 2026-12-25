@@ -8,6 +8,7 @@ import {
   type SessionWithUser,
 } from "~/app/api/lib/withPrivilege";
 import { getPresignedReadUrl } from "~/lib/s3Utils";
+import { reportRefusal } from "~/lib/reportRefusal";
 import type { ReportStatusResponse } from "~/lib/reportStatus";
 import { REPORT_TITLE_MAX_LENGTH } from "~/lib/validations/reports";
 import { readJson } from "~/app/api/lib/routeErrors";
@@ -138,8 +139,8 @@ async function patchReportHandler(
 
 /**
  * GET: the status of one of the caller's own reports, with a download URL once
- * it has a file. ReportStatusTracker polls this when realtime (Ably) is off,
- * and checks it once after subscribing when realtime is on.
+ * it has a file. ReportStatusTracker polls this when realtime (Ably) is off or
+ * unusable. Otherwise it checks once after subscribing and on each message.
  */
 async function getReportStatusHandler(
   _req: NextRequest,
@@ -155,7 +156,7 @@ async function getReportStatusHandler(
 
   const report = await prisma.report.findFirst({
     where: { id: reportId, generatedById: session.user.id, deleted: false },
-    select: { status: true, fileKey: true },
+    select: { status: true, fileKey: true, metadata: true },
   });
   if (!report) {
     return NextResponse.json(
@@ -171,6 +172,7 @@ async function getReportStatusHandler(
   return NextResponse.json({
     status: report.status,
     url,
+    refusal: reportRefusal(report),
   } satisfies ReportStatusResponse);
 }
 

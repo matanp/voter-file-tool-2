@@ -76,14 +76,24 @@ function RowGlyph({
       <Loader2 className="h-4 w-4 animate-spin text-info-solid" aria-hidden />
     );
   }
-  // Not red for PDF: most rows would look failed.
-  if (report.fileType === "PDF") {
-    return <FileText className="h-4 w-4 text-blue-600" aria-hidden />;
-  }
-  if (report.fileType === "XLSX") {
-    return <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden />;
-  }
-  return <FileText className="h-4 w-4 text-muted-foreground" aria-hidden />;
+  const Icon = report.fileType === "XLSX" ? FileSpreadsheet : FileText;
+  return (
+    <>
+      <Icon
+        className={cn(
+          "h-4 w-4",
+          // Not red for PDF: most rows would look failed.
+          report.fileType === "PDF"
+            ? "text-blue-600"
+            : report.fileType === "XLSX"
+              ? "text-emerald-600"
+              : "text-muted-foreground",
+        )}
+        aria-hidden
+      />
+      {report.fileType && <span className="sr-only">{report.fileType}</span>}
+    </>
+  );
 }
 
 /** Why a lost report failed and what to do. An import may have saved some rows. */
@@ -191,7 +201,7 @@ const ROW_BUTTON = "h-7 w-7 p-0 text-xs md:w-28 md:px-3";
 export function hasOpenableFile(report: HubReport): boolean {
   return (
     report.hasFile &&
-    report.reportType !== "VoterImport" &&
+    report.reportType !== ReportType.VoterImport &&
     report.fileType !== null
   );
 }
@@ -228,10 +238,6 @@ export function ReportRow({
   const typeLabel = formatReportType(report.reportType);
   const fullTitle = reportFullTitle(report);
   const title = shortReportTitle(fullTitle);
-  // "Committee Roster - Nov 7" and "Untitled Committee Roster" already say it.
-  const showType =
-    !!report.title?.trim() && title.toLowerCase() !== typeLabel.toLowerCase();
-  const isImport = report.reportType === ReportType.VoterImport;
   // Every processed row either creates a voter or belongs to one we already had.
   const noVotersUpdated =
     report.importStats !== null &&
@@ -284,10 +290,10 @@ export function ReportRow({
   return (
     <li
       ref={row}
-      // The minimum heights are the two-line and one-line rows' own, so a row
+      // The minimum heights are the three-, two- and one-line rows' own, so a row
       // keeps its height while the rename input replaces its lines.
       className={cn(
-        "group flex min-h-[3.4375rem] items-center gap-3 border-b border-slate-100 px-4 py-1.5 last:border-b-0 hover:bg-slate-50 has-[[data-menu][data-state=open]]:bg-slate-100 md:min-h-[2.5625rem]",
+        "group flex min-h-[4.6875rem] items-center gap-3 border-b border-slate-100 px-4 py-1.5 last:border-b-0 hover:bg-slate-50 has-[[data-menu][data-state=open]]:bg-slate-100 md:min-h-[3.5625rem] lg:min-h-[2.5625rem]",
         renaming && "bg-slate-100 hover:bg-slate-100",
       )}
     >
@@ -318,126 +324,102 @@ export function ReportRow({
         <>
           <div className="min-w-0 flex-1">
             <div className="md:flex md:items-center md:gap-4">
-              <div className="flex min-w-0 items-center gap-2 md:flex-1">
-                {canOpenFile ? (
-                  <a
-                    {...fileLink}
-                    title={fullTitle}
-                    className="truncate text-sm font-medium underline-offset-2 hover:underline"
-                  >
-                    {title}
-                  </a>
-                ) : (
-                  <p className="truncate text-sm font-medium" title={fullTitle}>
-                    {title}
-                  </p>
-                )}
-                {showType && (
-                  <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">
-                    {typeLabel}
-                  </span>
-                )}
-                {report.public && (
-                  <StatusBadge tone="neutral">Public</StatusBadge>
-                )}
-                {report.author && (
-                  <span className="hidden truncate text-xs text-muted-foreground md:inline">
-                    by {report.author}
-                  </span>
-                )}
-                {canRename(report) && (
-                  // A shortcut for the mouse; keyboard and touch have the menu. Only where
-                  // there is hover, or a tablet could tap it while it's invisible.
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-hidden
-                    title="Rename"
-                    onClick={() =>
-                      handlers.onRenameStart(report, renameStartValue(report))
-                    }
-                    className="hidden shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-slate-200 hover:text-foreground group-hover:opacity-100 [@media(hover:hover)]:md:block"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                )}
+              <div className="min-w-0 md:flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  {canOpenFile ? (
+                    <a
+                      {...fileLink}
+                      title={fullTitle}
+                      className="truncate text-sm font-medium underline-offset-2 hover:underline"
+                    >
+                      {title}
+                    </a>
+                  ) : (
+                    <p
+                      className="truncate text-sm font-medium"
+                      title={fullTitle}
+                    >
+                      {title}
+                    </p>
+                  )}
+                  {report.public && (
+                    <StatusBadge tone="neutral">Public</StatusBadge>
+                  )}
+                  {report.author && (
+                    <span className="hidden truncate text-xs text-muted-foreground md:inline">
+                      by {report.author}
+                    </span>
+                  )}
+                  {canRename(report) && (
+                    // A shortcut for the mouse; keyboard and touch have the menu. Only where
+                    // there is hover, or a tablet could tap it while it's invisible.
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-hidden
+                      title="Rename"
+                      onClick={() =>
+                        handlers.onRenameStart(report, renameStartValue(report))
+                      }
+                      className="hidden shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-slate-200 hover:text-foreground group-hover:opacity-100 [@media(hover:hover)]:md:block"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                {/* Phones have room for one of type and author; who made it matters more. */}
+                <p className="mt-0.5 truncate text-xs leading-5 text-muted-foreground md:hidden">
+                  {report.author ? `by ${report.author}` : typeLabel}
+                </p>
+                <p className="mt-0.5 hidden truncate text-xs leading-5 text-muted-foreground md:block lg:hidden">
+                  {typeLabel}
+                </p>
               </div>
-              {/* Fixed height so badge rows match plain ones; on phones the type or author goes last, where it can truncate. */}
-              <div className="mt-0.5 flex h-5 min-w-0 items-center gap-x-2 text-xs text-muted-foreground md:mt-0 md:h-auto md:shrink-0">
-                {/* As wide as "Generating…", so nothing moves when the badge changes. The narrowest phones can't spare the space. */}
+              {/* On narrow phones the date wraps below a wide badge. The type column lines up because everything after it has a fixed width. */}
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs leading-5 text-muted-foreground md:shrink-0 md:flex-nowrap lg:gap-x-4">
+                {/* As wide as "Generating…", so nothing moves when the badge changes. Narrower phones can't spare the space. */}
                 {statusBadge && (
                   <span
                     className={cn(
                       "shrink-0 md:w-[5.75rem]",
                       // "Failed" leaves the space to the date on phones.
-                      report.status !== "FAILED" && "min-[360px]:w-[5.75rem]",
+                      report.status !== "FAILED" && "min-[390px]:w-[5.75rem]",
                     )}
                   >
                     {statusBadge}
                   </span>
                 )}
-                {report.status === "COMPLETED" ? (
-                  isImport ? (
-                    report.importStats && (
-                      <>
-                        <span
-                          className={cn(
-                            "shrink-0 tabular-nums",
-                            // Phones have room for one of the count and the badge.
-                            noVotersUpdated && "max-md:hidden",
-                          )}
-                          title={`${report.importStats.recordsCreated.toLocaleString()} created, ${report.importStats.recordsUpdated.toLocaleString()} updated`}
-                        >
-                          {report.importStats.recordsProcessed.toLocaleString()}{" "}
-                          records
-                        </span>
-                        {noVotersUpdated && (
-                          <StatusBadge
-                            tone="warning"
-                            title="The file has voters who were already saved, and none of them were updated. Check the import's year and entry number."
-                          >
-                            No voters updated
-                          </StatusBadge>
-                        )}
-                      </>
-                    )
-                  ) : (
-                    report.fileType && (
-                      <span
-                        className={cn(
-                          "shrink-0 md:w-9",
-                          // Phones have room for one of the type and the badge.
-                          statusBadge && "max-md:hidden",
-                        )}
-                      >
-                        {report.fileType}
-                      </span>
-                    )
-                  )
-                ) : (
-                  <span className="hidden w-9 shrink-0 md:block" aria-hidden />
-                )}
-                {/* On phones the type or author wraps out of sight when it has under 3rem left, so it can't cut the date short. */}
-                <span
-                  className={cn(
-                    "flex h-5 min-w-0 flex-1 flex-wrap gap-x-2 overflow-hidden leading-5 md:contents",
-                    // That badge fills the line, so the date runs on into the blank space before "⋯", as far as each width allows.
-                    noVotersUpdated &&
-                      "min-[360px]:min-w-[6.625rem] min-[375px]:min-w-[7.25rem]",
-                  )}
-                >
-                  {/* "Today" depends on the clock: filled in after hydration, the column keeps its width meanwhile. */}
-                  <span className="truncate tabular-nums md:w-36 md:shrink-0 md:text-right">
-                    {hasMounted
-                      ? formatRecentInstant(report.requestedAt, new Date())
-                      : null}
-                  </span>
-                  {/* Phones have room for one of type and author; who made it matters more. */}
-                  {(report.author ?? showType) && (
-                    <span className="min-w-12 flex-1 basis-0 truncate md:hidden">
-                      {report.author ? `by ${report.author}` : typeLabel}
+                {report.status === "COMPLETED" && report.importStats && (
+                  <>
+                    <span
+                      className={cn(
+                        "shrink-0 tabular-nums",
+                        // Phones have room for one of the count and the badge.
+                        noVotersUpdated && "max-md:hidden",
+                      )}
+                      title={`${report.importStats.recordsCreated.toLocaleString()} created, ${report.importStats.recordsUpdated.toLocaleString()} updated`}
+                    >
+                      {report.importStats.recordsProcessed.toLocaleString()}{" "}
+                      records
                     </span>
-                  )}
+                    {noVotersUpdated && (
+                      <StatusBadge
+                        tone="warning"
+                        title="The file has voters who were already saved, and none of them were updated. Check the import's year and entry number."
+                      >
+                        No voters updated
+                      </StatusBadge>
+                    )}
+                  </>
+                )}
+                <span className="hidden w-44 shrink-0 truncate lg:block">
+                  {typeLabel}
+                </span>
+                {/* "Today" depends on the clock: filled in after hydration, its space is kept meanwhile, so nothing moves or wraps when it appears. */}
+                <span className="min-h-5 min-w-[7.375rem] shrink-0 whitespace-nowrap tabular-nums md:w-36 md:text-right">
+                  {hasMounted
+                    ? formatRecentInstant(report.requestedAt, new Date())
+                    : null}
                 </span>
               </div>
             </div>
@@ -447,16 +429,7 @@ export function ReportRow({
               </p>
             )}
           </div>
-          <div
-            className={cn(
-              "flex shrink-0 items-center gap-1",
-              // Without buttons, "Generating…" and the date need this space.
-              !canOpenFile &&
-                !retryForm &&
-                items.length === 0 &&
-                "max-[359px]:hidden",
-            )}
-          >
+          <div className="flex shrink-0 items-center gap-1">
             {canOpenFile ? (
               <Button
                 asChild
@@ -493,7 +466,7 @@ export function ReportRow({
                 </Link>
               </Button>
             ) : (
-              <span className="w-7 md:w-28" aria-hidden />
+              <span className="hidden w-28 md:block" aria-hidden />
             )}
             {items.length > 0 ? (
               <RowActionMenu
@@ -503,7 +476,15 @@ export function ReportRow({
                 data-menu=""
               />
             ) : (
-              <span className="w-7" aria-hidden />
+              // Keeps the button in line with other rows'. Without one, phones
+              // need the space for the badge and date.
+              <span
+                className={cn(
+                  "w-7",
+                  !canOpenFile && !retryForm && "max-md:hidden",
+                )}
+                aria-hidden
+              />
             )}
           </div>
         </>

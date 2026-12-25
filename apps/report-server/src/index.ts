@@ -163,7 +163,7 @@ app.post(
         enrichedReportDataSchema.safeParse(rawRequestData);
 
       if (!validationResult.success) {
-        console.log('Validation errors:', validationResult.error.errors);
+        console.log('Validation errors:', validationResult.error.issues);
       }
 
       if (!validationResult.success) {
@@ -175,7 +175,7 @@ app.post(
         captureFailure(error, { failure: 'start_job', job });
         return res.status(400).json({
           error: 'Invalid request data',
-          details: validationResult.error.errors,
+          details: validationResult.error.issues,
         });
       }
 

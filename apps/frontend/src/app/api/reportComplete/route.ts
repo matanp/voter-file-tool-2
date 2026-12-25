@@ -11,7 +11,7 @@ import prisma from "~/lib/prisma";
 import { isLostReport } from "~/lib/lostReports";
 import { refusalMetadata } from "~/lib/reportRefusal";
 import * as Ably from "ably";
-import { getPresignedReadUrl } from "~/lib/s3Utils";
+import { reportStatusChannel } from "~/lib/reportStatusChannel";
 import { withBackendCheck } from "~/app/api/lib/withPrivilege";
 import { HttpError, routeLabel } from "~/app/api/lib/routeErrors";
 import { reportCompleteVerifier } from "./reportCompleteVerifier";
@@ -55,7 +55,7 @@ async function reportCompleteHandler(
 
   const existingReport = await prisma.report.findUnique({
     where: { id: jobId },
-    select: { status: true, metadata: true },
+    select: { status: true, metadata: true, generatedById: true },
   });
 
   if (!existingReport) {
@@ -125,13 +125,9 @@ async function reportCompleteHandler(
       const ablyMessage = {
         jobId,
         status: success ? JobStatus.COMPLETED : JobStatus.FAILED,
-        ...(success
-          ? { url: url ? await getPresignedReadUrl(url) : undefined }
-          : { error }),
-        timestamp: new Date().toISOString(),
       };
       await new Ably.Rest(ablyKey).channels
-        .get(`report-status-${jobId}`)
+        .get(reportStatusChannel(existingReport.generatedById, jobId))
         .publish("report", ablyMessage);
     } catch (publishError) {
       console.error(

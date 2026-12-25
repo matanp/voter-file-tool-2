@@ -198,6 +198,16 @@ describe("POST /api/admin/officeNames/bulk", () => {
     expect(officeNameMock().createManyAndReturn).not.toHaveBeenCalled();
   });
 
+  it("says how long a name can be when one is too long", async () => {
+    asAdmin();
+    const response = await POST(createMockRequest({ names: ["x".repeat(121)] }));
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      fieldErrors: { names: ["Office names can be at most 120 characters"] },
+    });
+  });
+
   it("reports a row that loses the insert race as skipped, not failed", async () => {
     asAdmin();
     officeNameMock().findMany.mockResolvedValue([]);

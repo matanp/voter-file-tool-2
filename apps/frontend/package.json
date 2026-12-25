@@ -60,7 +60,7 @@
     "@radix-ui/react-tabs": "^1.1.12",
     "@radix-ui/react-toast": "^1.2.1",
     "@sentry/nextjs": "^8",
-    "@t3-oss/env-nextjs": "^0.9.2",
+    "@t3-oss/env-nextjs": "^0.13.11",
     "@vercel/speed-insights": "^1.0.12",
     "@voter-file-tool/shared-prisma": "workspace:^",
     "@voter-file-tool/shared-validators": "workspace:^",
@@ -80,7 +80,7 @@
     "tailwind-merge": "^2.3.0",
     "tailwindcss-animate": "^1.0.7",
     "xlsx": "file:../../vendor/xlsx-0.20.3.tgz",
-    "zod": "^3.22.4"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.8.0",

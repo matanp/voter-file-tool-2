@@ -147,7 +147,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
 
     if (!validationResult.success) {
       const fieldErrors: Partial<Record<string, string>> = {};
-      validationResult.error.errors.forEach((err) => {
+      validationResult.error.issues.forEach((err) => {
         const path = err.path.join(".");
         fieldErrors[path] = err.message;
       });

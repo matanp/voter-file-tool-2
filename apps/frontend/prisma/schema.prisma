@@ -156,6 +156,9 @@ model Account {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([provider, providerAccountId])
+  // Auth.js links an unknown Google account to whoever is signed in. This stops a second person's
+  // account from being linked when the signIn callback in auth.ts can't read the session.
+  @@unique([userId, provider])
 }
 
 model Session {
