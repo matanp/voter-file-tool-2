@@ -86,7 +86,11 @@ export function ComboboxDropdown({
       modal={modal}
       disabled={disabled}
     >
-      {valueDisplayText}
+      {value ? (
+        <span className="truncate">{valueDisplayText}</span>
+      ) : (
+        valueDisplayText
+      )}
     </BaseCombobox>
   );
   if (!clearLabel) return combobox;

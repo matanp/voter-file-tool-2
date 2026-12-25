@@ -98,6 +98,11 @@ describe("ComboboxDropdown", () => {
     expect(clearButton()).not.toBeInTheDocument();
   });
 
+  it("cuts a long value short, so it can't run over the Clear button", () => {
+    setup({ initialValue: "EAST ROCHESTER", clearLabel: "Clear town" });
+    expect(screen.getByText("EAST ROCHESTER")).toHaveClass("truncate");
+  });
+
   it("has no Clear where the field can't be empty", () => {
     setup({ initialValue: "GREECE" });
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
