@@ -1,7 +1,7 @@
 # Whole-App Report Server Performance Review
 
 ## Basis
-- **Branch:** `feat/report-server-performance-vector` · **Commit:** `55fa8900` · **Date:** 2026-12-20 · **Model:** `claude-opus-5-5`
+- **Branch:** `feat/report-server-performance-vector` · **Commit:** `55fa8900` (`5fdbba64` after a history rewrite; same code) · **Date:** 2026-12-20 · **Model:** `claude-opus-5-5`
 - **Deliverable:** `docs/WHOLE_APP_REPORT_SERVER_PERFORMANCE_REVIEW_claude-opus-5-5_2026-12-20.md`
 - **Review run:** `.review/runs/WHOLE_APP_REPORT_SERVER_PERFORMANCE_REVIEW_claude-opus-5-5_2026-12-20-55fa8900`
 - **Product files:** 512 · **checksum:** `fe9dd04348cfd6c6976993a1b063b0a602d0c35511ea1a54878971d4e77f4ea8` · **algorithm:** sha256
@@ -333,7 +333,7 @@ The synthetic test shows why:
 
 **Why defer.** A harness problem, not a product one.
 
-**Future direction.** Use `--runs 0` or a lower `PERF_MEMORY_MB` for the full import, and check the VM's free memory first.
+**Future direction.** Run the full import once with `--runs 1 --no-warmup`, or with a lower `PERF_MEMORY_MB`, and check the VM's free memory first.
 
 ### B3. The "jobs ahead" count leaves out running jobs
 **What & where.** `/start-job` in `apps/report-server/src/index.ts` returns `q.length()`, which counts only waiting jobs. The first job to wait is therefore told 0 are ahead. No UI shows the number today.

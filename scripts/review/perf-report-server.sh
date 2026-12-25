@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Measure the compiled report server in a Linux container on a throwaway copy of the simulated-user database.
-# Usage: perf-report-server.sh build | db | list | run [--runs N] [--rows N] <group>... | queries | drop
+# Usage: perf-report-server.sh build | db | list | run [--runs N] [--rows N] [--no-warmup] <group>... | queries | drop
 #   build    build the server image from the last commit (uncommitted changes are left out)
 #   db       (re)create vft_perf_rs from vft_ust_base, apply the image's migrations and add pg_stat_statements
 #   list     the cases `run` accepts
 #   run      one case, or cases joined by + to send them together: run roster-pdf import+roster-town-pdf
 #            --runs: measured runs after one discarded warm-up (default 5). --rows: size of the absentee or import file.
+#            --no-warmup: skip the warm-up. An import over 200,000 rows needs it, with --runs 1.
 #            Prints a summary; raw numbers go to perf-report-server/ in the current review run. Exit 2 = a job failed.
 #   queries  statements from the last group's measured runs, all added up: calls, total ms, rows, SQL
 #   drop     delete vft_perf_rs
@@ -26,7 +27,7 @@ MEMORY=${PERF_MEMORY_MB:-3000}
 LABEL=vft-perf-report-server
 COMMIT=$(git rev-parse --short=12 HEAD)
 # Named after what goes into it, so a commit that only touches docs or this harness needs no rebuild.
-IMAGE=vft-perf-report-server:$({ git rev-parse HEAD:apps/report-server HEAD:packages HEAD:apps/frontend/prisma HEAD:pnpm-lock.yaml; cat "$HARNESS/Dockerfile"; } | git hash-object --stdin | cut -c1-12)
+IMAGE=vft-perf-report-server:$({ git rev-parse HEAD:apps/report-server HEAD:packages HEAD:apps/frontend/prisma HEAD:pnpm-lock.yaml HEAD:tsconfig.base.json; cat "$HARNESS/Dockerfile"; } | git hash-object --stdin | cut -c1-12)
 die() { echo "perf-report-server.sh: $*" >&2; exit 1; }
 usage() { sed -n '3,/^set /p' "$REVIEW_REPO_ROOT/scripts/review/perf-report-server.sh" | sed '$d' | sed 's/^# \{0,1\}//' >&2; exit 1; }
 DELAY=${PERF_DB_DELAY_MS:-0}

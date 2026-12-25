@@ -166,8 +166,11 @@ discarded warm-up, and 5 measured runs. Failed runs are listed apart and left ou
   CPU is idle: wait and rerun. If that keeps happening, don't compare times across runs, give ranges, and say so under
   Basis. Memory results are usable either way. Don't rely on a timing whose highest run is over 1.5× its lowest.
 - **An import changes the data.** Run `db` again after one, before measuring anything else. A real import is the whole
-  voter file, about 495,000 rows: `run --runs 1 --rows 500000 import`. A smaller one marks every member it leaves out as possibly
-  inactive, so ignore the eligibility follow-up it triggers and measure the `eligibility` case instead.
+  voter file, about 495,000 rows: `run --runs 1 --no-warmup --rows 500000 import`. It runs once, because two in a row ran
+  Docker's VM out of memory and crashed the shared Postgres; the driver refuses more over 200,000 rows. Check first that
+  the VM has about 4 GB free (`docker stats --no-stream`), or lower `PERF_MEMORY_MB`. A smaller import marks every member it
+  leaves out as possibly inactive, so ignore the eligibility follow-up it triggers and measure the `eligibility` case instead.
+  `/start-job` refuses eligibility jobs, so that case goes straight into the server's queue.
 
 How to read the output:
 

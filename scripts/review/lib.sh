@@ -116,7 +116,7 @@ scan_manifest() {
     if [[ -n "$outfile" ]]; then
       {
         echo "# pattern: $pattern"
-        [[ -n "$sub" ]] && echo "# filter: $sub"
+        [[ -n "$sub" ]] && echo "# filter: ${sub//$'\n'/ or }"
       } >"$outfile"
     fi
     return 0

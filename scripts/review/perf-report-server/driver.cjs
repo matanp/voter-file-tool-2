@@ -1,12 +1,12 @@
 // Runs inside the container. Starts the compiled report server with production's node flags, posts real jobs to
 // /start-job, and measures them. Use it through perf-report-server.sh.
 //
-//   driver.cjs [--runs 5] [--rows N] <group>...     group = one case, or cases joined by + to overlap them
+//   driver.cjs [--runs 5] [--rows N] [--no-warmup] <group>...     group = one case, or cases joined by + to overlap them
 //
-// Each group gets a freshly started server, one discarded warm-up, then --runs measured runs. The database's query
+// Each group gets a freshly started server, one discarded warm-up (unless --no-warmup), then --runs measured runs. The database's query
 // stats are cleared after the warm-up, so they cover the last group's measured runs only.
 const { fork } = require('node:child_process');
-const { randomBytes } = require('node:crypto');
+const { createHmac, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -30,7 +30,8 @@ const voterFields = () => {
   return [...STRING_FIELDS, ...DATE_FIELDS, ...NUMBER_FIELDS];
 };
 
-// name -> [default size of its input file, or null; job]. `seed` is what making the input file returned.
+// name -> [default size of its input file, or null; job; { internal: true } to skip /start-job]. `seed` is what making the
+// input file returned.
 const CASES = {
   'ld-pdf': [null, () => ({ type: 'ldCommittees', format: 'pdf' })],
   'ld-xlsx': [null, () => ({ type: 'ldCommittees', format: 'xlsx' })],
@@ -60,11 +61,15 @@ const CASES = {
   'voterlist-xlsx': [null, () => ({
     type: 'voterList', format: 'xlsx', searchQuery: [{ field: 'party', values: ['DEM'] }], includeFields: voterFields(),
   })],
-  'absentee-xlsx': [20000, () => ({ type: 'absenteeReport', format: 'xlsx', csvFileKey: 'absentee.csv' })],
+  'absentee-xlsx': [20000, () => ({ type: 'absenteeReport', format: 'xlsx', csvFileKey: 'csv-uploads/absentee.csv' })],
   // Re-imports existing voters as a newer file, so every row is an update, which is what most rows of a real import are.
-  // The server queues an eligibility job after it.
-  import: [50000, (seed) => ({ type: 'voterImport', format: 'txt', fileKey: 'voters.csv', fileName: 'voters.csv', year: seed.year, recordEntryNumber: ++seed.entry })],
-  eligibility: [null, () => ({ type: 'boeEligibilityFlagging', format: 'txt' })],
+  // The server queues an eligibility job after it. /start-job takes only last year to next year, and a later year is still newer.
+  import: [50000, (seed) => ({
+    type: 'voterImport', format: 'txt', fileKey: 'voter-file-uploads/voters.csv', fileName: 'voters.csv',
+    year: Math.max(seed.year, new Date().getFullYear() - 1), recordEntryNumber: ++seed.entry,
+  })],
+  // /start-job refuses eligibility jobs, so this one goes straight into the server's queue (preload.cjs), as the server's own are.
+  eligibility: [null, () => ({ type: 'boeEligibilityFlagging', format: 'txt' }), { internal: true }],
 };
 
 const now = () => performance.timeOrigin + performance.now();
@@ -205,7 +210,7 @@ async function startServer(log) {
     stdio: ['ignore', log, log, 'ipc'],
     env: {
       ...process.env, NODE_ENV: 'production', PORT: String(PORT), PERF_FILES_DIR: FILES,
-      CALLBACK_URL: `http://127.0.0.1:${CALLBACK_PORT}/done`, WEBHOOK_SECRET: 'local-only', BOE_FLAGGING_RESCAN_ENABLED: 'false',
+      CALLBACK_URL: `http://127.0.0.1:${CALLBACK_PORT}/done`, WEBHOOK_SECRET: 'local-only', START_JOB_SECRET, BOE_FLAGGING_RESCAN_ENABLED: 'false',
       R2_ACCOUNT_ID: 'x', R2_ACCESS_KEY_ID: 'x', R2_SECRET_ACCESS_KEY: 'x', R2_BUCKET_NAME: 'x',
     },
   });
@@ -230,8 +235,17 @@ async function startServer(log) {
   return server;
 }
 
+const START_JOB_SECRET = randomBytes(16).toString('hex');
+
+/** Signed the way the frontend signs it: HMAC-SHA256 of `<unix seconds>.<gzipped body>`. */
 async function post(body) {
-  const res = await fetch(`http://127.0.0.1:${PORT}/start-job`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: gzipSync(JSON.stringify(body)) });
+  const gzipped = gzipSync(JSON.stringify(body));
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = `sha256=${createHmac('sha256', START_JOB_SECRET).update(`${timestamp}.`).update(gzipped).digest('hex')}`;
+  const res = await fetch(`http://127.0.0.1:${PORT}/start-job`, {
+    method: 'POST', body: gzipped,
+    headers: { 'Content-Type': 'application/json', 'x-webhook-timestamp': timestamp, 'x-webhook-signature': signature },
+  });
   if (!res.ok) throw new Error(`/start-job ${res.status}: ${(await res.text()).slice(0, 400)}`);
 }
 
@@ -248,7 +262,9 @@ async function runOnce(server, names, seed) {
       const jobId = `c${randomBytes(12).toString('hex')}`;
       labels.set(jobId, name);
       sentAt.set(jobId, now());
-      await post({ name, description: 'perf', reportAuthor: 'perf', jobId, ...CASES[name][1](seed) });
+      const job = { name, description: 'perf', reportAuthor: 'perf', jobId, ...CASES[name][1](seed) };
+      if (CASES[name][2]?.internal) server.child.send({ type: 'push-job', job });
+      else await post(job);
     }
     const deadline = now() + 30 * 60_000;
     while ([...labels.keys()].some((id) => !server.jobs.get(id)?.end) || [...server.jobs.values()].some((j) => j.queued && !j.end)) {
@@ -348,10 +364,12 @@ async function main() {
   if (args[0] === '--list') return console.log(Object.keys(CASES).join('\n'));
   let runs = 5;
   let rows = null;
+  let warmUp = true;
   const groups = [];
   while (args.length) {
     const arg = args.shift();
-    if (arg === '--runs' || arg === '--rows') {
+    if (arg === '--no-warmup') warmUp = false;
+    else if (arg === '--runs' || arg === '--rows') {
       const n = Number(args.shift());
       if (!Number.isInteger(n) || n < 1) die(`${arg} needs a positive number`);
       if (arg === '--runs') runs = n;
@@ -360,6 +378,10 @@ async function main() {
   }
   if (!groups.length) die(`name at least one case: ${Object.keys(CASES).join(' ')}`);
   for (const name of groups.flat()) if (!CASES[name]) die(`unknown case '${name}'; run the list command`);
+  // Two full-size imports back to back ran Docker's VM out of memory and crashed the shared Postgres.
+  if (groups.flat().includes('import') && (rows ?? CASES.import[0]) > 200_000 && (warmUp || runs > 1)) {
+    die('an import over 200,000 rows runs once: use --runs 1 --no-warmup');
+  }
 
   const { roundTripMs, ...data } = await inputInChild('round-trip', 0);
   console.log(`database round trip, measured: ${roundTripMs.toFixed(1)} ms · data: ${data.voters} voters, ${data.committees} committees, ${data.members} active members`);
@@ -379,7 +401,8 @@ async function main() {
     if (names.includes('import')) seed = await inputInChild('voters', size('import'));
     const server = await startServer(log);
     const results = [];
-    for (let i = 0; i <= runs; i++) {
+    if (!warmUp) await inputInChild('clear-query-stats', 0);
+    for (let i = warmUp ? 0 : 1; i <= runs; i++) {
       const run = await runOnce(server, names, seed);
       if (i > 0 || isBad(run)) results.push({ ...run, warmUp: i === 0 });
       if (run.failure) break;
