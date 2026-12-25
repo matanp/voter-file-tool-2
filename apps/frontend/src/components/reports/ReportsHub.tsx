@@ -337,12 +337,16 @@ export function ReportsHub({
     data.page === 1 && (data.filter === "all" || data.filter === "mine");
   const keepsPlace = (report: HubReport) =>
     viewPinsJobs && isJustFinished(report) && hasOpenableFile(report);
-  const failedPins = data.pinned.filter((r) => r.status === "FAILED");
-  // The server reads running, failed and finished reports at once, so a job
-  // that ends in between can also be listed as still running.
-  const endedIds = new Set([...failedPins, ...data.reports].map((r) => r.id));
+  // The server reads running, failed and finished reports at once, so one that
+  // changes in between can be listed twice. They come in that order, and the
+  // last copy wins: a report marked lost can still finish.
+  const lastCopy = new Map(
+    [...data.pinned, ...data.reports].map((r) => [r.id, r]),
+  );
+  const pinned = data.pinned.filter((r) => lastCopy.get(r.id) === r);
+  const failedPins = pinned.filter((r) => r.status === "FAILED");
   const topRows = [
-    ...data.pinned.filter((r) => r.status !== "FAILED" && !endedIds.has(r.id)),
+    ...pinned.filter((r) => r.status !== "FAILED"),
     ...data.reports.filter(keepsPlace),
   ].sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt));
   const otherRows = data.reports.filter((r) => !keepsPlace(r));

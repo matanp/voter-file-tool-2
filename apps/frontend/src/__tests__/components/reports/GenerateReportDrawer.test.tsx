@@ -826,6 +826,26 @@ describe("on /reports", () => {
         ]);
       });
 
+      it("lists a report once when it was marked lost but finished while the server read the list", () => {
+        const lost: HubReport = { ...NEW_JOB, status: "FAILED", lost: true };
+        serveLists(finished);
+        renderAs(
+          PrivilegeLevel.Admin,
+          <Hub
+            initial={{
+              ...finished,
+              pinned: [lost, FAILED],
+              counts: { total: 2, running: 0, failed: 1 },
+            }}
+          />,
+        );
+        expect(order()).toEqual([
+          "Failed roster",
+          NEW_JOB.title,
+          "Older roster",
+        ]);
+      });
+
       it.each([
         ["under Public", { filter: "public" }, "?filter=public"],
         ["on page 2", { page: 2, totalPages: 2 }, "?page=2"],
