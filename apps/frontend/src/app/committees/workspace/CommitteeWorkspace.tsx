@@ -92,6 +92,10 @@ import { useTownTableView } from "./map/useTownTableView";
 import { VIEW_SWITCH_ID, ViewSwitch } from "./map/ViewSwitch";
 import { useCommitteeDetail } from "./useCommitteeDetail";
 import { useCommitteeGridData } from "./useCommitteeGridData";
+import {
+  LinkedCommitteeAnnouncer,
+  LinkedCommitteeNotFound,
+} from "./LinkedCommitteeNotFound";
 import { useGridRefresh } from "./useGridRefresh";
 import { rosterRowKey } from "./tabs/roster/rowActions";
 import { useMemberSearch } from "./useMemberSearch";
@@ -276,7 +280,11 @@ export function CommitteeWorkspace({
   // --- Selection -----------------------------------------------------------
   const gridComplete = grid.status === "ready";
   const selectable = onMap ? grid.rollups : visible;
-  const { chosen: urlCommittee, byDefault } = committeeToOpen({
+  const {
+    chosen: urlCommittee,
+    byDefault,
+    notFound,
+  } = committeeToOpen({
     committeeId: url.committeeId,
     onMap,
     rollups: grid.rollups,
@@ -293,7 +301,8 @@ export function CommitteeWorkspace({
       : null;
   const selectedCommittee =
     selectable.find((r) => r.committeeListId === selectedCommitteeId) ?? null;
-  const showingDetailOnMobile = url.committeeId !== null;
+  const linkNotFound = gridComplete && notFound;
+  const showingDetailOnMobile = url.committeeId !== null && !linkNotFound;
 
   /** Loosens the local filters if they hide `row`; returns the town and LD to drop. */
   const revealInList = useCallback(
@@ -339,7 +348,12 @@ export function CommitteeWorkspace({
   useEffect(() => {
     if (!gridComplete || !scope || showInList.current !== null) return;
     const patch = reconcileUrlState(
-      { committeeId: url.committeeId, town: url.town, ld: url.ld },
+      {
+        // Left in the URL, so the message stays until a committee is chosen.
+        committeeId: linkNotFound ? null : url.committeeId,
+        town: url.town,
+        ld: url.ld,
+      },
       scope,
       selectable,
     );
@@ -347,6 +361,7 @@ export function CommitteeWorkspace({
   }, [
     gridComplete,
     scope,
+    linkNotFound,
     url.committeeId,
     url.town,
     url.ld,
@@ -794,6 +809,7 @@ export function CommitteeWorkspace({
 
   return (
     <div className="flex h-[calc(100dvh-var(--app-bar-height))] max-sm:h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] w-full flex-col overflow-hidden">
+      <LinkedCommitteeAnnouncer notFound={linkNotFound} />
       <CommitteeWorkspaceHeader
         termLabel={termLabel}
         summary={grid.summary}
@@ -822,6 +838,10 @@ export function CommitteeWorkspace({
         showDetail={showingDetailOnMobile}
         list={({ collapseButtonProps }) => (
           <CommitteeGridPane
+            notice={
+              linkNotFound &&
+              !isDesktop && <LinkedCommitteeNotFound placement="above" />
+            }
             filters={{
               collapseButton: collapseButtonProps,
               layout: !onMap ? "stacked" : isDesktop ? "row" : "memberSearchOnly",
@@ -883,6 +903,9 @@ export function CommitteeWorkspace({
         )}
         detail={
           <>
+            {linkNotFound && isDesktop && (
+              <LinkedCommitteeNotFound placement={onMap ? "above" : "alone"} />
+            )}
             {onMap && isDesktop && (
               // Hidden rather than removed, to keep its scroll position.
               <div
@@ -900,7 +923,7 @@ export function CommitteeWorkspace({
                 onClose={closeOnMap}
               />
             )}
-            {(!onMap || selectedCommitteeId !== null) && (
+            {(onMap ? selectedCommitteeId !== null : !linkNotFound) && (
               <CommitteeDetailPane
                 key={selectedCommitteeId ?? "none"}
                 committeeId={selectedCommitteeId}

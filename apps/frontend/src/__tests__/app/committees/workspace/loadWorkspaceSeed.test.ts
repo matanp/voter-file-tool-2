@@ -95,13 +95,22 @@ describe("loadWorkspaceSeed", () => {
     ["town=ROCHESTER", 2, "the first committee in the URL's town"],
     ["town=ROCHESTER&ld=29", 3, "the first committee in the URL's LD"],
     ["town=NOWHERE", 1, "the first committee when the town is out of scope"],
-    ["committee=999", 1, "the first committee when the URL's is out of scope"],
     ["town=GREECE&committee=3", 1, "a visible committee when the filters hide the URL's"],
   ])("for ?%s loads the detail of %i, %s", async (query, expected) => {
     const seed = await seedFor(query);
 
     expect(seed?.detail?.committeeListId).toBe(expected);
     await expect(seed?.detail?.response).resolves.toEqual(detailOf(expected));
+  });
+
+  it("loads no other committee's detail when the URL's isn't in the grid", async () => {
+    const seed = await seedFor("committee=999");
+    expect(seed?.grid.rollups).toEqual(ROLLUPS);
+    expect(seed?.detail).toBeNull();
+    expect(mockDetail).toHaveBeenCalledTimes(1);
+    expect(mockDetail).toHaveBeenCalledWith(
+      expect.objectContaining({ committeeListId: 999 }),
+    );
   });
 
   describe("on the map", () => {
