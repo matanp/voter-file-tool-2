@@ -7,7 +7,7 @@ Replace the in-memory report queue in `apps/report-server/src/index.ts` with a d
 1. `apps/frontend/src/app/api/generateReport/route.ts` creates a `Report` row and calls `POST ${PDF_SERVER_URL}/start-job`.
 2. `apps/report-server/src/index.ts` pushes jobs into `async.queue` (`QUEUE_CONCURRENCY = 2`), stored only in process memory.
 3. When work finishes, report-server calls `POST /api/reportComplete` on frontend.
-4. `apps/frontend/src/app/api/reportComplete/route.ts` updates `Report.status` and publishes Ably (`report-status-{jobId}`).
+4. `apps/frontend/src/app/api/reportComplete/route.ts` updates `Report.status` and publishes Ably (`report-status:{userId}:{jobId}`).
 
 ### Current Risk
 - Queue state is lost on report-server restart/deploy because it is in-memory.

@@ -1,6 +1,7 @@
 /**
  * Tests for POST /api/generateRealtimeToken: realtime on (Ably key set) and off.
  */
+import { PrivilegeLevel } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { POST } from "~/app/api/generateRealtimeToken/route";
 import { createMockSession, parseJsonResponse } from "../utils/testUtils";
@@ -42,6 +43,19 @@ describe("/api/generateRealtimeToken", () => {
       const res = await POST(request());
       expect(res.status).toBe(200);
       expect(await parseJsonResponse(res)).toEqual({ keyName: "k" });
+    });
+
+    it("limits the token to listening on the user's own report channels", async () => {
+      mockAuthSession(
+        createMockSession({
+          user: { id: "user-7", privilegeLevel: PrivilegeLevel.ReadAccess },
+        }),
+      );
+      await POST(request());
+      expect(mockCreateTokenRequest).toHaveBeenCalledWith({
+        clientId: "user-7",
+        capability: { "report-status:user-7:*": ["subscribe"] },
+      });
     });
   });
 
