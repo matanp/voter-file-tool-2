@@ -890,6 +890,29 @@
       "fixtureId": "changes-200",
       "fixtureHash": "d68af90938aa714c073e68e33ad5c5cc526709841a2c72e1e2959b147bf3e1cc",
       "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "chromePeakKb",
+      "maxKb": 489289,
+      "measured": {
+        "medianKb": 440800,
+        "maxKb": 444808,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "changes-200",
+      "fixtureHash": "d68af90938aa714c073e68e33ad5c5cc526709841a2c72e1e2959b147bf3e1cc",
+      "browser": "chrome",
       "browserBuildId": "131.0.6778.204",
       "metric": "harnessPeakKb",
       "maxKb": 601102,
@@ -906,6 +929,29 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1d53745ffc72f035532f8a1f8fe1b49aab72582e",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "changes-200",
+      "fixtureHash": "d68af90938aa714c073e68e33ad5c5cc526709841a2c72e1e2959b147bf3e1cc",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "harnessPeakKb",
+      "maxKb": 635607,
+      "measured": {
+        "medianKb": 571736,
+        "maxKb": 577824,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
         "instance": "linux x64, 2 CPU, 945 MB"
       }
     },
@@ -934,6 +980,29 @@
     },
     {
       "fixtureId": "legacy-large-800x4",
+      "fixtureHash": "27724a92f5c4534e5d9ed92d1932982b822791e20d81c380f64269137b533803",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "chromePeakKb",
+      "maxKb": 514994,
+      "measured": {
+        "medianKb": 467324,
+        "maxKb": 468176,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "legacy-large-800x4",
       "fixtureHash": "c39b62da306c266f5f039d69d17a8e93308d7fcc37d0ef6b63591d7015cc1453",
       "browser": "chrome",
       "browserBuildId": "131.0.6778.204",
@@ -952,6 +1021,29 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1d53745ffc72f035532f8a1f8fe1b49aab72582e",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "legacy-large-800x4",
+      "fixtureHash": "27724a92f5c4534e5d9ed92d1932982b822791e20d81c380f64269137b533803",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "harnessPeakKb",
+      "maxKb": 681525,
+      "measured": {
+        "medianKb": 615564,
+        "maxKb": 619568,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
         "instance": "linux x64, 2 CPU, 945 MB"
       }
     },
@@ -982,6 +1074,29 @@
       "fixtureId": "outcomes-200",
       "fixtureHash": "717d62a4e037076eee043db7a3e31ee436e1df7b5490090b1554e5526bb0cb59",
       "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "chromePeakKb",
+      "maxKb": 475720,
+      "measured": {
+        "medianKb": 429880,
+        "maxKb": 432472,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "outcomes-200",
+      "fixtureHash": "717d62a4e037076eee043db7a3e31ee436e1df7b5490090b1554e5526bb0cb59",
+      "browser": "chrome",
       "browserBuildId": "131.0.6778.204",
       "metric": "harnessPeakKb",
       "maxKb": 593006,
@@ -998,6 +1113,29 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1d53745ffc72f035532f8a1f8fe1b49aab72582e",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "outcomes-200",
+      "fixtureHash": "717d62a4e037076eee043db7a3e31ee436e1df7b5490090b1554e5526bb0cb59",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "harnessPeakKb",
+      "maxKb": 620427,
+      "measured": {
+        "medianKb": 562620,
+        "maxKb": 564024,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
         "instance": "linux x64, 2 CPU, 945 MB"
       }
     },
@@ -1028,6 +1166,29 @@
       "fixtureId": "petition-10-long",
       "fixtureHash": "18fc4d6e801fb991eb1ba84eabb6d454a479f77af6336e2531bce332f03bf310",
       "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "chromePeakKb",
+      "maxKb": 473295,
+      "measured": {
+        "medianKb": 430140,
+        "maxKb": 430268,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "petition-10-long",
+      "fixtureHash": "18fc4d6e801fb991eb1ba84eabb6d454a479f77af6336e2531bce332f03bf310",
+      "browser": "chrome",
       "browserBuildId": "131.0.6778.204",
       "metric": "harnessPeakKb",
       "maxKb": 557005,
@@ -1044,6 +1205,29 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1d53745ffc72f035532f8a1f8fe1b49aab72582e",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "petition-10-long",
+      "fixtureHash": "18fc4d6e801fb991eb1ba84eabb6d454a479f77af6336e2531bce332f03bf310",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "harnessPeakKb",
+      "maxKb": 615340,
+      "measured": {
+        "medianKb": 556856,
+        "maxKb": 559400,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
         "instance": "linux x64, 2 CPU, 945 MB"
       }
     },
@@ -1072,6 +1256,29 @@
     },
     {
       "fixtureId": "roster-ed45-split",
+      "fixtureHash": "c119fbe8d23ba9f12c74b2d97f694599a2f61dd2c48b490d480557dedcb121fa",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "chromePeakKb",
+      "maxKb": 457622,
+      "measured": {
+        "medianKb": 415676,
+        "maxKb": 416020,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "roster-ed45-split",
       "fixtureHash": "b67083ef6aa04a66c1d21df3d9117a2430cb968b365bd13af53f6cfff6d2e426",
       "browser": "chrome",
       "browserBuildId": "131.0.6778.204",
@@ -1090,6 +1297,29 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1d53745ffc72f035532f8a1f8fe1b49aab72582e",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "roster-ed45-split",
+      "fixtureHash": "c119fbe8d23ba9f12c74b2d97f694599a2f61dd2c48b490d480557dedcb121fa",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "harnessPeakKb",
+      "maxKb": 598035,
+      "measured": {
+        "medianKb": 538916,
+        "maxKb": 543668,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
         "instance": "linux x64, 2 CPU, 945 MB"
       }
     },
@@ -1118,6 +1348,29 @@
     },
     {
       "fixtureId": "roster-large-800x4",
+      "fixtureHash": "5d10aad67289ea493b623e75b5e8563973d94beb533479f18fb6b0e2e9e42034",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "chromePeakKb",
+      "maxKb": 504795,
+      "measured": {
+        "medianKb": 455776,
+        "maxKb": 458904,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "roster-large-800x4",
       "fixtureHash": "c586ccb50701a0768a3746980b5f7db68eb4dbba401b8d27374d200025bd5d6b",
       "browser": "chrome",
       "browserBuildId": "131.0.6778.204",
@@ -1136,6 +1389,29 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1d53745ffc72f035532f8a1f8fe1b49aab72582e",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "roster-large-800x4",
+      "fixtureHash": "5d10aad67289ea493b623e75b5e8563973d94beb533479f18fb6b0e2e9e42034",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "harnessPeakKb",
+      "maxKb": 657805,
+      "measured": {
+        "medianKb": 596704,
+        "maxKb": 598004,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
         "instance": "linux x64, 2 CPU, 945 MB"
       }
     },
@@ -1166,6 +1442,29 @@
       "fixtureId": "signin-151",
       "fixtureHash": "3736e80905c4b663f4967ca22093018f722cd4e9dc731b56277a8ead25be9a0c",
       "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "chromePeakKb",
+      "maxKb": 482729,
+      "measured": {
+        "medianKb": 437160,
+        "maxKb": 438844,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "signin-151",
+      "fixtureHash": "3736e80905c4b663f4967ca22093018f722cd4e9dc731b56277a8ead25be9a0c",
+      "browser": "chrome",
       "browserBuildId": "131.0.6778.204",
       "metric": "harnessPeakKb",
       "maxKb": 578244,
@@ -1182,6 +1481,29 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1d53745ffc72f035532f8a1f8fe1b49aab72582e",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "signin-151",
+      "fixtureHash": "3736e80905c4b663f4967ca22093018f722cd4e9dc731b56277a8ead25be9a0c",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "harnessPeakKb",
+      "maxKb": 625042,
+      "measured": {
+        "medianKb": 566836,
+        "maxKb": 568220,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
         "instance": "linux x64, 2 CPU, 945 MB"
       }
     },
@@ -1212,6 +1534,29 @@
       "fixtureId": "vacancy-200",
       "fixtureHash": "6dccb49aa7ef88613f1583c7eb7c1b5c2578b8c21c4b065e2ff40c87afcf55a3",
       "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "chromePeakKb",
+      "maxKb": 473317,
+      "measured": {
+        "medianKb": 429900,
+        "maxKb": 430288,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "vacancy-200",
+      "fixtureHash": "6dccb49aa7ef88613f1583c7eb7c1b5c2578b8c21c4b065e2ff40c87afcf55a3",
+      "browser": "chrome",
       "browserBuildId": "131.0.6778.204",
       "metric": "harnessPeakKb",
       "maxKb": 582490,
@@ -1228,6 +1573,29 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1d53745ffc72f035532f8a1f8fe1b49aab72582e",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "vacancy-200",
+      "fixtureHash": "6dccb49aa7ef88613f1583c7eb7c1b5c2578b8c21c4b065e2ff40c87afcf55a3",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "harnessPeakKb",
+      "maxKb": 619446,
+      "measured": {
+        "medianKb": 559708,
+        "maxKb": 563132,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
         "instance": "linux x64, 2 CPU, 945 MB"
       }
     },
@@ -1258,6 +1626,29 @@
       "fixtureId": "weights-200",
       "fixtureHash": "84fc059084e78c66d1f87c526b8fa47a423a99713b90eb1981ef6de07768f28c",
       "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "chromePeakKb",
+      "maxKb": 486715,
+      "measured": {
+        "medianKb": 441428,
+        "maxKb": 442468,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "weights-200",
+      "fixtureHash": "84fc059084e78c66d1f87c526b8fa47a423a99713b90eb1981ef6de07768f28c",
+      "browser": "chrome",
       "browserBuildId": "131.0.6778.204",
       "metric": "harnessPeakKb",
       "maxKb": 617972,
@@ -1274,6 +1665,29 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1d53745ffc72f035532f8a1f8fe1b49aab72582e",
+        "instance": "linux x64, 2 CPU, 945 MB"
+      }
+    },
+    {
+      "fixtureId": "weights-200",
+      "fixtureHash": "84fc059084e78c66d1f87c526b8fa47a423a99713b90eb1981ef6de07768f28c",
+      "browser": "chrome",
+      "browserBuildId": "160.0.8195.19",
+      "metric": "harnessPeakKb",
+      "maxKb": 633957,
+      "measured": {
+        "medianKb": 575500,
+        "maxKb": 576324,
+        "repetitions": 3
+      },
+      "headroomPct": 10,
+      "sourceRunId": "20261225T060113Z-023low",
+      "reviewer": "Matan",
+      "approvedAt": "2026-12-25T06:33:14.419Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "ac25abc0e6c5ffcc6a8eab0a2fdf99c314b0beed",
         "instance": "linux x64, 2 CPU, 945 MB"
       }
     }
