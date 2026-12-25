@@ -3,7 +3,6 @@ import {
   formatCalendarDate,
   formatContactInfoDate,
   formatMeetingLine,
-  formatMemberName,
   formatPhone,
   paginateSignInSheetRows,
   resolveSignInSheetTitleScope,
@@ -205,44 +204,6 @@ describe('buildSignInSheets member contact', () => {
     ]);
 
     expect(sheets[0]?.rows[0]).toMatchObject({ email: null, phone: null });
-  });
-});
-
-describe('formatMemberName', () => {
-  const name = (parts: Partial<Voter>) =>
-    formatMemberName({
-      lastName: null,
-      firstName: null,
-      middleInitial: null,
-      suffixName: null,
-      ...parts,
-    });
-
-  it('should format every part', () => {
-    expect(
-      name({
-        lastName: 'DOE',
-        firstName: 'JOHN',
-        middleInitial: 'Q',
-        suffixName: 'JR',
-      }),
-    ).toBe('DOE, JOHN Q JR');
-  });
-
-  it('should drop a missing middle initial', () => {
-    expect(name({ lastName: 'DOE', firstName: 'JOHN' })).toBe('DOE, JOHN');
-  });
-
-  it('should drop the period after an initial', () => {
-    expect(
-      name({ lastName: 'DOE', firstName: 'JOHN', middleInitial: 'Q.' }),
-    ).toBe('DOE, JOHN Q');
-  });
-
-  it('should drop the comma when either side is empty', () => {
-    expect(name({ lastName: 'DOE' })).toBe('DOE');
-    expect(name({ firstName: 'JOHN' })).toBe('JOHN');
-    expect(name({ lastName: '  ', firstName: 'JOHN' })).toBe('JOHN');
   });
 });
 

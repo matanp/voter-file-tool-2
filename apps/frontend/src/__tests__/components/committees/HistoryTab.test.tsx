@@ -120,7 +120,7 @@ const PETITION_CONTEXT: PetitionOutcomeContext[] = [
   {
     id: "pc-lost",
     voterRecordId: "V-LOU",
-    voter: { VRCNUM: "V-LOU", firstName: "Lou", lastName: "Loser" },
+    voter: { VRCNUM: "V-LOU", firstName: "Lou", middleInitial: null, lastName: "Loser", suffixName: null },
     seatNumber: null,
     petitionSeatNumber: 2,
     status: "PETITIONED_LOST",
@@ -130,7 +130,7 @@ const PETITION_CONTEXT: PetitionOutcomeContext[] = [
   {
     id: "pc-won",
     voterRecordId: "V-PAT",
-    voter: { VRCNUM: "V-PAT", firstName: "Pat", lastName: "Pender" },
+    voter: { VRCNUM: "V-PAT", firstName: "Pat", middleInitial: null, lastName: "Pender", suffixName: null },
     seatNumber: 2,
     petitionSeatNumber: 2,
     status: "ACTIVE",
@@ -140,7 +140,7 @@ const PETITION_CONTEXT: PetitionOutcomeContext[] = [
   {
     id: "pc-left",
     voterRecordId: "V-RON",
-    voter: { VRCNUM: "V-RON", firstName: "Ron", lastName: "Resigned" },
+    voter: { VRCNUM: "V-RON", firstName: "Ron", middleInitial: null, lastName: "Resigned", suffixName: null },
     seatNumber: null,
     petitionSeatNumber: 1,
     status: "RESIGNED",

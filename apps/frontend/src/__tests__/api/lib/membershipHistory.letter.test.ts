@@ -6,7 +6,7 @@ const membership: HistoryMembershipRow = {
   voterRecordId: "V1",
   seatNumber: null,
   submissionMetadata: null,
-  voterRecord: { firstName: "Rita", middleInitial: null, lastName: "Resigned" },
+  voterRecord: { firstName: "Rita", middleInitial: null, lastName: "Resigned", suffixName: null },
   status: "RESIGNED",
   resignationLetterKey: "resignation-letters/m-1/a.pdf",
   resignationLetterContentType: "application/pdf",

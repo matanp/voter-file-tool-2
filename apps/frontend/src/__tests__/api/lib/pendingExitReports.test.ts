@@ -19,7 +19,7 @@ const row = (
     removalReason: "OTHER",
     removalNotes: "Moved away",
   }),
-  voterRecord: { VRCNUM: "V123", firstName: "Ada", lastName: null },
+  voterRecord: { VRCNUM: "V123", firstName: "Ada", middleInitial: null, lastName: null, suffixName: null },
   exitReportedBy: { id: "leader-1", name: "Leader One" },
   replacementMembership: null,
   ...overrides,
@@ -33,7 +33,9 @@ describe("toPendingExitReport", () => {
       membershipId: "m-1",
       voterRecordId: "V123",
       firstName: "Ada",
+      middleInitial: null,
       lastName: "",
+      suffixName: null,
       seatNumber: 2,
       kind: "REMOVAL",
       reportedAt: reportedAt.toISOString(),
@@ -84,7 +86,7 @@ describe("toPendingExitReport", () => {
         replacementMembership: {
           id: "cand-1",
           status: "SUBMITTED",
-          voterRecord: { VRCNUM: "V999", firstName: "Bea", lastName: "Cole" },
+          voterRecord: { VRCNUM: "V999", firstName: "Bea", middleInitial: null, lastName: "Cole", suffixName: null },
         },
       }),
       { userId: "leader-2", isAdmin: false },
@@ -93,7 +95,9 @@ describe("toPendingExitReport", () => {
       membershipId: "cand-1",
       voterRecordId: "V999",
       firstName: "Bea",
+      middleInitial: null,
       lastName: "Cole",
+      suffixName: null,
     });
   });
 
@@ -104,7 +108,7 @@ describe("toPendingExitReport", () => {
         replacementMembership: {
           id: "cand-1",
           status: "ACTIVE",
-          voterRecord: { VRCNUM: "V999", firstName: "Bea", lastName: "Cole" },
+          voterRecord: { VRCNUM: "V999", firstName: "Bea", middleInitial: null, lastName: "Cole", suffixName: null },
         },
       }),
       { userId: "admin-1", isAdmin: true },

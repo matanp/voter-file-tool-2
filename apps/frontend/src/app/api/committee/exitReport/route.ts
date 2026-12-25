@@ -47,6 +47,7 @@ import {
   mergeAuditMetadata,
 } from "~/lib/auditMembershipSubject";
 import { reportExitDataSchema } from "~/lib/validations/committee";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
   const {
@@ -108,12 +109,7 @@ async function reportExitHandler(req: NextRequest, session: PrivilegedSession) {
       },
       include: {
         voterRecord: {
-          select: {
-            VRCNUM: true,
-            firstName: true,
-            middleInitial: true,
-            lastName: true,
-          },
+          select: VOTER_NAME_SELECT,
         },
       },
     });

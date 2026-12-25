@@ -11,7 +11,6 @@ import {
   type Discrepancy,
   type DiscrepanciesAndCommittee,
   findDiscrepancies,
-  getName,
 } from "../../lib/utils";
 import type {
   RejectedRosterRow,
@@ -45,6 +44,7 @@ import {
   mergeAuditMetadata,
   type AuditMembershipSubject,
 } from "~/lib/auditMembershipSubject";
+import { personName, VOTER_NAME_SELECT } from "~/lib/personName";
 
 export type CommitteeAccumulationEntry = {
   data: Prisma.CommitteeListCreateManyInput;
@@ -706,15 +706,10 @@ async function attachRemovalNames(
     where: {
       VRCNUM: { in: Array.from(new Set(removals.map((r) => r.voterRecordId))) },
     },
-    select: {
-      VRCNUM: true,
-      firstName: true,
-      middleInitial: true,
-      lastName: true,
-    },
+    select: VOTER_NAME_SELECT,
   });
   const nameById = new Map(
-    voters.map((voter) => [voter.VRCNUM, getName(voter)]),
+    voters.map((voter) => [voter.VRCNUM, personName(voter)]),
   );
 
   return removals.map((removal) => ({
@@ -864,7 +859,7 @@ type CommitteeRow = Pick<
 >;
 type VoterNameRow = Pick<
   VoterRecord,
-  "VRCNUM" | "firstName" | "middleInitial" | "lastName"
+  keyof typeof VOTER_NAME_SELECT
 >;
 
 type ActivationContext = {
@@ -1033,12 +1028,7 @@ async function removeStaleMembers(
     where: {
       VRCNUM: { in: stale.map((membership) => membership.voterRecordId) },
     },
-    select: {
-      VRCNUM: true,
-      firstName: true,
-      middleInitial: true,
-      lastName: true,
-    },
+    select: VOTER_NAME_SELECT,
   });
   const voterById = new Map(voters.map((voter) => [voter.VRCNUM, voter]));
   const committeeIdentity: CommitteeIdentity = {
@@ -1273,12 +1263,7 @@ export async function applyRosterImport(
           const voters = voterIdsForCommittee.length
             ? await tx.voterRecord.findMany({
                 where: { VRCNUM: { in: voterIdsForCommittee } },
-                select: {
-                  VRCNUM: true,
-                  firstName: true,
-                  middleInitial: true,
-                  lastName: true,
-                },
+                select: VOTER_NAME_SELECT,
               })
             : [];
           const voterById = new Map(

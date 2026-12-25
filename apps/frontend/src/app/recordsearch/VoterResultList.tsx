@@ -6,7 +6,8 @@ import { ListRow } from "~/components/ui/grouped-list";
 import { StatusBadge } from "~/components/ui/status-badge";
 import { currentPage, track } from "~/lib/analytics";
 import type { RecordSearchResult } from "~/lib/recordSearch";
-import { ageOn, fullName, presentText, voterRowLine } from "~/lib/voterSummary";
+import { personName } from "~/lib/personName";
+import { ageOn, presentText, voterRowLine } from "~/lib/voterSummary";
 import type { FieldName } from "./fieldsConfig";
 
 /** How many more voters a page of results brings. */
@@ -91,7 +92,7 @@ export function VoterResultList({
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-x-2">
                     <span className="min-w-0 break-words font-medium">
-                      {fullName(record)}
+                      {personName(record)}
                     </span>
                     {age !== null && (
                       <span className="text-xs tabular-nums text-slate-600">

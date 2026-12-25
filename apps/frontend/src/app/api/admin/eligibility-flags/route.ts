@@ -143,7 +143,9 @@ async function getEligibilityFlagsHandler(
                 select: {
                   VRCNUM: true,
                   firstName: true,
+                  middleInitial: true,
                   lastName: true,
+                  suffixName: true,
                   party: true,
                   stateAssmblyDistrict: true,
                 },

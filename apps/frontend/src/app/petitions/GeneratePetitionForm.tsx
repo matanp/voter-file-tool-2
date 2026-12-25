@@ -13,6 +13,8 @@ import React from "react";
 import type { ElectionDate, OfficeName } from "prisma/prisma-client";
 import {
   defaultCustomPartyName,
+  formatVoterAddress,
+  formatVoterName,
   type GenerateReportData,
   generateReportSchema,
 } from "@voter-file-tool/shared-validators";
@@ -29,15 +31,6 @@ type GeneratePetitionFormProps = {
   electionDates: ElectionDate[];
   officeNames: OfficeName[];
 };
-
-function formatAddress(record: VoterRecord): string {
-  const line1 = [record.houseNum, record.street, record.apartment]
-    .filter(Boolean)
-    .join(" ");
-  const cityState = [record.city, record.state].filter(Boolean).join(", ");
-  const line2 = [cityState, record.zipCode].filter(Boolean).join(" ");
-  return [line1, line2].filter(Boolean).join(", ");
-}
 
 export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
   electionDates,
@@ -109,15 +102,15 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
     }
 
     const candidatesData = candidates.map((c) => {
-      const candidateName = `${c.firstName} ${c.lastName}`;
-      const address = formatAddress(c);
-      return { name: candidateName, address, office: c.office };
+      return {
+        name: formatVoterName(c),
+        address: formatVoterAddress(c),
+        office: c.office,
+      };
     });
 
     const vacancyAppointmentsData = vacancyAppointments.map((c) => {
-      const candidateName = `${c.firstName} ${c.lastName}`;
-      const address = formatAddress(c);
-      return { name: candidateName, address };
+      return { name: formatVoterName(c), address: formatVoterAddress(c) };
     });
 
     const selectedParty =

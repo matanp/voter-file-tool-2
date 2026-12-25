@@ -30,7 +30,9 @@ export function buildFlag({
       voterRecord: {
         VRCNUM: "V1",
         firstName: "Jane",
+        middleInitial: null,
         lastName: "Doe",
+        suffixName: null,
         party: "REP",
         stateAssmblyDistrict: "135",
       },
@@ -59,7 +61,9 @@ export function buildFlagFor(
       voterRecord: {
         VRCNUM: `V-${id}`,
         firstName,
+        middleInitial: null,
         lastName: "Roe",
+        suffixName: null,
         party: "REP",
         stateAssmblyDistrict: "135",
       },

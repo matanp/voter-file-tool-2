@@ -1,0 +1,131 @@
+import React from "react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ElectionDate, OfficeName, VoterRecord } from "@prisma/client";
+import { GeneratePetitionForm } from "~/app/petitions/GeneratePetitionForm";
+import {
+  fetchJsonResponse,
+  installFetchMock,
+  mockRealPrivilegeHierarchy,
+} from "../../utils/mocks";
+import { createMockVoterRecord } from "../../utils/testUtils";
+
+jest.mock("~/components/providers/GlobalContext", () => {
+  const { createContext } = jest.requireActual<typeof React>("react");
+  return {
+    GlobalContext: createContext({
+      actingPrivilege: "ReadAccess",
+      setActingPrivilege: () => undefined,
+    }),
+  };
+});
+jest.mock("next/navigation", () => {
+  const params = new URLSearchParams();
+  return { useSearchParams: () => params };
+});
+jest.mock("posthog-js", () => ({
+  __esModule: true,
+  default: { capture: jest.fn() },
+}));
+jest.mock("~/app/components/ReportStatusTracker", () => ({
+  ReportStatusTracker: () => null,
+}));
+
+const voter = (overrides: Partial<VoterRecord>) =>
+  createMockVoterRecord({
+    firstName: "ALEX",
+    middleInitial: "Q",
+    lastName: "SAMPLE",
+    suffixName: "JR",
+    houseNum: 123,
+    halfAddress: "-1",
+    street: "TEST ST",
+    apartment: null,
+    city: "ROCHESTER",
+    state: "NY",
+    zipCode: "14604",
+    zipSuffix: null,
+    resAddrLine2: null,
+    resAddrLine3: null,
+    ...overrides,
+  });
+
+const OFFICES: OfficeName[] = [{ id: 1, officeName: "Sheriff" }];
+const DATES: ElectionDate[] = [
+  { id: 1, date: new Date("2027-06-22T00:00:00Z") },
+];
+
+const pressFirst = async (name: string) => {
+  const [button] = await screen.findAllByRole("button", { name });
+  await userEvent.click(button!);
+};
+
+const pick = async (label: string, option: RegExp) => {
+  const box = screen
+    .getAllByRole("combobox")
+    .find((candidate) => candidate.textContent?.includes(label));
+  await userEvent.click(box!);
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+};
+
+it("sends full names and half addresses, and never prints null", async () => {
+  mockRealPrivilegeHierarchy();
+  let sent: unknown;
+  installFetchMock((input, init) => {
+    if (String(input).includes("generateReport")) {
+      sent = JSON.parse(init?.body as string) as unknown;
+      return Promise.resolve(
+        fetchJsonResponse({ reportId: "r", jobsAhead: 0 }),
+      );
+    }
+    return Promise.resolve(
+      fetchJsonResponse({
+        data: [
+          voter({ VRCNUM: "TEST000001" }),
+          voter({
+            VRCNUM: "TEST000002",
+            firstName: null,
+            houseNum: null,
+            halfAddress: "0",
+          }),
+        ],
+        totalRecords: 2,
+      }),
+    );
+  });
+  render(
+    <GeneratePetitionForm
+      parties={[]}
+      officeNames={OFFICES}
+      electionDates={DATES}
+    />,
+  );
+
+  await pressFirst("Find Candidates");
+  await pressFirst("Add Candidate");
+  expect(screen.getByText("ALEX Q SAMPLE JR")).toBeInTheDocument();
+  expect(screen.getByText("123 1/2 TEST ST")).toBeInTheDocument();
+  await pressFirst("Find Records");
+  await pressFirst("Add Vacancy Appointment");
+  expect(document.body).not.toHaveTextContent("null");
+
+  await pick("Select Office", /Sheriff/);
+  await pick("Select Party", /Democratic/);
+  await pick("Select Election Date", /2027/);
+  await pressFirst("Generate Petition");
+
+  await waitFor(() => expect(sent).toBeDefined());
+  expect(sent).toMatchObject({
+    payload: {
+      candidates: [
+        {
+          name: "ALEX Q SAMPLE JR",
+          address: "123 1/2 TEST ST, ROCHESTER, NY 14604",
+        },
+      ],
+      vacancyAppointments: [
+        { name: "Q SAMPLE JR", address: "TEST ST, ROCHESTER, NY 14604" },
+      ],
+    },
+  });
+});

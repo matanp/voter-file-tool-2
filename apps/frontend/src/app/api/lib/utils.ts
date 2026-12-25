@@ -3,7 +3,11 @@ import type {
   MembershipType,
   VoterRecord,
 } from "@prisma/client";
-import { searchQueryFieldSchema } from "@voter-file-tool/shared-validators";
+import {
+  formatVoterName,
+  formatVoterStreetAddress,
+  searchQueryFieldSchema,
+} from "@voter-file-tool/shared-validators";
 import type { RosterClaimedVoter } from "~/app/api/admin/bulkLoadCommittees/rosterFormats/types";
 import { z } from "zod";
 import {
@@ -11,17 +15,8 @@ import {
   type DropdownItem,
   isDropdownItem,
 } from "~/lib/dropdownItems";
-import { getAddress, getName } from "~/lib/voterRecordFormatters";
 
 export { dropdownItems, type DropdownItem, isDropdownItem };
-export { getAddress, getName };
-
-/** The voter's name with its suffix, e.g. "JOHN Q DOE JR". */
-function getNameWithSuffix(record: VoterRecord): string {
-  return [getName(record), record.suffixName?.trim()]
-    .filter((part) => part != null && part !== "")
-    .join(" ");
-}
 
 /** Upper-cases, collapses whitespace and drops a trailing period ("JR."). */
 function normalizeName(name: string): string {
@@ -36,8 +31,8 @@ function normalizeName(name: string): string {
 function nameMatches(claimed: string, record: VoterRecord): boolean {
   const normalizedClaim = normalizeName(claimed);
   return (
-    normalizedClaim === normalizeName(getNameWithSuffix(record)) ||
-    normalizedClaim === normalizeName(getName(record))
+    normalizedClaim === normalizeName(formatVoterName(record)) ||
+    normalizedClaim === normalizeName(formatVoterName({ ...record, suffixName: null }))
   );
 }
 
@@ -53,13 +48,13 @@ const DISCREPENCY_FIELDS = [
   {
     claimedField: "name",
     discrepancyKey: "name",
-    existingField: getNameWithSuffix,
+    existingField: formatVoterName,
     matches: nameMatches,
   },
   {
     claimedField: "address1",
     discrepancyKey: "res address1",
-    existingField: getAddress,
+    existingField: formatVoterStreetAddress,
   },
   { claimedField: "city", discrepancyKey: "res city", existingField: "city" },
   { claimedField: "state", discrepancyKey: "res state", existingField: "state" },

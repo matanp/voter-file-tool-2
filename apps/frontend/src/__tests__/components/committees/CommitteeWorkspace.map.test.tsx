@@ -249,7 +249,9 @@ const HIT = {
   legDistrict: 29,
   electionDistrict: 6,
   firstName: "Robin",
+  middleInitial: null,
   lastName: "Madeup",
+  suffixName: null,
   status: "active",
 };
 const PENDING_HIT = {

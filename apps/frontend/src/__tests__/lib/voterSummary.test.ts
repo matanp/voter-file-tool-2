@@ -1,6 +1,5 @@
 import {
   ageOn,
-  fullName,
   mailtoHref,
   searchedFieldDetails,
   telHref,
@@ -28,17 +27,6 @@ const RESIDENT = createMockVoterRecord({
   DOB: new Date("1950-03-05T00:00:00Z"),
 });
 
-describe("fullName", () => {
-  it("includes the middle name and suffix, which separate same-name voters", () => {
-    expect(fullName(RESIDENT)).toBe("ALEX Q SAMPLE JR");
-  });
-  it("skips blank parts", () => {
-    expect(
-      fullName({ ...RESIDENT, middleInitial: " ", suffixName: null }),
-    ).toBe("ALEX SAMPLE");
-  });
-});
-
 describe("ageOn", () => {
   const today = new Date(2026, 2, 5); // 5 March 2026, local
   it("turns over on the birthday, whatever the time zone", () => {
@@ -60,6 +48,11 @@ describe("voterRowLine", () => {
       "LD 17",
       "ED 6",
     ]);
+  });
+  it("shows a half address, which the voter file codes as -1", () => {
+    expect(voterRowLine({ ...RESIDENT, halfAddress: "-1" }, [])[0]).toBe(
+      "100 1/2 EXAMPLE ST APT 2",
+    );
   });
   it("falls back to the postal city when the town is unknown", () => {
     expect(voterRowLine({ ...RESIDENT, townCode: null }, [])[1]).toBe(

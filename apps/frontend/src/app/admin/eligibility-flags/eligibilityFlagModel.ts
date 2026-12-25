@@ -11,6 +11,7 @@ import {
 import { FLAG_REMOVAL_REASONS } from "~/lib/eligibilityFlagRemoval";
 import { REMOVAL_REASON_LABELS } from "~/lib/removalReasonLabels";
 import { formatTownName } from "~/app/committees/workspace/gridModel";
+import { personName } from "~/lib/personName";
 
 export type EligibilityFlagListItem = {
   id: string;
@@ -30,7 +31,9 @@ export type EligibilityFlagListItem = {
     voterRecord: {
       VRCNUM: string;
       firstName: string | null;
+      middleInitial: string | null;
       lastName: string | null;
+      suffixName: string | null;
       party: string | null;
       stateAssmblyDistrict: string | null;
     } | null;
@@ -79,13 +82,8 @@ export const STATUS_BADGE: Record<
 };
 
 export function flagMemberName(flag: EligibilityFlagListItem): string {
-  const voter = flag.membership.voterRecord;
-  return (
-    [voter?.firstName, voter?.lastName]
-      .map((part) => part?.trim())
-      .filter(Boolean)
-      .join(" ") || flag.membership.voterRecordId
-  );
+  const { voterRecord, voterRecordId } = flag.membership;
+  return voterRecord ? personName(voterRecord, voterRecordId) : voterRecordId;
 }
 
 /** "Rochester · LD 1 · ED 4" */

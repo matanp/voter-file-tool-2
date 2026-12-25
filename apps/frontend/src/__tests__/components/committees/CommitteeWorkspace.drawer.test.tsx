@@ -113,7 +113,9 @@ function rollup(
 const JANE = {
   VRCNUM: "V-JANE",
   firstName: "Jane",
+  middleInitial: null,
   lastName: "Doe",
+  suffixName: null,
   city: "GREECE",
   electionDistrict: 2,
 };
@@ -161,7 +163,9 @@ type Server = {
 const person = (VRCNUM: string, firstName: string, lastName: string): Occupant => ({
   VRCNUM,
   firstName,
+  middleInitial: null,
   lastName,
+  suffixName: null,
   membershipType: "APPOINTED",
 });
 
@@ -312,7 +316,9 @@ function memberSearchBody(server: Server, q: string) {
           membershipId: `${occupant.VRCNUM}-${String(rollupRow.committeeListId)}`,
           committeeListId: rollupRow.committeeListId,
           firstName: occupant.firstName,
+          middleInitial: null,
           lastName: occupant.lastName,
+          suffixName: null,
           status: "active" as const,
           cityTown: rollupRow.cityTown,
           legDistrict: rollupRow.legDistrict,

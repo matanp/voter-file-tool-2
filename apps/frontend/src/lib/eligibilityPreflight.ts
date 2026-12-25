@@ -12,6 +12,7 @@ import {
   type ValidateEligibilityResult,
 } from "~/lib/eligibility";
 import prisma from "~/lib/prisma";
+import { personName } from "~/lib/personName";
 
 export type EligibilityWarningState = "NONE" | "HAS_WARNINGS";
 
@@ -57,7 +58,9 @@ type CommitteeListLted = {
 
 type VoterDisplayFields = {
   firstName: string | null;
+  middleInitial: string | null;
   lastName: string | null;
+  suffixName: string | null;
   city: string | null;
   electionDistrict: number | null;
   stateAssmblyDistrict: string | null;
@@ -74,15 +77,10 @@ export function buildEligibilitySnapshot(
   activeMemberCount: number,
   result: Pick<ValidateEligibilityResult, "warnings">,
 ): EligibilitySnapshot {
-  const voterName = [voter?.firstName, voter?.lastName]
-    .filter(Boolean)
-    .join(" ")
-    .trim();
-
   return {
     voter: {
       voterRecordId,
-      name: voterName || voterRecordId,
+      name: voter ? personName(voter, voterRecordId) : voterRecordId,
       homeCityTown: voter?.city ?? null,
       homeElectionDistrict: voter?.electionDistrict ?? null,
       homeAssemblyDistrict: voter?.stateAssmblyDistrict ?? null,
@@ -137,7 +135,9 @@ export async function runEligibilityPreflight(
       where: { VRCNUM: voterRecordId },
       select: {
         firstName: true,
+        middleInitial: true,
         lastName: true,
+        suffixName: true,
         city: true,
         electionDistrict: true,
         stateAssmblyDistrict: true,

@@ -31,6 +31,7 @@ import {
   releaseStagedLetter,
 } from "~/app/api/lib/resignationLetterStorage";
 import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 /**
  * SRS 2.3 / 2.5 — Admin records a resignation (`action: "RESIGN"`) or removes a
@@ -116,12 +117,7 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
 
     const voterRecord = await prisma.voterRecord.findUnique({
       where: { VRCNUM: memberId },
-      select: {
-        VRCNUM: true,
-        firstName: true,
-        middleInitial: true,
-        lastName: true,
-      },
+      select: VOTER_NAME_SELECT,
     });
 
     if (!voterRecord) {

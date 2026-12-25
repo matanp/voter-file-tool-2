@@ -868,7 +868,9 @@ export const seatRosterRowSchema = z.object({
     .object({
       VRCNUM: z.string(),
       firstName: z.string(),
+      middleInitial: z.string().nullable(),
       lastName: z.string(),
+      suffixName: z.string().nullable(),
       membershipType: z.nativeEnum(MembershipType).nullable(),
       /**
        * Present while a Leader's Exit Report on this member awaits Admin
@@ -1001,7 +1003,9 @@ export type DesignationWeightSummary = z.infer<
 const detailVoterSchema = z.object({
   voterRecordId: z.string(),
   firstName: z.string(),
+  middleInitial: z.string().nullable(),
   lastName: z.string(),
+  suffixName: z.string().nullable(),
 });
 
 /**
@@ -1128,7 +1132,9 @@ export const petitionOutcomeContextSchema = z.object({
     .object({
       VRCNUM: z.string(),
       firstName: z.string().nullable(),
+      middleInitial: z.string().nullable(),
       lastName: z.string().nullable(),
+      suffixName: z.string().nullable(),
     })
     .nullable(),
   seatNumber: z.number().int().nullable(),
@@ -1400,7 +1406,9 @@ export const memberSearchHitSchema = z.object({
   membershipId: z.string(),
   committeeListId: z.number().int(),
   firstName: z.string().nullable(),
+  middleInitial: z.string().nullable(),
   lastName: z.string().nullable(),
+  suffixName: z.string().nullable(),
   status: memberSearchStatusSchema,
   cityTown: z.string(),
   legDistrict: z.number().int(),

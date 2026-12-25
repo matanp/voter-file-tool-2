@@ -844,7 +844,9 @@ describe('fetchChangesData', () => {
           voterRecord: {
             VRCNUM: 'VRC-A',
             firstName: 'Ann',
+            middleInitial: 'Q',
             lastName: 'Appointed',
+            suffixName: 'JR',
           },
         },
       ];
@@ -873,7 +875,7 @@ describe('fetchChangesData', () => {
       );
 
       expect(summarize(rows)).toEqual([
-        ['Ann Appointed', 'Added', ''],
+        ['Ann Q Appointed JR', 'Added', ''],
         ['Lou Lost', 'Petition Lost', '47 votes'],
         ['Tia Tie', 'Petition Lost', 'Tie'],
         ['Win Ner', 'Petition Won', '120 votes'],
@@ -900,7 +902,7 @@ describe('fetchChangesData', () => {
         );
 
         expect(summarize(rows)).toEqual([
-          ['Ann Appointed', 'Added', ''],
+          ['Ann Q Appointed JR', 'Added', ''],
           ['Win Ner', 'Added', ''],
         ]);
         const serialized = JSON.stringify(rows);
@@ -921,6 +923,42 @@ describe('fetchPetitionOutcomesData', () => {
     await expect(fetchPetitionOutcomesData('jurisdiction', '')).rejects.toThrow(
       /cityTown is required when scope is jurisdiction/,
     );
+  });
+
+  it('tells a Jr. from a Sr. by the suffix', async () => {
+    prismaMock.committeeTerm.findFirst.mockResolvedValue({ id: 'term-1' });
+    const candidate = (suffixName: string) => ({
+      id: suffixName,
+      termId: 'term-1',
+      status: 'ACTIVE',
+      membershipType: 'PETITIONED',
+      petitionSeatNumber: 1,
+      petitionVoteCount: null,
+      petitionPrimaryDate: null,
+      committeeList: {
+        id: 1,
+        cityTown: 'BRIGHTON',
+        legDistrict: 16,
+        electionDistrict: 1,
+      },
+      voterRecord: {
+        VRCNUM: suffixName,
+        firstName: 'ALEX',
+        middleInitial: 'Q',
+        lastName: 'SAMPLE',
+        suffixName,
+      },
+    });
+    prismaMock.committeeMembership.findMany
+      .mockResolvedValueOnce([candidate('JR'), candidate('SR')])
+      .mockResolvedValueOnce([]);
+
+    const rows = await fetchPetitionOutcomesData('countywide');
+
+    expect(rows.map((row) => row.candidateName)).toEqual([
+      'ALEX Q SAMPLE JR',
+      'ALEX Q SAMPLE SR',
+    ]);
   });
 });
 

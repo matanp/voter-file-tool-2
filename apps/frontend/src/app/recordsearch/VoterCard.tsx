@@ -5,9 +5,9 @@ import { VILLAGE_WARD_LABEL } from "@voter-file-tool/shared-validators";
 
 import { formatCalendarDateNumeric } from "~/lib/dateUtils";
 import { getTown, getVillageWard } from "~/lib/voterRecordFormatters";
+import { personName } from "~/lib/personName";
 import {
   ageOn,
-  fullName,
   mailtoHref,
   presentText,
   streetAddress,
@@ -124,7 +124,7 @@ export const VoterCard = ({
         <div>
           {showName && (
             <Name className="break-words text-base font-semibold text-slate-900">
-              {fullName(record)}
+              {personName(record)}
             </Name>
           )}
           {summary.length > 0 && (

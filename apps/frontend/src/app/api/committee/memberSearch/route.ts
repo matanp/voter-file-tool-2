@@ -34,6 +34,7 @@ import {
   type MemberSearchHit,
   type MemberSearchResponse,
 } from "~/lib/validations/committee";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 /**
  * ACTIVE, plus the two not-yet-active states the search labels "pending"
@@ -83,7 +84,7 @@ async function searchMembers(req: NextRequest, session: PrivilegedSession) {
     select: {
       id: true,
       status: true,
-      voterRecord: { select: { firstName: true, lastName: true } },
+      voterRecord: { select: VOTER_NAME_SELECT },
       committeeList: {
         select: {
           id: true,
@@ -106,7 +107,9 @@ async function searchMembers(req: NextRequest, session: PrivilegedSession) {
       membershipId: m.id,
       committeeListId: m.committeeList.id,
       firstName: m.voterRecord.firstName,
+      middleInitial: m.voterRecord.middleInitial,
       lastName: m.voterRecord.lastName,
+      suffixName: m.voterRecord.suffixName,
       status: m.status === MembershipStatus.ACTIVE ? "active" : "pending",
       cityTown: m.committeeList.cityTown,
       legDistrict: m.committeeList.legDistrict,

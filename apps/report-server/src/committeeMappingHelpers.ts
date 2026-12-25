@@ -7,6 +7,7 @@ import type {
 import {
   convertPrismaVoterRecordToAPI,
   applyCompoundFields,
+  formatVoterName,
 } from '@voter-file-tool/shared-validators';
 import {
   computeDesignationWeight as computeDesignationWeightCore,
@@ -575,7 +576,7 @@ export async function fetchChangesData(
       if (legDistrict != null && cl.legDistrict !== legDistrict) continue;
     }
 
-    const name = [m.voterRecord.firstName, m.voterRecord.lastName].filter(Boolean).join(' ') || m.voterRecord.VRCNUM;
+    const name = formatVoterName(m.voterRecord) || m.voterRecord.VRCNUM;
     const cityTownVal = cl.cityTown;
     const legDistrictVal = cl.legDistrict;
     const electionDistrict = cl.electionDistrict;
@@ -756,7 +757,7 @@ export async function fetchPetitionOutcomesData(
     const count = candidates.length;
 
     for (const m of candidates) {
-      const name = [m.voterRecord.firstName, m.voterRecord.lastName].filter(Boolean).join(' ') || m.voterRecord.VRCNUM;
+      const name = formatVoterName(m.voterRecord) || m.voterRecord.VRCNUM;
       const outcome = getPetitionOutcomeLabel(m.status, m.membershipType ?? null, count);
       rows.push({
         committeeListId: cl.id,

@@ -33,6 +33,7 @@ import {
   REPLACEMENT_NEEDS_OUTGOING_EXIT_MESSAGE,
   replacementCarriesOutgoingExit,
 } from "~/lib/validations/committee";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 /** What a replacement request says about the outgoing member's exit. */
 export type OutgoingExitRequest = {
@@ -58,12 +59,7 @@ export function findOutgoingMember(
     },
     include: {
       voterRecord: {
-        select: {
-          VRCNUM: true,
-          firstName: true,
-          middleInitial: true,
-          lastName: true,
-        },
+        select: VOTER_NAME_SELECT,
       },
     },
   });

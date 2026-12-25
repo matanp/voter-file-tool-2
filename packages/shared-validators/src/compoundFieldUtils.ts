@@ -4,6 +4,12 @@ import type {
   PartialVoterRecordAPI,
 } from './schemas/voterRecord';
 import type { VoterRecord as PrismaVoterRecord } from '@voter-file-tool/shared-prisma';
+import {
+  formatCityStateZip,
+  formatHalfAddress,
+  formatVoterAddress,
+  formatVoterName,
+} from './voterFormat';
 
 // Compound field configuration
 export interface CompoundFieldConfig {
@@ -50,65 +56,32 @@ export interface EnrichedPartialVoterRecordAPI extends PartialVoterRecordAPI {
   mailingAddress?: string;
 }
 
-/**
- * Creates a compound name field from individual name components
- */
+/** `formatVoterName` for a record that may carry only some fields. */
 export function createCompoundNameField(record: PartialVoterRecordAPI): string {
-  const firstName = record.firstName || '';
-  const lastName = record.lastName || '';
-  const middleInitial = record.middleInitial || '';
-  const suffixName = record.suffixName || '';
-
-  const nameParts = [firstName];
-  if (middleInitial) nameParts.push(middleInitial);
-  nameParts.push(lastName);
-  if (suffixName) nameParts.push(suffixName);
-
-  return nameParts.join(' ').trim();
+  return formatVoterName({
+    firstName: record.firstName,
+    middleInitial: record.middleInitial,
+    lastName: record.lastName,
+    suffixName: record.suffixName,
+  });
 }
 
-/**
- * Formats the "City, ST 12345-6789" tail of an address; any empty part is dropped.
- */
-function formatCityStateZip(
-  city: string,
-  state: string,
-  zip: string,
-  zipSuffix: string
-): string {
-  const locality = [city, state].filter(Boolean).join(', ');
-  const postal = zip ? (zipSuffix ? `${zip}-${zipSuffix}` : zip) : '';
-  return [locality, postal].filter(Boolean).join(' ');
-}
-
-/**
- * Creates a compound address field from individual address components
- */
+/** `formatVoterAddress` for a record that may carry only some fields. */
 export function createCompoundAddressField(
   record: PartialVoterRecordAPI
 ): string {
-  const houseNum = record.houseNum || '';
-  const street = record.street || '';
-  const apartment = record.apartment || '';
-  // const halfAddress = record.halfAddress || '';
-  const resAddrLine2 = record.resAddrLine2 || '';
-  const resAddrLine3 = record.resAddrLine3 || '';
-  const city = record.city || '';
-  const state = record.state || '';
-  const zipCode = record.zipCode || '';
-  const zipSuffix = record.zipSuffix || '';
-
-  const addressParts = [];
-  if (houseNum) addressParts.push(houseNum.toString());
-  if (street) addressParts.push(street);
-  if (apartment) addressParts.push(`Apt ${apartment}`);
-  // if (halfAddress) addressParts.push(halfAddress);
-  if (resAddrLine2) addressParts.push(resAddrLine2);
-  if (resAddrLine3) addressParts.push(resAddrLine3);
-
-  const address = addressParts.join(' ').trim();
-  const cityStateZip = formatCityStateZip(city, state, zipCode, zipSuffix);
-  return [address, cityStateZip].filter(Boolean).join(', ').trim();
+  return formatVoterAddress({
+    houseNum: record.houseNum,
+    halfAddress: record.halfAddress,
+    street: record.street,
+    apartment: record.apartment,
+    resAddrLine2: record.resAddrLine2,
+    resAddrLine3: record.resAddrLine3,
+    city: record.city,
+    state: record.state,
+    zipCode: record.zipCode,
+    zipSuffix: record.zipSuffix,
+  });
 }
 
 /**
@@ -129,12 +102,12 @@ export function createCompoundMailingAddressField(
     .map((line) => (line ?? '').trim())
     .filter(Boolean);
 
-  const city = (record.mailingCity ?? '').trim();
-  const state = (record.mailingState ?? '').trim();
-  const zip = (record.mailingZip ?? '').trim();
-  const zipSuffix = (record.mailingZipSuffix ?? '').trim();
-
-  const cityStateZip = formatCityStateZip(city, state, zip, zipSuffix);
+  const cityStateZip = formatCityStateZip({
+    city: record.mailingCity,
+    state: record.mailingState,
+    zip: record.mailingZip,
+    zipSuffix: record.mailingZipSuffix,
+  });
 
   return [...lines, cityStateZip].filter(Boolean).join(', ');
 }
@@ -216,6 +189,9 @@ export function extractFieldValue(
   }
   if (field === 'mailingAddress') {
     return record.mailingAddress || createCompoundMailingAddressField(record);
+  }
+  if (field === 'halfAddress') {
+    return formatHalfAddress(record.halfAddress);
   }
 
   const value = record[field as keyof EnrichedPartialVoterRecordAPI];

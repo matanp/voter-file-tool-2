@@ -29,6 +29,7 @@ import {
   writeMembershipExit,
   writeMembershipLeavingActive,
 } from "~/app/api/lib/membershipExit";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 type UndoTxResult =
   | { kind: "success"; addressRestoreSkipped: boolean }
@@ -107,12 +108,7 @@ async function undoCommitteeDiscrepancyHandler(
 
       const voterRecord = await tx.voterRecord.findUnique({
         where: { VRCNUM },
-        select: {
-          VRCNUM: true,
-          firstName: true,
-          middleInitial: true,
-          lastName: true,
-        },
+        select: VOTER_NAME_SELECT,
       });
 
       if (resolutionMetadata.membershipOutcome === "created") {

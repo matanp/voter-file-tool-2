@@ -54,7 +54,12 @@ function row(n: number, status = "ACTIVE") {
   return {
     id: `m${String(n)}`,
     status,
-    voterRecord: { firstName: "Jane", lastName: `Smith${String(n)}` },
+    voterRecord: {
+      firstName: "Jane",
+      middleInitial: null,
+      lastName: `Smith${String(n)}`,
+      suffixName: null,
+    },
     committeeList: {
       id: n,
       cityTown: "GREECE",
@@ -195,7 +200,9 @@ describe("GET /api/committee/memberSearch query", () => {
       membershipId: "m1",
       committeeListId: 1,
       firstName: "Jane",
+      middleInitial: null,
       lastName: "Smith1",
+      suffixName: null,
       status: "active",
       cityTown: "GREECE",
       legDistrict: 1,
