@@ -9,10 +9,12 @@
  *   committees); filter and tab changes replace it. Both go through
  *   `window.history`, which Next syncs with `useSearchParams`, not the router:
  *   a router navigation re-runs the page on the server, and its grid query.
- * - a committee in the URL is restored if visible; otherwise, once the whole
- *   grid has loaded, it is cleared. With no valid committee, desktop selects
- *   the first visible row (without writing it to the URL) and mobile shows
- *   the list.
+ * - a committee in the URL is restored if visible. Once the whole grid has
+ *   loaded, one that the filters hide is cleared; one that isn't in the grid
+ *   stays in the URL, and the workspace says it wasn't found and opens nothing
+ *   until the user chooses.
+ * - when the URL names no committee, desktop selects the first visible row
+ *   (without writing it to the URL) and mobile shows the list.
  * - a town/LD outside the caller's scope is cleared once scope is known.
  * - when the caller's whole scope is one (town, LD), as for most Leaders, it
  *   starts applied. It hides nothing, so this needs no role check.
@@ -33,8 +35,8 @@
  * Detail: the selected committee loads from the detail endpoint
  * (`useCommitteeDetail`, which aborts and ignores stale requests). Desktop
  * shows list and detail side by side (`ListDetailLayout`, whose toggle
- * collapses the list); below `md` the `committee` param alone switches
- * list ↔ detail.
+ * collapses the list); below `md` the `committee` param switches list ↔ detail,
+ * and a committee that wasn't found leaves the list showing.
  */
 import React, {
   useCallback,
@@ -92,6 +94,10 @@ import { useTownTableView } from "./map/useTownTableView";
 import { VIEW_SWITCH_ID, ViewSwitch } from "./map/ViewSwitch";
 import { useCommitteeDetail } from "./useCommitteeDetail";
 import { useCommitteeGridData } from "./useCommitteeGridData";
+import {
+  LinkedCommitteeAnnouncer,
+  LinkedCommitteeNotFound,
+} from "./LinkedCommitteeNotFound";
 import { useGridRefresh } from "./useGridRefresh";
 import { rosterRowKey } from "./tabs/roster/rowActions";
 import { useMemberSearch } from "./useMemberSearch";
@@ -276,8 +282,13 @@ export function CommitteeWorkspace({
   // --- Selection -----------------------------------------------------------
   const gridComplete = grid.status === "ready";
   const selectable = onMap ? grid.rollups : visible;
-  const { chosen: urlCommittee, byDefault } = committeeToOpen({
+  const {
+    chosen: urlCommittee,
+    byDefault,
+    notFound,
+  } = committeeToOpen({
     committeeId: url.committeeId,
+    committeeUnreadable: url.committeeUnreadable,
     onMap,
     rollups: grid.rollups,
     visible,
@@ -293,7 +304,6 @@ export function CommitteeWorkspace({
       : null;
   const selectedCommittee =
     selectable.find((r) => r.committeeListId === selectedCommitteeId) ?? null;
-  const showingDetailOnMobile = url.committeeId !== null;
 
   /** Loosens the local filters if they hide `row`; returns the town and LD to drop. */
   const revealInList = useCallback(
@@ -339,7 +349,12 @@ export function CommitteeWorkspace({
   useEffect(() => {
     if (!gridComplete || !scope || showInList.current !== null) return;
     const patch = reconcileUrlState(
-      { committeeId: url.committeeId, town: url.town, ld: url.ld },
+      {
+        // Left in the URL, so the message stays until a committee is chosen.
+        committeeId: notFound ? null : url.committeeId,
+        town: url.town,
+        ld: url.ld,
+      },
       scope,
       selectable,
     );
@@ -347,6 +362,7 @@ export function CommitteeWorkspace({
   }, [
     gridComplete,
     scope,
+    notFound,
     url.committeeId,
     url.town,
     url.ld,
@@ -601,6 +617,14 @@ export function CommitteeWorkspace({
     selectedCommitteeId,
     firstView.detail,
   );
+  // The detail endpoint can refuse the committee before the grid has loaded, or
+  // when it failed to. Its own message would tell a Leader which ids exist.
+  const linkNotFound =
+    notFound &&
+    (gridComplete ||
+      (loadedDetail.status === "error" && loadedDetail.unavailable));
+  const openCommitteeId = linkNotFound ? null : selectedCommitteeId;
+  const showingDetailOnMobile = url.committeeId !== null && !linkNotFound;
   // A tab's `onRefresh` (and Retry) refreshes the detail, the grid row, and
   // member search, so a removed or resigned member leaves the results.
   const { reload: reloadDetail } = loadedDetail;
@@ -794,6 +818,7 @@ export function CommitteeWorkspace({
 
   return (
     <div className="flex h-[calc(100dvh-var(--app-bar-height))] max-sm:h-[calc(100dvh-var(--app-bar-height)-var(--toast-inset,0px))] w-full flex-col overflow-hidden">
+      <LinkedCommitteeAnnouncer notFound={linkNotFound} />
       <CommitteeWorkspaceHeader
         termLabel={termLabel}
         summary={grid.summary}
@@ -812,7 +837,7 @@ export function CommitteeWorkspace({
         listSize={onMap ? "wide" : "narrow"}
         listLabel={onMap ? `Committee ${mapLabel.toLowerCase()}` : "Committee list"}
         detailLabel={
-          onMap && selectedCommitteeId === null
+          onMap && openCommitteeId === null
             ? "Committees by town"
             : "Committee detail"
         }
@@ -822,6 +847,10 @@ export function CommitteeWorkspace({
         showDetail={showingDetailOnMobile}
         list={({ collapseButtonProps }) => (
           <CommitteeGridPane
+            notice={
+              linkNotFound &&
+              !isDesktop && <LinkedCommitteeNotFound placement="above" />
+            }
             filters={{
               collapseButton: collapseButtonProps,
               layout: !onMap ? "stacked" : isDesktop ? "row" : "memberSearchOnly",
@@ -883,16 +912,19 @@ export function CommitteeWorkspace({
         )}
         detail={
           <>
+            {linkNotFound && isDesktop && (
+              <LinkedCommitteeNotFound placement={onMap ? "above" : "alone"} />
+            )}
             {onMap && isDesktop && (
               // Hidden rather than removed, to keep its scroll position.
               <div
-                hidden={selectedCommitteeId !== null}
+                hidden={openCommitteeId !== null}
                 className="min-h-0 flex-1 overflow-y-auto"
               >
                 {mapSummary}
               </div>
             )}
-            {onMap && selectedCommitteeId !== null && (
+            {onMap && openCommitteeId !== null && (
               <OpenCommitteeBar
                 area={selectedCommittee}
                 coverage={coverage}
@@ -900,7 +932,7 @@ export function CommitteeWorkspace({
                 onClose={closeOnMap}
               />
             )}
-            {(!onMap || selectedCommitteeId !== null) && (
+            {(onMap ? openCommitteeId !== null : !linkNotFound) && (
               <CommitteeDetailPane
                 key={selectedCommitteeId ?? "none"}
                 committeeId={selectedCommitteeId}

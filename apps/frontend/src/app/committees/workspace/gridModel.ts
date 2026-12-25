@@ -101,27 +101,40 @@ export function legDistrictsForTown(
 /**
  * Which committee is open. `chosen` is the URL's committee, if this view can show it: the List
  * shows only `visible` rows, while the map hides nothing. `byDefault` is what desktop opens when
- * nothing is chosen. The server's first view and the workspace must both use this, or the page
+ * nothing is chosen. `notFound` means the URL names a committee that isn't in `rollups`: nothing opens
+ * by default then, so nobody acts on a committee the link didn't name. Trust it only once `rollups`
+ * is the whole grid. The server's first view and the workspace must both use this, or the page
  * arrives with the wrong committee's detail.
  */
 export function committeeToOpen({
   committeeId,
+  committeeUnreadable,
   onMap,
   rollups,
   visible,
 }: {
   committeeId: number | null;
+  committeeUnreadable: boolean;
   onMap: boolean;
   rollups: EdRollup[];
   visible: EdRollup[];
-}): { chosen: EdRollup | null; byDefault: EdRollup | null } {
+}): {
+  chosen: EdRollup | null;
+  byDefault: EdRollup | null;
+  notFound: boolean;
+} {
   const candidates = onMap ? rollups : visible;
+  const notFound =
+    committeeUnreadable ||
+    (committeeId !== null &&
+      !rollups.some((r) => r.committeeListId === committeeId));
   return {
     chosen:
       committeeId === null
         ? null
         : (candidates.find((r) => r.committeeListId === committeeId) ?? null),
-    byDefault: onMap ? null : (visible[0] ?? null),
+    byDefault: onMap || notFound ? null : (visible[0] ?? null),
+    notFound,
   };
 }
 

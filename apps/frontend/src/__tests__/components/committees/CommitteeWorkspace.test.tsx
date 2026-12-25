@@ -519,18 +519,6 @@ describe("CommitteeWorkspace filtering", () => {
 // --- Invalid-selection recovery ----------------------------------------------
 
 describe("CommitteeWorkspace invalid-selection recovery", () => {
-  it("clears a committee the caller cannot see and falls back to the first visible row", async () => {
-    serveRoster(pagesOf(ALL, 500));
-    renderWorkspace({ query: "committee=999&tab=pending" });
-    await waitForGrid();
-
-    await waitFor(() => expect(mockReplace).toHaveBeenCalled());
-    const written = lastWrite(mockReplace);
-    expect(written?.has("committee")).toBe(false);
-    expect(written?.get("tab")).toBe("pending");
-    expect(selectedRowIds()).toEqual([1]);
-  });
-
   it("clears a URL committee that the URL's own filters hide", async () => {
     serveRoster(pagesOf(ALL, 500));
     renderWorkspace({ query: "committee=1&town=PENFIELD" });
@@ -590,16 +578,141 @@ describe("CommitteeWorkspace invalid-selection recovery", () => {
     expect(written?.get("committee")).toBe("1");
     expect(selectedRowIds()).toEqual([1]);
   });
+});
 
-  it("returns to the list on mobile when the URL committee is invalid", async () => {
+// --- A link to a committee that isn't in the grid -------------------------------
+
+describe("CommitteeWorkspace linked committee not found", () => {
+  const MESSAGE =
+    /This committee isn't in the current term, or you don't have access to it\./;
+  const announcement = () =>
+    screen
+      .getAllByRole("status")
+      .map((el) => el.textContent)
+      .join(" ");
+
+  it("says so and opens no committee on desktop, with the list still usable", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    renderWorkspace({ query: "committee=999&tab=pending" });
+    await waitForGrid();
+
+    expect(await within(detailPane()).findByText(MESSAGE)).toBeInTheDocument();
+    expect(within(committeeList()).queryByText(MESSAGE)).not.toBeInTheDocument();
+    expect(selectedRowIds()).toEqual([]);
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(detailRequests(fetchMock).every(([id]) => id === 999)).toBe(true);
+
+    await userEvent.click(rowFor(PENFIELD_1));
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Penfield · ED 1" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument();
+    expect(lastWrite(mockPush)?.toString()).toBe("committee=3&tab=pending");
+  });
+
+  it("says so for a committee that can't be an id, without requesting any", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    renderWorkspace({ query: "committee=abc" });
+    await waitForGrid();
+
+    expect(await within(detailPane()).findByText(MESSAGE)).toBeInTheDocument();
+    expect(selectedRowIds()).toEqual([]);
+    expect(detailRequests(fetchMock)).toEqual([]);
+  });
+
+  it.each([
+    ["is still loading", 403, new Promise<Response>(() => undefined)],
+    ["is still loading", 404, new Promise<Response>(() => undefined)],
+    ["failed to load", 403, Promise.resolve(jsonResponse({ error: "db" }, 500))],
+    ["failed to load", 404, Promise.resolve(jsonResponse({ error: "db" }, 500))],
+  ])(
+    "uses the same words when the grid %s and the detail endpoint answers %i",
+    async (_case, status, roster) => {
+      global.fetch = jest.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("/detail")
+          ? jsonResponse({ error: "Raw reason" }, status)
+          : roster,
+      ) as unknown as typeof fetch;
+      renderWorkspace({ query: "committee=5", role: PrivilegeLevel.Leader });
+
+      expect(await within(detailPane()).findByText(MESSAGE)).toBeInTheDocument();
+      expect(screen.queryByText(/Raw reason/)).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps saying so while the list is filtered", async () => {
+    serveRoster(pagesOf(ALL, 500));
+    renderWorkspace({ query: "committee=999" });
+    await waitForGrid();
+
+    await userEvent.selectOptions(screen.getByLabelText("Town"), "PENFIELD");
+
+    expect(within(detailPane()).getByText(MESSAGE)).toBeInTheDocument();
+    expect(selectedRowIds()).toEqual([]);
+  });
+
+  it("shows the message above the list on mobile", async () => {
     setViewport(false);
     serveRoster(pagesOf(ALL, 500));
     renderWorkspace({ query: "committee=999" });
     await waitForGrid();
 
-    await waitFor(() => expect(lastWrite(mockReplace)?.has("committee")).toBe(false));
+    expect(await within(committeeList()).findByText(MESSAGE)).toBeInTheDocument();
     expect(committeeList()).not.toHaveClass("hidden");
     expect(selectedRowIds()).toEqual([]);
+
+    await userEvent.click(rowFor(PENFIELD_1));
+    expect(committeeList()).toHaveClass("hidden");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Back to committees" }),
+    );
+    expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it("gives a Leader the same page for a committee outside their areas as for a made-up one", async () => {
+    const htmlFor = async (id: number, status: number) => {
+      serveRoster(pagesOf([GREECE_1, GREECE_2], 500), async () =>
+        jsonResponse({ error: `refused with ${String(status)}` }, status),
+      );
+      const { container, unmount } = renderWorkspace({
+        query: `committee=${String(id)}`,
+        role: PrivilegeLevel.Leader,
+      });
+      await waitForGrid();
+      await waitFor(() => expect(announcement()).toMatch(MESSAGE));
+      // `useId` counts on between renders.
+      const html = container.innerHTML.replace(/«r[0-9a-z]+»|:r[0-9a-z]+:|_r_[0-9a-z]+_/g, "");
+      unmount();
+      return html;
+    };
+
+    expect(await htmlFor(ROCHESTER_28.committeeListId, 403)).toBe(
+      await htmlFor(999, 404),
+    );
+  });
+
+  it("announces the message in a status that was there before it", async () => {
+    serveRoster(pagesOf(ALL, 500));
+    await act(async () =>
+      renderWorkspace({
+        query: "committee=999",
+        seed: {
+          grid: {
+            rollups: ALL,
+            summary: summarizeEdRollups(ALL),
+            filters: filtersFor(ALL),
+          },
+          detail: null,
+        },
+      }),
+    );
+
+    expect(within(detailPane()).getByText(MESSAGE)).toBeInTheDocument();
+    expect(announcement()).not.toMatch(MESSAGE);
+    await waitFor(() => expect(announcement()).toMatch(MESSAGE));
+
+    await userEvent.click(rowFor(PENFIELD_1));
+    expect(announcement()).not.toMatch(MESSAGE);
   });
 });
 
@@ -741,12 +854,14 @@ describe("CommitteeWorkspace roles", () => {
     expect(lastWrite(mockReplace)?.has("ld")).toBe(false);
   });
 
-  it("keeps the single scope when an out-of-scope committee is cleared at the same time", async () => {
+  it("applies the single scope when the linked committee is outside it", async () => {
     serveRoster(pagesOf([ROCHESTER_28], 500));
     renderWorkspace({ query: "committee=99", role: PrivilegeLevel.Leader });
     await waitForGrid();
 
-    expect(lastWrite(mockReplace)?.toString()).toBe("town=ROCHESTER&ld=28");
+    expect(lastWrite(mockReplace)?.toString()).toBe(
+      "committee=99&town=ROCHESTER&ld=28",
+    );
   });
 
   it("shows Admin shortcuts by acting privilege and hides them for a Leader", async () => {
@@ -1135,12 +1250,12 @@ describe("CommitteeWorkspace empty scopes", () => {
     ).toBeInTheDocument();
   });
 
-  it("clears a URL committee when the scope is empty", async () => {
+  it("says only that nothing is assigned when a link names a committee", async () => {
     serveRoster(pagesOf([], 500));
     renderWorkspace({ query: "committee=4", role: PrivilegeLevel.Leader });
 
     expect(await screen.findByText(/no committees assigned/)).toBeInTheDocument();
-    await waitFor(() => expect(lastWrite(mockReplace)?.has("committee")).toBe(false));
+    expect(screen.queryByText("Committee not found")).not.toBeInTheDocument();
   });
 });
 
