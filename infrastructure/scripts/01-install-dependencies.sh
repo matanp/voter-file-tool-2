@@ -4,7 +4,7 @@
 set -e
 
 # The 1 GB Lightsail bundle can't fit a cold pnpm install, or a report render next to an install, in RAM.
-# Top total swap up to 2 GB with our own swap file (the Bitnami image ships ~650 MB of its own).
+# Top total swap up to 2 GB with our own swap file, whatever the image ships.
 # A dedicated name can't collide with the image's swap; re-runs fix a half-made file and never duplicate fstab.
 SWAPFILE=/swapfile-voter-file-tool
 swap_total_mb() {
@@ -32,23 +32,23 @@ echo "📦 Installing system dependencies..."
 sudo apt-get update -y
 sudo apt-get install -y git curl wget gnupg
 
-# Install comprehensive dependencies for Puppeteer/Chrome
+# Install comprehensive dependencies for Puppeteer/Chrome, under their Ubuntu 24.04 package names
 sudo apt-get install -y \
   ca-certificates \
   fonts-liberation \
-  libasound2 \
-  libatk-bridge2.0-0 \
-  libatk1.0-0 \
+  libasound2t64 \
+  libatk-bridge2.0-0t64 \
+  libatk1.0-0t64 \
   libc6 \
   libcairo2 \
-  libcups2 \
+  libcups2t64 \
   libdbus-1-3 \
   libexpat1 \
   libfontconfig1 \
   libgbm1 \
-  libgcc1 \
-  libglib2.0-0 \
-  libgtk-3-0 \
+  libgcc-s1 \
+  libglib2.0-0t64 \
+  libgtk-3-0t64 \
   libnspr4 \
   libnss3 \
   libpango-1.0-0 \
@@ -214,16 +214,16 @@ if ! command -v nvm &>/dev/null; then
   fi
 fi
 
-# Install Node.js 22 (as the SSH user if we're root)
+# Install Node.js 24 (as the SSH user if we're root)
 if [ "$(whoami)" = "root" ] && [ -n "$SSH_USER" ] && [ "$SSH_USER" != "root" ]; then
-  sudo -u "$SSH_USER" bash -c "export HOME='$USER_HOME' && export NVM_DIR='$NVM_DIR' && [ -s \"\$NVM_DIR/nvm.sh\" ] && \. \"\$NVM_DIR/nvm.sh\" && nvm install 22 && nvm use 22 && nvm alias default 22"
+  sudo -u "$SSH_USER" bash -c "export HOME='$USER_HOME' && export NVM_DIR='$NVM_DIR' && [ -s \"\$NVM_DIR/nvm.sh\" ] && \. \"\$NVM_DIR/nvm.sh\" && nvm install 24 && nvm use 24 && nvm alias default 24"
   # Load nvm for current session to install pnpm
   \. "$NVM_DIR/nvm.sh"
-  nvm use 22
+  nvm use 24
 else
-  nvm install 22
-  nvm use 22
-  nvm alias default 22
+  nvm install 24
+  nvm use 24
+  nvm alias default 24
 fi
 
 # Ensure default node is used automatically in new shells

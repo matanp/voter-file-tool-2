@@ -53,18 +53,7 @@ else
   pm2 save || true
 fi
 
-# Setup pm2 to start on boot
-# The startup command generates a systemd service that runs as the current user
-# This ensures PM2 processes have access to the user's nvm installation
-if [ "$(whoami)" = "root" ] && [ -n "$SSH_USER" ] && [ "$SSH_USER" != "root" ]; then
-  STARTUP_OUTPUT=$(sudo -u "$SSH_USER" bash -c "export HOME='$SSH_USER_HOME' && export NVM_DIR='$SSH_USER_HOME/.nvm' && [ -s \"\$NVM_DIR/nvm.sh\" ] && \. \"\$NVM_DIR/nvm.sh\" && nvm use default && pm2 startup" 2>&1 | grep -v PM2 || true)
-else
-  STARTUP_OUTPUT=$(pm2 startup 2>&1 | grep -v PM2 || true)
-fi
-if [ -n "$STARTUP_OUTPUT" ]; then
-  echo "📋 PM2 startup command output:"
-  echo "$STARTUP_OUTPUT"
-  # Note: The user may need to run the generated command manually if sudo is required
-fi
+# A failure here stops the setup: without the service, a reboot leaves the report server down.
+sudo bash "$SCRIPT_DIR/install-pm2-boot-service.sh" "$SSH_USER" "$SSH_USER_HOME"
 
 echo "✅ pm2 installed and configured successfully"

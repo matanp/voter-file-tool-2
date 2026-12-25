@@ -32,12 +32,11 @@ if [ -f /etc/nginx/sites-available/report-server ]; then
   fi
 fi
 
-# Remove default nginx site to prevent conflicts
-sudo rm -f /etc/nginx/sites-enabled/default
-
 # Install nginx (certbot is optional, only needed for Let's Encrypt)
 sudo apt-get update -y
 sudo apt-get install -y nginx
+# Installing nginx enables its default site, which would answer every request that doesn't name our domain.
+sudo rm -f /etc/nginx/sites-enabled/default
 
 # Install certbot only if needed (can be installed later)
 sudo apt-get install -y certbot python3-certbot-nginx || echo "⚠️  certbot installation failed (optional, only needed for Let's Encrypt)"

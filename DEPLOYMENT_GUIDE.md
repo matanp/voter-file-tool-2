@@ -2,7 +2,7 @@
 
 ## Primary Deployment Path
 
-**Use Terraform + automated setup** for new deployments. See [infrastructure/DEPLOYMENT_SETUP.md](infrastructure/DEPLOYMENT_SETUP.md) for the full flow. Terraform provisions the Lightsail instance and runs `infrastructure/scripts/00-setup-all.sh`, which installs dependencies, builds packages, configures nginx/PM2, and attempts certbot automatically.
+**Use Terraform + automated setup** for new servers. See [infrastructure/UBUNTU_RUNBOOK.md](infrastructure/UBUNTU_RUNBOOK.md) for the full flow. Terraform creates the Lightsail instance, which runs `infrastructure/scripts/00-setup-all.sh` at first boot to install dependencies, build packages and configure nginx and PM2. Secrets and the certificate are added over SSH afterwards.
 
 ---
 

@@ -1,5 +1,5 @@
-# Terraform variables for report-server deployment
-# Copy this file to infrastructure/terraform.tfvars (the path used by pnpm run terraform:apply)
+# Terraform variables of the older report server (main.tf), which can no longer be applied.
+# The Ubuntu server's are in infrastructure/ubuntu-report-server/main.tf.
 # terraform.tfvars is gitignored for security
 
 # Domain configuration

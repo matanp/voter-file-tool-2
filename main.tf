@@ -206,6 +206,9 @@ NGINXEOF
               EOF
 
   lifecycle {
+    # AWS no longer creates servers from this blueprint, so a replacement would destroy this one and then fail.
+    prevent_destroy = true
+
     precondition {
       condition     = !(var.use_ssl && !var.use_self_signed_ssl && var.domain_name != "") || var.certbot_email != ""
       error_message = "certbot_email must be set when use_ssl = true with a domain_name (Let's Encrypt)."
