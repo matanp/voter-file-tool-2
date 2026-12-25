@@ -1,5 +1,5 @@
 #!/bin/bash
-# Generate .env file from Terraform template
+# Make sure the .env file exists and only its owner can read it
 
 set -e
 
@@ -11,9 +11,7 @@ echo "🔧 Setting up environment variables..."
 # Create directory if it doesn't exist
 mkdir -p "$(dirname "$ENV_FILE")"
 
-# The .env content will be written by Terraform templatefile() directly
-# This script just ensures the directory exists
-# The actual .env content is written in the user_data script
+# Its content comes from elsewhere: over SSH after setup, see infrastructure/UBUNTU_RUNBOOK.md.
 
 # Ensure proper permissions
 touch "$ENV_FILE"

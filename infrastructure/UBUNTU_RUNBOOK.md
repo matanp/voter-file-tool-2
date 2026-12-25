@@ -32,6 +32,8 @@ Host report-server-ubuntu
 Setup keeps running on the server after Terraform finishes. Follow it with `ssh report-server-ubuntu sudo tail -f /var/log/user-data.log`. It should end with one warning: `report-server not started`, because the secrets aren't there yet. If it stopped earlier, fix the cause, then on the server:
 
 ```bash
+# The first line gets fixes merged since; the second is for a failure before the clone.
+[ ! -d /opt/voter-file-tool ] || sudo git -C /opt/voter-file-tool pull origin main
 [ -d /opt/voter-file-tool ] || sudo git clone https://github.com/matanp/voter-file-tool-2.git /opt/voter-file-tool
 sudo bash /opt/voter-file-tool/infrastructure/scripts/00-setup-all.sh
 ```
@@ -71,7 +73,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/j
 
 - **Reboot:** `sudo reboot`, reconnect, and run the same checks without starting anything by hand.
 - **From outside:** `nc -zvw5 <static ip> 8080` must fail, and 22 and 80 must connect.
-- **Exports:** while no reports run, `node infrastructure/scripts/check-largest-export.cjs` in `/opt/voter-file-tool` on both servers, with the same commit deployed. It uses made-up data and no storage. The peak must be under the PM2 limit and the two `sha256` values must match.
+- **Exports:** while no reports run, `node infrastructure/scripts/check-largest-export.cjs` in `/opt/voter-file-tool` on both servers, with the same commit deployed. It uses made-up data and no storage. The two `sha256` values must match and the peaks should be close. A real export needs more memory; step 5 measures one.
 - **PDFs:** fonts can differ between the servers, so compare every report type with [pdf-validation](../apps/report-server/pdf-validation/README.md). It writes only under its own prefix in storage. Copy `pdf-validation/.env.validation` over if the current server has one. On each server, in `apps/report-server`:
 
   ```bash
@@ -104,7 +106,7 @@ Queued jobs live in memory, so each server has to finish its own.
 2. Check that no report or import is running, in the app and in `pm2 logs report-server` on the current server.
 3. Point the A record at the new static IP. `dig +short <domain>` shows when it has changed.
 4. On the new server, `sudo certbot renew --dry-run` must pass. It can't before the switch.
-5. Make one PDF and one large voter-list export from the site. Both must appear in the new server's `pm2 logs report-server`, and `pm2 status` must show no restarts.
+5. Make one PDF and one large voter-list export from the site. Both must appear in the new server's `pm2 logs report-server`, and `pm2 status` must show no restarts. Note the peak memory: `grep VmHWM /proc/$(pm2 pid report-server)/status`.
 6. Move the BOE scan. Once the older server is idle, add `BOE_FLAGGING_RESCAN_ENABLED=false` to its `.env` and run `pm2 restart report-server` there. Then, while no report or import is running on the new server, remove that line from its `.env` and restart it too: a restart loses its jobs. A server scans 10 minutes after it starts, then daily.
 7. In `~/.ssh/config`, rename `report-server` to `report-server-old` and `report-server-ubuntu` to `report-server`. From here `pnpm deploy:report-server` deploys to the new server.
 8. Put the TTL back.
