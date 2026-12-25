@@ -841,6 +841,7 @@ export function InviteManagement({
                           setBuilderCity(v);
                           setBuilderLeg("");
                         }}
+                        clearLabel="Clear city or town"
                         ariaLabel="City or town"
                       />
                     </div>

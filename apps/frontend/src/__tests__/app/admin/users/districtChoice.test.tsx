@@ -150,19 +150,34 @@ describe.each([
     expectDistrictNeeded();
   });
 
-  it("doesn't grant the town when the same district is picked twice", async () => {
+  it("still grants the district when it is picked twice", async () => {
     await pick(cityPicker(), "ROCHESTER");
     await pick(districtPicker(), "17");
-    expect(addButton()).toBeEnabled();
     await pick(districtPicker(), "17");
-    expectDistrictNeeded();
+    expect(districtPicker()).toHaveTextContent("17");
+    expect(await addAndReadGrants()).toMatchObject([
+      { cityTown: "ROCHESTER", legDistrict: 17 },
+    ]);
   });
 
-  it("clears the choice when All districts is picked twice", async () => {
+  it("keeps the district when the same town is picked again", async () => {
     await pick(cityPicker(), "ROCHESTER");
-    await pick(districtPicker(), "All districts");
-    await pick(districtPicker(), "All districts");
-    expectDistrictNeeded();
+    await pick(districtPicker(), "17");
+    await pick(cityPicker(), "ROCHESTER");
+    expect(districtPicker()).toHaveTextContent("17");
+  });
+
+  it("clears the town, and the district with it", async () => {
+    await pick(cityPicker(), "ROCHESTER");
+    await pick(districtPicker(), "17");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Clear city or town" }),
+    );
+    expect(cityPicker()).toHaveTextContent("Select city");
+    expect(
+      screen.queryByRole("combobox", { name: "Legislative district" }),
+    ).not.toBeInTheDocument();
+    expect(addButton()).toBeDisabled();
   });
 
   it("grants only the picked district", async () => {

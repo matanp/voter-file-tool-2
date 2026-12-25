@@ -561,6 +561,7 @@ export function ScopedReportForm({
                   legDistrict !== undefined ? String(legDistrict) : ""
                 }
                 displayLabel="Select Legislative District"
+                clearLabel="Clear Legislative District"
                 ariaLabel={
                   legDistrict !== undefined
                     ? `Legislative District: ${legDistrict}`
