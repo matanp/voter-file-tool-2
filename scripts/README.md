@@ -10,7 +10,6 @@ Scripts live in two places:
 |----------|---------|----------|
 | **`scripts/`** (repo root) | Shared dev/deploy scripts | `dev.sh`, `setup-dev-db.sh`, `deploy-lightsail.sh` |
 | **`scripts/`** (report server) | Install guards used by provisioning and `deploy-lightsail.sh` | `pnpm-install-low-memory.sh` (store check + low-concurrency `pnpm install`), `check-pnpm-store.sh` (aborts if the pnpm store moved) |
-| **`scripts/`** (report server deploy) | Deploy `origin/main` to the report server from your machine; maintainer only, see [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#deploying-the-report-server) | `deploy-report-server.sh` (`pnpm deploy:report-server`) |
 | **`scripts/`** (tracker) | Link a worktree's `.scratch` to the live issue tracker; see `docs/agents/issue-tracker.md` | `link-scratch.sh`, `git-hooks/post-checkout` and `git-hooks/pre-push` (copy into `.git/hooks/`) |
 | **`scripts/`** (production database) | Apply pending migrations to production; maintainer only, see [docs/LOCAL_DEVELOPMENT.md](../docs/LOCAL_DEVELOPMENT.md#migrating-production) | `db-deploy-prod.mjs` (`pnpm db:deploy:prod`) |
 | **`scripts/`** (after a merge) | Wait until production serves a commit; `--help` lists the exit codes | `wait-for-deploy.sh <sha>` |

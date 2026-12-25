@@ -19,7 +19,7 @@
     "prepare": "pnpm run build:packages",
     "db:setup": "./scripts/setup-dev-db.sh",
     "db:deploy:prod": "node scripts/db-deploy-prod.mjs",
-    "deploy:report-server": "bash scripts/deploy-report-server.sh",
+    "deploy:report-server": "ssh -t report-server 'bash -lic \"bash /opt/voter-file-tool/scripts/deploy-lightsail.sh\"'",
     "db:synthetic": "pnpm --filter voter-file-tool run db:synthetic",
     "db:seed-lted-crosswalk": "pnpm --filter voter-file-tool run db:seed-lted-crosswalk",
     "terraform:apply": "terraform apply -var-file=infrastructure/terraform.tfvars",

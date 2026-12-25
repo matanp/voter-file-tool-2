@@ -48,25 +48,6 @@ This builds: `shared-prisma` → `shared-validators` → `voter-import-processor
 pnpm --filter node-pdf-generation run build
 ```
 
-### Deploying the Report Server
-
-From your own machine, in the repo root:
-
-```bash
-pnpm deploy:report-server
-```
-
-This runs `scripts/deploy-lightsail.sh` on the server over SSH. It deploys what is on `origin/main`, not your local
-checkout. It connects to the `report-server` host in your `~/.ssh/config`; set `REPORT_SERVER_HOST=<user>@<ip>` to use
-another address:
-
-```
-Host report-server
-    HostName <your-instance-ip>
-    User <your-user>
-    IdentityFile <path-to-your-key>
-```
-
 ### Manual Deployment Steps for AWS Lightsail
 
 1. **SSH into your Lightsail instance**
