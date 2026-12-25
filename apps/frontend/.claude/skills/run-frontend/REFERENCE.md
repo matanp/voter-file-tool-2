@@ -24,7 +24,8 @@ For report, upload or letter flows, add `--local-storage`. It keeps their files 
 
 - A file's key is its path under `~/.local/share/voter-file-tool/app-files/vft-local/`, so you can open it there.
   The files hold voter data, and nothing cleans them up. `--storage-dir` picks another folder.
-- Reports and letters the database lists from before stay in R2, so their links are dead under this flag.
+- Reports and letters the database lists from before stay in R2, so their links are dead under this flag. The ones
+  made with the flag are dead in a run without it.
 - Two runs at once need their own `--storage-port`: rclone accepts uploads from one frontend origin only.
 
 Without the flag, both apps use the R2 bucket in their `.env` files, which must be a dev bucket

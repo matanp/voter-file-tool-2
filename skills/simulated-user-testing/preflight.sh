@@ -11,7 +11,7 @@
 #      and vft_ust has every migration of that checkout
 #   4. :3003's next-server RSS is under $RSS_MAX_MB (default 3000)
 #   5. :8081 (report server) answers HTTP
-#   6. rclone listens on :9100, so the stack was started with --local-storage
+#   6. rclone on :9100 serves :3003's origin, so the stack was started with --local-storage
 #   7. each story in the batch has prep/US-NN/expert.md with the frozen fields
 # The PostHog check reads the session's command line. It can't see the tool list, so also confirm the PostHog
 # `execute-sql` tool loads (ToolSearch "execute-sql") before the first run.
@@ -103,8 +103,10 @@ code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' http://127.0.0.1:808
 ok "report server :8081 answers"
 
 # 6. Local storage: without it the runs' reports and letters go to the shared R2 dev bucket.
-lsof -a -c rclone -tiTCP:9100 -sTCP:LISTEN >/dev/null 2>&1 ||
-  fail "no rclone on :9100. Restart the stack with --local-storage (SKILL.md §0)."
+# Another stack's rclone can hold :9100, so check whose origin it allows.
+pid=$(lsof -a -c rclone -tiTCP:9100 -sTCP:LISTEN 2>/dev/null | head -1 || true)
+[[ -n $pid && " $(ps -ww -o args= -p "$pid") " == *" --allow-origin $UST_BASE "* ]] ||
+  fail "no rclone for $UST_BASE on :9100. Restart the stack with --local-storage (SKILL.md §0)."
 ok "local storage :9100"
 
 # 7. Frozen prep for each story.
