@@ -113,6 +113,11 @@ describe("loadWorkspaceSeed", () => {
     );
   });
 
+  it("loads no detail when the URL's committee can't be an id", async () => {
+    expect((await seedFor("committee=abc"))?.detail).toBeNull();
+    expect(mockDetail).not.toHaveBeenCalled();
+  });
+
   describe("on the map", () => {
     const LEADER = { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader };
 

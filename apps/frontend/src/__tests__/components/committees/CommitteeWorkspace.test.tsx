@@ -610,6 +610,36 @@ describe("CommitteeWorkspace linked committee not found", () => {
     expect(lastWrite(mockPush)?.toString()).toBe("committee=3&tab=pending");
   });
 
+  it("says so for a committee that can't be an id, without requesting any", async () => {
+    const fetchMock = serveRoster(pagesOf(ALL, 500));
+    renderWorkspace({ query: "committee=abc" });
+    await waitForGrid();
+
+    expect(await within(detailPane()).findByText(MESSAGE)).toBeInTheDocument();
+    expect(selectedRowIds()).toEqual([]);
+    expect(detailRequests(fetchMock)).toEqual([]);
+  });
+
+  it.each([
+    ["is still loading", 403, new Promise<Response>(() => undefined)],
+    ["is still loading", 404, new Promise<Response>(() => undefined)],
+    ["failed to load", 403, Promise.resolve(jsonResponse({ error: "db" }, 500))],
+    ["failed to load", 404, Promise.resolve(jsonResponse({ error: "db" }, 500))],
+  ])(
+    "uses the same words when the grid %s and the detail endpoint answers %i",
+    async (_case, status, roster) => {
+      global.fetch = jest.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("/detail")
+          ? jsonResponse({ error: "Raw reason" }, status)
+          : roster,
+      ) as unknown as typeof fetch;
+      renderWorkspace({ query: "committee=5", role: PrivilegeLevel.Leader });
+
+      expect(await within(detailPane()).findByText(MESSAGE)).toBeInTheDocument();
+      expect(screen.queryByText(/Raw reason/)).not.toBeInTheDocument();
+    },
+  );
+
   it("keeps saying so while the list is filtered", async () => {
     serveRoster(pagesOf(ALL, 500));
     renderWorkspace({ query: "committee=999" });

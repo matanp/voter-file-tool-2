@@ -80,6 +80,7 @@ export async function loadWorkspaceSeed({
   });
   const { chosen, byDefault } = committeeToOpen({
     committeeId: url.committeeId,
+    committeeUnreadable: url.committeeUnreadable,
     onMap:
       hasMap &&
       url.view === "map" &&
