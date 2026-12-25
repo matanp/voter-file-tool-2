@@ -22,6 +22,7 @@ jest.mock("@voter-file-tool/avi/nav", () => ({
     { href: "/avi", label: "Avi" },
     { href: "/avi/walks", label: "Walks" },
     { href: "/reports-avi", label: "Avi reports" },
+    { href: "/admin/meetings/avi", label: "Avi meetings" },
   ],
 }));
 
@@ -180,6 +181,7 @@ describe("Header", () => {
       "Avi",
       "Walks",
       "Avi reports",
+      "Avi meetings",
     ];
     const linkLabels = (nav: HTMLElement) =>
       within(nav)
@@ -218,6 +220,22 @@ describe("Header", () => {
       screen.getByRole("dialog", { name: "Menu" }),
     ).getByRole("navigation", { name: "Main" });
     expect(currentLabels(menuNav)).toEqual(expected);
+  });
+
+  it("marks an avi item under an Admin section, not the section, for Admins", () => {
+    mockPathname = "/admin/meetings/avi";
+    renderHeader(PrivilegeLevel.Admin);
+
+    expect(
+      within(barNav()).getByRole("link", { name: "Avi meetings" }),
+    ).toHaveAttribute("aria-current", "page");
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Menu" }))
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("aria-current") === "page")
+        .map((link) => link.textContent),
+    ).toEqual(["Avi meetings"]);
   });
 
   it("leaves Admin out of the bar and the menu below Admin", () => {
