@@ -35,6 +35,9 @@ interface BaseComboboxProps {
   buttonClassName?: string;
   popoverClassName?: string;
   onItemSelect: (value: string) => void;
+  /** Keep the list open after a pick, for choosing several. */
+  staysOpen?: boolean;
+  triggerRef?: React.Ref<HTMLButtonElement>;
   isItemSelected: (value: string) => boolean;
   children: React.ReactNode;
   ariaLabel?: string;
@@ -53,6 +56,28 @@ interface BaseComboboxProps {
 /** Browsers show a run of spaces as one, so people type one. */
 const searchable = (text: string) => text.toLowerCase().replace(/\s+/g, " ");
 
+/** The items with a word that starts with the search; labels that start with it come first. */
+function matchingItems(items: ComboboxItem[], search: string): ComboboxItem[] {
+  const query = searchable(search).trimStart();
+  if (!query) return items;
+
+  const startsLabel: ComboboxItem[] = [];
+  const startsWord: ComboboxItem[] = [];
+  for (const item of items) {
+    const label = searchable(item.label);
+    let at = label.indexOf(query);
+    if (at === 0) {
+      startsLabel.push(item);
+      continue;
+    }
+    while (at > 0 && /[\p{L}\p{N}]/u.test(label.charAt(at - 1))) {
+      at = label.indexOf(query, at + 1);
+    }
+    if (at > 0) startsWord.push(item);
+  }
+  return [...startsLabel, ...startsWord];
+}
+
 /**
  * Base combobox component that provides shared functionality for both single and multi-select comboboxes.
  * Handles popover state, command structure, filtering, and common UI elements.
@@ -64,6 +89,8 @@ export function BaseCombobox({
   buttonClassName,
   popoverClassName,
   onItemSelect,
+  staysOpen = false,
+  triggerRef,
   isItemSelected,
   children,
   ariaLabel,
@@ -75,21 +102,36 @@ export function BaseCombobox({
 }: BaseComboboxProps) {
   const [open, setOpen] = React.useState(defaultOpen);
 
-  const filterFunction = React.useCallback(
-    (value: string, search: string) => {
-      const label = items.find((item) => item.value === value)?.label ?? "";
-      return searchable(label).startsWith(searchable(search)) ? 1 : 0;
-    },
-    [items],
+  const [search, setSearch] = React.useState("");
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const visibleItems = React.useMemo(
+    () => matchingItems(items, search),
+    [items, search],
   );
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) setSearch("");
+    setOpen(nextOpen);
+  };
+
+  const handlePick = (value: string) => {
+    onItemSelect(value);
+    if (staysOpen) {
+      // Typing the next search replaces this one.
+      inputRef.current?.select();
+    } else {
+      setOpen(false);
+    }
+  };
 
   const comboboxId = React.useId();
   const listboxId = `${comboboxId}-listbox`;
 
   return (
-    <Popover open={open} onOpenChange={setOpen} modal={modal}>
+    <Popover open={open} onOpenChange={handleOpenChange} modal={modal}>
       <PopoverTrigger asChild>
         <Button
+          ref={triggerRef}
           variant="outline"
           role="combobox"
           aria-expanded={open}
@@ -118,8 +160,12 @@ export function BaseCombobox({
         id={listboxId}
         aria-label={`${displayLabel} options`}
       >
-        <Command shouldFilter={true} filter={filterFunction}>
+        {/* cmdk's own filter reorders the DOM by score and doesn't restore it when the search is cleared. */}
+        <Command shouldFilter={false}>
           <CommandInput
+            ref={inputRef}
+            value={search}
+            onValueChange={setSearch}
             placeholder={placeholder ?? `Search ${displayLabel}`}
             className="h-9"
             aria-label={`Search ${displayLabel}`}
@@ -127,14 +173,13 @@ export function BaseCombobox({
           <CommandList>
             <CommandEmpty>No options found</CommandEmpty>
             <CommandGroup>
-              {items.map((item) => (
+              {visibleItems.map((item) => (
                 <CommandItem
                   key={item.value}
                   value={item.value}
-                  onSelect={() => {
-                    onItemSelect(item.value);
-                    setOpen(false);
-                  }}
+                  onSelect={() => handlePick(item.value)}
+                  // A click would take the focus, and the next search with it, out of the input.
+                  onMouseDown={(event) => event.preventDefault()}
                   role="option"
                   aria-selected={isItemSelected(item.value)}
                 >

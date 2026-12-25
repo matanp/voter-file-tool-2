@@ -402,6 +402,7 @@ export function UsersClient({
                                       setAddCity(v);
                                       setAddLegDistrict("");
                                     }}
+                                    clearLabel="Clear city or town"
                                     ariaLabel="City or town"
                                   />
                                 </div>

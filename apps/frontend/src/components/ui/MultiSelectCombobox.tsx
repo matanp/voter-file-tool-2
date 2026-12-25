@@ -90,6 +90,7 @@ export function MultiSelectCombobox({
         placeholder={`Search ${displayLabel}`}
         buttonClassName={SEARCH_DROPDOWN_MIN_HEIGHT}
         onItemSelect={handleSelect}
+        staysOpen
         isItemSelected={(itemValue) => values.includes(itemValue)}
         ariaLabel={ariaLabel}
         ariaDescribedBy={ariaDescribedBy}

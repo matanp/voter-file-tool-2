@@ -46,15 +46,10 @@ export const CityTownSearch: React.FC<CityTownSearchProps> = ({
 
   const handleTownChange = useCallback(
     (value: string) => {
-      if (value === town) {
-        setTown("");
-        onChangeRef.current(city, "");
-        return;
-      }
       setTown(value);
       onChangeRef.current(city, value);
     },
-    [city, town],
+    [city],
   );
 
   return (
@@ -65,6 +60,7 @@ export const CityTownSearch: React.FC<CityTownSearchProps> = ({
         })}
         initialValue={city}
         displayLabel={"Select City"}
+        clearLabel="Clear city"
         onSelect={handleCityChange}
       />
       {townInfo && (
@@ -76,6 +72,7 @@ export const CityTownSearch: React.FC<CityTownSearchProps> = ({
             })}
             initialValue={town}
             displayLabel={`Select ${townInfo.info.name}`}
+            clearLabel={`Clear ${townInfo.info.name}`}
             onSelect={handleTownChange}
           />
         </>

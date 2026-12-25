@@ -116,6 +116,7 @@ export function CitySpellings({ cities, aliases }: CitySpellingsProps) {
           initialValue={variant}
           displayLabel="Select spelling"
           onSelect={setVariant}
+          clearLabel="Clear spelling"
           ariaLabel="Spelling to group"
         />
         <span className="text-sm">means the same as</span>
@@ -124,6 +125,7 @@ export function CitySpellings({ cities, aliases }: CitySpellingsProps) {
           initialValue={preferred}
           displayLabel="Select city"
           onSelect={setPreferred}
+          clearLabel="Clear city"
           ariaLabel="City it means"
         />
         <Button
