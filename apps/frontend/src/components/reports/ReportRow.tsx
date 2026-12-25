@@ -413,8 +413,9 @@ export function ReportRow({
                 <span
                   className={cn(
                     "flex h-5 min-w-0 flex-1 flex-wrap gap-x-2 overflow-hidden leading-5 md:contents",
-                    // That badge fills the line, so the date runs on into the blank space before "⋯". Narrower phones have too little.
-                    noVotersUpdated && "min-[375px]:min-w-[7.25rem]",
+                    // That badge fills the line, so the date runs on into the blank space before "⋯", as far as each width allows.
+                    noVotersUpdated &&
+                      "min-[360px]:min-w-[6.625rem] min-[375px]:min-w-[7.25rem]",
                   )}
                 >
                   {/* "Today" depends on the clock: filled in after hydration, the column keeps its width meanwhile. */}
