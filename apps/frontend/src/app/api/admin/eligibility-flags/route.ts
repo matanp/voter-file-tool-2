@@ -6,6 +6,7 @@ import {
   PrivilegeLevel,
 } from "@prisma/client";
 import type { Session } from "next-auth";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 import prisma from "~/lib/prisma";
 import {
   escapeLikePattern,
@@ -141,11 +142,7 @@ async function getEligibilityFlagsHandler(
               voterRecordId: true,
               voterRecord: {
                 select: {
-                  VRCNUM: true,
-                  firstName: true,
-                  middleInitial: true,
-                  lastName: true,
-                  suffixName: true,
+                  ...VOTER_NAME_SELECT,
                   party: true,
                   stateAssmblyDistrict: true,
                 },

@@ -70,8 +70,11 @@ const SEARCHED_FIELD_TEXT: Readonly<
     r.DOB
       ? labelled("Born", presentText(formatCalendarDateNumeric(r.DOB)))
       : null,
+  // The street address includes it; a record with no street shows no address.
   halfAddress: (r) =>
-    labelled("Half address", presentText(formatHalfAddress(r.halfAddress))),
+    streetAddress(r) === null
+      ? labelled("Half address", presentText(formatHalfAddress(r.halfAddress)))
+      : null,
   city: (r) => {
     const city = presentText(r.city);
     const town = townName(r);

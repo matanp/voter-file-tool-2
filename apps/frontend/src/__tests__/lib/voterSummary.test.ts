@@ -102,9 +102,16 @@ describe("searchedFieldDetails", () => {
       searchedFieldDetails({ ...RESIDENT, city: "ROCHESTER" }, ["city"]),
     ).toEqual([]);
   });
+  it("shows a searched half address only when there is no street address", () => {
+    const half = { ...RESIDENT, halfAddress: "-1" };
+    expect(searchedFieldDetails(half, ["halfAddress"])).toEqual([]);
+    expect(
+      searchedFieldDetails({ ...half, street: null }, ["halfAddress"]),
+    ).toEqual(["Half address 1/2"]);
+  });
   it("skips blank values and the file's 0 half address", () => {
     expect(
-      searchedFieldDetails({ ...RESIDENT, email: "", halfAddress: "0" }, [
+      searchedFieldDetails({ ...RESIDENT, email: "", street: null, halfAddress: "0" }, [
         "email",
         "halfAddress",
       ]),

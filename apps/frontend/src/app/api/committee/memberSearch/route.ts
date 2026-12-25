@@ -1,9 +1,8 @@
 /**
  * Committee member name search — GET /api/committee/memberSearch?q=
  *
- * Finds committee members by first and/or last name across every committee
- * the caller can see in the active term, for the committees workspace
- * (leader feedback 2026-11-11, ticket 07).
+ * Finds committee members by name across every committee the caller can see in
+ * the active term, for the committees workspace.
  *
  * - Leader and up (`withPrivilege`), the same as the roster APIs.
  * - Scope comes from the real session role: Admin and Developer see every
@@ -11,7 +10,8 @@
  *   LD covers the whole town), and a Leader with none gets no hits.
  * - ACTIVE members, plus SUBMITTED and CONFIRMED as "pending". Exited,
  *   rejected and petition-outcome rows never appear.
- * - Case-insensitive; every word of `q` must match the first or last name.
+ * - Case-insensitive; every word of `q` must match a part of the name (see
+ *   `memberNameWhere`).
  *   At most `MEMBER_SEARCH_LIMIT` hits, with `truncated` when there were more.
  */
 
