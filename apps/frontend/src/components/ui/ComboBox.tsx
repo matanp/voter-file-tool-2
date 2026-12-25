@@ -86,8 +86,11 @@ export function ComboboxDropdown({
       modal={modal}
       disabled={disabled}
     >
-      {value ? (
-        <span className="truncate">{valueDisplayText}</span>
+      {value && clearLabel ? (
+        // Uncut, a long value runs over the Clear button.
+        <span className="truncate" title={valueDisplayText}>
+          {valueDisplayText}
+        </span>
       ) : (
         valueDisplayText
       )}
