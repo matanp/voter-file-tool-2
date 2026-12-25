@@ -26,9 +26,5 @@ apt-get install -y git curl
 git clone https://github.com/matanp/voter-file-tool-2.git "$PROJECT_DIR"
 cd "$PROJECT_DIR"
 
-# HTTP only: the domain may still point at another server, so a certificate can't be issued yet.
-# enable-https.sh switches to HTTPS once there is one.
-mkdir -p /etc/nginx/sites-available
-cp infrastructure/configs/nginx-report-server-http-only.conf /etc/nginx/sites-available/report-server
-
+# DOMAIN_NAME and USE_SSL stay unset: the domain may still point at another server, so a certificate can't be issued yet.
 bash infrastructure/scripts/00-setup-all.sh

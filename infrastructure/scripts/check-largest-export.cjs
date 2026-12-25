@@ -55,7 +55,7 @@ function madeUpValue(field, row) {
 
 async function main() {
   // Stands in for the ~23 MB the running server holds before a report starts.
-  const baseline = Array.from({ length: 23 * 1024 }, (_, i) => 'x'.repeat(1000) + i);
+  const baseline = Array.from({ length: 23 * 1024 }, (_, i) => Buffer.alloc(1000, 'x').toString('latin1') + i);
 
   const records = Array.from({ length: MAX_RECORDS_FOR_EXPORT }, (_, row) =>
     Object.fromEntries(fields.map((field) => [field.name, madeUpValue(field, row)]))

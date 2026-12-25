@@ -29,7 +29,12 @@ Host report-server-ubuntu
     IdentityFile ~/.ssh/report-server-ubuntu
 ```
 
-Setup keeps running on the server after Terraform finishes. Follow it with `ssh report-server-ubuntu sudo tail -f /var/log/user-data.log`. It should end with one warning: `report-server not started`, because the secrets aren't there yet. If it stopped earlier, fix the cause, then run `sudo bash /opt/voter-file-tool/infrastructure/scripts/00-setup-all.sh` on the server.
+Setup keeps running on the server after Terraform finishes. Follow it with `ssh report-server-ubuntu sudo tail -f /var/log/user-data.log`. It should end with one warning: `report-server not started`, because the secrets aren't there yet. If it stopped earlier, fix the cause, then on the server:
+
+```bash
+[ -d /opt/voter-file-tool ] || sudo git clone https://github.com/matanp/voter-file-tool-2.git /opt/voter-file-tool
+sudo bash /opt/voter-file-tool/infrastructure/scripts/00-setup-all.sh
+```
 
 ## 2. Add the secrets and start
 
@@ -60,6 +65,7 @@ node -v                                        # v24
 sudo swapon --show; free -m                    # swap is at least 2 GB
 systemctl is-enabled pm2-ubuntu nginx certbot.timer unattended-upgrades    # enabled, four times
 pm2 describe report-server | grep -E 'status|interpreter|restarts'
+pm2 logs report-server --nostream --lines 100 | grep re-scan    # the last line says disabled
 curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' http://localhost/start-job    # 401
 ```
 
@@ -99,13 +105,13 @@ Queued jobs live in memory, so each server has to finish its own.
 3. Point the A record at the new static IP. `dig +short <domain>` shows when it has changed.
 4. On the new server, `sudo certbot renew --dry-run` must pass. It can't before the switch.
 5. Make one PDF and one large voter-list export from the site. Both must appear in the new server's `pm2 logs report-server`, and `pm2 status` must show no restarts.
-6. Move the BOE scan. Once the older server is idle, add `BOE_FLAGGING_RESCAN_ENABLED=false` to its `.env` and run `pm2 restart report-server` there. Then remove that line from the new server's `.env` and restart it too. A server scans 10 minutes after it starts, then daily.
+6. Move the BOE scan. Once the older server is idle, add `BOE_FLAGGING_RESCAN_ENABLED=false` to its `.env` and run `pm2 restart report-server` there. Then, while no report or import is running on the new server, remove that line from its `.env` and restart it too: a restart loses its jobs. A server scans 10 minutes after it starts, then daily.
 7. In `~/.ssh/config`, rename `report-server` to `report-server-old` and `report-server-ubuntu` to `report-server`. From here `pnpm deploy:report-server` deploys to the new server.
 8. Put the TTL back.
 
 ## Going back
 
-Point the A record at the older server's IP, and swap the BOE scan setting and the SSH aliases back. Leave the new server running until its jobs finish. The older server can't renew its certificate while DNS points elsewhere, so check the date with `sudo certbot certificates` before relying on it.
+Point the A record at the older server's IP, and swap the BOE scan setting and the SSH aliases back, restarting each server only while it's idle. Leave the new server running until its jobs finish. The older server can't renew its certificate while DNS points elsewhere, so check the date with `sudo certbot certificates` before relying on it.
 
 ## Deleting the older server
 

@@ -16,14 +16,14 @@ module.exports = {
       watch: false,
       // Memory limits for the 1 GB box. The numbers come from 20,000-row (MAX_RECORDS_FOR_EXPORT)
       // voter-list xlsx exports with every field filled, under node 22 and 24 on Linux. That export
-      // needs ~350 MB of heap and peaks at ~510-640 MiB RSS (infrastructure/scripts/check-largest-export.cjs).
+      // needs ~300 MB of heap and peaks at ~560-620 MiB RSS with 1 GB of RAM. With more RAM, node 24 allows itself
+      // more young-generation memory and can pass the limit below, so before changing the server's size run
+      // infrastructure/scripts/check-largest-export.cjs.
       // The heap cap is the real-time guard: past it node aborts, and autorestart brings it back,
       // instead of node growing until the box swaps itself unresponsive. 256 MB fails that export.
-      // The semi-space cap is node 22's default for this heap. Node 24 defaults to 64 MB, which lifts that export's
-      // RSS peak to ~680-740 MiB, past the limit below.
-      node_args: ['--max-old-space-size=384', '--max-semi-space-size=16'],
+      node_args: ['--max-old-space-size=384'],
       // PM2 checks RSS every 30 s. That catches growth outside the JS heap (Buffers, native
-      // memory) that the heap cap can't see. It sits ~10% above the export's RSS peak, so a
+      // memory) that the heap cap can't see. It sits ~13% above the export's RSS peak, so a
       // legitimate export isn't restarted mid-job. Chrome's processes aren't counted.
       max_memory_restart: '700M',
       env: {

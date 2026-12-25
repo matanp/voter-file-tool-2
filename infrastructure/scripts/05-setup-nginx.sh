@@ -65,6 +65,11 @@ if [ -f /etc/nginx/sites-available/report-server.disabled ]; then
   fi
 fi
 
+# A server set up without a certificate has no site config yet. enable-https.sh replaces this one later.
+if [ ! -f /etc/nginx/sites-available/report-server ]; then
+  sudo cp /opt/voter-file-tool/infrastructure/configs/nginx-report-server-http-only.conf /etc/nginx/sites-available/report-server
+fi
+
 # Ensure symlink exists if config is valid (handles case where Terraform created config but didn't symlink it)
 if [ -f /etc/nginx/sites-available/report-server ] && [ ! -L /etc/nginx/sites-enabled/report-server ]; then
   # Check if config has SSL certificates that don't exist
