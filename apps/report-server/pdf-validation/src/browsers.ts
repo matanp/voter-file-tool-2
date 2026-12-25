@@ -36,7 +36,7 @@ export function deployedPuppeteer(deployedDistDir: string) {
   const fromPuppeteer = createRequire(puppeteerPkg);
   const corePkg = fromPuppeteer.resolve('puppeteer-core/package.json');
   const fromCore = createRequire(corePkg);
-  const revisions = fromCore('puppeteer-core/lib/cjs/puppeteer/revisions.js') as { PUPPETEER_REVISIONS: Record<string, string> };
+  const revisions = fromCore('puppeteer-core/lib/puppeteer/revisions.js') as { PUPPETEER_REVISIONS: Record<string, string> };
   const browsersPkg = packageJsonOf(fromCore.resolve('@puppeteer/browsers'), '@puppeteer/browsers');
   return {
     puppeteerVersion: (JSON.parse(fs.readFileSync(puppeteerPkg, 'utf8')) as { version: string }).version,
@@ -44,7 +44,7 @@ export function deployedPuppeteer(deployedDistDir: string) {
     browsersVersion: (JSON.parse(fs.readFileSync(browsersPkg, 'utf8')) as { version: string }).version,
     revisions: revisions.PUPPETEER_REVISIONS,
     browsersApi: fromCore('@puppeteer/browsers') as BrowsersApi,
-    puppeteerBin: path.join(path.dirname(puppeteerPkg), 'lib/cjs/puppeteer/node/cli.js'),
+    puppeteerBin: path.join(path.dirname(puppeteerPkg), 'lib/puppeteer/node/cli.js'),
   };
 }
 
