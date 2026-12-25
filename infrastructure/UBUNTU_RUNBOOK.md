@@ -147,7 +147,7 @@ For after the switch, when `report-server` is this server. Terraform deletes it 
    ```
 
    Don't go on until both files are good: the next steps delete the originals. If the server is already gone, fill in `.env.example` instead, and get a new certificate in step 6 as in [step 4](#4-certificate).
-2. On the server, `bash /opt/voter-file-tool/infrastructure/scripts/finish-jobs.sh`. It stops nginx and waits for the jobs to finish. To call the rebuild off after this, run `sudo systemctl start nginx`.
+2. On the server, `bash /opt/voter-file-tool/infrastructure/scripts/finish-jobs.sh`. It stops nginx and waits for the jobs to finish. Skip this if `pm2 status` shows the report server isn't online. To call the rebuild off after this, run `sudo systemctl start nginx`.
 3. In `infrastructure/ubuntu-report-server`, on your machine:
 
    ```bash
@@ -164,7 +164,7 @@ For after the switch, when `report-server` is this server. Terraform deletes it 
    ```
 
    Wait for setup to end with the `report-server not started` warning, as in [step 1](#1-create).
-5. Restore both, then deploy. Each line runs only if the one before it worked:
+5. Restore both, then deploy. Each line runs only if the one before it worked. Without a saved certificate, leave out the `tar` line:
 
    ```bash
    scp ~/report-server-rebuild/env report-server:/opt/voter-file-tool/apps/report-server/.env.new &&

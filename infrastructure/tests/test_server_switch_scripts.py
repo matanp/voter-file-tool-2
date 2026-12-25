@@ -169,6 +169,14 @@ class FinishJobsTests(ServerScriptTest):
         time.sleep(0.5)
         self.assertIsNone(process.poll())
 
+    def test_an_empty_log_is_not_idle_and_is_reported_once(self):
+        self.log.write_text("")
+        process = self.start("finish-jobs.sh")
+        self.wait_for_calls("systemctl stop nginx")
+        time.sleep(0.5)
+        os.killpg(process.pid, signal.SIGTERM)
+        self.assertEqual(self.finish(process)[1].count("Last queue message: none"), 1)
+
     def test_starts_nginx_again_when_interrupted(self):
         self.log.write_text(START + EMPTY + QUEUED)
         for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):

@@ -10,6 +10,7 @@ LOG="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/apps/report-server/logs
 trap 'sudo systemctl start nginx; echo "❌ Jobs may still be running. nginx was started again." >&2' EXIT
 sudo systemctl stop nginx
 echo "nginx is stopped. Waiting for jobs to finish; Ctrl-C starts it again."
+echo "If 'pm2 status' shows report-server isn't online, it has no jobs left to wait for."
 
 last=
 while true; do
@@ -17,12 +18,13 @@ while true; do
   sleep 3
   # A version of the server that doesn't log its queue ends on "Server is running on", which never counts as idle.
   line=$(grep -aE '(^|: )(Queued [A-Za-z]+ job |Job queue is empty|Server is running on )' "$LOG" | tail -n 1 || true)
+  line="${line:-none}"
   case "$line" in
     *"Job queue is empty") break ;;
   esac
-  if [ "$line" != "$last" ] || [ -z "$last" ]; then
-    echo "Not idle yet. Last queue message: ${line:-none}"
-    last="${line:-none}"
+  if [ "$line" != "$last" ]; then
+    echo "Not idle yet. Last queue message: $line"
+    last="$line"
   fi
 done
 

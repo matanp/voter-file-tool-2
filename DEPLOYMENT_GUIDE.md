@@ -115,6 +115,8 @@ pm2 startup
 
 ### PM2 Useful Commands
 
+Restarting, stopping or deleting the report server loses its running and waiting jobs. Run `bash infrastructure/scripts/finish-jobs.sh` first, and `sudo systemctl start nginx` afterwards.
+
 ```bash
 # View logs
 pm2 logs report-server
