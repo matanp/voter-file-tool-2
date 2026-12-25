@@ -38,9 +38,9 @@ query: `EXPLAIN ANALYZE` executes the statement, and Next loads env files that c
   check each number's date against later changes.
 - **Local app:** `scripts/review/perf-app.sh` builds and serves a production build on a throwaway database
   (`vft_perf`). Sign in by setting the `authjs.session-token` cookie on `localhost` to the token from
-  `apps/frontend/.claude/skills/run-frontend/session.sh --db vft_perf --user ust-admin Admin`, or
-  `--jurisdiction "ROCHESTER 17" Leader` for a Leader. Don't time pages on that skill's `serve.sh`, which
-  runs `next dev`.
+  `apps/frontend/.claude/skills/run-frontend/session.sh --db vft_perf --user local-admin Admin`, or
+  `--jurisdiction "ROCHESTER 17" Leader` for a Leader. Don't time pages on that skill's `serve.sh`: it
+  runs `next dev` unless given `--prod`, and its database has no query stats.
 
 ## Sub-skill routing
 

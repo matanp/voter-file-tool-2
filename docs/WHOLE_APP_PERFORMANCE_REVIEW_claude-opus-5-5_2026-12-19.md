@@ -64,7 +64,10 @@
 
 ## Plan of action
 
-28 tickets in six lanes. Lanes don't share files, so they can run at the same time; inside a lane, work top to bottom. Tickets are in the private tracker.
+**This is a snapshot from 2026-12-20.** Tickets, blockers and PR states have changed since; the tracker is current. Two tickets that were finished by
+2026-12-24 are left out (invite tokens in telemetry, and the empty message on eligibility flags).
+
+26 open tickets in six lanes. Lanes don't share files, so they can run at the same time; inside a lane, work top to bottom. Tickets are in the private tracker.
 
 **Score = impact × reward × urgency,** each from 1 to 5. These are judgements based on the evidence in this review, not measurements.
 
@@ -114,7 +117,6 @@ Starts after #214, which changes the Sentry setup. Database timings go first, de
 |---|---|---|---|---|---|---|
 | page-performance/07 | Record database timings in Sentry | 5 | 2 | 4 | 5 | 40 |
 | page-performance/06 | Move server functions next to the database | 2, 4, 5 | 3 | 5 | 4 | 60 |
-| posthog-analytics/21 | Keep invite tokens out of PostHog and Sentry | none | 2 | 4 | 4 | 32 |
 | page-performance/05 | Re-measure web vitals, from about 26 December | 1, 3 | 2 | 4 | 3 | 24 |
 | page-performance/14 | Find what makes new server instances slow | 5 | 4 | 2 | 2 | 16 |
 
@@ -131,13 +133,12 @@ Starts after #228 (record search) and #217 (audit trail). The invite page can st
 
 ### Lane E: Small page fixes
 
-The crypto library starts after #229, loading states after #230, and eligibility flags after #217. The rest can start now.
+The crypto library starts after #229, and loading states after #230. The rest can start now.
 
 | Ticket | What it does | Finding | Impact | Reward | Urgency | Score |
 |---|---|---|---|---|---|---|
 | page-performance/17 | Remove the crypto library from the browser | 10 | 2 | 4 | 2 | 16 |
 | page-performance/19 | Add loading states to home and report forms | 12 | 2 | 4 | 2 | 16 |
-| page-performance/20 | Fix the wrong empty message on eligibility flags | B2 | 1 | 5 | 2 | 10 |
 | page-performance/15 | Replace the petition committee list | 7 | 1 | 3 | 2 | 6 |
 | page-performance/21 | Stop scanning all voters for missing committees | B4 | 1 | 3 | 2 | 6 |
 | page-performance/22 | Stop the /committee-reports jump | B6 | 1 | 4 | 1 | 4 |

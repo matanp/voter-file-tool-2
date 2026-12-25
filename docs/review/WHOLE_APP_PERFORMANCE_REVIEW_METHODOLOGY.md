@@ -50,6 +50,10 @@ A scan hit is none of these. It is a candidate until it has one of them.
 | **Medium** | Measured cost below those lines that users still notice, or inferred cost that grows with voters, committees, or rows on a routine path. |
 | **Low** | Wasted work that is cheap at today's size, or slow work on a rare path that nobody waits for. |
 
+A number over a High line is still **Medium** when better evidence says users rarely meet it: field data for the same action
+is well under the line, a few slow calls set the p95 while typical calls are fast, the field data predates a fix, or the
+page is rarely opened. List each such number and its reason under At a glance.
+
 An inferred finding is **Medium at most**. If it looks High, measure it or say in **Evidence** what
 blocked the measurement.
 
@@ -173,6 +177,12 @@ When done, stop the server by the PID you started and run `scripts/review/perf-a
 - The repo is public. In the deliverable, give aggregates and query shapes: no voter data, user names or
   emails, session IDs, or literal parameters from traces. Raw output stays in the run directory,
   which is gitignored and goes away with the worktree, so put the key numbers in the deliverable.
+
+## Plan of action
+
+After the findings, group the fixes into lanes that don't share files, so they can run in parallel. Score each item
+**impact × reward × urgency**, 1 to 5 each, and say what can't run at the same time. Date the plan, because it goes stale.
+This is the one exception to the base rule against plans. Don't file tickets unless asked.
 
 ## Cross-vector routing
 
