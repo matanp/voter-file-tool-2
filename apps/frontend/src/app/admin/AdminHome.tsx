@@ -14,6 +14,7 @@ import { countMissingCommittees } from "~/lib/committees/countMissingCommittees"
 import { formatInstantDateForDisplay, formatInstantDateTime } from "~/lib/dateUtils";
 import { cn } from "~/lib/utils";
 import { INVITES_HREF } from "./users/areaLink";
+import { RefreshAfterChange } from "./RefreshAfterChange";
 import type { AdminHome as AdminHomeData } from "./loadAdminHome";
 
 const REVIEW_QUEUES = adminSidebarConfig.flatMap(
@@ -205,6 +206,7 @@ export function AdminHome({ home }: { home: AdminHomeData }) {
   const { term, status } = home;
   return (
     <>
+      <RefreshAfterChange />
       <PageHeader
         variant="compact"
         title="Admin"

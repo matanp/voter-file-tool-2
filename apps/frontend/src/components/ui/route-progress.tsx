@@ -40,6 +40,13 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** `router.push` that shows the route progress bar, for a button that opens a page. */
+export function useProgressNavigate(): (href: string) => void {
+  const router = useRouter();
+  const navigate = useContext(NavigateContext);
+  return navigate ?? ((href) => router.push(href));
+}
+
 type ProgressLinkProps = Omit<
   ComponentProps<typeof Link>,
   "href" | "replace" | "scroll" | "onNavigate"

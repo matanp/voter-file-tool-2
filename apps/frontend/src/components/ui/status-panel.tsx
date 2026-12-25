@@ -1,6 +1,6 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import Link from "next/link";
+import { ProgressLink } from "~/components/ui/route-progress";
 import type { LucideIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
@@ -101,7 +101,7 @@ export function StatusPanel({
 export function GoHomeButton() {
   return (
     <Button variant="outline" asChild>
-      <Link href="/">Go to home</Link>
+      <ProgressLink href="/">Go to home</ProgressLink>
     </Button>
   );
 }

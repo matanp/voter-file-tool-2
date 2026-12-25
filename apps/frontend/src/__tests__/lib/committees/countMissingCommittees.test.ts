@@ -43,7 +43,7 @@ function mockState(committeeCount: number, newestId: number, importedAt: string)
   );
 }
 
-it("scans the voter file only after a committee change or a voter import", async () => {
+it("scans the voter file only after a committee change, a voter import or a new day", async () => {
   mockFind.mockResolvedValue({ missing: [committee], unknownTownCodes: [] });
   mockState(10, 10, "2026-10-25");
   await expect(countMissingCommittees("term-1")).resolves.toBe(1);
@@ -60,4 +60,9 @@ it("scans the voter file only after a committee change or a voter import", async
   mockState(11, 12, "2026-11-25");
   await countMissingCommittees("term-1");
   expect(mockFind).toHaveBeenCalledTimes(4);
+
+  jest.useFakeTimers({ now: Date.now() + 24 * 60 * 60 * 1000 });
+  await countMissingCommittees("term-1");
+  jest.useRealTimers();
+  expect(mockFind).toHaveBeenCalledTimes(5);
 });

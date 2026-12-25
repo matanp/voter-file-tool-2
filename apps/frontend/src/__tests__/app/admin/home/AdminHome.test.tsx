@@ -3,9 +3,14 @@ import { render, screen, within } from "@testing-library/react";
 import { AdminHome, MissingCommitteesCard } from "~/app/admin/AdminHome";
 import type { AdminHome as AdminHomeData } from "~/app/admin/loadAdminHome";
 import { adminSidebarConfig } from "~/config/adminNav";
+import { API_MUTATION_EVENT } from "~/hooks/useApiMutation";
 import { countMissingCommittees } from "~/lib/committees/countMissingCommittees";
 
-jest.mock("next/navigation", () => ({ usePathname: () => "/admin" }));
+const mockRefresh = jest.fn();
+jest.mock("next/navigation", () => ({
+  usePathname: () => "/admin",
+  useRouter: () => ({ refresh: mockRefresh }),
+}));
 jest.mock("~/lib/committees/countMissingCommittees", () => ({
   countMissingCommittees: jest.fn(),
 }));
@@ -85,6 +90,18 @@ describe("AdminHome", () => {
       .getAllByRole("link")
       .map((link) => link.getAttribute("href"));
     for (const item of adminSidebarConfig) expect(hrefs).toContain(item.href);
+  });
+
+  it("refreshes when reopened after a change, as Back shows the page it kept", () => {
+    const first = renderHome({ ...HOME, term: null });
+    first.unmount();
+    renderHome({ ...HOME, term: null }).unmount();
+    expect(mockRefresh).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event(API_MUTATION_EVENT));
+    renderHome({ ...HOME, term: null }).unmount();
+    renderHome({ ...HOME, term: null });
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
   it.each([
