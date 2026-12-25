@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useContext, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import type { ScopeReportType } from "@voter-file-tool/shared-validators";
 import { Button, type ButtonProps } from "~/components/ui/button";
@@ -14,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { ProgressLink } from "~/components/ui/route-progress";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { FULL_PAGE_REPORT_LINKS } from "./reportTypeLinks";
@@ -137,9 +137,9 @@ export function NewReportMenu({
             </DropdownMenuLabel>
             {links.map((link) => (
               <DropdownMenuItem key={link.href} asChild className={ITEM_CLASS}>
-                <Link href={link.href}>
+                <ProgressLink href={link.href}>
                   <ItemText title={link.title} description={link.description} />
-                </Link>
+                </ProgressLink>
               </DropdownMenuItem>
             ))}
           </>

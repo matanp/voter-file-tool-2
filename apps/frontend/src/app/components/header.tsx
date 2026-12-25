@@ -1,7 +1,6 @@
 "use client";
 import { PrivilegeLevel } from "@prisma/client";
 import { useContext, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { ProgressLink } from "~/components/ui/route-progress";
 import {
   AdminNavItemStatus,
@@ -200,7 +199,7 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
   return (
     <div className="h-[var(--app-bar-height)] border-b bg-white">
       <div className="flex h-full items-center gap-6 px-4">
-        <Link
+        <ProgressLink
           href="/"
           className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground"
         >
@@ -211,7 +210,7 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
             OS
           </span>
           {PRODUCT_NAME}
-        </Link>
+        </ProgressLink>
 
         <MainNav
           items={navItems}

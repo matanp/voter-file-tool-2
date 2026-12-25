@@ -137,6 +137,12 @@ describe("loadAdminHome", () => {
         },
       ],
     });
+    expect(
+      prismaMock.invite.count.mock.calls.map(([args]) => args?.where),
+    ).toEqual([
+      { usedAt: null, deleted: false, expiresAt: { gt: expect.any(Date) as Date } },
+      { usedAt: null, deleted: false, expiresAt: { lte: expect.any(Date) as Date } },
+    ]);
     expect(prismaMock.auditLog.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ orderBy: { timestamp: "desc" }, take: 5 }),
     );

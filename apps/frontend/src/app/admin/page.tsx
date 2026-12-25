@@ -4,6 +4,8 @@ import { AdminHome } from "./AdminHome";
 import { loadAdminHome } from "./loadAdminHome";
 
 export const dynamic = "force-dynamic";
+// When its cached count has expired, the page scans the whole voter table.
+export const maxDuration = 60;
 
 export default async function AdminPage() {
   const access = await getAdminPageAccess();

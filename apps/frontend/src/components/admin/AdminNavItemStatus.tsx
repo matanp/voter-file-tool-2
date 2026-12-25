@@ -4,13 +4,15 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { StatusBadge } from "~/components/ui/status-badge";
 import type { AdminNavItem, AdminNavStatus } from "~/config/adminNav";
+import { API_MUTATION_EVENT } from "~/hooks/useApiMutation";
 import { useApiQuery } from "~/hooks/useApiQuery";
 import { formatInstantDateForDisplay } from "~/lib/dateUtils";
 
 /**
  * The Admin nav's counts and import dates, or null until they load or if the
- * first load fails. They reload on each page change, because the Admin layout
- * stays mounted while the queues it counts are being worked through.
+ * first load fails. They reload on each page change and after each successful
+ * change made through `useApiMutation`, because the Admin layout stays mounted
+ * while the queues it counts are being worked through.
  */
 export function useAdminNavStatus(): AdminNavStatus | null {
   const pathname = usePathname();
@@ -23,6 +25,11 @@ export function useAdminNavStatus(): AdminNavStatus | null {
     loadedFor.current = pathname;
     void refetch().catch(() => undefined);
   }, [pathname, refetch]);
+  useEffect(() => {
+    const reload = () => void refetch().catch(() => undefined);
+    window.addEventListener(API_MUTATION_EVENT, reload);
+    return () => window.removeEventListener(API_MUTATION_EVENT, reload);
+  }, [refetch]);
   return data;
 }
 

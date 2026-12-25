@@ -1,6 +1,7 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import { AdminSidebar } from "~/app/admin/AdminSidebar";
 import type { AdminNavStatus } from "~/config/adminNav";
+import { useApiMutation } from "~/hooks/useApiMutation";
 import { mockJsonResponse } from "~/__tests__/utils/testUtils";
 
 const mockPrefetch = jest.fn();
@@ -108,6 +109,21 @@ describe("AdminSidebar", () => {
       await screen.findByRole("link", { name: "Pending review 3 open" }),
     ).toBeInTheDocument();
     expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("reloads the counts after a change made on the same page", async () => {
+    replyWith(STATUS);
+    render(<AdminSidebar />);
+    await screen.findByRole("link", { name: "Pending review 4 open" });
+
+    mockFetch.mockResolvedValueOnce(mockJsonResponse({ success: true }));
+    replyWith({ counts: { pendingReview: 3 }, lastImported: {} });
+    const { result } = renderHook(() => useApiMutation("/api/decide"));
+    await act(() => result.current.mutate());
+
+    expect(
+      await screen.findByRole("link", { name: "Pending review 3 open" }),
+    ).toBeInTheDocument();
   });
 
   it.each([
