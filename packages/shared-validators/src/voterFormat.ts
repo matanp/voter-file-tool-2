@@ -68,6 +68,17 @@ export function formatHalfAddress(value: string | null | undefined): string {
   return half === '-1' ? '1/2' : half;
 }
 
+/** "LOT 5", "UNIT3" or "# 7": the stored apartment already says what it is. */
+const UNIT_WORD =
+  /^(#|(APT|APARTMENT|UNIT|LOT|STE|SUITE|FL|FLOOR|RM|ROOM|BLDG)([\s.#-]|\d))/i;
+
+function formatApartment(value: string | null | undefined): string {
+  const apartment = clean(value);
+  return apartment === '' || UNIT_WORD.test(apartment)
+    ? apartment
+    : `APT ${apartment}`;
+}
+
 /**
  * "123 1/2 MAIN ST APT 4", from the parts that exist. The roster import compares
  * this text with the county's roster file, so a new format can hold members back
@@ -76,12 +87,11 @@ export function formatHalfAddress(value: string | null | undefined): string {
 export function formatVoterStreetAddress(
   voter: VoterStreetAddressParts
 ): string {
-  const apartment = clean(voter.apartment);
   return joinParts([
     voter.houseNum ? String(voter.houseNum) : '',
     formatHalfAddress(voter.halfAddress),
     voter.street,
-    apartment && `APT ${apartment}`,
+    formatApartment(voter.apartment),
   ]);
 }
 

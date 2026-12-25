@@ -125,6 +125,19 @@ describe('formatVoterStreetAddress', () => {
     ).toBe('');
   });
 
+  it.each([
+    ['27', 'APT 27'],
+    ['FRONT', 'APT FRONT'],
+    ['APT 27', 'APT 27'],
+    ['LOT 5', 'LOT 5'],
+    ['UNIT3', 'UNIT3'],
+    ['# 32', '# 32'],
+  ])('labels the apartment %p once', (apartment, shown) => {
+    expect(formatVoterStreetAddress({ ...VOTER, apartment })).toBe(
+      `123 TEST ST ${shown}`
+    );
+  });
+
   it('collapses repeated spaces', () => {
     expect(formatVoterStreetAddress({ ...VOTER, street: ' N  TEST ST ' })).toBe(
       '123 N TEST ST'
