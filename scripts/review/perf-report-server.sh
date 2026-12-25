@@ -107,7 +107,7 @@ case ${1:-} in
     sql "$DB" -c "select calls, round(total_exec_time::numeric, 1) as total_ms, rows, left(query, 1500) as query
       from pg_stat_statements where dbid = (select oid from pg_database where datname = current_database())
         and query not ilike '%pg_stat_statements%'
-      order by total_exec_time desc limit 40" ;;
+      order by total_exec_time desc" ;;
   drop)
     need_db_server
     free_db ;;
