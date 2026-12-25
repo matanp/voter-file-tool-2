@@ -46,6 +46,7 @@ Each push there uses one of the 100 deployments a day that production shares, so
 Agents push and open PRs on their own; the user merges.
 
 - **When:** once the work is committed and the checks relevant to the change pass (the affected tests, plus typecheck/lint), push the feature branch and open a PR without asking. Don't ask for confirmation first.
+- **Security fixes:** before opening the PR, run the `blind-review` skill on the branch, even for a one-line fix and without being asked. It picks the deep level itself. Fix its blockers and should-fixes and review again, two rounds at most. If the last review isn't CLEAN, or the skill isn't available, open a draft that says so.
 - **Draft or ready:** open a normal PR when the work is finished. Open a draft only when something known is left (a failing or skipped test, a deferred piece), and say what in the PR body.
 - **Merging:** never merge unless the current request explicitly says to merge that PR.
 - **Never push to `main`.** Use `--force-with-lease` only on your own feature branch. The one exception is `-f` to a `preview/...` branch, as above.
