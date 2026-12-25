@@ -1,3 +1,5 @@
+jest.mock('puppeteer', () => ({ launch: jest.fn() }));
+
 import {
   SIGN_IN_SHEET_PAGES_PER_PDF,
   generateSignInSheetHTMLChunks,
