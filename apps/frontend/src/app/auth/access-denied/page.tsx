@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Shield, Users } from "lucide-react";
-import Link from "next/link";
+import { ProgressLink } from "~/components/ui/route-progress";
 import { Suspense } from "react";
 import AccessDeniedContent from "./AccessDeniedContent";
 
@@ -30,10 +30,10 @@ export default function AccessDeniedPage() {
           <div className="pt-4">
             <div className="flex flex-col space-y-2">
               <Button asChild variant="ghost">
-                <Link href="/">
+                <ProgressLink href="/">
                   <Users className="mr-2 h-4 w-4" aria-hidden="true" />
                   Back to Home
-                </Link>
+                </ProgressLink>
               </Button>
             </div>
           </div>

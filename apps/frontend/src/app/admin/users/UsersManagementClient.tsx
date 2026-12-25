@@ -23,6 +23,8 @@ import type {
 
 interface UsersManagementClientProps {
   areaLink: AreaLinkRequest | null;
+  /** Opens on the invites, list first, as `INVITES_HREF` asks. */
+  startOnInvites?: boolean;
   activeTermId: string | null;
   users: UserWithJurisdictions[];
   jurisdictionMeta: JurisdictionMeta | null;
@@ -39,13 +41,14 @@ type UsersTab = "users" | "invite-new-users";
 
 export function UsersManagementClient({
   areaLink,
+  startOnInvites = false,
   activeTermId,
   users,
   jurisdictionMeta,
   terms,
 }: UsersManagementClientProps) {
   const [tab, setTab] = useState<UsersTab>(
-    areaLink?.showOpenInvites ? "invite-new-users" : "users",
+    startOnInvites || areaLink?.showOpenInvites ? "invite-new-users" : "users",
   );
   // The tab whose content should take focus. Only the open tab is mounted, so its content does the
   // focusing, then clears this so that a later visit to the tab doesn't focus it again.
@@ -159,6 +162,7 @@ export function UsersManagementClient({
           startInvite={jumpTo === "invite-new-users"}
           onInviteStarted={endJump}
           openInvitesFor={areaLink?.showOpenInvites ? area : null}
+          listFirst={startOnInvites || undefined}
           onSaved={addGrant}
           onRemoved={dropGrant}
         />

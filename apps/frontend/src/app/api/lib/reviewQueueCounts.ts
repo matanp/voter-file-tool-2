@@ -1,7 +1,7 @@
 /**
  * Open-item counts for the Admin review queues, read countywide. Callers must
- * have checked actual Admin privilege first. Used by the signed-in home's
- * "Needs attention" list; meant for the Admin sidebar counts too (ui-makeover 15).
+ * have checked actual Admin privilege first. Shared by the signed-in home, the
+ * Admin home and the Admin nav, so they all show the same numbers.
  */
 
 import { EligibilityFlagStatus } from "@prisma/client";

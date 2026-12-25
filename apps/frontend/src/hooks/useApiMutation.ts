@@ -3,6 +3,9 @@ import * as Sentry from "@sentry/nextjs";
 import { fetchApi, parseApiResponse } from "~/lib/apiError";
 import { RequestTimeoutError } from "~/lib/requestTimeoutError";
 
+/** Fired on `window` after any `useApiMutation` call succeeds, for views that show counts it may change. */
+export const API_MUTATION_EVENT = "vft:api-mutation";
+
 export interface ApiMutationOptions<TData = unknown, TPayload = unknown> {
   onSuccess?: (data: TData, payload?: TPayload) => void;
   onError?: (error: Error) => void;
@@ -81,6 +84,7 @@ export const useApiMutation = <TData = unknown, TPayload = unknown>(
 
         const result = (await parseApiResponse(response)) as TData;
         setData(result);
+        window.dispatchEvent(new Event(API_MUTATION_EVENT));
 
         try {
           optionsRef.current?.onSuccess?.(result, payload);
