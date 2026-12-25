@@ -1,0 +1,50 @@
+# Local file storage: `rclone serve s3` over a plain folder, standing in for Cloudflare R2.
+# Source this file (Bash 3.2 or later); don't run it. Each function prints its error and returns 1.
+# The bucket is the vft-local folder inside DIR, and an object's key is its path in there.
+# The keys below aren't secret: rclone listens on 127.0.0.1 only.
+LOCAL_STORAGE_BUCKET=vft-local
+LOCAL_STORAGE_KEY_ID=localdev
+LOCAL_STORAGE_SECRET=localdevsecret
+
+# local_storage_check PORT: rclone is installed and nothing listens on PORT. rclone itself doesn't notice a server
+# that listens on every interface: it starts beside it.
+local_storage_check() {
+  command -v rclone >/dev/null || {
+    echo "local storage: rclone isn't installed (macOS: brew install rclone; others: https://rclone.org/install/)" >&2
+    return 1
+  }
+  if (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then
+    echo "local storage: port $1 is in use" >&2
+    return 1
+  fi
+}
+
+# local_storage_env PORT: export the settings both apps read. Export them in the servers' process env, which wins
+# over their .env files.
+local_storage_env() {
+  export R2_ENDPOINT="http://127.0.0.1:$1" R2_BUCKET_NAME="$LOCAL_STORAGE_BUCKET"
+  export R2_ACCESS_KEY_ID="$LOCAL_STORAGE_KEY_ID" R2_SECRET_ACCESS_KEY="$LOCAL_STORAGE_SECRET"
+}
+
+# local_storage_serve DIR PORT ORIGIN: create DIR and the bucket, then become rclone, so run it in the background:
+# its $! is rclone's PID. DIR is absolute. ORIGIN is the frontend's exact origin (http://host:port), the only one
+# whose pages may upload; rclone takes one per process.
+local_storage_serve() {
+  mkdir -p "$1/$LOCAL_STORAGE_BUCKET" || return 1
+  # --config "" ignores the user's own rclone remotes. The default 5-minute folder cache would hide files that
+  # another rclone, or a person, adds to DIR.
+  exec rclone serve s3 "$1" --config "" --addr "127.0.0.1:$2" --dir-cache-time 0s \
+    --auth-key "$LOCAL_STORAGE_KEY_ID,$LOCAL_STORAGE_SECRET" --allow-origin "$3"
+}
+
+# local_storage_wait PID PORT: wait up to 10 s for the rclone with that PID to answer.
+local_storage_wait() {
+  local i
+  for ((i = 0; i < 50; i++)); do
+    kill -0 "$1" 2>/dev/null || break
+    ! curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$2/" || return 0
+    sleep 0.2
+  done
+  echo "local storage: rclone didn't start on port $2" >&2
+  return 1
+}

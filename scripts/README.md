@@ -14,6 +14,7 @@ Scripts live in two places:
 | **`scripts/`** (tracker) | Link a worktree's `.scratch` to the live issue tracker; see `docs/agents/issue-tracker.md` | `link-scratch.sh`, `git-hooks/post-checkout` and `git-hooks/pre-push` (copy into `.git/hooks/`) |
 | **`scripts/`** (production database) | Apply pending migrations to production; maintainer only, see [docs/LOCAL_DEVELOPMENT.md](../docs/LOCAL_DEVELOPMENT.md#migrating-production) | `db-deploy-prod.mjs` (`pnpm db:deploy:prod`) |
 | **`scripts/`** (after a merge) | Wait until production serves a commit; `--help` lists the exit codes | `wait-for-deploy.sh <sha>` |
+| **`scripts/`** (local file storage) | Shell functions that run `rclone serve s3` over a folder in place of R2; sourced, not run | `local-storage.sh` (used by `serve.sh --local-storage`) |
 | **`scripts/review/`** | Whole-app review tooling | `pnpm review:freeze`, `review:scans`, `review:gate`, `review:doctor` |
 | **`apps/frontend/scripts/`** | App-specific one-off scripts | `seedLtedCrosswalk.ts` (LTED crosswalk from Excel), `buildBoundaryFile.py` (map boundary file from the county shapefile), `buildAddressPoints.py` and `checkBoundaryFile.ts` (check that file against a term, and turn its map on); steps are at the top of each script |
 | **`apps/frontend/prisma/`** | Prisma seed (standard location) | `seed.ts` |

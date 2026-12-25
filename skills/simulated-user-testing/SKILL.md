@@ -43,7 +43,7 @@ The local DB is real voter data and this repo is public. Voter names, addresses,
   messages say what changed, what to look for or where things are, stop and ask for a fresh session.
 - **You walk the expert paths and pick fixtures yourself.**
 - **Leave other sessions' servers alone**: :3000 is the developer's own, :3002 may be another session's. This skill
-  serves on :3003 and :8081.
+  serves on :3003, :8081 and :9100.
 
 ## Models
 
@@ -73,15 +73,17 @@ Run-id: `us<NN>-<model>-<d|m>[-<tag>]`, e.g. `us01-sonnet-m`, `us04-sonnet-d-ass
    `posthog: n/a`.
 2. **Stack**, if it isn't up, in the background:
    ```bash
-   apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost --with-report-server
+   apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost --with-report-server --local-storage
    ```
+   `--local-storage` (needs `brew install rclone`) keeps the runs' reports and letters in a folder on this machine, not in
+   the shared R2 dev bucket. Reports and letters that came with the copied DB don't open under it.
    A production build: it rebuilds (~1–4 min) only when the checkout or its `NEXT_PUBLIC_*` env changed since the last
    build. A rebuild also rebuilds `packages/`, so a `next dev` in the same checkout can fail to compile meanwhile. Serve the checkout under test. If `vft_ust_base` is missing or `postgres1`
    or the checkout's migrations changed, first run
    `apps/frontend/.claude/skills/run-frontend/reset-ust-db.sh --rebuild-base` (~15 s). It applies the checkout's
    migrations to the copy and never writes `postgres1`.
 3. **Preflight:** `skills/simulated-user-testing/preflight.sh <every run-id in the batch>`. It stops at the first
-   problem (PostHog plugin, persona agent, :3003 healthy and built from the checkout, memory, report server, each
+   problem (PostHog plugin, persona agent, :3003 healthy and built from the checkout, memory, report server, local storage, each
    story's frozen prep) and prints the session's prerequisites. Then load the PostHog `execute-sql` tool with
    ToolSearch to confirm it.
 4. **Prep** for any story whose `prep/US-NN/` is missing or whose UI changed since its walk:
@@ -132,9 +134,8 @@ A tools limit is `blocked-by-tools`, never `partly` or a finding. Which criteria
   sets the value. Allowed.
 - **Files to attach:** the persona has `file_upload`, and the brief gives an absolute path to a fixture in
   `prep/US-NN/`. The persona must not click "Choose file" (a native picker opens and can stay over Chrome): if a
-  transcript shows that click, ask the user to cancel any open picker before the next run. The app uploads letters
-  straight to the R2 dev bucket, whose CORS must allow `http://ust.localhost:3003`, or every upload fails in the
-  preflight request.
+  transcript shows that click, ask the user to cancel any open picker before the next run. The browser uploads letters
+  straight to the local storage on :9100, which accepts them only from `http://ust.localhost:3003`.
 - **Report files:** personas never press print. `run-finish.sh` fetches each report generated during the run and
   `check.sh` checks it, so a report story's run is scored on the right report with the right filters.
 
@@ -261,8 +262,7 @@ only for those, plus any security or data-loss finding, which is filed without a
 **Handoff** to another session: `runs/<set>/handoff-<set>-<n>.md` (unique across sets), opening with the
 prerequisites (`claude-with ph ch`; DevTools docked: yes/no; stack command), then what's done and what's next.
 
-**Final cleanup:** stop the stack by the PIDs `lsof -tiTCP:3003 -sTCP:LISTEN` and `lsof -tiTCP:8081 -sTCP:LISTEN`
-print, close the tabs left in your MCP group. Leave `vft_ust`, `vft_ust_base` and the build.
+**Final cleanup:** stop the stack by the PIDs `lsof -tiTCP:<port> -sTCP:LISTEN` prints for 3003, 8081 and 9100, close the tabs left in your MCP group. Leave `vft_ust`, `vft_ust_base` and the build.
 
 ## Known caveats
 

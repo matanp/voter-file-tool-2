@@ -11,7 +11,8 @@
 #      and vft_ust has every migration of that checkout
 #   4. :3003's next-server RSS is under $RSS_MAX_MB (default 3000)
 #   5. :8081 (report server) answers HTTP
-#   6. each story in the batch has prep/US-NN/expert.md with the frozen fields
+#   6. rclone listens on :9100, so the stack was started with --local-storage
+#   7. each story in the batch has prep/US-NN/expert.md with the frozen fields
 # The PostHog check reads the session's command line. It can't see the tool list, so also confirm the PostHog
 # `execute-sql` tool loads (ToolSearch "execute-sql") before the first run.
 set -euo pipefail
@@ -72,7 +73,7 @@ ok "ux-persona defined (the session must have started after it existed, from thi
 # 3. Frontend on :3003, prod build, current.
 pid=$(lsof -tiTCP:3003 -sTCP:LISTEN 2>/dev/null | head -1 || true)
 [[ -n $pid ]] || fail "nothing listens on :3003. Start the stack (SKILL.md §0):
-  apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost --with-report-server"
+  apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost --with-report-server --local-storage"
 body=$(curl -s --max-time 15 "$UST_API/api/auth/session" || true)
 [[ $body == null ]] || fail ":3003 /api/auth/session returned '${body:0:80}', expected null (wrong server, or a stale cookie session?)"
 cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
@@ -101,7 +102,12 @@ code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' http://127.0.0.1:808
 [[ $code =~ ^[1-5][0-9][0-9]$ ]] || fail "report server :8081 doesn't answer (curl code '$code'); see \$TMPDIR/run-frontend-report-8081.log"
 ok "report server :8081 answers"
 
-# 6. Frozen prep for each story.
+# 6. Local storage: without it the runs' reports and letters go to the shared R2 dev bucket.
+lsof -a -c rclone -tiTCP:9100 -sTCP:LISTEN >/dev/null 2>&1 ||
+  fail "no rclone on :9100. Restart the stack with --local-storage (SKILL.md §0)."
+ok "local storage :9100"
+
+# 7. Frozen prep for each story.
 for s in ${STORIES[@]+"${STORIES[@]}"}; do
   e="$UST_PREP/$s/expert.md"
   [[ -f $e ]] || fail "$s has no frozen prep ($e). Write it first (skills/simulated-user-testing/prep-template.md)."
