@@ -515,6 +515,51 @@ describe("on /reports", () => {
       expect(rowOf(DONE.title!)).toContainElement(badge);
     });
 
+    it("doesn't mark a voter import, which has no file to open", async () => {
+      const importing: HubReport = {
+        ...NEW_JOB,
+        title: "November import",
+        reportType: "VoterImport",
+      };
+      serveLists(
+        hubData({
+          reports: [{ ...importing, status: "COMPLETED", hasFile: true }],
+        }),
+      );
+      renderAs(
+        PrivilegeLevel.Admin,
+        <Hub initial={{ ...running, pinned: [importing] }} />,
+      );
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      await waitFor(() =>
+        expect(screen.queryByText("Generating…")).not.toBeInTheDocument(),
+      );
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+
+    it("clears when the report is downloaded from its menu", async () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={running} />);
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await screen.findByText("Ready");
+
+      await userEvent.click(
+        screen.getByRole("button", {
+          name: `More actions for ${DONE.title}`,
+        }),
+      );
+      ignoreNavigation();
+      await userEvent.click(screen.getByRole("menuitem", { name: "Download" }));
+
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+
     it("doesn't mark reports that were finished when the page loaded", () => {
       serveLists(finished);
       renderAs(PrivilegeLevel.Admin, <Hub initial={finished} />);

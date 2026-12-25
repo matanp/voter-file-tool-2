@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ReportType } from "@prisma/client";
 import type { ScopeReportType } from "@voter-file-tool/shared-validators";
 import {
-  CheckCircle2,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -256,6 +255,16 @@ export function ReportRow({
     </>
   );
 
+  const statusBadge =
+    report.status === "FAILED" ? (
+      <StatusBadge tone="danger">Failed</StatusBadge>
+    ) : report.status !== "COMPLETED" ? (
+      <StatusBadge tone="info">Generating…</StatusBadge>
+    ) : justFinished && canOpenFile ? (
+      // Opening the file clears it, so a report without one never gets it.
+      <StatusBadge tone="success">Ready</StatusBadge>
+    ) : null;
+
   const items = rowMenuItems(report, { opensInTab, canTogglePublic, handlers });
 
   return (
@@ -265,7 +274,6 @@ export function ReportRow({
       // keeps its height while the rename input replaces its lines.
       className={cn(
         "group flex min-h-[3.4375rem] items-center gap-3 border-b border-slate-100 px-4 py-1.5 last:border-b-0 hover:bg-slate-50 has-[[data-menu][data-state=open]]:bg-slate-100 md:min-h-[2.5625rem]",
-        justFinished && "bg-success-bg hover:bg-success-bg",
         renaming && "bg-slate-100 hover:bg-slate-100",
       )}
     >
@@ -310,16 +318,6 @@ export function ReportRow({
                     {title}
                   </p>
                 )}
-                {justFinished && (
-                  // The row's tint is the badge's own background.
-                  <StatusBadge
-                    tone="success"
-                    icon={<CheckCircle2 className="h-3 w-3" aria-hidden />}
-                    className="shrink-0 bg-success-fg text-white"
-                  >
-                    Ready
-                  </StatusBadge>
-                )}
                 {showType && (
                   <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">
                     {typeLabel}
@@ -352,6 +350,12 @@ export function ReportRow({
               </div>
               {/* Fixed height so badge rows match plain ones; on phones the type or author goes last, where it can truncate. */}
               <div className="mt-0.5 flex h-5 min-w-0 items-center gap-x-2 text-xs text-muted-foreground md:mt-0 md:h-auto md:shrink-0">
+                {/* As wide as "Generating…", so nothing moves when the badge changes. The narrowest phones can't spare the space. */}
+                {statusBadge && (
+                  <span className="shrink-0 min-[360px]:w-[5.75rem]">
+                    {statusBadge}
+                  </span>
+                )}
                 {report.status === "COMPLETED" ? (
                   isImport ? (
                     report.importStats && (
@@ -379,26 +383,35 @@ export function ReportRow({
                     )
                   ) : (
                     report.fileType && (
-                      <span className="shrink-0 md:w-9">{report.fileType}</span>
+                      <span
+                        className={cn(
+                          "shrink-0 md:w-9",
+                          // Phones have room for one of the type and the badge.
+                          statusBadge && "max-md:hidden",
+                        )}
+                      >
+                        {report.fileType}
+                      </span>
                     )
                   )
-                ) : report.status === "FAILED" ? (
-                  <StatusBadge tone="danger">Failed</StatusBadge>
                 ) : (
-                  <StatusBadge tone="info">Generating…</StatusBadge>
+                  <span className="hidden w-9 shrink-0 md:block" aria-hidden />
                 )}
-                {/* "Today" depends on the clock: filled in after hydration, the column keeps its width meanwhile. */}
-                <span className="shrink-0 whitespace-nowrap tabular-nums md:w-36 md:text-right">
-                  {hasMounted
-                    ? formatRecentInstant(report.requestedAt, new Date())
-                    : null}
-                </span>
-                {/* Phones have room for one of type and author; who made it matters more. */}
-                {(report.author ?? showType) && (
-                  <span className="truncate md:hidden">
-                    {report.author ? `by ${report.author}` : typeLabel}
+                {/* On phones the type or author wraps out of sight when it has under 3rem left, so it can't cut the date short. */}
+                <span className="flex h-5 min-w-0 flex-1 flex-wrap gap-x-2 overflow-hidden leading-5 md:contents">
+                  {/* "Today" depends on the clock: filled in after hydration, the column keeps its width meanwhile. */}
+                  <span className="truncate tabular-nums md:w-36 md:shrink-0 md:text-right">
+                    {hasMounted
+                      ? formatRecentInstant(report.requestedAt, new Date())
+                      : null}
                   </span>
-                )}
+                  {/* Phones have room for one of type and author; who made it matters more. */}
+                  {(report.author ?? showType) && (
+                    <span className="min-w-12 flex-1 basis-0 truncate md:hidden">
+                      {report.author ? `by ${report.author}` : typeLabel}
+                    </span>
+                  )}
+                </span>
               </div>
             </div>
             {(report.lost || report.refusal) && (
@@ -407,7 +420,16 @@ export function ReportRow({
               </p>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-1",
+              // Without buttons, "Generating…" and the date need this space.
+              !canOpenFile &&
+                !retryForm &&
+                items.length === 0 &&
+                "max-[359px]:hidden",
+            )}
+          >
             {canOpenFile ? (
               <Button
                 asChild
