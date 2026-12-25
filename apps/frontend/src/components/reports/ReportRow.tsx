@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import Link from "next/link";
 import { ReportType } from "@prisma/client";
 import type { ScopeReportType } from "@voter-file-tool/shared-validators";
@@ -231,6 +231,10 @@ export function ReportRow({
   // The same rule as the file route's: a stored file, and not an import.
   const canOpenFile = report.hasFile && !isImport && report.fileType !== null;
   const opensInTab = canOpenFile && report.fileType === "PDF";
+  // A middle click opens the file too, but fires no `click`.
+  const onAuxClick = (event: MouseEvent) => {
+    if (event.button === 1) handlers.onOpened(report);
+  };
   // The route answers `attachment` for a download, so the tab stays on /reports.
   const fileLink = opensInTab
     ? {
@@ -238,10 +242,12 @@ export function ReportRow({
         target: "_blank",
         rel: "noopener",
         onClick: () => reportOpened(report, "view", handlers),
+        onAuxClick,
       }
     : {
         href: reportFileHref(report.id),
         onClick: () => reportOpened(report, "download", handlers),
+        onAuxClick,
       };
   const FileIcon = opensInTab ? ExternalLink : Download;
   const fileAction = opensInTab ? "Open" : "Download";
@@ -352,7 +358,13 @@ export function ReportRow({
               <div className="mt-0.5 flex h-5 min-w-0 items-center gap-x-2 text-xs text-muted-foreground md:mt-0 md:h-auto md:shrink-0">
                 {/* As wide as "Generating…", so nothing moves when the badge changes. The narrowest phones can't spare the space. */}
                 {statusBadge && (
-                  <span className="shrink-0 min-[360px]:w-[5.75rem]">
+                  <span
+                    className={cn(
+                      "shrink-0 md:w-[5.75rem]",
+                      // "Failed" leaves the space to the date on phones.
+                      report.status !== "FAILED" && "min-[360px]:w-[5.75rem]",
+                    )}
+                  >
                     {statusBadge}
                   </span>
                 )}
@@ -398,7 +410,13 @@ export function ReportRow({
                   <span className="hidden w-9 shrink-0 md:block" aria-hidden />
                 )}
                 {/* On phones the type or author wraps out of sight when it has under 3rem left, so it can't cut the date short. */}
-                <span className="flex h-5 min-w-0 flex-1 flex-wrap gap-x-2 overflow-hidden leading-5 md:contents">
+                <span
+                  className={cn(
+                    "flex h-5 min-w-0 flex-1 flex-wrap gap-x-2 overflow-hidden leading-5 md:contents",
+                    // That badge is too wide to share the line: let the date run past it, not get cut.
+                    noVotersUpdated && "min-w-min",
+                  )}
+                >
                   {/* "Today" depends on the clock: filled in after hydration, the column keeps its width meanwhile. */}
                   <span className="truncate tabular-nums md:w-36 md:shrink-0 md:text-right">
                     {hasMounted

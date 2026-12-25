@@ -4,7 +4,14 @@
  * are covered in ScopedReportForm.test.tsx.
  */
 import React from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import { CommitteeWorkspaceHeader } from "~/app/committees/workspace/CommitteeWorkspaceHeader";
@@ -89,6 +96,7 @@ function hubData(overrides: Partial<ReportsHubData> = {}): ReportsHubData {
     totalPages: 1,
     reportCount: 0,
     jobsSignature: "|0",
+    runningIds: [],
     counts: { total: 0, running: 0, failed: 0 },
     ...overrides,
   };
@@ -143,6 +151,7 @@ function serve({
           hubData({
             pinned: [NEW_JOB],
             jobsSignature: "new-job|0",
+            runningIds: ["new-job"],
             counts: { total: 1, running: 1, failed: 0 },
           }),
         );
@@ -240,6 +249,7 @@ describe("on /reports", () => {
           hubData({
             pinned: [NEW_JOB],
             jobsSignature: "new-job|0",
+            runningIds: ["new-job"],
             counts: { total: 1, running: 1, failed: 0 },
           }),
         );
@@ -282,6 +292,7 @@ describe("on /reports", () => {
                   hubData({
                     pinned: [NEW_JOB],
                     jobsSignature: "new-job|0",
+                    runningIds: ["new-job"],
                     counts: { total: 1, running: 1, failed: 0 },
                   }),
                 );
@@ -340,6 +351,7 @@ describe("on /reports", () => {
             hubData({
               pinned: [NEW_JOB],
               jobsSignature: "new-job|0",
+              runningIds: ["new-job"],
               counts: { total: 1, running: 1, failed: 0 },
             }),
           );
@@ -427,6 +439,7 @@ describe("on /reports", () => {
       pinned: [NEW_JOB],
       reports: [OLD],
       jobsSignature: "new-job|0",
+      runningIds: ["new-job"],
       counts: { total: 2, running: 1, failed: 0 },
     });
     const finished = hubData({
@@ -513,6 +526,80 @@ describe("on /reports", () => {
 
       const badge = await screen.findByText("Ready");
       expect(rowOf(DONE.title!)).toContainElement(badge);
+    });
+
+    it("marks one that was generating on a view that doesn't list it", async () => {
+      serveLists({ ...finished, filter: "public" });
+      window.history.replaceState(null, "", "/reports?filter=public");
+      renderAs(
+        PrivilegeLevel.Admin,
+        <Hub initial={{ ...running, filter: "public", pinned: [] }} />,
+      );
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      expect(await screen.findByText("Ready")).toBeInTheDocument();
+    });
+
+    it("keeps the other's mark when one of two is opened", async () => {
+      const otherJob: HubReport = {
+        ...NEW_JOB,
+        id: "other",
+        title: "Other roster",
+      };
+      const otherDone: HubReport = {
+        ...DONE,
+        id: "other",
+        title: "Other roster",
+      };
+      serveLists(
+        hubData({
+          pinned: [NEW_JOB, otherJob],
+          jobsSignature: "new-job,other|0",
+          runningIds: ["new-job", "other"],
+          counts: { total: 2, running: 2, failed: 0 },
+        }),
+        hubData({ reports: [DONE, otherDone] }),
+      );
+      renderAs(
+        PrivilegeLevel.Admin,
+        <Hub
+          initial={hubData({
+            pinned: [otherJob],
+            jobsSignature: "other|0",
+            runningIds: ["other"],
+            counts: { total: 1, running: 1, failed: 0 },
+          })}
+        />,
+      );
+      await generate();
+      await waitFor(() =>
+        expect(screen.getAllByText("Generating…")).toHaveLength(2),
+      );
+      act(() => mockTrackers.get("new-job")?.onComplete(""));
+      await waitFor(() => expect(screen.getAllByText("Ready")).toHaveLength(2));
+
+      ignoreNavigation();
+      await userEvent.click(
+        screen.getByRole("link", { name: `Open ${DONE.title}` }),
+      );
+      expect(rowOf("Other roster")).toContainElement(screen.getByText("Ready"));
+    });
+
+    it("clears on a middle click, which opens the file too", async () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={running} />);
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await screen.findByText("Ready");
+
+      const link = screen.getByRole("link", { name: `Open ${DONE.title}` });
+      fireEvent(link, new MouseEvent("auxclick", { bubbles: true, button: 2 }));
+      expect(screen.getByText("Ready")).toBeInTheDocument();
+      fireEvent(link, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     });
 
     it("doesn't mark a voter import, which has no file to open", async () => {

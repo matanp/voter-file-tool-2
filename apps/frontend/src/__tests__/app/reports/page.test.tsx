@@ -35,6 +35,7 @@ describe("ReportsPage", () => {
       totalPages: 3,
       reportCount: 51,
       jobsSignature: "|0",
+      runningIds: [],
       counts: { total: 51, running: 0, failed: 0 },
     };
     jest.mocked(loadReportsHub).mockResolvedValue(initial);

@@ -244,6 +244,10 @@ function OpenReportAction({
           });
           onOpened();
         }}
+        // A middle click opens the file too, but fires no `click`.
+        onAuxClick={(event) => {
+          if (event.button === 1) onOpened();
+        }}
       >
         {inline ? "Open" : "Download"}
       </a>

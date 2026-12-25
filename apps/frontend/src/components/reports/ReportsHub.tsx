@@ -140,8 +140,8 @@ export function ReportsHub({
     value: string;
   } | null>(null);
   /**
-   * Reports the user started here or saw generating here, until they open
-   * them. Their rows say "Ready" once finished.
+   * Reports the user started here, or that were generating while the page was
+   * open, until they open them. Their rows say "Ready" once finished.
    */
   const [awaited, setAwaited] = useState<ReadonlySet<string>>(new Set());
   const awaitReports = useCallback((ids: string[]) => {
@@ -270,10 +270,8 @@ export function ReportsHub({
   };
 
   useEffect(() => {
-    awaitReports(
-      data.pinned.filter((r) => r.status !== "FAILED").map((r) => r.id),
-    );
-  }, [data.pinned, awaitReports]);
+    awaitReports(data.runningIds);
+  }, [data.runningIds, awaitReports]);
 
   // Reload the list only when a job started, finished or failed.
   useReportJobsPoll({
