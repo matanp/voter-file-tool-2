@@ -61,7 +61,7 @@ async function main() {
     });
     try {
       const page = await browser.newPage();
-      await page.setContent(html, { waitUntil: 'networkidle0' });
+      await page.setContent(html);
       return await page.pdf({ format: 'Letter', landscape: true, printBackground: true });
     } finally {
       await browser.close();

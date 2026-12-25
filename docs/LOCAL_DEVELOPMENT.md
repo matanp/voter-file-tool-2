@@ -4,7 +4,7 @@ Single reference for starting the voter-file-tool locally: database, R2, report-
 
 ## Prerequisites
 
-- **Node.js 22 or later** (nvm recommended; the report-server requires 22+, and Vercel builds the frontend on 24.x)
+- **Node.js 22.12 or later** (nvm recommended; the report-server requires it, and Vercel builds the frontend on 24.x)
 - **pnpm**
 - **Docker Desktop** (optional; only if using local database. `pnpm dev` starts it on macOS)
 

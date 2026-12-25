@@ -3,6 +3,7 @@
 Run with python3 -m unittest discover -s infrastructure/tests -v (CI runs this in .github/workflows/test.yml).
 """
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -74,6 +75,21 @@ class CheckPnpmStoreTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Refusing to install", result.stderr)
         self.assertFalse((self.work / "store-b").exists(), "install ran despite the mismatch")
+
+    def test_low_memory_install_fails_when_chrome_is_not_installed(self):
+        stub = self.work / "bin/pnpm"
+        stub.parent.mkdir()
+        stub.write_text('#!/bin/bash\necho "$*" >> calls\n[[ "$*" != *"browsers install chrome"* ]] || exit "$CHROME_EXIT"\n')
+        stub.chmod(0o755)
+        for chrome_exit in (0, 1):
+            with self.subTest(chrome_exit=chrome_exit):
+                (self.work / "calls").write_text("")
+                env = {**os.environ, "PATH": f"{stub.parent}:{os.environ['PATH']}", "CHROME_EXIT": str(chrome_exit)}
+                result = subprocess.run(["bash", str(LOW_MEMORY_INSTALL)], cwd=self.work, env=env)
+                self.assertEqual(result.returncode, chrome_exit)
+                calls = (self.work / "calls").read_text().splitlines()
+                self.assertTrue(calls[-2].startswith("install --frozen-lockfile"), calls)
+                self.assertIn("puppeteer browsers install chrome", calls[-1])
 
 
 if __name__ == "__main__":

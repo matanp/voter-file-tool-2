@@ -1,3 +1,6 @@
+// Jest can't load Puppeteer, which ships only ES modules. Nothing here launches it.
+jest.mock('puppeteer', () => ({ launch: jest.fn() }));
+
 import { generateHTML } from '../utils';
 import {
   PETITION_FIT_SCRIPT,

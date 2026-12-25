@@ -11,7 +11,7 @@ This is a Node.js service responsible for generating PDF documents, specifically
 -   **Runtime:** [Node.js](https://nodejs.org/)
 -   **Framework:** [Express](https://expressjs.com/)
 -   **Language:** [TypeScript](https://www.typescriptlang.org/)
--   **PDF Generation:** [Puppeteer](https://pptr.dev/)
+-   **PDF Generation:** [Puppeteer](https://pptr.dev/). `yauzl` is a dependency only so that Puppeteer can unpack Chrome on a server without `unzip`; no code imports it.
 -   **Templating:** [React](https://reactjs.org/) and [JSX](https://reactjs.org/docs/introducing-jsx.html)
 -   **Deployment:** [AWS Lightsail](https://aws.amazon.com/lightsail/)
 

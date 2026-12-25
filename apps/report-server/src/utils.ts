@@ -203,7 +203,8 @@ async function withPage<T>(
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(120 * 1000);
-    await page.setContent(html, { waitUntil: 'networkidle0' });
+    // Waits for the load event, so for the stylesheet: the only thing a report page fetches.
+    await page.setContent(html);
     console.log('page content set');
     return await use(page);
   } finally {
