@@ -14,7 +14,7 @@ import { countMissingCommittees } from "~/lib/committees/countMissingCommittees"
 import { formatInstantDateForDisplay, formatInstantDateTime } from "~/lib/dateUtils";
 import { cn } from "~/lib/utils";
 import { INVITES_HREF } from "./users/areaLink";
-import { RefreshAfterChange } from "./RefreshAfterChange";
+import { RefreshWhenRestored } from "./RefreshWhenRestored";
 import type { AdminHome as AdminHomeData } from "./loadAdminHome";
 
 const REVIEW_QUEUES = adminSidebarConfig.flatMap(
@@ -202,11 +202,18 @@ function importStat(what: string, importedAt: string | undefined): string {
 }
 
 /** The Admin landing page: what is waiting, what changed lately, and every section. */
-export function AdminHome({ home }: { home: AdminHomeData }) {
+export function AdminHome({
+  home,
+  renderedAt,
+}: {
+  home: AdminHomeData;
+  /** `Date.now()` at the server render; see `RefreshWhenRestored`. */
+  renderedAt: number;
+}) {
   const { term, status } = home;
   return (
     <>
-      <RefreshAfterChange />
+      <RefreshWhenRestored renderedAt={renderedAt} />
       <PageHeader
         variant="compact"
         title="Admin"

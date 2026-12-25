@@ -39,12 +39,15 @@ function region(name: string) {
 }
 
 /** The home without its async card, which only a server render can show. */
-function renderHome(home: AdminHomeData) {
-  return render(<AdminHome home={home} />);
+let renderedAt = 0;
+
+function renderHome(home: AdminHomeData, at = ++renderedAt) {
+  return render(<AdminHome home={home} renderedAt={at} />);
 }
 
 describe("AdminHome", () => {
   beforeEach(() => {
+    mockRefresh.mockClear();
     mockMissing.mockReset();
     mockMissing.mockReturnValue(new Promise(() => undefined));
     jest.spyOn(console, "error").mockImplementation(() => undefined);
@@ -92,15 +95,24 @@ describe("AdminHome", () => {
     for (const item of adminSidebarConfig) expect(hrefs).toContain(item.href);
   });
 
-  it("refreshes when reopened after a change, as Back shows the page it kept", () => {
-    const first = renderHome({ ...HOME, term: null });
-    first.unmount();
-    renderHome({ ...HOME, term: null }).unmount();
+  it("refreshes a copy that Back restores, once, and not a fresh page", () => {
+    const home = { ...HOME, term: null };
+    renderHome(home, 1001).unmount();
+    renderHome(home, 1002).unmount();
     expect(mockRefresh).not.toHaveBeenCalled();
 
+    const { rerender } = renderHome(home, 1002);
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    rerender(<AdminHome home={home} renderedAt={1003} />);
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes when a change finishes while the page is open", () => {
+    const { unmount } = renderHome({ ...HOME, term: null });
     window.dispatchEvent(new Event(API_MUTATION_EVENT));
-    renderHome({ ...HOME, term: null }).unmount();
-    renderHome({ ...HOME, term: null });
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    unmount();
+    window.dispatchEvent(new Event(API_MUTATION_EVENT));
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 

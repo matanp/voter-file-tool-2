@@ -12,5 +12,5 @@ export default async function AdminPage() {
   if (!access.ok) {
     return <AdminPageAccessDenied />;
   }
-  return <AdminHome home={await loadAdminHome()} />;
+  return <AdminHome home={await loadAdminHome()} renderedAt={Date.now()} />;
 }
