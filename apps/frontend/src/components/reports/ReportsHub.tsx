@@ -39,7 +39,13 @@ import { DeleteReportDialog } from "./DeleteReportDialog";
 import { FirstReport } from "./FirstReport";
 import { GenerateReportDrawer } from "./GenerateReportDrawer";
 import { NewReportMenu } from "./NewReportMenu";
-import { ReportRow, reportDisplayTitle, type RowHandlers } from "./ReportRow";
+import { openedReports } from "./openedReports";
+import {
+  hasOpenableFile,
+  ReportRow,
+  reportDisplayTitle,
+  type RowHandlers,
+} from "./ReportRow";
 import { useReportDrawerWithUrl } from "./useReportDrawer";
 import { useReportEdits } from "./useReportEdits";
 
@@ -139,6 +145,23 @@ export function ReportsHub({
     reportId: string;
     value: string;
   } | null>(null);
+  /**
+   * Reports the user started here, or that were generating while the page was
+   * open, until they open them. Their rows say "Ready" once finished.
+   */
+  const [awaited, setAwaited] = useState<ReadonlySet<string>>(new Set());
+  const awaitReports = useCallback((ids: string[]) => {
+    const unopened = ids.filter((id) => !openedReports.has(id));
+    setAwaited((prev) =>
+      unopened.every((id) => prev.has(id))
+        ? prev
+        : new Set([...prev, ...unopened]),
+    );
+  }, []);
+  const stopAwaiting = (id: string) => {
+    openedReports.add(id);
+    setAwaited((prev) => new Set([...prev].filter((other) => other !== id)));
+  };
   const focusRename = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
   // The latest request wins, so a slow poll can't overwrite a newer filter.
@@ -257,6 +280,10 @@ export function ReportsHub({
     }
   };
 
+  useEffect(() => {
+    awaitReports(data.runningIds);
+  }, [data.runningIds, awaitReports]);
+
   // Reload the list only when a job started, finished or failed.
   useReportJobsPoll({
     signature: data.jobsSignature,
@@ -267,7 +294,9 @@ export function ReportsHub({
   const drawer = useReportDrawerWithUrl();
   // The header's New report, or FirstReport's while the list is empty.
   const newReportRef = useRef<HTMLButtonElement>(null);
-  const showNewJob = (drawerWasOpen: boolean) => {
+  const showNewJob = (reportId: string, drawerWasOpen: boolean) => {
+    // A quick job can finish before the list ever shows it generating.
+    awaitReports([reportId]);
     const shown = current.current;
     const pinsJobs = shown.filter === "all" || shown.filter === "mine";
     // Running jobs are pinned on the first page of All and Mine; go there,
@@ -300,7 +329,28 @@ export function ReportsHub({
     }
   };
 
-  const rows = [...data.pinned, ...data.reports];
+  const isJustFinished = (report: HubReport) =>
+    report.status === "COMPLETED" && awaited.has(report.id);
+  // Where jobs are pinned, a "Ready" report keeps the place it had while
+  // generating, above the failed ones, until it's opened.
+  const viewPinsJobs =
+    data.page === 1 && (data.filter === "all" || data.filter === "mine");
+  const keepsPlace = (report: HubReport) =>
+    viewPinsJobs && isJustFinished(report) && hasOpenableFile(report);
+  // The server reads running, failed and finished reports at once, so one that
+  // changes in between can be listed twice. They come in that order, and the
+  // last copy wins: a report marked lost can still finish.
+  const lastCopy = new Map(
+    [...data.pinned, ...data.reports].map((r) => [r.id, r]),
+  );
+  const pinned = data.pinned.filter((r) => lastCopy.get(r.id) === r);
+  const failedPins = pinned.filter((r) => r.status === "FAILED");
+  const topRows = [
+    ...pinned.filter((r) => r.status !== "FAILED"),
+    ...data.reports.filter(keepsPlace),
+  ].sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt));
+  const otherRows = data.reports.filter((r) => !keepsPlace(r));
+  const rows = [...topRows, ...failedPins, ...otherRows];
   // For a save that fails later, after other renders.
   const latest = useRef({ rows, renaming });
   latest.current = { rows: error ? [] : rows, renaming };
@@ -353,6 +403,7 @@ export function ReportsHub({
     onDelete: (report, trigger) => setDialog({ open: true, report, trigger }),
     onTogglePublic: (report) => void togglePublic(report),
     onTryAgain: openDrawer,
+    onOpened: (report) => stopAwaiting(report.id),
   };
   const closeDialog = (open: boolean) => {
     if (!open) setDialog((d) => d && { ...d, open: false });
@@ -366,6 +417,7 @@ export function ReportsHub({
     <ReportRow
       key={report.id}
       report={edits.apply(report)}
+      justFinished={isJustFinished(report)}
       canTogglePublic={canTogglePublic}
       renameValue={renaming?.reportId === report.id ? renaming.value : null}
       takeRenameFocus={takeRenameFocus}
@@ -397,11 +449,12 @@ export function ReportsHub({
   useLayoutEffect(() => {
     if (answersQueue()) queuedSeq.current = null;
   }, [data]);
-  // All and Mine pin only the newest failed jobs; point to the rest.
-  const shownFailed = data.pinned.filter((r) => r.status === "FAILED").length;
+  // All and Mine pin only the newest failed jobs; point to the rest. The count
+  // includes a failed copy dropped above, so subtract what the server sent.
+  const sentFailed = data.pinned.filter((r) => r.status === "FAILED").length;
   const hiddenFailed =
     data.page === 1 && (filter === "all" || filter === "mine")
-      ? counts.failed - shownFailed
+      ? counts.failed - sentFailed
       : 0;
   // The filter the list answers, which a chip click is ahead of.
   const empty = emptyCopy(data.filter);
@@ -516,20 +569,28 @@ export function ReportsHub({
           </StatusPanel>
         ) : (
           <ul aria-label="Reports">
-            {data.pinned.map(renderRow)}
-            {hiddenFailed > 0 && (
-              <li className="border-b border-slate-100 px-4 py-1.5 pl-11 text-xs">
-                <button
-                  type="button"
-                  className="text-danger-fg underline-offset-2 hover:underline"
-                  onClick={() => navigate("failed", 1)}
+            {/* One keyed array, so a row that moves isn't mounted again and
+                keeps its focus and open menu. */}
+            {[
+              ...topRows.map(renderRow),
+              ...failedPins.map(renderRow),
+              hiddenFailed > 0 && (
+                <li
+                  key="more-failed"
+                  className="border-b border-slate-100 px-4 py-1.5 pl-11 text-xs"
                 >
-                  {hiddenFailed} more failed{" "}
-                  {hiddenFailed === 1 ? "report" : "reports"}
-                </button>
-              </li>
-            )}
-            {data.reports.map(renderRow)}
+                  <button
+                    type="button"
+                    className="text-danger-fg underline-offset-2 hover:underline"
+                    onClick={() => navigate("failed", 1)}
+                  >
+                    {hiddenFailed} more failed{" "}
+                    {hiddenFailed === 1 ? "report" : "reports"}
+                  </button>
+                </li>
+              ),
+              ...otherRows.map(renderRow),
+            ]}
           </ul>
         )}
       </div>
@@ -574,6 +635,7 @@ export function ReportsHub({
         onClose={drawer.close}
         onQueued={showNewJob}
         onSettled={() => void reload()}
+        onOpened={stopAwaiting}
         fallbackFocus={() => newReportRef.current}
       />
       <DeleteReportDialog

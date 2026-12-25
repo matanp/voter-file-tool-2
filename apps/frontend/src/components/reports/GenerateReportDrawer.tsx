@@ -59,9 +59,11 @@ export interface GenerateReportDrawerProps {
    * A job started. `drawerWasOpen` is false if the user closed the drawer
    * while the request was in flight.
    */
-  onQueued?: (drawerWasOpen: boolean) => void;
+  onQueued?: (reportId: string, drawerWasOpen: boolean) => void;
   /** A job started here finished or failed. */
   onSettled?: () => void;
+  /** The user opened or downloaded a report from its "ready" toast. */
+  onOpened?: (reportId: string) => void;
   /** An action for the "Report queued" toast, e.g. a link to /reports. */
   queuedAction?: ToastActionElement;
   /**
@@ -78,6 +80,7 @@ export function GenerateReportDrawer({
   onClose,
   onQueued,
   onSettled,
+  onOpened,
   queuedAction,
   fallbackFocus,
 }: GenerateReportDrawerProps) {
@@ -128,7 +131,7 @@ export function GenerateReportDrawer({
       justQueued.current = true;
       onClose();
     }
-    onQueued?.(wasOpen);
+    onQueued?.(report.reportId, wasOpen);
   };
 
   const handleFailed = (from: ReportDrawerRequest, message: string) => {
@@ -194,7 +197,12 @@ export function GenerateReportDrawer({
               description: SCOPE_REPORT_FORM_MESSAGES[report.type].successToast,
               variant: "success",
               duration: TOAST_WITH_LINK_MS,
-              action: <OpenReportAction report={report} />,
+              action: (
+                <OpenReportAction
+                  report={report}
+                  onOpened={() => onOpened?.(report.reportId)}
+                />
+              ),
             });
             settle(report.reportId);
           }}
@@ -213,21 +221,32 @@ export function GenerateReportDrawer({
 }
 
 /** "Open" for a PDF, "Download" for a spreadsheet. */
-function OpenReportAction({ report }: { report: TrackedReport }) {
+function OpenReportAction({
+  report,
+  onOpened,
+}: {
+  report: TrackedReport;
+  onOpened: () => void;
+}) {
   const inline = report.format === "pdf";
   return (
     <ToastAction asChild altText="Find it on the Reports page">
       <a
         href={reportFileHref(report.reportId, inline)}
         {...(inline ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-        onClick={() =>
+        onClick={() => {
           track("report_downloaded", {
             report_type: SCOPE_REPORT_REGISTRY[report.type].prismaReportType,
             format: report.format,
             via: inline ? "view" : "download",
             ms_since_request: Date.now() - report.requestedAt,
-          })
-        }
+          });
+          onOpened();
+        }}
+        // A middle click opens the file too, but fires no `click`.
+        onAuxClick={(event) => {
+          if (event.button === 1) onOpened();
+        }}
       >
         {inline ? "Open" : "Download"}
       </a>

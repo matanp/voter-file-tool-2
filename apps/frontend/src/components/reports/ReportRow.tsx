@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import Link from "next/link";
 import { ReportType } from "@prisma/client";
 import type { ScopeReportType } from "@voter-file-tool/shared-validators";
@@ -114,9 +114,16 @@ export type RowHandlers = {
   onTogglePublic: (report: HubReport) => void;
   /** Opens the drawer on a failed report's form. */
   onTryAgain: (type: ScopeReportType, trigger: HTMLButtonElement) => void;
+  /** The user opened or downloaded the file. */
+  onOpened: (report: HubReport) => void;
 };
 
-function trackOpened(report: HubReport, via: "download" | "view") {
+function reportOpened(
+  report: HubReport,
+  via: "download" | "view",
+  handlers: RowHandlers,
+) {
+  handlers.onOpened(report);
   track("report_downloaded", {
     report_type: report.reportType,
     // Lowercase, as report_requested's format is.
@@ -152,7 +159,7 @@ function rowMenuItems(
       label: "Download",
       icon: Download,
       href: reportFileHref(report.id),
-      onSelect: () => trackOpened(report, "download"),
+      onSelect: () => reportOpened(report, "download", handlers),
     });
   }
   if (canRename(report)) {
@@ -190,14 +197,26 @@ function rowMenuItems(
 
 const ROW_BUTTON = "h-7 w-7 p-0 text-xs md:w-28 md:px-3";
 
+/** The same rule as the file route's: a stored file, and not an import. */
+export function hasOpenableFile(report: HubReport): boolean {
+  return (
+    report.hasFile &&
+    report.reportType !== ReportType.VoterImport &&
+    report.fileType !== null
+  );
+}
+
 export function ReportRow({
   report,
+  justFinished,
   canTogglePublic,
   renameValue,
   takeRenameFocus,
   handlers,
 }: {
   report: HubReport;
+  /** Finished while the user was on the page, and not opened yet. */
+  justFinished: boolean;
   canTogglePublic: boolean;
   /** The rename input's text, or null while this row isn't being renamed. */
   renameValue: string | null;
@@ -219,26 +238,30 @@ export function ReportRow({
   const typeLabel = formatReportType(report.reportType);
   const fullTitle = reportFullTitle(report);
   const title = shortReportTitle(fullTitle);
-  const isImport = report.reportType === ReportType.VoterImport;
   // Every processed row either creates a voter or belongs to one we already had.
   const noVotersUpdated =
     report.importStats !== null &&
     report.importStats.recordsUpdated === 0 &&
     report.importStats.recordsProcessed > report.importStats.recordsCreated;
-  // The same rule as the file route's: a stored file, and not an import.
-  const canOpenFile = report.hasFile && !isImport && report.fileType !== null;
+  const canOpenFile = hasOpenableFile(report);
   const opensInTab = canOpenFile && report.fileType === "PDF";
+  // A middle click opens the file too, but fires no `click`.
+  const onAuxClick = (event: MouseEvent) => {
+    if (event.button === 1) handlers.onOpened(report);
+  };
   // The route answers `attachment` for a download, so the tab stays on /reports.
   const fileLink = opensInTab
     ? {
         href: reportFileHref(report.id, true),
         target: "_blank",
         rel: "noopener",
-        onClick: () => trackOpened(report, "view"),
+        onClick: () => reportOpened(report, "view", handlers),
+        onAuxClick,
       }
     : {
         href: reportFileHref(report.id),
-        onClick: () => trackOpened(report, "download"),
+        onClick: () => reportOpened(report, "download", handlers),
+        onAuxClick,
       };
   const FileIcon = opensInTab ? ExternalLink : Download;
   const fileAction = opensInTab ? "Open" : "Download";
@@ -251,6 +274,16 @@ export function ReportRow({
       <span className="max-md:hidden">Try again</span>
     </>
   );
+
+  const statusBadge =
+    report.status === "FAILED" ? (
+      <StatusBadge tone="danger">Failed</StatusBadge>
+    ) : report.status !== "COMPLETED" ? (
+      <StatusBadge tone="info">Generating…</StatusBadge>
+    ) : justFinished && canOpenFile ? (
+      // Opening the file clears it, so a report without one never gets it.
+      <StatusBadge tone="success">Ready</StatusBadge>
+    ) : null;
 
   const items = rowMenuItems(report, { opensInTab, canTogglePublic, handlers });
 
@@ -344,34 +377,40 @@ export function ReportRow({
               </div>
               {/* On narrow phones the date wraps below a wide badge. The type column lines up because everything after it has a fixed width. */}
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs leading-5 text-muted-foreground md:shrink-0 md:flex-nowrap lg:gap-x-4">
-                {report.status === "COMPLETED" ? (
-                  report.importStats && (
-                    <>
-                      <span
-                        className={cn(
-                          "shrink-0 tabular-nums",
-                          // Phones have room for one of the count and the badge.
-                          noVotersUpdated && "max-md:hidden",
-                        )}
-                        title={`${report.importStats.recordsCreated.toLocaleString()} created, ${report.importStats.recordsUpdated.toLocaleString()} updated`}
-                      >
-                        {report.importStats.recordsProcessed.toLocaleString()}{" "}
-                        records
-                      </span>
-                      {noVotersUpdated && (
-                        <StatusBadge
-                          tone="warning"
-                          title="The file has voters who were already saved, and none of them were updated. Check the import's year and entry number."
-                        >
-                          No voters updated
-                        </StatusBadge>
+                {/* As wide as "Generating…", so nothing moves when the badge changes. Narrower phones can't spare the space. */}
+                {statusBadge && (
+                  <span
+                    className={cn(
+                      "shrink-0 md:w-[5.75rem]",
+                      // "Failed" leaves the space to the date on phones.
+                      report.status !== "FAILED" && "min-[390px]:w-[5.75rem]",
+                    )}
+                  >
+                    {statusBadge}
+                  </span>
+                )}
+                {report.status === "COMPLETED" && report.importStats && (
+                  <>
+                    <span
+                      className={cn(
+                        "shrink-0 tabular-nums",
+                        // Phones have room for one of the count and the badge.
+                        noVotersUpdated && "max-md:hidden",
                       )}
-                    </>
-                  )
-                ) : report.status === "FAILED" ? (
-                  <StatusBadge tone="danger">Failed</StatusBadge>
-                ) : (
-                  <StatusBadge tone="info">Generating…</StatusBadge>
+                      title={`${report.importStats.recordsCreated.toLocaleString()} created, ${report.importStats.recordsUpdated.toLocaleString()} updated`}
+                    >
+                      {report.importStats.recordsProcessed.toLocaleString()}{" "}
+                      records
+                    </span>
+                    {noVotersUpdated && (
+                      <StatusBadge
+                        tone="warning"
+                        title="The file has voters who were already saved, and none of them were updated. Check the import's year and entry number."
+                      >
+                        No voters updated
+                      </StatusBadge>
+                    )}
+                  </>
                 )}
                 <span className="hidden w-44 shrink-0 truncate lg:block">
                   {typeLabel}

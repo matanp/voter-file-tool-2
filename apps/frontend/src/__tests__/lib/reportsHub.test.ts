@@ -167,6 +167,7 @@ describe("loadReportsHub", () => {
     expect(data.pinned.map((r) => r.id)).toEqual(["running", "failed"]);
     expect(data.reports.map((r) => r.id)).toEqual(["done"]);
     expect(data.jobsSignature).toBe("running|1");
+    expect(data.runningIds).toEqual(["running"]);
     expect(findManyWheres()).toContainEqual({
       deleted: false,
       status: "COMPLETED",
@@ -263,6 +264,7 @@ describe("loadReportsHub", () => {
     expect(data.pinned).toEqual([]);
     // Still known, so the status poll keeps working on page 2.
     expect(data.jobsSignature).toBe("running|1");
+    expect(data.runningIds).toEqual(["running"]);
   });
 
   it("Public pins nothing and lists public finished reports", async () => {

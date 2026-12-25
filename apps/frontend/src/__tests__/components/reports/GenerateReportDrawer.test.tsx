@@ -4,11 +4,19 @@
  * are covered in ScopedReportForm.test.tsx.
  */
 import React from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import { CommitteeWorkspaceHeader } from "~/app/committees/workspace/CommitteeWorkspaceHeader";
 import { GlobalContext } from "~/components/providers/GlobalContext";
+import { openedReports } from "~/components/reports/openedReports";
 import { ReportsHub } from "~/components/reports/ReportsHub";
 import type { ReportScopeDefault } from "~/components/reports/ScopedReportForm";
 import {
@@ -89,6 +97,7 @@ function hubData(overrides: Partial<ReportsHubData> = {}): ReportsHubData {
     totalPages: 1,
     reportCount: 0,
     jobsSignature: "|0",
+    runningIds: [],
     counts: { total: 0, running: 0, failed: 0 },
     ...overrides,
   };
@@ -143,6 +152,7 @@ function serve({
           hubData({
             pinned: [NEW_JOB],
             jobsSignature: "new-job|0",
+            runningIds: ["new-job"],
             counts: { total: 1, running: 1, failed: 0 },
           }),
         );
@@ -175,6 +185,7 @@ async function pick(button: string, item: RegExp) {
 beforeEach(() => {
   window.history.replaceState(null, "", "/reports");
   mockTrackers.clear();
+  openedReports.clear();
   mockRealPrivilegeHierarchy();
 });
 
@@ -240,6 +251,7 @@ describe("on /reports", () => {
           hubData({
             pinned: [NEW_JOB],
             jobsSignature: "new-job|0",
+            runningIds: ["new-job"],
             counts: { total: 1, running: 1, failed: 0 },
           }),
         );
@@ -282,6 +294,7 @@ describe("on /reports", () => {
                   hubData({
                     pinned: [NEW_JOB],
                     jobsSignature: "new-job|0",
+                    runningIds: ["new-job"],
                     counts: { total: 1, running: 1, failed: 0 },
                   }),
                 );
@@ -340,6 +353,7 @@ describe("on /reports", () => {
             hubData({
               pinned: [NEW_JOB],
               jobsSignature: "new-job|0",
+              runningIds: ["new-job"],
               counts: { total: 1, running: 1, failed: 0 },
             }),
           );
@@ -413,6 +427,471 @@ describe("on /reports", () => {
       "/api/reports/new-job/file?disposition=inline",
     );
     await waitFor(() => expect(listQueries).toHaveLength(2));
+  });
+
+  describe("marking the finished report as Ready", () => {
+    const DONE: HubReport = {
+      ...NEW_JOB,
+      status: "COMPLETED",
+      fileType: "PDF",
+      hasFile: true,
+    };
+    const OLD: HubReport = { ...DONE, id: "old", title: "Older roster" };
+    const running = hubData({
+      pinned: [NEW_JOB],
+      reports: [OLD],
+      jobsSignature: "new-job|0",
+      runningIds: ["new-job"],
+      counts: { total: 2, running: 1, failed: 0 },
+    });
+    const finished = hubData({
+      reports: [DONE, OLD],
+      counts: { total: 2, running: 0, failed: 0 },
+    });
+
+    /** Answers the list with each of `lists` in turn, then the last again. */
+    function serveLists(...lists: ReportsHubData[]) {
+      installFetchMock(async (input) => {
+        const url = new URL(input as string, "http://localhost");
+        switch (url.pathname) {
+          case "/api/reports/formOptions":
+            return fetchJsonResponse(ADMIN_FORM);
+          case "/api/generateReport":
+            return fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 });
+          case "/api/reports/status":
+            return fetchJsonResponse({ signature: "|0" });
+          case "/api/reports":
+            return fetchJsonResponse(
+              lists.length > 1 ? lists.shift() : lists[0],
+            );
+          default:
+            return new Promise<FetchJsonResponse>(() => undefined);
+        }
+      });
+    }
+    async function generate() {
+      const dialog = await pick("New report", /^Committee Roster/);
+      await userEvent.click(
+        await within(dialog).findByRole("button", { name: "Generate Report" }),
+      );
+      await waitFor(() => expect(mockTrackers.has("new-job")).toBe(true));
+    }
+    const rowOf = (title: string) => screen.getByTitle(title).closest("li")!;
+    const ignoreNavigation = () =>
+      window.addEventListener("click", (event) => event.preventDefault(), {
+        once: true,
+      });
+
+    it("marks only the new one, until it's opened from its row", async () => {
+      serveLists(running, finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+      await generate();
+      await screen.findByText("Generating…");
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+
+      act(() => mockTrackers.get("new-job")?.onComplete(""));
+
+      const badge = await screen.findByText("Ready");
+      expect(rowOf(DONE.title!)).toContainElement(badge);
+      expect(screen.getAllByText("Ready")).toHaveLength(1);
+
+      ignoreNavigation();
+      await userEvent.click(
+        screen.getByRole("link", { name: `Open ${DONE.title}` }),
+      );
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+
+    it("marks one that finished before the list showed it generating, until it's opened from the toast", async () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+      await generate();
+      await screen.findByText("Ready");
+
+      act(() => mockTrackers.get("new-job")?.onComplete(""));
+      const toastLink = await screen.findByRole("link", {
+        name: /^(Open|Download)$/,
+      });
+      ignoreNavigation();
+      await userEvent.click(toastLink);
+
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+
+    it("marks one that was already generating when the page loaded", async () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={running} />);
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      const badge = await screen.findByText("Ready");
+      expect(rowOf(DONE.title!)).toContainElement(badge);
+    });
+
+    it("marks one that was generating on a view that doesn't list it", async () => {
+      serveLists({ ...finished, filter: "public" });
+      window.history.replaceState(null, "", "/reports?filter=public");
+      renderAs(
+        PrivilegeLevel.Admin,
+        <Hub initial={{ ...running, filter: "public", pinned: [] }} />,
+      );
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      expect(await screen.findByText("Ready")).toBeInTheDocument();
+    });
+
+    it("keeps the other's mark when one of two is opened", async () => {
+      const otherJob: HubReport = {
+        ...NEW_JOB,
+        id: "other",
+        title: "Other roster",
+      };
+      const otherDone: HubReport = {
+        ...DONE,
+        id: "other",
+        title: "Other roster",
+      };
+      serveLists(
+        hubData({
+          pinned: [NEW_JOB, otherJob],
+          jobsSignature: "new-job,other|0",
+          runningIds: ["new-job", "other"],
+          counts: { total: 2, running: 2, failed: 0 },
+        }),
+        hubData({ reports: [DONE, otherDone] }),
+      );
+      renderAs(
+        PrivilegeLevel.Admin,
+        <Hub
+          initial={hubData({
+            pinned: [otherJob],
+            jobsSignature: "other|0",
+            runningIds: ["other"],
+            counts: { total: 1, running: 1, failed: 0 },
+          })}
+        />,
+      );
+      await generate();
+      await waitFor(() =>
+        expect(screen.getAllByText("Generating…")).toHaveLength(2),
+      );
+      act(() => mockTrackers.get("new-job")?.onComplete(""));
+      await waitFor(() => expect(screen.getAllByText("Ready")).toHaveLength(2));
+
+      ignoreNavigation();
+      await userEvent.click(
+        screen.getByRole("link", { name: `Open ${DONE.title}` }),
+      );
+      expect(rowOf("Other roster")).toContainElement(screen.getByText("Ready"));
+    });
+
+    it.each([
+      ["mounts the page again", true],
+      ["keeps the page mounted", false],
+    ])(
+      "doesn't mark an opened report again when Back %s with old data",
+      async (_, remounts) => {
+        serveLists(finished);
+        const view = renderAs(
+          PrivilegeLevel.Admin,
+          <Hub key="first" initial={running} />,
+        );
+        const poll = () =>
+          act(() => {
+            document.dispatchEvent(new Event("visibilitychange"));
+          });
+        poll();
+        await screen.findByText("Ready");
+        ignoreNavigation();
+        await userEvent.click(
+          screen.getByRole("link", { name: `Open ${DONE.title}` }),
+        );
+
+        view.rerender(
+          <GlobalContext.Provider
+            value={{
+              actingPrivilege: PrivilegeLevel.Admin,
+              setActingPrivilege: jest.fn(),
+            }}
+          >
+            <Hub key={remounts ? "again" : "first"} initial={{ ...running }} />
+            <Toaster />
+          </GlobalContext.Provider>,
+        );
+        expect(screen.getByText("Generating…")).toBeInTheDocument();
+        poll();
+        await waitFor(() =>
+          expect(screen.queryByText("Generating…")).not.toBeInTheDocument(),
+        );
+
+        expect(rowOf(DONE.title!)).toBeInTheDocument();
+        expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+      },
+    );
+
+    it("clears on a middle click of the toast's link", async () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+      await generate();
+      await screen.findByText("Ready");
+      act(() => mockTrackers.get("new-job")?.onComplete(""));
+      const toastLink = await screen.findByRole("link", {
+        name: /^(Open|Download)$/,
+      });
+      fireEvent(
+        toastLink,
+        new MouseEvent("auxclick", { bubbles: true, button: 1 }),
+      );
+
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+
+    it("clears on a middle click, which opens the file too", async () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={running} />);
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await screen.findByText("Ready");
+
+      const link = screen.getByRole("link", { name: `Open ${DONE.title}` });
+      fireEvent(link, new MouseEvent("auxclick", { bubbles: true, button: 2 }));
+      expect(screen.getByText("Ready")).toBeInTheDocument();
+      fireEvent(link, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+
+    it("doesn't mark a voter import, which has no file to open", async () => {
+      const importing: HubReport = {
+        ...NEW_JOB,
+        title: "November import",
+        reportType: "VoterImport",
+      };
+      serveLists(
+        hubData({
+          reports: [{ ...importing, status: "COMPLETED", hasFile: true }],
+        }),
+      );
+      renderAs(
+        PrivilegeLevel.Admin,
+        <Hub initial={{ ...running, pinned: [importing] }} />,
+      );
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      await waitFor(() =>
+        expect(screen.queryByText("Generating…")).not.toBeInTheDocument(),
+      );
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+
+    it("clears when the report is downloaded from its menu", async () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={running} />);
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await screen.findByText("Ready");
+
+      await userEvent.click(
+        screen.getByRole("button", {
+          name: `More actions for ${DONE.title}`,
+        }),
+      );
+      ignoreNavigation();
+      await userEvent.click(screen.getByRole("menuitem", { name: "Download" }));
+
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
+
+    describe("with a failed report pinned", () => {
+      const FAILED: HubReport = {
+        ...NEW_JOB,
+        id: "failed",
+        title: "Failed roster",
+        status: "FAILED",
+        requestedAt: "2026-12-19T12:00:00.000Z",
+      };
+      const OLDER_JOB: HubReport = {
+        ...NEW_JOB,
+        id: "older-job",
+        title: "Older job",
+        requestedAt: "2026-12-19T14:00:00.000Z",
+      };
+      const counts = { total: 3, running: 1, failed: 5 };
+      const order = () =>
+        within(screen.getByRole("list", { name: "Reports" }))
+          .getAllByRole("listitem")
+          .map(
+            (row) =>
+              row.querySelector("[title]")?.getAttribute("title") ??
+              row.textContent,
+          );
+      const poll = () =>
+        act(() => {
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+
+      it("keeps a Ready report's row in place until it's opened, then files it under the failed ones", async () => {
+        serveLists({
+          ...finished,
+          pinned: [OLDER_JOB, FAILED],
+          runningIds: ["older-job"],
+          counts,
+        });
+        renderAs(
+          PrivilegeLevel.Admin,
+          <Hub
+            initial={{
+              ...running,
+              pinned: [NEW_JOB, OLDER_JOB, FAILED],
+              runningIds: ["new-job", "older-job"],
+              counts: { ...counts, running: 2 },
+            }}
+          />,
+        );
+        const before = order();
+        const row = rowOf(NEW_JOB.title!);
+        expect(before).toEqual([
+          NEW_JOB.title,
+          "Older job",
+          "Failed roster",
+          "4 more failed reports",
+          "Older roster",
+        ]);
+
+        poll();
+        await screen.findByText("Ready");
+        expect(order()).toEqual(before);
+        expect(rowOf(DONE.title!)).toBe(row);
+
+        ignoreNavigation();
+        const link = screen.getByRole("link", { name: `Open ${DONE.title}` });
+        await userEvent.click(link);
+        expect(order()).toEqual([
+          "Older job",
+          "Failed roster",
+          "4 more failed reports",
+          NEW_JOB.title,
+          "Older roster",
+        ]);
+        expect(link).toHaveFocus();
+      });
+
+      it("lists a report once when it finished while the server read the list", async () => {
+        serveLists({
+          ...finished,
+          pinned: [NEW_JOB, FAILED],
+          runningIds: ["new-job"],
+          counts,
+        });
+        renderAs(
+          PrivilegeLevel.Admin,
+          <Hub initial={{ ...running, pinned: [NEW_JOB, FAILED], counts }} />,
+        );
+        poll();
+        await screen.findByText("Ready");
+        expect(order()).toEqual([
+          NEW_JOB.title,
+          "Failed roster",
+          "4 more failed reports",
+          "Older roster",
+        ]);
+      });
+
+      it("lists a report once when it failed while the server read the list", () => {
+        const failedNow: HubReport = { ...NEW_JOB, status: "FAILED" };
+        serveLists(running);
+        renderAs(
+          PrivilegeLevel.Admin,
+          <Hub
+            initial={{
+              ...running,
+              pinned: [NEW_JOB, OLDER_JOB, failedNow, FAILED],
+              counts: { ...counts, failed: 2 },
+            }}
+          />,
+        );
+        expect(order()).toEqual([
+          "Older job",
+          NEW_JOB.title,
+          "Failed roster",
+          "Older roster",
+        ]);
+      });
+
+      it("lists a report once when it was marked lost but finished while the server read the list", () => {
+        const lost: HubReport = { ...NEW_JOB, status: "FAILED", lost: true };
+        serveLists(finished);
+        renderAs(
+          PrivilegeLevel.Admin,
+          <Hub
+            initial={{
+              ...finished,
+              pinned: [lost, FAILED],
+              counts: { total: 2, running: 0, failed: 2 },
+            }}
+          />,
+        );
+        expect(order()).toEqual([
+          "Failed roster",
+          NEW_JOB.title,
+          "Older roster",
+        ]);
+      });
+
+      it.each([
+        ["under Public", { filter: "public" }, "?filter=public"],
+        ["on page 2", { page: 2, totalPages: 2 }, "?page=2"],
+      ] as const)(
+        "leaves a Ready report in date order %s, where jobs aren't pinned",
+        async (_, view, search) => {
+          const newer: HubReport = { ...OLD, title: "Newer roster" };
+          serveLists({ ...finished, ...view, reports: [newer, DONE] });
+          window.history.replaceState(null, "", `/reports${search}`);
+          renderAs(
+            PrivilegeLevel.Admin,
+            <Hub
+              initial={{ ...running, ...view, pinned: [], reports: [newer] }}
+            />,
+          );
+          poll();
+          await screen.findByText("Ready");
+          expect(order()).toEqual(["Newer roster", NEW_JOB.title]);
+        },
+      );
+
+      it("leaves a finished import, which never says Ready, under the failed ones", async () => {
+        const importing: HubReport = { ...NEW_JOB, reportType: "VoterImport" };
+        serveLists({
+          ...finished,
+          pinned: [FAILED],
+          reports: [{ ...DONE, reportType: "VoterImport" }, OLD],
+          counts: { ...counts, running: 0 },
+        });
+        renderAs(
+          PrivilegeLevel.Admin,
+          <Hub initial={{ ...running, pinned: [importing, FAILED], counts }} />,
+        );
+        poll();
+        await waitFor(() =>
+          expect(screen.queryByText("Generating…")).not.toBeInTheDocument(),
+        );
+        expect(order()[0]).toBe("Failed roster");
+      });
+    });
+
+    it("doesn't mark reports that were finished when the page loaded", () => {
+      serveLists(finished);
+      renderAs(PrivilegeLevel.Admin, <Hub initial={finished} />);
+      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    });
   });
 
   it("says when the job fails, without the worker's raw error", async () => {

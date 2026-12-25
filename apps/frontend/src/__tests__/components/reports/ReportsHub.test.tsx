@@ -76,6 +76,7 @@ function hubData(overrides: Partial<ReportsHubData> = {}): ReportsHubData {
     totalPages: 1,
     reportCount: 0,
     jobsSignature: "|0",
+    runningIds: [],
     counts: { total: 0, running: 0, failed: 0 },
     ...overrides,
   };
@@ -156,6 +157,7 @@ describe("ReportsHub rows", () => {
     ],
     reportCount: 2,
     jobsSignature: "running|1",
+    runningIds: ["running"],
     counts: { total: 4, running: 1, failed: 1 },
   });
 

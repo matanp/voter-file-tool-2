@@ -63,6 +63,8 @@ export type ReportsHubData = {
    * polls GET /api/reports/status and reloads when the two differ.
    */
   jobsSignature: string;
+  /** All of the user's running jobs, including ones this view doesn't list. */
+  runningIds: string[];
   counts: {
     /**
      * The reports the user can use or is waiting on: their own completed and
@@ -90,7 +92,8 @@ export async function loadReportJobsStatus(
   userId: string,
 ): Promise<ReportJobsStatus> {
   await failLostReports(userId);
-  return readReportJobsStatus(userId);
+  const { signature, running, failed } = await readReportJobsStatus(userId);
+  return { signature, running, failed };
 }
 
 /**
@@ -98,7 +101,9 @@ export async function loadReportJobsStatus(
  * (`loadReportsHub`) and the poll (`loadReportJobsStatus`) use this one
  * function, after `failLostReports`, so their signatures can't disagree.
  */
-async function readReportJobsStatus(userId: string): Promise<ReportJobsStatus> {
+async function readReportJobsStatus(
+  userId: string,
+): Promise<ReportJobsStatus & { runningIds: string[] }> {
   const [runningRows, failed] = await Promise.all([
     prisma.report.findMany({
       where: { generatedById: userId, deleted: false, status: { in: RUNNING } },
@@ -116,6 +121,7 @@ async function readReportJobsStatus(userId: string): Promise<ReportJobsStatus> {
   return {
     signature: `${runningIds.join(",")}|${failed}`,
     running: runningIds.length,
+    runningIds,
     failed,
   };
 }
@@ -320,6 +326,7 @@ export async function loadReportsHub(
     totalPages,
     reportCount,
     jobsSignature: jobs.signature,
+    runningIds: jobs.runningIds,
     counts: {
       total: mineTotal + othersPublic,
       // From the same query as the signature, so a change the poll sees
