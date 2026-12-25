@@ -1,6 +1,6 @@
 ---
 name: whole-app-performance-review
-description: Run a findings-only whole-app performance and scale review in voter-file-tool (frontend first, covering slow page loads, laggy interactions, request waterfalls, render cost; then the API and database work behind them, report memory, import batching). Use when asked for a performance review or audit of the app, what is slow or won't scale, or a WHOLE_APP_PERFORMANCE_REVIEW deliverable. For one known slowdown, use diagnosing-bugs instead.
+description: Run a findings-only whole-app performance and scale review in voter-file-tool (frontend first, covering slow page loads, laggy interactions, request waterfalls, render cost; then the API and database work behind them). Use when asked for a performance review or audit of the app, what is slow or won't scale, or a WHOLE_APP_PERFORMANCE_REVIEW deliverable. For reports and imports on the report server, use whole-app-report-server-performance-review; for one known slowdown, use diagnosing-bugs instead.
 ---
 
 # Whole-App Performance & Scale Review

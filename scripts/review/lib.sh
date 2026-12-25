@@ -98,7 +98,7 @@ ensure_manifest() {
   fi
 }
 
-# Run rg against manifest paths, optionally filtered by substring; write to outfile.
+# Run rg against manifest paths, optionally filtered by substring (several: one per line); write to outfile.
 scan_manifest() {
   local pattern="$1"
   local sub="${2:-}"
@@ -116,7 +116,7 @@ scan_manifest() {
     if [[ -n "$outfile" ]]; then
       {
         echo "# pattern: $pattern"
-        [[ -n "$sub" ]] && echo "# filter: $sub"
+        [[ -n "$sub" ]] && echo "# filter: ${sub//$'\n'/ or }"
       } >"$outfile"
     fi
     return 0
@@ -136,7 +136,7 @@ scan_manifest() {
   if [[ -n "$outfile" ]]; then
     {
       echo "# pattern: $pattern"
-      [[ -n "$sub" ]] && echo "# filter: $sub"
+      [[ -n "$sub" ]] && echo "# filter: ${sub//$'\n'/ or }"
       echo "$result"
     } >"$outfile"
   else
