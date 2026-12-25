@@ -23,6 +23,7 @@ import { cn, hasPrivilegeFor } from "~/lib/utils";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { adminSidebarGroups } from "~/config/adminNav";
 import { PRODUCT_NAME } from "~/lib/branding";
+import { navItems as aviNavItems } from "@voter-file-tool/avi/nav";
 
 type HeaderProps = {
   /** Rendered in the top-left slot; the layout passes the DB badge here. */
@@ -72,6 +73,12 @@ const ADMIN_NAV_ITEM: NavItem = {
   label: "Admin",
   isActive: (p) => p.startsWith("/admin"),
 };
+
+const AVI_NAV_ITEMS: NavItem[] = aviNavItems.map(({ href, label }) => ({
+  href,
+  label,
+  isActive: (p) => p === href || p.startsWith(`${href}/`),
+}));
 
 const MENU_ROW_STYLE =
   "flex min-h-11 w-full items-center rounded-md px-3 text-left text-base font-medium";
@@ -174,7 +181,11 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
   const [profileOpen, setProfileOpen] = useState(false);
 
   const showAdmin = hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin);
-  const navItems = showAdmin ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
+  const navItems = [
+    ...NAV_ITEMS,
+    ...(showAdmin ? [ADMIN_NAV_ITEM] : []),
+    ...AVI_NAV_ITEMS,
+  ];
   const activeItem = navItems.find((item) => item.isActive(pathname));
   // The phone menu marks one row: the Admin section when one matches (it's the more specific
   // link, and "Pending review" lives under /committees), otherwise the main item.

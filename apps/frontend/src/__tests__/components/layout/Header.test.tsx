@@ -17,6 +17,10 @@ jest.mock("next/navigation", () => ({
   usePathname: () => mockPathname,
 }));
 
+jest.mock("@voter-file-tool/avi/nav", () => ({
+  navItems: [{ href: "/avi", label: "Avi" }],
+}));
+
 const mockSession = createMockSession({
   user: {
     id: "u1",
@@ -160,6 +164,44 @@ describe("Header", () => {
       ).toHaveLength(1);
     },
   );
+
+  it("adds the avi/nav items after the app's own, in the bar and the phone menu", () => {
+    renderHeader(PrivilegeLevel.Admin);
+
+    const labels = ["Voters", "Committees", "Reports", "Admin", "Avi"];
+    const linkLabels = (nav: HTMLElement) =>
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent);
+    expect(linkLabels(barNav())).toEqual(labels);
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const menuNav = within(
+      screen.getByRole("dialog", { name: "Menu" }),
+    ).getByRole("navigation", { name: "Main" });
+    expect(linkLabels(menuNav)).toEqual(labels);
+    expect(within(menuNav).getByRole("link", { name: "Avi" })).toHaveAttribute(
+      "href",
+      "/avi",
+    );
+  });
+
+  it.each([
+    ["/avi", true],
+    ["/avi/x", true],
+    ["/aviary", false],
+  ])("on %s, an /avi item being current is %s", (path, current) => {
+    mockPathname = path;
+    renderHeader(PrivilegeLevel.Leader);
+
+    const barLink = within(barNav()).getByRole("link", { name: "Avi" });
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const menuLink = within(
+      screen.getByRole("dialog", { name: "Menu" }),
+    ).getByRole("link", { name: "Avi" });
+    for (const link of [barLink, menuLink]) {
+      expect(link.getAttribute("aria-current")).toBe(current ? "page" : null);
+    }
+  });
 
   it("leaves Admin out of the bar and the menu below Admin", () => {
     renderHeader(PrivilegeLevel.Leader);

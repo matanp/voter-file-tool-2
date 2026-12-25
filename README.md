@@ -17,6 +17,7 @@ apps/
 ├── frontend/        # Next.js app (Vercel)
 └── report-server/   # PDF/report generation (Lightsail)
 packages/
+├── avi/            # Extension point for a private copy; empty here
 ├── shared-prisma/  # Prisma types
 ├── shared-validators/
 └── voter-import-processor/
