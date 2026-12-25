@@ -53,7 +53,7 @@ case ${1:-} in
     sql postgres -c "create database $DB template $BASE"
     # The base can be behind this checkout's schema, and pages then render an error with status 200.
     npx prisma migrate deploy | tail -2
-    sql "$DB" -c "create extension pg_stat_statements" -c "vacuum analyze"
+    sql "$DB" -c "create extension if not exists pg_stat_statements" -c "vacuum analyze"
     echo "perf-app.sh: $DB ready" ;;
   build)
     app_env 3210
@@ -62,7 +62,7 @@ case ${1:-} in
     exec npx next build ;;
   start)
     port=${2:-3210}
-    [[ $port =~ ^[1-9][0-9]{3,4}$ ]] || die "bad port '$port'"
+    [[ $port =~ ^[1-9][0-9]{3,4}$ ]] && ((port <= 65535)) || die "bad port '$port' (1000-65535)"
     ! lsof -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1 || die "port $port is in use"
     [[ -f .next/BUILD_ID ]] || die "no production build; run build first"
     app_env "$port"
@@ -76,7 +76,7 @@ case ${1:-} in
     else
       sql "$DB" -c "select calls, round(total_exec_time::numeric, 1) as total_ms, rows, query
         from pg_stat_statements where dbid = $this and query not ilike '%pg_stat_statements%'
-        order by total_exec_time desc limit 40"
+        order by total_exec_time desc"
     fi ;;
   drop)
     sql postgres -c "drop database if exists $DB" ;;
