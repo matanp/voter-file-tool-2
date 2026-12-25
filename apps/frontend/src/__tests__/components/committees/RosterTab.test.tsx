@@ -55,7 +55,9 @@ const JANE = row({
   occupant: {
     VRCNUM: "V1",
     firstName: "Jane",
+    middleInitial: null,
     lastName: "Doe",
+    suffixName: null,
     membershipType: "PETITIONED",
   },
   contact: { email: "jane@example.com", phone: "555-1111" },
@@ -72,7 +74,9 @@ const SAM_UNASSIGNED = row({
   occupant: {
     VRCNUM: "V9",
     firstName: "Sam",
+    middleInitial: null,
     lastName: "Loose",
+    suffixName: null,
     membershipType: "APPOINTED",
   },
   contact: { email: null, phone: null },
@@ -202,6 +206,15 @@ describe("RosterTab seat table", () => {
       ["Unassigned"],
       ["—", "Sam Loose"],
     ]);
+  });
+
+  it("names a member with the middle initial and suffix", () => {
+    const occupant = { ...JANE.occupant!, middleInitial: "Q", suffixName: "Jr" };
+    renderRoster({
+      role: PrivilegeLevel.Leader,
+      rows: withoutContact([{ ...JANE, occupant }]),
+    });
+    expect(within(table()).getByText("Jane Q Doe Jr")).toBeInTheDocument();
   });
 
   it("has no ED column (the committee is the scope)", () => {

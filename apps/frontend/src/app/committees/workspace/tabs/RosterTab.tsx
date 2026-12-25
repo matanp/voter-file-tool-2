@@ -12,6 +12,7 @@ import { VacantSeatButton } from "./roster/VacantSeatButton";
 import { committeeRefFrom } from "../committeeAction";
 import { rosterRowActions, rosterRowKey as rowKey } from "./roster/rowActions";
 import type { CommitteeTabProps } from "./types";
+import { personName } from "~/lib/personName";
 
 /** Only when rendered outside `CommitteeTabs` (which always passes `onAction`). */
 const noop = () => undefined;
@@ -20,7 +21,7 @@ const noop = () => undefined;
 function rowActionLabel(row: SeatRosterRow, action: string): string {
   if (row.seatNumber !== null) return `${action} for seat ${row.seatNumber}`;
   const name = row.occupant
-    ? `${row.occupant.firstName} ${row.occupant.lastName}`.trim()
+    ? personName(row.occupant)
     : "unassigned member";
   return `${action} for ${name}`;
 }

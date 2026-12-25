@@ -339,7 +339,9 @@ describe("Leader", () => {
                 occupant: {
                   VRCNUM: "TEST1",
                   firstName: "Alex",
+                  middleInitial: null,
                   lastName: "Sample1",
+                  suffixName: null,
                   membershipType: "APPOINTED",
                 },
               },

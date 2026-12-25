@@ -19,6 +19,7 @@ import {
 } from "~/lib/validations/committee";
 import { formatTownName } from "./gridModel";
 import type { MemberSearchState } from "./useMemberSearch";
+import { personName } from "~/lib/personName";
 
 /** Everything the list pane needs to run the member search. */
 export type MemberSearchControl = {
@@ -76,8 +77,7 @@ export function MemberSearchInput({
 }
 
 function memberName(hit: MemberSearchHit): string {
-  const name = [hit.firstName, hit.lastName].filter(Boolean).join(" ");
-  return name === "" ? "(no name on record)" : name;
+  return personName(hit, "(no name on record)");
 }
 
 function committeeLabel(hit: MemberSearchHit): string {

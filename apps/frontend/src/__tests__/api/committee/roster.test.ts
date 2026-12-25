@@ -79,7 +79,9 @@ function mockMembership(overrides: {
     voterRecord: {
       VRCNUM: vrc,
       firstName: overrides.firstName ?? "Jane",
+      middleInitial: "Q",
       lastName: overrides.lastName ?? "Doe",
+      suffixName: "JR",
       email: overrides.email ?? null,
       telephone: overrides.telephone ?? null,
     },
@@ -780,7 +782,13 @@ describe("GET /api/committee/roster", () => {
       const unassignedRows = rows.filter((r) => r.unassigned);
       expect(unassignedRows).toHaveLength(1);
       expect(unassignedRows[0]?.seatNumber).toBeNull();
-      expect(unassignedRows[0]?.occupant?.VRCNUM).toBe("unassigned-1");
+      expect(unassignedRows[0]?.occupant).toMatchObject({
+        VRCNUM: "unassigned-1",
+        firstName: "Jane",
+        middleInitial: "Q",
+        lastName: "Doe",
+        suffixName: "JR",
+      });
 
       // 0 occupied seats, 1 unassigned member.
       expect(body.summary.filled).toBe(0);

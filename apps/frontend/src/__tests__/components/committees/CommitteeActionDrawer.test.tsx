@@ -91,7 +91,9 @@ const SEATED: SeatRosterRow = {
   occupant: {
     VRCNUM: "V-SEATED",
     firstName: "Sam",
+    middleInitial: null,
     lastName: "Seated",
+    suffixName: null,
     membershipType: "APPOINTED",
   },
 };
@@ -147,7 +149,9 @@ function detail({
 const JANE = {
   VRCNUM: "V-JANE",
   firstName: "Jane",
+  middleInitial: null,
   lastName: "Doe",
+  suffixName: null,
   houseNum: 12,
   street: "Main St",
   city: "GREECE",
@@ -161,7 +165,9 @@ const SAM = {
   ...JANE,
   VRCNUM: "V-SEATED",
   firstName: "Sam",
+  middleInitial: null,
   lastName: "Seated",
+  suffixName: null,
 };
 
 function preflight(
@@ -324,6 +330,32 @@ describe("CommitteeActionDrawer: find candidate", () => {
     expect(
       within(results).getByRole("button", { name: "Select Jane Doe" }),
     ).toBeEnabled();
+  });
+
+  it("shows a candidate's whole name and street address", async () => {
+    serve({
+      "/api/fetchFilteredData": [
+        {
+          body: {
+            data: [
+              {
+                ...JANE,
+                middleInitial: "Q",
+                suffixName: "JR",
+                halfAddress: "-1",
+                apartment: "4",
+              },
+            ],
+            totalRecords: 1,
+          },
+        },
+      ],
+      "/api/committee/eligibility": [{ body: preflight() }],
+    });
+    renderDrawer();
+
+    await searchAndSelect("Jane Q Doe JR");
+    expect(drawer()).toHaveTextContent("12 1/2 Main St APT 4, GREECE");
   });
 
   it("searches everyone when only-eligible is unchecked, and says when nothing matched", async () => {
@@ -1352,7 +1384,9 @@ describe("CommitteeActionDrawer: submission roles", () => {
             membershipId: "m-seated",
             voterRecordId: "V-SEATED",
             firstName: "Sam",
+            middleInitial: null,
             lastName: "Seated",
+            suffixName: null,
             seatNumber: 1,
             kind: "RESIGNATION",
             reportedAt: "2026-10-30T15:04:05.678Z",
@@ -1412,7 +1446,9 @@ describe("CommitteeActionDrawer: submission roles", () => {
             membershipId: "m-seated",
             voterRecordId: "V-SEATED",
             firstName: "Sam",
+            middleInitial: null,
             lastName: "Seated",
+            suffixName: null,
             seatNumber: 1,
             kind: "RESIGNATION",
             reportedAt: "2026-10-30T15:04:05.678Z",
@@ -1456,7 +1492,9 @@ describe("CommitteeActionDrawer: submission roles", () => {
             membershipId: "m-seated",
             voterRecordId: "V-SEATED",
             firstName: "Sam",
+            middleInitial: null,
             lastName: "Seated",
+            suffixName: null,
             seatNumber: 1,
             kind: "RESIGNATION",
             reportedAt: "2026-10-30T15:04:05.678Z",
@@ -1517,7 +1555,9 @@ describe("CommitteeActionDrawer: submission roles", () => {
             membershipId: "m-seated",
             voterRecordId: "V-SEATED",
             firstName: "Sam",
+            middleInitial: null,
             lastName: "Seated",
+            suffixName: null,
             seatNumber: 1,
             kind: "REMOVAL",
             reportedAt: "2026-10-30T15:04:05.678Z",
@@ -1528,7 +1568,9 @@ describe("CommitteeActionDrawer: submission roles", () => {
               membershipId: "m-other",
               voterRecordId: "V-OTHER",
               firstName: "Oscar",
+              middleInitial: null,
               lastName: "Other",
+              suffixName: null,
             },
           },
         ],
@@ -1576,7 +1618,9 @@ describe("CommitteeActionDrawer: already pending (ticket 26)", () => {
   const PENDING_JANE = {
     voterRecordId: "V-JANE",
     firstName: "Jane",
+    middleInitial: null,
     lastName: "Doe",
+    suffixName: null,
     membershipId: "m-pending",
     submittedAt: "2026-11-18T15:00:00.000Z",
     isOwnSubmission: true,

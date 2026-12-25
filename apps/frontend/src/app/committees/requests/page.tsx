@@ -34,7 +34,9 @@ export const dynamic = "force-dynamic";
 // (DOB, address, phone) would be sent to the browser.
 const REQUEST_VOTER_SELECT = {
   firstName: true,
+  middleInitial: true,
   lastName: true,
+  suffixName: true,
 } as const satisfies Prisma.VoterRecordSelect;
 type RequestVoterFields = Pick<VoterRecord, keyof typeof REQUEST_VOTER_SELECT>;
 

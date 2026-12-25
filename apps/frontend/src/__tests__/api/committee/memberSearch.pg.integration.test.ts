@@ -131,6 +131,7 @@ describePg("GET /api/committee/memberSearch (PostgreSQL)", () => {
       status: MembershipStatus,
       termId = TERM,
       seatNumber = 1,
+      nameParts: { middleInitial?: string; suffixName?: string } = {},
     ) => {
       n += 1;
       const VRCNUM = `PGSEARCH${String(n)}`;
@@ -139,6 +140,7 @@ describePg("GET /api/committee/memberSearch (PostgreSQL)", () => {
           VRCNUM,
           firstName,
           lastName,
+          ...nameParts,
           latestRecordEntryYear: 2026,
           latestRecordEntryNumber: n,
         },
@@ -158,6 +160,14 @@ describePg("GET /api/committee/memberSearch (PostgreSQL)", () => {
     await member("Jane", "Smith", greece1.id, MembershipStatus.ACTIVE);
     await member("Beth%", "Marker", greece2.id, MembershipStatus.ACTIVE, TERM, 1);
     await member("J_n", "Literal", greece2.id, MembershipStatus.ACTIVE, TERM, 2);
+    await member("Lee", "Tester", penfield.id, MembershipStatus.ACTIVE, TERM, 2, {
+      middleInitial: "Q",
+      suffixName: "JR",
+    });
+    await member("Lee", "Tester", penfield.id, MembershipStatus.ACTIVE, TERM, 3, {
+      middleInitial: "",
+      suffixName: "Sr.",
+    });
     await member("Janet", "Smithers", greece2.id, MembershipStatus.SUBMITTED);
     await member("John", "Smith", roch28.id, MembershipStatus.CONFIRMED);
     await member("Rob", "Smith", roch29.id, MembershipStatus.ACTIVE);
@@ -212,6 +222,22 @@ describePg("GET /api/committee/memberSearch (PostgreSQL)", () => {
       "Rob Smith",
       "Janet Smithers",
     ]);
+  });
+
+  it("finds a member by the whole name as shown, and tells a Jr from a Sr", async () => {
+    signInAs(ADMIN, PrivilegeLevel.Admin);
+    const suffixes = async (q: string) =>
+      memberSearchResponseSchema
+        .parse(await (await search(q)).json())
+        .hits.map((h) => h.suffixName);
+    expect(await suffixes("Lee Q Tester JR")).toEqual(["JR"]);
+    expect(await suffixes("tester, lee q jr.")).toEqual(["JR"]);
+    expect(await suffixes("lee tester sr")).toEqual(["Sr."]);
+    expect(await suffixes("lee tester")).toHaveLength(2);
+    // Wildcards and a lone period are literal here too.
+    expect(await suffixes("lee tester %")).toEqual([]);
+    expect(await suffixes("lee tester _")).toEqual([]);
+    expect(await suffixes("lee tester .")).toEqual([]);
   });
 
   it("never returns RESIGNED, REMOVED, REJECTED or PETITIONED_* members", async () => {

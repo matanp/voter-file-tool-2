@@ -37,6 +37,7 @@ import {
   snapshotMembershipBefore,
   type ResolutionMetadata,
 } from "~/app/api/lib/committeeDiscrepancyResolution";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 const DEFAULT_INCOMING_MEMBERSHIP_TYPE: MembershipType = "APPOINTED";
 
@@ -87,12 +88,7 @@ async function handleCommitteeDiscrepancyHandler(
     if (accept) {
       const voterRecord = await prisma.voterRecord.findUnique({
         where: { VRCNUM },
-        select: {
-          VRCNUM: true,
-          firstName: true,
-          middleInitial: true,
-          lastName: true,
-        },
+        select: VOTER_NAME_SELECT,
       });
 
       if (!voterRecord) {
@@ -133,12 +129,7 @@ async function handleCommitteeDiscrepancyHandler(
       if (accept) {
         const voterRecord = await tx.voterRecord.findUnique({
           where: { VRCNUM },
-          select: {
-            VRCNUM: true,
-            firstName: true,
-            middleInitial: true,
-            lastName: true,
-          },
+          select: VOTER_NAME_SELECT,
         });
 
         if (!voterRecord) {

@@ -32,7 +32,7 @@ jest.mock("next/navigation", () => ({
 const REQUEST = {
   id: "m-sub",
   committeeListId: 7,
-  voterRecord: { firstName: "Alex", lastName: "Sample" },
+  voterRecord: { firstName: "Alex", middleInitial: null, lastName: "Sample", suffixName: null },
   submissionMetadata: null,
   seatNumber: null,
   submittedAt: new Date("2026-11-18T15:00:00.000Z"),
@@ -45,7 +45,9 @@ const REPORT: PendingExitReport = {
   membershipId: "m-rep",
   voterRecordId: "TEST000002",
   firstName: "Jordan",
+  middleInitial: null,
   lastName: "Example",
+  suffixName: null,
   seatNumber: 3,
   kind: "REMOVAL",
   reportedAt: "2026-11-14T15:04:05.678Z",

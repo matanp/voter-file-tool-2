@@ -112,8 +112,9 @@ function mockVoter(overrides: {
   return {
     VRCNUM: overrides.VRCNUM,
     firstName: overrides.firstName ?? "Jane",
-    middleInitial: null,
+    middleInitial: "Q",
     lastName: overrides.lastName ?? "Doe",
+    suffixName: "JR",
     email: overrides.email ?? null,
     telephone: overrides.telephone ?? null,
   };
@@ -188,7 +189,9 @@ function mockMembership(overrides: {
           voterRecord: {
             VRCNUM: overrides.replacement.VRCNUM,
             firstName: overrides.replacement.firstName,
+            middleInitial: "Q",
             lastName: overrides.replacement.lastName,
+            suffixName: "JR",
           },
         }
       : null,
@@ -844,19 +847,25 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
           membershipId: "m-pending",
           voterRecordId: "V-PENDING",
           firstName: "Pat",
+          middleInitial: "Q",
           lastName: "Pending",
+          suffixName: "JR",
           submittedAt: "2025-03-01T12:00:00.000Z",
           isOwnSubmission: true,
           replacementFor: {
             voterRecordId: "V-ACTIVE",
             firstName: "Alice",
+            middleInitial: "Q",
             lastName: "Active",
+            suffixName: "JR",
           },
           replacementExitReport: {
             membershipId: "m-active",
             voterRecordId: "V-ACTIVE",
             firstName: "Alice",
+            middleInitial: "Q",
             lastName: "Active",
+            suffixName: "JR",
             seatNumber: 1,
             kind: "REMOVAL",
             reportedAt: "2025-03-01T12:00:00.000Z",
@@ -867,7 +876,9 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
               membershipId: "m-pending",
               voterRecordId: "V-PENDING",
               firstName: "Pat",
+              middleInitial: "Q",
               lastName: "Pending",
+              suffixName: "JR",
             },
           },
         },
@@ -970,7 +981,9 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
           membershipId: "m-reported",
           voterRecordId: "V-REP",
           firstName: "Rita",
+          middleInitial: "Q",
           lastName: "Reported",
+          suffixName: "JR",
           seatNumber: 1,
           kind: "RESIGNATION",
           reportedAt: REPORTED_AT.toISOString(),
@@ -1354,7 +1367,13 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
         {
           id: "m-won",
           voterRecordId: "V-WON",
-          voter: { VRCNUM: "V-WON", firstName: "Jane", lastName: "Doe" },
+          voter: {
+            VRCNUM: "V-WON",
+            firstName: "Jane",
+            middleInitial: "Q",
+            lastName: "Doe",
+            suffixName: "JR",
+          },
           seatNumber: 2,
           petitionSeatNumber: 2,
           status: "ACTIVE",
@@ -1442,11 +1461,11 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
 
       const [submitted] = eventsOfKind(body, "submitted");
       expect(submitted?.replacementFor).toMatchObject({
-        name: "Olive Out",
+        name: "Olive Q Out JR",
         voterRecordId: "V-OUT",
       });
       const [resigned] = eventsOfKind(body, "resigned");
-      expect(resigned?.replacedBy).toMatchObject({ name: "Ivy In", voterRecordId: "V-IN" });
+      expect(resigned?.replacedBy).toMatchObject({ name: "Ivy Q In JR", voterRecordId: "V-IN" });
     });
 
     const member = (
@@ -1654,7 +1673,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
             reason: "replacement",
             replacementMembershipId: incoming.id,
             subject: {
-              memberName: "Olive Out",
+              memberName: "Olive Q Out JR",
               voterRecordId: "V-OUT",
               seatNumber: 1,
             },
@@ -1733,17 +1752,17 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
       const [removedEvent] = eventsOfKind(body, "removed");
       expect(removedEvent).toMatchObject({
         reason: "OTHER",
-        member: { name: "Olive Out", seatNumber: 1 },
+        member: { name: "Olive Q Out JR", seatNumber: 1 },
         // Linked members resolve from the current row, not the audit subject.
-        replacedBy: { name: "Cur Rent", seatNumber: 1, voterRecordId: "V-IN" },
+        replacedBy: { name: "Cur Q Rent JR", seatNumber: 1, voterRecordId: "V-IN" },
       });
 
       const [submitted] = eventsOfKind(body, "submitted");
       expect(submitted).toMatchObject({
         actor: { role: PrivilegeLevel.Leader, name: "Lee Leader" },
-        member: { name: "Cur Rent", seatNumber: null, voterRecordId: "V-IN" },
+        member: { name: "Cur Q Rent JR", seatNumber: null, voterRecordId: "V-IN" },
         requestNotes: "Replacement please",
-        replacementFor: { name: "Olive Out", voterRecordId: "V-OUT" },
+        replacementFor: { name: "Olive Q Out JR", voterRecordId: "V-OUT" },
       });
     });
 

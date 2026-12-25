@@ -43,6 +43,7 @@ import {
   outgoingMemberProblem,
 } from "~/app/api/lib/replacementExitReport";
 import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 /**
  * The candidate's row changed between the route's read and its write: a
@@ -287,12 +288,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
 
     const voterRecord = await prisma.voterRecord.findUnique({
       where: { VRCNUM: sanitizedAddMemberId },
-      select: {
-        VRCNUM: true,
-        firstName: true,
-        middleInitial: true,
-        lastName: true,
-      },
+      select: VOTER_NAME_SELECT,
     });
 
     if (!voterRecord) {

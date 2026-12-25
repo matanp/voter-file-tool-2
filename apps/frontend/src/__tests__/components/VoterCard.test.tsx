@@ -63,6 +63,22 @@ describe("VoterCard", () => {
     expect(field("Village / Ward")).toBe("WE");
   });
 
+  it("shows the city line with the ZIP+4, and leaves out missing parts", () => {
+    const place = { city: "ROCHESTER", state: "NY", zipCode: "14604" };
+    const { rerender } = render(
+      <VoterCard
+        record={createMockVoterRecord({ ...place, zipSuffix: "1234" })}
+      />,
+    );
+    expect(field("City")).toBe("ROCHESTER, NY 14604-1234");
+    rerender(
+      <VoterCard
+        record={createMockVoterRecord({ ...place, state: null, zipSuffix: null })}
+      />,
+    );
+    expect(field("City")).toBe("ROCHESTER 14604");
+  });
+
   it("shows an unknown town code as-is", () => {
     render(<VoterCard record={createMockVoterRecord({ townCode: "999" })} />);
     expect(field("Town")).toBe("999");

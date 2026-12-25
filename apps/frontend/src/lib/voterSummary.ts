@@ -4,6 +4,10 @@
  * without rendering it.
  */
 import type { VoterRecord } from "@prisma/client";
+import {
+  formatHalfAddress,
+  formatVoterStreetAddress,
+} from "@voter-file-tool/shared-validators";
 
 import type { FieldName } from "~/app/recordsearch/fieldsConfig";
 import { formatCalendarDateNumeric } from "~/lib/dateUtils";
@@ -16,24 +20,6 @@ export function presentText(
 ): string | null {
   const text = String(value ?? "").trim();
   return text === "" ? null : text;
-}
-
-/** First, middle and last name plus suffix: "ALEX Q SAMPLE JR". */
-export function fullName(
-  record: Pick<
-    VoterRecord,
-    "firstName" | "middleInitial" | "lastName" | "suffixName"
-  >,
-): string {
-  return [
-    record.firstName,
-    record.middleInitial,
-    record.lastName,
-    record.suffixName,
-  ]
-    .map(presentText)
-    .filter((part) => part !== null)
-    .join(" ");
 }
 
 /**
@@ -84,11 +70,11 @@ const SEARCHED_FIELD_TEXT: Readonly<
     r.DOB
       ? labelled("Born", presentText(formatCalendarDateNumeric(r.DOB)))
       : null,
-  halfAddress: (r) => {
-    const half = presentText(r.halfAddress);
-    // The BOE file writes 0 for "none".
-    return half === "0" ? null : labelled("Half address", half);
-  },
+  // The street address includes it; a record with no street shows no address.
+  halfAddress: (r) =>
+    streetAddress(r) === null
+      ? labelled("Half address", presentText(formatHalfAddress(r.halfAddress)))
+      : null,
   city: (r) => {
     const city = presentText(r.city);
     const town = townName(r);
@@ -128,15 +114,9 @@ export function streetAddress(
 ): string | null {
   const override = committee ? presentText(record.addressForCommittee) : null;
   if (override !== null) return override;
-  const street = presentText(record.street);
-  if (street === null) return null;
-  return [
-    presentText(record.houseNum),
-    street,
-    labelled("APT", presentText(record.apartment)),
-  ]
-    .filter((part) => part !== null)
-    .join(" ");
+  return presentText(record.street) === null
+    ? null
+    : formatVoterStreetAddress(record);
 }
 
 /**

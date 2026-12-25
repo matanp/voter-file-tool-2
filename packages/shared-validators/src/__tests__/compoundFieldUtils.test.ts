@@ -113,7 +113,7 @@ describe('createCompoundAddressField', () => {
       zipSuffix: '1234',
     };
     expect(createCompoundAddressField(record)).toBe(
-      '123 Main St Apt 4B, Albany, NY 12201-1234',
+      '123 Main St APT 4B, Albany, NY 12201-1234',
     );
   });
 
@@ -126,9 +126,9 @@ describe('createCompoundAddressField', () => {
     expect(createCompoundAddressField({})).toBe('');
   });
 
-  it('formats apartment as Apt X', () => {
+  it('formats apartment as APT X', () => {
     const record = { apartment: '12' };
-    expect(createCompoundAddressField(record)).toBe('Apt 12');
+    expect(createCompoundAddressField(record)).toBe('APT 12');
   });
 
   it('includes resAddrLine2 and resAddrLine3', () => {
@@ -421,6 +421,11 @@ describe('extractFieldValue', () => {
   it('returns empty string for missing scalar field', () => {
     const record = {};
     expect(extractFieldValue(record, 'email')).toBe('');
+  });
+
+  it('spells out the half-address code', () => {
+    expect(extractFieldValue({ halfAddress: '-1' }, 'halfAddress')).toBe('1/2');
+    expect(extractFieldValue({ halfAddress: '0' }, 'halfAddress')).toBe('');
   });
 
   it('preserves falsy number 0', () => {

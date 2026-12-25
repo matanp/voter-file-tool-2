@@ -36,6 +36,7 @@ import {
   mergeAuditMetadata,
 } from "~/lib/auditMembershipSubject";
 import { confirmExitReportSchema } from "~/lib/validations/committee";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 async function confirmExitReportHandler(
   req: NextRequest,
@@ -53,12 +54,7 @@ async function confirmExitReportHandler(
     where: { id: membershipId },
     include: {
       voterRecord: {
-        select: {
-          VRCNUM: true,
-          firstName: true,
-          middleInitial: true,
-          lastName: true,
-        },
+        select: VOTER_NAME_SELECT,
       },
       committeeList: true,
       term: { select: { id: true, label: true } },

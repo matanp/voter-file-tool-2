@@ -49,13 +49,7 @@ async function getSubmissionsHandler(
     },
     include: {
       voterRecord: {
-        select: {
-          VRCNUM: true,
-          firstName: true,
-          lastName: true,
-          middleInitial: true,
-          suffixName: true,
-        },
+        select: VOTER_NAME_SELECT,
       },
       committeeList: {
         select: {

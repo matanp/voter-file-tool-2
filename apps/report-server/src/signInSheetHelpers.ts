@@ -1,3 +1,4 @@
+import { formatVoterNameLastFirst } from '@voter-file-tool/shared-validators';
 import { resolveMemberContact } from './memberContact';
 import { REPORT_TIME_ZONE } from './reportTimeZone';
 
@@ -92,27 +93,6 @@ const committeeLabelFor = (
 
 const trimmedPart = (part: string | null): string => part?.trim() ?? '';
 
-/** Formats `LAST, FIRST M SUFFIX`, dropping blank parts and any initial's period. */
-export function formatMemberName(
-  voter: Pick<
-    SignInSheetVoter,
-    'lastName' | 'firstName' | 'middleInitial' | 'suffixName'
-  >,
-): string {
-  const lastName = trimmedPart(voter.lastName);
-  const givenNames = [
-    trimmedPart(voter.firstName),
-    trimmedPart(voter.middleInitial).replace(/\.$/, ''),
-    trimmedPart(voter.suffixName),
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  return lastName && givenNames
-    ? `${lastName}, ${givenNames}`
-    : lastName || givenNames;
-}
-
 /** Formats a US number as `(585) 555-1234`. Other values stay as stored; blank is null. */
 export function formatPhone(phone: string | null): string | null {
   const trimmed = trimmedPart(phone);
@@ -178,7 +158,7 @@ export function buildSignInSheets(
         legDistrict,
         row: {
           electionDistrict,
-          name: formatMemberName(membership.voterRecord),
+          name: formatVoterNameLastFirst(membership.voterRecord),
           email: trimmedPart(email) || null,
           phone: formatPhone(telephone),
         },

@@ -1,5 +1,9 @@
 import { type VoterRecord } from "@prisma/client";
-import { VILLAGE_WARD_LABEL } from "@voter-file-tool/shared-validators";
+import {
+  formatHalfAddress,
+  formatVoterStreetAddress,
+  VILLAGE_WARD_LABEL,
+} from "@voter-file-tool/shared-validators";
 import { getVillageWard } from "~/lib/voterRecordFormatters";
 import { formatCalendarDateNumeric } from "~/lib/dateUtils";
 
@@ -41,7 +45,7 @@ export const fields: FieldConfig[] = [
     name: "halfAddress",
     head: "Half Address",
     size: "w-[15ch]",
-    value: (record: VoterRecord) => record.halfAddress,
+    value: (record: VoterRecord) => formatHalfAddress(record.halfAddress),
   },
   {
     name: "city",
@@ -171,7 +175,7 @@ export const fields: FieldConfig[] = [
     name: "Address",
     head: "Address",
     size: "w-[35ch]",
-    value: (record: VoterRecord) => `${record.houseNum} ${record.street}`,
+    value: (record: VoterRecord) => formatVoterStreetAddress(record),
   },
 ] as const;
 

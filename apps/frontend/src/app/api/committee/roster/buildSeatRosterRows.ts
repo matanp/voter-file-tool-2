@@ -51,7 +51,9 @@ export type RosterMembership = RosterMembershipCore & {
   voterRecord: {
     VRCNUM: string;
     firstName: string | null;
+    middleInitial: string | null;
     lastName: string | null;
+    suffixName: string | null;
     email: string | null;
     telephone: string | null;
   };
@@ -210,7 +212,9 @@ export function buildSeatRosterRows(
     const occupantOf = (m: RosterMembership): NonNullable<SeatRosterRow["occupant"]> => ({
       VRCNUM: m.voterRecord.VRCNUM,
       firstName: m.voterRecord.firstName ?? "",
+      middleInitial: m.voterRecord.middleInitial,
       lastName: m.voterRecord.lastName ?? "",
+      suffixName: m.voterRecord.suffixName,
       membershipType: m.membershipType,
       ...(m.exitReportedAt && m.exitReportedKind
         ? {

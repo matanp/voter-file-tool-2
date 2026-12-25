@@ -41,7 +41,7 @@ import { searchCriteria } from "~/lib/searchCriteria";
 import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 import { useSearchModePreference } from "~/lib/useSearchModePreference";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
-import { fullName } from "~/lib/voterSummary";
+import { personName } from "~/lib/personName";
 import type { SearchField } from "~/types/searchFields";
 import { useVoterCommitteeAction } from "./useVoterCommitteeAction";
 import { VoterDetail, VoterDetailSheet } from "./VoterDetail";
@@ -637,7 +637,7 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
                 <div
                   ref={detailRef}
                   role="group"
-                  aria-label={`Details for ${fullName(selected)}`}
+                  aria-label={`Details for ${personName(selected)}`}
                   tabIndex={-1}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") focusVoterRow(selected.VRCNUM);
