@@ -186,7 +186,13 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
     ...(showAdmin ? [ADMIN_NAV_ITEM] : []),
     ...AVI_NAV_ITEMS,
   ];
-  const activeItem = navItems.find((item) => item.isActive(pathname));
+  // The longest matching avi item wins, because its href can sit under another avi item or under
+  // one of the app's looser prefixes.
+  const activeAviItem = AVI_NAV_ITEMS.filter((item) =>
+    item.isActive(pathname),
+  ).sort((a, b) => b.href.length - a.href.length)[0];
+  const activeItem =
+    activeAviItem ?? navItems.find((item) => item.isActive(pathname));
   // The phone menu marks one row: the Admin section when one matches (it's the more specific
   // link, and "Pending review" lives under /committees), otherwise the main item.
   const activeAdminHref = showAdmin

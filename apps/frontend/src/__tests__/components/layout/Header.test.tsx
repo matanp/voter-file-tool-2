@@ -18,7 +18,11 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("@voter-file-tool/avi/nav", () => ({
-  navItems: [{ href: "/avi", label: "Avi" }],
+  navItems: [
+    { href: "/avi", label: "Avi" },
+    { href: "/avi/walks", label: "Walks" },
+    { href: "/reports-avi", label: "Avi reports" },
+  ],
 }));
 
 const mockSession = createMockSession({
@@ -168,7 +172,15 @@ describe("Header", () => {
   it("adds the avi/nav items after the app's own, in the bar and the phone menu", () => {
     renderHeader(PrivilegeLevel.Admin);
 
-    const labels = ["Voters", "Committees", "Reports", "Admin", "Avi"];
+    const labels = [
+      "Voters",
+      "Committees",
+      "Reports",
+      "Admin",
+      "Avi",
+      "Walks",
+      "Avi reports",
+    ];
     const linkLabels = (nav: HTMLElement) =>
       within(nav)
         .getAllByRole("link")
@@ -186,21 +198,26 @@ describe("Header", () => {
   });
 
   it.each([
-    ["/avi", true],
-    ["/avi/x", true],
-    ["/aviary", false],
-  ])("on %s, an /avi item being current is %s", (path, current) => {
+    ["/avi", ["Avi"]],
+    ["/avi/x", ["Avi"]],
+    ["/aviary", []],
+    ["/avi/walks", ["Walks"]],
+    ["/reports-avi", ["Avi reports"]],
+  ])("on %s, the current main nav links are %j", (path, expected) => {
     mockPathname = path;
     renderHeader(PrivilegeLevel.Leader);
 
-    const barLink = within(barNav()).getByRole("link", { name: "Avi" });
+    const currentLabels = (nav: HTMLElement) =>
+      within(nav)
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("aria-current") === "page")
+        .map((link) => link.textContent);
+    expect(currentLabels(barNav())).toEqual(expected);
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
-    const menuLink = within(
+    const menuNav = within(
       screen.getByRole("dialog", { name: "Menu" }),
-    ).getByRole("link", { name: "Avi" });
-    for (const link of [barLink, menuLink]) {
-      expect(link.getAttribute("aria-current")).toBe(current ? "page" : null);
-    }
+    ).getByRole("navigation", { name: "Main" });
+    expect(currentLabels(menuNav)).toEqual(expected);
   });
 
   it("leaves Admin out of the bar and the menu below Admin", () => {
