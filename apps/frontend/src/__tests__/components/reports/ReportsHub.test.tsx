@@ -1574,17 +1574,18 @@ describe("ReportsHub hydration", () => {
     jest.mocked(hasPrivilegeFor).mockReturnValue(false);
     useDefaultTimeZone("America/Los_Angeles");
     const recoverableErrors: unknown[] = [];
-    await act(async () => {
+    const root = await act(async () =>
       hydrateRoot(
         container,
         withPrivilege(PrivilegeLevel.Leader, <Hub initial={initial} />),
         { onRecoverableError: (error) => recoverableErrors.push(error) },
-      );
-    });
+      ),
+    );
 
     expect(recoverableErrors).toEqual([]);
     // The App Time Zone's day and time, not the browser's Pacific 6:19 PM.
     expect(container.textContent).toMatch(/Nov 20, (2026|9:19 PM)/);
+    act(() => root.unmount());
     container.remove();
   });
 });
@@ -1831,6 +1832,34 @@ describe("ReportsHub Try again", () => {
       );
     });
 
+    it("leaves it alone when the rerun fails and the list has shrunk", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      let answer = (_: Response) => undefined as void;
+      serve(
+        () => new Promise<Response>((resolve) => (answer = resolve)),
+        hubData({ filter: "failed", page: 1 }),
+      );
+      window.history.replaceState(null, "", "/reports?filter=failed&page=2");
+      const view = render(
+        withPrivilege(
+          PrivilegeLevel.Admin,
+          <Hub initial={{ ...onFailed, page: 2, totalPages: 2 }} />,
+        ),
+      );
+      await userEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+      view.unmount();
+      window.history.replaceState(null, "", "/committees?city=ROCHESTER");
+
+      await act(async () => {
+        answer(jsonReply(409, { error: "Already running" }));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
+      expect(window.location.pathname + window.location.search).toBe(
+        "/committees?city=ROCHESTER",
+      );
+    });
+
     it("keeps the router's state, so the link isn't cancelled", async () => {
       const { accept } = await clickTryAgain();
 
@@ -1839,6 +1868,33 @@ describe("ReportsHub Try again", () => {
       expect(window.location.search).toBe("");
       expect(window.history.state).toEqual({ router: 1 });
     });
+  });
+
+  it("shows the list the URL names on Back, though the router saw no change", async () => {
+    window.history.replaceState(null, "", "/reports?filter=failed");
+    const onFailed = hubData({
+      filter: "failed",
+      reports: failedList.pinned,
+      counts: failedList.counts,
+    });
+    const calls = serve(accepted, onFailed);
+    render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={onFailed} />));
+    await userEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+    await waitFor(() => expect(window.location.search).toBe(""));
+    const before = calls.lists().length;
+
+    window.history.replaceState(null, "", "/reports?filter=failed");
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+
+    await waitFor(() =>
+      expect(calls.lists().slice(before)).toEqual([
+        expect.stringContaining("filter=failed"),
+      ]),
+    );
+    expect(screen.getByRole("button", { name: /^Failed ?1/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("offers Try again again when the list can't be reloaded", async () => {

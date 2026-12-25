@@ -96,7 +96,8 @@ function hubUrl(filter: ReportsHubFilter, page: number): string {
  * Keeps the view in the URL for reload and back, without a server round trip.
  * With a null `state`, Next's router follows the new URL, which also cancels a
  * link click that's still loading. With the current `history.state`, it doesn't
- * notice: use that when the user didn't ask for the change.
+ * notice: use that when the user didn't ask for the change. `useSearchParams`
+ * then keeps the old URL, so Back to it changes nothing there.
  */
 function replaceUrl(
   filter: ReportsHubFilter,
@@ -213,6 +214,14 @@ export function ReportsHub({
     userWaiting.current = false;
   }, [initial]);
 
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const load = useCallback(
     async (next: ReportsHubQuery, background = false) => {
       const seq = ++requestSeq.current;
@@ -238,8 +247,13 @@ export function ReportsHub({
         setPage(body.page);
         setError(false);
         // The list shrank, so the server sent its last page instead. Leave the
-        // URL alone if it changed meanwhile: Back may be leaving this page.
-        if (body.page !== next.page && window.location.href === startUrl) {
+        // URL alone if it changed meanwhile, as Back may be leaving this page,
+        // or if this page is gone.
+        if (
+          mounted.current &&
+          body.page !== next.page &&
+          window.location.href === startUrl
+        ) {
           replaceUrl(next.filter, body.page, window.history.state);
         }
       } catch (err) {
@@ -266,8 +280,7 @@ export function ReportsHub({
   // Back and Forward change the URL, but the router restores an older `initial`
   // or keeps the one it has. The URL wins.
   const searchParams = useSearchParams();
-  useEffect(() => {
-    // `searchParams` says when to look; it can lag behind quick chip clicks.
+  const followUrl = useCallback(() => {
     const url = reportsHubQuerySchema.parse(
       Object.fromEntries(new URLSearchParams(window.location.search)),
     );
@@ -278,7 +291,17 @@ export function ReportsHub({
     setFilter(url.filter);
     setPage(url.page);
     void load(url);
-  }, [initial, requested, searchParams, load]);
+  }, [initial, requested, load]);
+  // `searchParams` says when to look; it can lag behind quick chip clicks.
+  useEffect(followUrl, [followUrl, searchParams]);
+  // It can also miss a Back: see `replaceUrl`.
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname === "/reports") followUrl();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [followUrl]);
 
   const reload = useCallback(
     (background = true) => load(current.current, background),
@@ -345,13 +368,6 @@ export function ReportsHub({
 
   /** Runs with a rerun on its way, until the list request that follows it ends. */
   const [rerunning, setRerunning] = useState<ReadonlySet<string>>(new Set());
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { mutate: requestRerun } = useApiMutation<{ reportId: string }>(
     "/api/reports",
   );
@@ -374,6 +390,7 @@ export function ReportsHub({
         description: rerunFailureMessage(err),
         variant: "destructive",
       });
+      if (!mounted.current) return;
       notRerunning();
       // It may have started anyway, or in another tab.
       void reload();
