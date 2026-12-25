@@ -179,14 +179,12 @@ describe("ReportsHub rows", () => {
     ).toBeInTheDocument();
   });
 
-  it("drops the date suffix and a type that repeats the title", () => {
+  it("drops the date suffix from the title", () => {
     render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
-    const row = screen
-      .getByTitle("Vacancy Report - November 18, 2026")
-      .closest("li")!;
-    expect(within(row).getByText("Vacancy Report")).toBeInTheDocument();
-    expect(within(row).getAllByText("Vacancy Report")).toHaveLength(1);
+    expect(
+      screen.getByTitle("Vacancy Report - November 18, 2026"),
+    ).toHaveTextContent(/^Vacancy Report$/);
   });
 
   it("offers no download until the file's type is known, nor without a stored file", () => {
@@ -282,6 +280,7 @@ describe("ReportsHub rows", () => {
       expect(screen.queryAllByText("No voters updated")).toHaveLength(
         marked ? 1 : 0,
       );
+      expect(screen.getByText("10 records")).toBeInTheDocument();
     },
   );
 
@@ -308,27 +307,73 @@ describe("ReportsHub rows", () => {
     expect(icons[2]).toHaveClass("text-muted-foreground");
   });
 
-  it("shows the type after a custom title only", () => {
+  it("names the file type for screen readers only", () => {
     render(
       withPrivilege(
         PrivilegeLevel.Leader,
         <Hub
           initial={hubData({
             reports: [
-              report({ id: "custom", title: "LD 17 vacancies" }),
-              report({ id: "untitled", title: null }),
+              report({ id: "pdf" }),
+              report({ id: "xlsx", fileType: "XLSX" }),
             ],
           })}
         />,
       ),
     );
-    const [custom, untitled] = screen.getAllByRole("listitem");
+    expect(screen.getByText("PDF")).toHaveClass("sr-only");
+    expect(screen.getByText("XLSX")).toHaveClass("sr-only");
+  });
+
+  // Each width has its own copy of the type, and CSS shows one at a time.
+  const typeCopies = (row: HTMLElement, label: string) => {
+    const copies = within(row)
+      .getAllByText(label)
+      .filter((el) => !el.hasAttribute("title"));
+    return {
+      phone: copies.filter((el) => el.matches(".md\\:hidden")).length,
+      underName: copies.filter((el) => el.matches(".md\\:block.lg\\:hidden"))
+        .length,
+      column: copies.filter((el) => el.matches(".hidden.lg\\:block")).length,
+    };
+  };
+
+  it.each([
+    ["a custom title", { title: "LD 17 vacancies" }],
+    ["a title that repeats it", { title: "Vacancy Report" }],
+    ["no title", { title: null }],
+    [
+      "a failed job",
+      { status: "FAILED", fileType: null, hasFile: false } as const,
+    ],
+  ])("shows the type at every width on a row with %s", (_name, overrides) => {
+    render(
+      withPrivilege(
+        PrivilegeLevel.Leader,
+        <Hub initial={hubData({ reports: [report(overrides)] })} />,
+      ),
+    );
+    expect(typeCopies(screen.getByRole("listitem"), "Vacancy Report")).toEqual({
+      phone: 1,
+      underName: 1,
+      column: 1,
+    });
+  });
+
+  it("shows the author instead of the type on phones for other people's reports", () => {
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
+
+    const row = screen.getByText("Countywide roster").closest("li")!;
+    expect(typeCopies(row, "Committee Roster")).toEqual({
+      phone: 0,
+      underName: 1,
+      column: 1,
+    });
     expect(
-      within(custom!).getAllByText("Vacancy Report").length,
-    ).toBeGreaterThan(0);
-    expect(
-      within(untitled!).queryByText("Vacancy Report"),
-    ).not.toBeInTheDocument();
+      within(row)
+        .getAllByText("by Pat Admin")
+        .filter((el) => el.matches(".md\\:hidden")),
+    ).toHaveLength(1);
   });
 
   it("says why the report server refused a job", () => {
