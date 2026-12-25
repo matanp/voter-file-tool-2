@@ -24,6 +24,7 @@ github_token = "your-github-token-here"
 port = "8080"
 callback_url = "https://<your-frontend-domain>/api/reportComplete"
 webhook_secret = "your-webhook-secret-here"  # Generate a secure random string; see note below
+start_job_secret = "a-different-secret-here"  # Generate another one; see note below
 
 # Cloudflare R2 configuration (fill in your values)
 r2_account_id = "your-r2-account-id"
@@ -43,7 +44,16 @@ sentry_dsn = ""
 
 **WEBHOOK_SECRET:** Set the same value in both `terraform.tfvars` (report-server) and your frontend environment (Vercel). A mismatch makes the frontend refuse report callbacks, so reports stay "Generating". Sentry reports it if `sentry_dsn` is set.
 
+**START_JOB_SECRET:** Signs the jobs the frontend sends to the report server. Set the same value in both places, and make it different from `WEBHOOK_SECRET`. If it's missing or doesn't match, the report server answers every `/start-job` with 401 and no report can start. To set it up on a running system: set it on Vercel and in the box's `.env`, then deploy the frontend, then the report server.
+
 **Existing instance:** to add or change a value such as `SENTRY_DSN`, edit `/opt/voter-file-tool/apps/report-server/.env` on the box and run `pm2 restart report-server`. Don't use `terraform apply` for it: changing one of these variables, or `infrastructure/templates/report-server.env.tpl`, changes the instance's `user_data`, and Terraform then destroys the instance and builds a new one. Read `terraform plan` for "must be replaced" before any apply.
+
+**nginx limits on an existing instance:** the body size and `/start-job` rate limits are in `infrastructure/configs/nginx-limits.conf`. New instances get them during setup; `scripts/deploy-lightsail.sh` doesn't touch nginx, so after a change to that file run:
+
+```bash
+sudo cp /opt/voter-file-tool/infrastructure/configs/nginx-limits.conf /etc/nginx/conf.d/report-server-limits.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
 
 ## Step 2: Deploy with Terraform
 
@@ -83,6 +93,7 @@ Set these in your frontend (Vercel) environment:
 
 - `PDF_SERVER_URL` = `https://<your-domain>` (where the report-server is reachable)
 - `WEBHOOK_SECRET` = same value as in `terraform.tfvars` (required for report callbacks)
+- `START_JOB_SECRET` = same value as in `terraform.tfvars` (required to start reports)
 
 ## Verification
 
@@ -90,7 +101,7 @@ After setup, verify:
 1. DNS: `<your-domain>` resolves to `<your-server-ip>`
 2. SSL: `https://<your-domain>` works with valid certificate
 3. Backend: Server responds on port 8080 (via nginx on 80/443)
-4. Frontend: Can communicate with backend; reports complete successfully (WEBHOOK_SECRET match)
+4. Frontend: Can communicate with backend; reports complete successfully (WEBHOOK_SECRET and START_JOB_SECRET match)
 
 ## Troubleshooting
 

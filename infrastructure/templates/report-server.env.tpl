@@ -1,6 +1,7 @@
 PORT=${port}
 CALLBACK_URL=${callback_url}
 WEBHOOK_SECRET=${webhook_secret}
+START_JOB_SECRET=${start_job_secret}
 R2_ACCOUNT_ID=${r2_account_id}
 R2_ACCESS_KEY_ID=${r2_access_key_id}
 R2_SECRET_ACCESS_KEY=${r2_secret_access_key}

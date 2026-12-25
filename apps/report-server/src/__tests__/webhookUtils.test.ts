@@ -3,7 +3,7 @@ import { createWebhookSignature, postReportCallback } from "../webhookUtils";
 /**
  * Tests for webhookUtils.
  * Tested: createWebhookSignature - format, consistency, payload/secret variations, Buffer support.
- * Not tested: verifyWebhookSignature.
+ * isStartJobSigned is tested with the frontend's signer, in apps/frontend/src/__tests__/lib/startJobSigning.test.ts.
  */
 describe("createWebhookSignature", () => {
   const secret = "test-webhook-secret";

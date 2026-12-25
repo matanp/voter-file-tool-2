@@ -36,7 +36,9 @@ There is no `src/middleware.ts` file. All API routes are now wrapped by `withPri
 - Requires authentication for all page routes (except `/`, `/auth/`, `/error`)
 - Optionally enforces privilege levels for `/api/admin/` routes
 
-### 3. Report-Server `/start-job` Endpoint Has No Authentication
+### 3. Report-Server `/start-job` Endpoint Has No Authentication — **RESOLVED**
+
+**Status:** The frontend signs each job with `START_JOB_SECRET`, and the report server refuses unsigned or stale requests before unzipping them.
 
 The Express server's only route (`POST /start-job`) has zero authentication. No API key, no JWT, no IP allowlist, no shared secret verification. The nginx configs proxy all traffic without auth headers. Combined with the Lightsail firewall having port 8080 open publicly (see finding #4), the report-server is directly accessible to anyone on the internet.
 
@@ -112,7 +114,9 @@ No CSP header in any nginx config. This leaves the application vulnerable to XSS
 
 **Recommendation:** Add a restrictive CSP header.
 
-### 14. Gzip Bomb Risk on Report-Server
+### 14. Gzip Bomb Risk on Report-Server — **RESOLVED**
+
+**Status:** Bodies are unzipped only after the signature check, up to 5 MB.
 
 The `/start-job` endpoint uses `gunzipSync` on the raw request body. The `limit: '2mb'` refers to compressed size. A malicious payload could decompress to much more than 2MB, consuming server memory.
 
@@ -128,7 +132,9 @@ The `/start-job` endpoint uses `gunzipSync` on the raw request body. The `limit:
 
 `GET /api/sentry-example-api` is now gated: when `NODE_ENV === 'production'` the route returns 404. The endpoint remains available in development for Sentry verification.
 
-### 17. Missing Nginx Rate Limiting
+### 17. Missing Nginx Rate Limiting — **PARTLY RESOLVED**
+
+**Status:** `infrastructure/configs/nginx-limits.conf` limits `/start-job` per client address, and body size everywhere, but only for requests that go through nginx. Port 8080 skips it while that port is open (see finding #4). New instances get the file during setup; on an existing one it has to be installed by hand (see [DEPLOYMENT_SETUP.md](../../infrastructure/DEPLOYMENT_SETUP.md)).
 
 No `limit_req_zone` or `limit_req` directives in any nginx config. Report generation is expensive (Puppeteer launches Chrome). An attacker could trigger many concurrent report jobs.
 

@@ -230,7 +230,6 @@ If you also switch to frontend direct enqueue (remove `/start-job` hop), that is
 3. Keep worker runtime unchanged so only producer path is toggled.
 
 ## Optional Improvements After Migration
-1. Verify `x-webhook-signature` on inbound `/start-job` (currently not verified in report-server).
-2. Move queue depth metric to DB query for a real `numJobs` estimate.
-3. Add retry policy by classifying transient vs permanent failures.
-4. Split API and worker into separate PM2 processes for better isolation.
+1. Move queue depth metric to DB query for a real `numJobs` estimate.
+2. Add retry policy by classifying transient vs permanent failures.
+3. Split API and worker into separate PM2 processes for better isolation.

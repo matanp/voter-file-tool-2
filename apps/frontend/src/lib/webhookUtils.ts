@@ -21,6 +21,26 @@ export function createWebhookSignature(
 }
 
 /**
+ * Headers that prove a report server /start-job request came from this app. Sign the same bytes
+ * that are sent: a Buffer turned into a string and back hashes differently.
+ * Must match `isStartJobSigned` in apps/report-server/src/webhookUtils.ts.
+ */
+export function signStartJob(
+  gzippedBody: Buffer,
+  secret: string,
+  nowMs = Date.now(),
+) {
+  const timestamp = String(Math.floor(nowMs / 1000));
+  return {
+    "x-webhook-timestamp": timestamp,
+    "x-webhook-signature": createWebhookSignature(
+      Buffer.concat([Buffer.from(`${timestamp}.`), gzippedBody]),
+      secret,
+    ),
+  };
+}
+
+/**
  * Verifies an HMAC signature for webhook payloads
  * @param payload - The payload that was signed
  * @param signature - The signature to verify (in format "sha256=<hex>")
