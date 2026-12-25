@@ -449,10 +449,12 @@ export function ReportsHub({
   useLayoutEffect(() => {
     if (answersQueue()) queuedSeq.current = null;
   }, [data]);
-  // All and Mine pin only the newest failed jobs; point to the rest.
+  // All and Mine pin only the newest failed jobs; point to the rest. The count
+  // includes a failed copy dropped above, so subtract what the server sent.
+  const sentFailed = data.pinned.filter((r) => r.status === "FAILED").length;
   const hiddenFailed =
     data.page === 1 && (filter === "all" || filter === "mine")
-      ? counts.failed - failedPins.length
+      ? counts.failed - sentFailed
       : 0;
   // The filter the list answers, which a chip click is ahead of.
   const empty = emptyCopy(data.filter);

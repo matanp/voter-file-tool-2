@@ -835,7 +835,7 @@ describe("on /reports", () => {
             initial={{
               ...finished,
               pinned: [lost, FAILED],
-              counts: { total: 2, running: 0, failed: 1 },
+              counts: { total: 2, running: 0, failed: 2 },
             }}
           />,
         );
