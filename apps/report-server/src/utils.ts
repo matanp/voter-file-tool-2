@@ -140,10 +140,10 @@ const PUPPETEER_LAUNCH_OPTIONS = {
 /**
  * Generates a PDF from HTML and uploads to storage.
  * @param htmlContent - Rendered HTML. An array is one report split into consecutive slices
- *   (see generateCommitteeReportHTMLChunks and generateSignInSheetHTMLChunks): each slice prints in its own Chrome, one after
- *   another, and the PDFs are merged with their accessibility tags. Chrome's memory follows
- *   the size of what it prints and isn't returned between prints in one browser, so a fresh
- *   browser per slice is what keeps a large report's peak to one slice's (ticket 24).
+ *   (see generateCommitteeReportHTMLChunks and generateSignInSheetHTMLChunks): each slice prints
+ *   in its own Chrome, one after another, and the PDFs are merged with their accessibility tags.
+ *   Chrome's memory follows the size of what it prints and isn't returned between prints in one
+ *   browser, so a fresh browser per slice is what keeps a large report's peak to one slice's.
  * @param useLandscape - Legacy: true = Letter landscape, false = Legal portrait
  * @param fileName - Output filename
  * @param overrides - Optional: format + landscape (e.g. Legal landscape for sign-in sheets)

@@ -93,8 +93,8 @@ interface SignInSheetProps {
 }
 
 /**
- * Renders sign-in sheet pages on Legal landscape paper. Each page
- * div is exactly paper-sized, which is what puts every page on its own sheet.
+ * Renders sign-in sheet pages on Legal landscape paper. Each page div is
+ * exactly paper-sized, which is what puts every page on its own sheet.
  */
 const SignInSheet = React.forwardRef<HTMLDivElement, SignInSheetProps>(
   ({ pages, meetingName, meetingDate, contactInfoDate }, ref) => {
