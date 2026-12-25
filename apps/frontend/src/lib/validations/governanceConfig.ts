@@ -40,7 +40,7 @@ export const governanceConfigUpdateSchema = z
   .object({
     requiredPartyCode: z.string().trim().min(1, "Choose a required party"),
     maxSeatsPerLted: z.coerce
-      .number({ invalid_type_error: "Max seats must be a number" })
+      .number({ error: "Max seats must be a number" })
       .int("Max seats must be a whole number")
       .min(
         GOVERNANCE_MAX_SEATS_GUARDRAILS.minMaxSeatsPerLted,
@@ -51,11 +51,11 @@ export const governanceConfigUpdateSchema = z
         `Max seats must be at most ${String(GOVERNANCE_MAX_SEATS_GUARDRAILS.maxMaxSeatsPerLted)}`,
       ),
     requireAssemblyDistrictMatch: z.boolean({
-      invalid_type_error: "requireAssemblyDistrictMatch must be boolean",
+      error: "requireAssemblyDistrictMatch must be boolean",
     }),
     nonOverridableIneligibilityReasons: z
       .array(z.nativeEnum(IneligibilityReason), {
-        invalid_type_error:
+        error:
           "nonOverridableIneligibilityReasons must be an array",
       })
       .default([]),
@@ -70,10 +70,8 @@ export const governanceConfigUpdateSchema = z
         `Exit report instructions must be at most ${String(EXIT_REPORT_INSTRUCTIONS_MAX)} characters`,
       )
       .nullable()
-      .optional()
-      .transform((value) =>
-        value === undefined ? undefined : blankToNull(value),
-      ),
+      .transform((value) => blankToNull(value))
+      .optional(),
   })
   .strict();
 

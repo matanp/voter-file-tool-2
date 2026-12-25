@@ -17,7 +17,13 @@ import { readJson } from "~/app/api/lib/routeErrors";
 
 const bulkOfficeNamesSchema = z.object({
   names: z
-    .array(z.string().trim().min(1, "Name is required").max(120))
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1, "Name is required")
+        .max(120, "Office names can be at most 120 characters"),
+    )
     .min(1, "At least one name is required")
     .max(MAX_BULK_ROWS, `At most ${MAX_BULK_ROWS} names per request`),
 });

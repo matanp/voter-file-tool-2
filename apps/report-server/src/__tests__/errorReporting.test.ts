@@ -1,3 +1,4 @@
+import { enrichedReportDataSchema } from '@voter-file-tool/shared-validators';
 import * as Sentry from '@sentry/node';
 import type { ErrorEvent } from '@sentry/node';
 import { Prisma, PrismaClient } from '@prisma/client';
@@ -100,10 +101,10 @@ describe('scrubEvent', () => {
 describe('invalidStartJobBody', () => {
   it('names the fields and codes, and keeps a known type and the job id', () => {
     const { error, job: ref } = invalidStartJobBody(job, [
-      { path: ['searchQuery', 0, 'field'], code: 'invalid_enum_value' },
+      { path: ['searchQuery', 0, 'field'], code: 'invalid_value' },
     ]);
     expect(error.message).toBe(
-      'Invalid /start-job body: searchQuery.0.field (invalid_enum_value)'
+      'Invalid /start-job body: searchQuery.0.field (invalid_value)'
     );
     expect(ref).toEqual({ type: 'voterList', jobId: REPORT_ID });
   });
@@ -118,10 +119,9 @@ describe('invalidStartJobBody', () => {
   });
 
   it.each([null, 'Voterly', { type: 'Voterly' }])('drops the type of %j', (body) => {
-    const code =
-      typeof body === 'object' && body ? 'invalid_union_discriminator' : 'invalid_type';
-    const path = code === 'invalid_type' ? [] : ['type'];
-    const { error, job: ref } = invalidStartJobBody(body, [{ path, code }]);
+    const issues = enrichedReportDataSchema.safeParse(body).error?.issues ?? [];
+    expect(issues).toHaveLength(1);
+    const { error, job: ref } = invalidStartJobBody(body, issues);
     expect(ref.type).toBeUndefined();
     expect(error.message).not.toContain('Voterly');
   });

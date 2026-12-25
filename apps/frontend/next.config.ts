@@ -2,6 +2,7 @@
  * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially useful
  * for Docker builds.
  */
+import path from "node:path";
 import "./src/env.js";
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
@@ -52,9 +53,21 @@ const nextConfig: NextConfig = {
   // Next.js types the webpack config param as `any`; no way to narrow it without
   // installing webpack's type declarations as a dev dependency.
   /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return */
-  webpack: (config, { isServer }) => {
+  webpack: (config, { isServer, webpack }) => {
     if (!isServer && Array.isArray(config.externals)) {
       config.externals.push("keyv", "got", "cacheable-request");
+    }
+    if (!isServer) {
+      // `shared-validators` is CommonJS, so by default the browser gets zod's CJS
+      // build beside the ESM one, with error messages in every language. One copy
+      // with only English saves about 75 kB (gzipped) on most pages.
+      config.resolve.alias.zod$ = path.join(__dirname, "node_modules/zod/index.js");
+      config.plugins.push(
+        new webpack.NormalModuleReplacementPlugin(
+          /[\\/]zod[\\/]v4[\\/]locales[\\/]index\.js$/,
+          "./en.js",
+        ),
+      );
     }
     return config;
   },

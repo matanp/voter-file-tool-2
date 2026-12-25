@@ -127,7 +127,7 @@ export const committeeDataSchema = z
       })
       .pipe(
         z.coerce
-          .number()
+          .number<string>()
           .int()
           .optional()
           .refine((val) => val === undefined || val > 0, {
@@ -193,7 +193,7 @@ const committeeMemberTargetSchema = z.object({
     })
     .pipe(
       z.coerce
-        .number()
+        .number<string>()
         .int()
         .optional()
         .refine((val) => val === undefined || val > 0, {
@@ -212,7 +212,7 @@ const committeeMemberTargetSchema = z.object({
 export const removeCommitteeDataSchema = committeeMemberTargetSchema
   .extend({
     removalReason: z.nativeEnum(RemovalReason, {
-      errorMap: () => ({ message: "Removal reason is required" }),
+      error: () => ({ message: "Removal reason is required" }),
     }),
     removalNotes: z.string().trim().max(1000).optional(),
   })
@@ -264,7 +264,7 @@ export const handleCommitteeRequestDataSchema = z
   .object({
     membershipId: z.string().min(1, "Membership ID is required"),
     acceptOrReject: z.enum(["accept", "reject"], {
-      errorMap: () => ({
+      error: () => ({
         message: "Accept or reject must be either 'accept' or 'reject'",
       }),
     }),
@@ -293,8 +293,7 @@ export const updateLtedWeightSchema = z
   .object({
     committeeListId: z.coerce.number().int().positive(),
     ltedWeight: z
-      .number()
-      .finite("LTED weight must be a finite number")
+      .number("LTED weight must be a finite number")
       .nonnegative("LTED weight must be non-negative")
       .nullable(),
   })
@@ -324,7 +323,11 @@ export const recordPetitionOutcomeSchema = z
       .array(
         z.object({
           voterRecordId: z.string().trim().min(1, "Voter record ID is required"),
-          voteCount: z.coerce.number().int().nonnegative().optional(),
+          voteCount: z.coerce
+            .number("Vote count must be a number")
+            .int("Vote count must be a whole number")
+            .nonnegative("Vote count can't be negative")
+            .optional(),
           outcome: petitionOutcomeEnum,
         }),
       )
@@ -379,7 +382,7 @@ export type RecordPetitionOutcomeData = z.infer<
  */
 const exitReportFieldsShape = {
   kind: z.nativeEnum(ExitReportKind, {
-    errorMap: () => ({ message: "Choose resignation or removal" }),
+    error: () => ({ message: "Choose resignation or removal" }),
   }),
   removalReason: z.nativeEnum(RemovalReason).optional(),
   removalNotes: z.string().trim().max(1000).optional(),
@@ -657,7 +660,11 @@ export const bulkDecisionSchema = z
         z.object({
           membershipId: z.string().trim().min(1, "Membership ID is required"),
           decision: z.enum(["confirm", "reject"]),
-          rejectionNote: z.string().trim().max(1000).optional(),
+          rejectionNote: z
+            .string()
+            .trim()
+            .max(1000, "Rejection notes can be at most 1,000 characters")
+            .optional(),
         }),
       )
       .min(1, "At least one decision is required"),
@@ -1051,7 +1058,7 @@ export type PendingExitReport = z.infer<typeof pendingExitReportSchema>;
  */
 const letterFileFields = {
   contentType: z.enum(LETTER_CONTENT_TYPES, {
-    errorMap: () => ({ message: LETTER_TYPE_MESSAGE }),
+    error: () => ({ message: LETTER_TYPE_MESSAGE }),
   }),
   size: z
     .number()
@@ -1371,7 +1378,7 @@ export function isSearchableMemberQuery(q: string): boolean {
 /** Parses `q` into its search words (see `memberSearchTerms`). */
 export const memberSearchQuerySchema = z.object({
   q: z
-    .string({ required_error: "q is required" })
+    .string({ error: "q is required" })
     .max(MEMBER_SEARCH_MAX_LENGTH, {
       message: `q must be at most ${String(MEMBER_SEARCH_MAX_LENGTH)} characters`,
     })

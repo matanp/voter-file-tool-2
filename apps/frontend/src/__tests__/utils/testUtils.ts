@@ -99,7 +99,7 @@ export async function parseJsonResponse<T>(response: Response): Promise<T> {
  */
 export async function parseJsonResponseWith<Output>(
   response: Pick<Response, "json">,
-  schema: z.ZodType<Output, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<Output, unknown>,
 ): Promise<Output> {
   const raw = (await response.json()) as unknown;
   const result = schema.safeParse(raw);

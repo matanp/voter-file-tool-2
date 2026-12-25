@@ -537,7 +537,7 @@ describe("/api/admin/governance-config", () => {
       fieldErrors?: { nonOverridableIneligibilityReasons?: string[] };
     }>(response);
     expect(data.fieldErrors?.nonOverridableIneligibilityReasons?.[0]).toContain(
-      "Invalid enum value",
+      "Invalid option",
     );
   });
 });

@@ -28,7 +28,11 @@ async function getOfficeNamesHandler(_req: NextRequest, _session: Session) {
 export const GET = withPrivilege(PrivilegeLevel.Admin, getOfficeNamesHandler);
 
 const createOfficeSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(120),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(120, "Office names can be at most 120 characters"),
 });
 
 async function createOfficeHandler(

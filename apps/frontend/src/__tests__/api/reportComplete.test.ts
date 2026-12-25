@@ -244,7 +244,7 @@ describe("POST /api/reportComplete", () => {
 
     expect(res.status).toBe(422);
     expect(JSON.stringify(await res.json())).toContain(
-      '"path":["metadata","recordsProcessed"]',
+      '"path":["recordsProcessed"]',
     );
     expect(console.error).toHaveBeenCalledWith(
       "Report callback failed validation:",

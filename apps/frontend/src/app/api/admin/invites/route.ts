@@ -28,7 +28,7 @@ const createInviteSchema = z
     email: canonicalEmailSchema,
     privilegeLevel: z
       .nativeEnum(PrivilegeLevel, {
-        errorMap: () => ({ message: "Invalid privilege level" }),
+        error: () => ({ message: "Invalid privilege level" }),
       })
       .refine((level) => level !== PrivilegeLevel.Developer, {
         message: "Developer privilege level is not allowed for invites",

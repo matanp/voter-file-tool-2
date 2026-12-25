@@ -376,7 +376,7 @@ export function InviteManagement({
       return true;
     } catch (error) {
       if (error instanceof z.ZodError) {
-        const fieldError = error.errors.find((err) => err.path[0] === "email");
+        const fieldError = error.issues.find((err) => err.path[0] === "email");
         if (fieldError) {
           setEmailError(fieldError.message);
         }

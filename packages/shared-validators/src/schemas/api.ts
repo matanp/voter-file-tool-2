@@ -9,13 +9,13 @@ export const httpStatusSchema = z.number().int().min(100).max(599);
 
 // API request/response base schemas
 export const apiRequestSchema = z.object({
-  headers: z.record(z.string()).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
   body: z.unknown().optional(),
 });
 
 export const apiResponseSchema = z.object({
   status: httpStatusSchema,
-  headers: z.record(z.string()).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
   body: z.unknown().optional(),
 });
 

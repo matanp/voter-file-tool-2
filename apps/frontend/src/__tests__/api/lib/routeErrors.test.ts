@@ -63,13 +63,13 @@ describe("routeErrorResponse", () => {
     });
     const parsed = otherZod!.object({ name: otherZod!.string() }).safeParse({});
     if (parsed.success) throw new Error("expected a parse failure");
-    expect(parsed.error).not.toBeInstanceOf(z.ZodError);
+    expect(otherZod!.ZodError).not.toBe(z.ZodError);
 
     const { status, body } = await reply(parsed.error);
     expect(status).toBe(422);
     expect(body).toEqual({
       error: "Invalid request data",
-      fieldErrors: { name: ["Required"] },
+      fieldErrors: { name: ["Invalid input: expected string, received undefined"] },
     });
     expect(Sentry.captureException).not.toHaveBeenCalled();
   });
