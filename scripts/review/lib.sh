@@ -123,13 +123,13 @@ scan_manifest() {
   fi
 
   if result="$(
-    printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 rg -n "$pattern" 2>/dev/null
+    printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 rg -n ${SCAN_RG_FLAGS:-} "$pattern" 2>/dev/null
   )"; then
     :
   else
     # Fallback when xargs/rg batching fails in sandboxed shells.
     result="$(
-      rg -n "$pattern" $(printf '%s\n' "$files" | tr '\n' ' ') 2>/dev/null || true
+      rg -n ${SCAN_RG_FLAGS:-} "$pattern" $(printf '%s\n' "$files" | tr '\n' ' ') 2>/dev/null || true
     )"
   fi
 

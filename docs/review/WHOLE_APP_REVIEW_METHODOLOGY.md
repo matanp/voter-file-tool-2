@@ -25,6 +25,7 @@ to the tooling — no env vars to export beyond `MODEL_SLUG`. Vector deltas and 
 | Accessibility & mobile operability | [WHOLE_APP_ACCESSIBILITY_MOBILE_REVIEW_METHODOLOGY.md](./WHOLE_APP_ACCESSIBILITY_MOBILE_REVIEW_METHODOLOGY.md) | `skills/whole-app-accessibility-review/SKILL.md` |
 | Dev experience & local reproducibility | [WHOLE_APP_DEV_EXPERIENCE_REPRODUCIBILITY_REVIEW_METHODOLOGY.md](./WHOLE_APP_DEV_EXPERIENCE_REPRODUCIBILITY_REVIEW_METHODOLOGY.md) | `skills/whole-app-dev-experience-review/SKILL.md` |
 | Design & UI consistency | [WHOLE_APP_DESIGN_UI_REVIEW_METHODOLOGY.md](./WHOLE_APP_DESIGN_UI_REVIEW_METHODOLOGY.md) | `skills/whole-app-design-ui-review/SKILL.md` |
+| Performance & scale | [WHOLE_APP_PERFORMANCE_REVIEW_METHODOLOGY.md](./WHOLE_APP_PERFORMANCE_REVIEW_METHODOLOGY.md) | `skills/whole-app-performance-review/SKILL.md` |
 
 Base workflow skill: `skills/whole-app-review/SKILL.md`.
 
@@ -237,7 +238,9 @@ never scan raw directory trees.
 `scan-prisma-writes.txt`, `scan-client-api-ui.txt`, `scan-upload.txt`, `scan-messages-envelopes.txt`,
 `scan-labels.txt`, `scan-shared-helpers.txt`, `scan-pii-data.txt`, `scan-async-jobs.txt`,
 `scan-migration-data.txt`, `scan-operations.txt`, `scan-frontend-state.txt`,
-`scan-accessibility.txt`, `scan-dev-experience.txt`, `scan-api-route-wrappers.txt` (from
+`scan-accessibility.txt`, `scan-dev-experience.txt`, `scan-query-shape.txt`, `scan-loop-io.txt`,
+`scan-client-data.txt`, `scan-client-render.txt`, `scan-heavy-work.txt`,
+`scan-api-route-wrappers.txt` (from
 `pnpm check:api-routes`). The vector delta lists which scans its profile emits and the triage order.
 
 Additional run-local review artifacts:
