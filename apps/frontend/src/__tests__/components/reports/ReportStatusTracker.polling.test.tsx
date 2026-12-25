@@ -1,8 +1,9 @@
 /**
  * How ReportStatusTracker learns a report finished. With realtime off (no Ably
  * key) it polls the report's status until it finishes, it's gone or the time
- * limit passes. With realtime on it subscribes, and checks the status once
- * after attaching in case the report finished before it was listening.
+ * limit passes. With realtime on it subscribes, and checks the status after
+ * attaching and on each message, whose contents it never uses. If realtime
+ * doesn't work it polls.
  */
 import React from "react";
 import { act, render } from "@testing-library/react";
@@ -24,9 +25,16 @@ jest.mock("posthog-js", () => ({
   default: { capture: jest.fn() },
 }));
 
+let mockSession: { user: { id: string } } | null;
+jest.mock("next-auth/react", () => ({
+  useSession: () => ({ data: mockSession }),
+}));
+
 type Listener = (message: { data: unknown }) => void;
 let mockListener: Listener | null = null;
 const mockUseChannel = jest.fn();
+// One object, as Ably returns: a new one each render would attach again.
+const mockChannel = { attach: jest.fn<Promise<null>, []>() };
 jest.mock("ably/react", () => ({
   AblyProvider: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
@@ -37,7 +45,7 @@ jest.mock("ably/react", () => ({
   useChannel: (name: string, listener: Listener) => {
     mockUseChannel(name);
     mockListener = listener;
-    return { channel: { attach: () => Promise.resolve(null) } };
+    return { channel: mockChannel };
   },
 }));
 
@@ -51,7 +59,8 @@ const setRealtime = (on: boolean) =>
 const statusResponse = (
   status: ReportStatusResponse["status"],
   url: string | null = null,
-) => fetchJsonResponse({ status, url } satisfies ReportStatusResponse);
+  refusal: string | null = null,
+) => fetchJsonResponse({ status, url, refusal } satisfies ReportStatusResponse);
 
 let fetchMock: ReturnType<typeof installFetchMock>;
 
@@ -73,6 +82,8 @@ beforeEach(() => {
   setRealtime(false);
   mockUseChannel.mockClear();
   mockListener = null;
+  mockSession = { user: { id: "user-7" } };
+  mockChannel.attach.mockReset().mockResolvedValue(null);
   fetchMock = installFetchMock(() =>
     Promise.resolve(statusResponse("PROCESSING")),
   );
@@ -180,7 +191,7 @@ describe("ReportStatusTracker with realtime", () => {
   it("subscribes, checks once after attaching, and doesn't poll", async () => {
     await renderTracker(<ReportStatusTracker reportId="job-5" />);
 
-    expect(mockUseChannel).toHaveBeenCalledWith("report-status-job-5");
+    expect(mockUseChannel).toHaveBeenCalledWith("report-status:user-7:job-5");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await tick();
     await tick();
@@ -199,46 +210,32 @@ describe("ReportStatusTracker with realtime", () => {
     expect(onComplete).toHaveBeenCalledWith("https://r2.test/c");
   });
 
-  it("hands back a finished report once, from either source", async () => {
-    fetchMock.mockResolvedValue(
-      statusResponse("COMPLETED", "https://r2.test/d"),
-    );
+  /** Deliver a message, then let the check it causes settle. */
+  async function message(data: unknown) {
+    await act(async () => mockListener?.({ data }));
+  }
+
+  it("hands back the server's URL once, never the message's", async () => {
     const onComplete = jest.fn();
     await renderTracker(
       <ReportStatusTracker reportId="job-9" onComplete={onComplete} />,
     );
+    fetchMock.mockResolvedValue(
+      statusResponse("COMPLETED", "https://r2.test/d"),
+    );
 
-    act(() => {
-      mockListener?.({
-        data: { jobId: "job-9", status: "COMPLETED", url: "https://r2.test/d" },
-      });
-    });
-    expect(onComplete).toHaveBeenCalledTimes(1);
+    const forged = {
+      jobId: "job-9",
+      status: "COMPLETED",
+      url: "https://evil.test/x",
+    };
+    await message(forged);
+    await message(forged);
+
+    expect(onComplete.mock.calls).toEqual([["https://r2.test/d"]]);
   });
 
-  it("shows the job's own error, or the generic one without it", async () => {
-    const onError = jest.fn();
-    await renderTracker(
-      <ReportStatusTracker reportId="job-10" onError={onError} />,
-    );
-    act(() => {
-      mockListener?.({
-        data: { jobId: "job-10", status: "FAILED", error: "No voters" },
-      });
-    });
-    expect(onError).toHaveBeenCalledWith("No voters");
-
-    const onError2 = jest.fn();
-    await renderTracker(
-      <ReportStatusTracker reportId="job-11" onError={onError2} />,
-    );
-    act(() => {
-      mockListener?.({ data: { jobId: "job-11", status: "FAILED" } });
-    });
-    expect(onError2).toHaveBeenCalledWith(REPORT_FAILED_MESSAGE);
-  });
-
-  it("ignores a message it can't read", async () => {
+  it("ignores a message that says a running report is done", async () => {
     const onComplete = jest.fn();
     const onError = jest.fn();
     await renderTracker(
@@ -248,10 +245,66 @@ describe("ReportStatusTracker with realtime", () => {
         onError={onError}
       />,
     );
-    act(() => {
-      mockListener?.({ data: "not a status" });
-    });
+
+    await message({ status: "COMPLETED", url: "https://evil.test/x" });
+    await message({ status: "FAILED", error: "Call this number" });
+
     expect(onComplete).not.toHaveBeenCalled();
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the reason for a refusal", "Too many pages.", "Too many pages."],
+    ["the generic message without one", null, REPORT_FAILED_MESSAGE],
+  ])("shows %s", async (_name, refusal, shown) => {
+    const onError = jest.fn();
+    await renderTracker(
+      <ReportStatusTracker reportId="job-10" onError={onError} />,
+    );
+    fetchMock.mockResolvedValue(statusResponse("FAILED", null, refusal));
+
+    await message({ status: "FAILED" });
+
+    expect(onError.mock.calls).toEqual([[shown]]);
+  });
+
+  it("polls when the check after a message fails", async () => {
+    const onComplete = jest.fn();
+    await renderTracker(
+      <ReportStatusTracker reportId="job-13" onComplete={onComplete} />,
+    );
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    fetchMock.mockResolvedValue(
+      statusResponse("COMPLETED", "https://r2.test/e"),
+    );
+
+    await message({ status: "COMPLETED" });
+    expect(onComplete).not.toHaveBeenCalled();
+    await tick();
+
+    expect(onComplete.mock.calls).toEqual([["https://r2.test/e"]]);
+  });
+
+  it("polls when the channel is refused", async () => {
+    mockChannel.attach.mockRejectedValue(new Error("not permitted"));
+    fetchMock.mockResolvedValue(
+      statusResponse("COMPLETED", "https://r2.test/f"),
+    );
+    const onComplete = jest.fn();
+    await renderTracker(
+      <ReportStatusTracker reportId="job-14" onComplete={onComplete} />,
+    );
+    await tick();
+
+    expect(onComplete.mock.calls).toEqual([["https://r2.test/f"]]);
+  });
+
+  it("polls when it doesn't know who the user is", async () => {
+    mockSession = null;
+    await renderTracker(<ReportStatusTracker reportId="job-15" />);
+    await tick();
+
+    expect(mockUseChannel).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

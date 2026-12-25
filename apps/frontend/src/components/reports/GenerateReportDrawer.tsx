@@ -198,7 +198,6 @@ export function GenerateReportDrawer({
             });
             settle(report.reportId);
           }}
-          // The message is the worker's raw error, so it isn't shown.
           onError={() => {
             toast({
               title: "Couldn't generate the report",

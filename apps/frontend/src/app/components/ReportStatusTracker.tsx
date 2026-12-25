@@ -1,17 +1,17 @@
 "use client";
 
-import type * as Ably from "ably";
 import { AblyProvider, ChannelProvider, useChannel } from "ably/react";
+import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAblyClient, isRealtimeEnabled } from "~/lib/ably";
 import { trackReportStatus } from "~/lib/analytics";
 import {
   fetchReportStatus,
-  reportStatusUpdateSchema,
-  type ReportStatusUpdate,
+  type ReportStatusResponse,
 } from "~/lib/reportStatus";
+import { reportStatusChannel } from "~/lib/reportStatusChannel";
 
-/** How often to ask for a report's status when realtime is off. */
+/** How often to ask for a report's status when realtime is off or unusable. */
 export const REPORT_STATUS_POLL_MS = 3000;
 
 /** How long to keep asking before telling the user to check back later. */
@@ -29,9 +29,8 @@ interface ReportStatusTrackerProps {
 }
 
 /**
- * Handles a report's final status once, whichever way it arrives (Ably, the
- * catch-up check, or polling): records it and calls back. Returns whether the
- * update was final.
+ * Handles a report's final status once, whichever check finds it: records it
+ * and calls back. Returns whether the status was final.
  */
 function useReportFinisher({
   reportId,
@@ -44,7 +43,7 @@ function useReportFinisher({
   const finished = useRef(false);
 
   return useCallback(
-    ({ status, url, error }: ReportStatusUpdate): boolean => {
+    ({ status, url, refusal }: ReportStatusResponse): boolean => {
       if (status !== "COMPLETED" && status !== "FAILED") return false;
       if (finished.current) return true;
       finished.current = true;
@@ -52,7 +51,7 @@ function useReportFinisher({
       if (status === "COMPLETED") {
         if (url) callbacks.current.onComplete?.(url);
       } else {
-        callbacks.current.onError?.(error ?? REPORT_FAILED_MESSAGE);
+        callbacks.current.onError?.(refusal ?? REPORT_FAILED_MESSAGE);
       }
       return true;
     },
@@ -60,7 +59,12 @@ function useReportFinisher({
   );
 }
 
+type Finish = ReturnType<typeof useReportFinisher>;
+
 export function ReportStatusTracker(props: ReportStatusTrackerProps) {
+  const { reportId, onError } = props;
+  const userId = useSession().data?.user.id;
+  const finish = useReportFinisher(props);
   const [realtime, setRealtime] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
@@ -71,72 +75,99 @@ export function ReportStatusTracker(props: ReportStatusTrackerProps) {
       live = false;
     };
   }, []);
+  const stopRealtime = useCallback(() => setRealtime(false), []);
 
   if (realtime === null) return null;
-  return realtime ? (
-    <RealtimeReportStatus {...props} />
+  return realtime && userId ? (
+    <RealtimeReportStatus
+      reportId={reportId}
+      channelName={reportStatusChannel(userId, reportId)}
+      finish={finish}
+      onUnavailable={stopRealtime}
+    />
   ) : (
-    <ReportStatusPoller {...props} />
+    <ReportStatusPoller reportId={reportId} finish={finish} onError={onError} />
   );
 }
 
-function RealtimeReportStatus(props: ReportStatusTrackerProps) {
-  const client = getAblyClient();
+interface RealtimeReportStatusProps {
+  reportId: string;
+  channelName: string;
+  finish: Finish;
+  /** Realtime can't settle this report, so it has to be polled. */
+  onUnavailable: () => void;
+}
 
-  // Use a dynamic channel per report
-  const channelName = `report-status-${props.reportId}`;
-
+function RealtimeReportStatus(props: RealtimeReportStatusProps) {
   return (
-    <AblyProvider client={client}>
-      <ChannelProvider channelName={channelName}>
-        <ReportStatusSubscriber {...props} channel={channelName} />
+    <AblyProvider client={getAblyClient()}>
+      <ChannelProvider channelName={props.channelName}>
+        <ReportStatusSubscriber {...props} />
       </ChannelProvider>
     </AblyProvider>
   );
 }
 
 function ReportStatusSubscriber({
-  channel: channelName,
-  ...props
-}: ReportStatusTrackerProps & { channel: string }) {
-  const finish = useReportFinisher(props);
-  const { reportId } = props;
+  reportId,
+  channelName,
+  finish,
+  onUnavailable,
+}: RealtimeReportStatusProps) {
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
 
-  const { channel } = useChannel(channelName, (message: Ably.Message) => {
-    const update = reportStatusUpdateSchema.safeParse(message.data);
-    if (update.success) finish(update.data);
-  });
+  const check = useCallback(async () => {
+    const result = await fetchReportStatus(reportId);
+    if (!live.current) return;
+    if (result.kind === "status") finish(result.report);
+    else onUnavailable();
+  }, [reportId, finish, onUnavailable]);
+
+  // A message only says to look: its contents are never used, so a forged one
+  // can't hand the user a link or a status.
+  const { channel } = useChannel(channelName, () => void check());
 
   // Ably doesn't replay messages sent before the channel attached. The server
   // saves the report before it publishes, so one check after attaching
   // catches a report that finished before we were listening.
   useEffect(() => {
-    let live = true;
-    void channel
-      .attach()
-      .then(() => fetchReportStatus(reportId))
-      .then((check) => {
-        if (live && check.kind === "status") finish(check.report);
-      })
-      .catch(() => undefined);
+    let current = true;
+    channel.attach().then(
+      () => {
+        if (current) void check();
+      },
+      () => {
+        if (current) onUnavailable();
+      },
+    );
     return () => {
-      live = false;
+      current = false;
     };
-  }, [channel, reportId, finish]);
+  }, [channel, check, onUnavailable]);
 
   return null;
 }
 
 /**
- * Realtime is off (no Ably key, e.g. a local or offline copy): ask the server
- * for the report's status every few seconds until it finishes, it's gone, or
- * the time limit passes.
+ * Realtime is off (no Ably key, e.g. a local or offline copy) or didn't work:
+ * ask the server for the report's status every few seconds until it finishes,
+ * it's gone, or the time limit passes.
  */
-function ReportStatusPoller(props: ReportStatusTrackerProps) {
-  const finish = useReportFinisher(props);
-  const { reportId } = props;
-  const onError = useRef(props.onError);
-  onError.current = props.onError;
+function ReportStatusPoller({
+  reportId,
+  finish,
+  onError: onErrorProp,
+}: Pick<ReportStatusTrackerProps, "reportId" | "onError"> & {
+  finish: Finish;
+}) {
+  const onError = useRef(onErrorProp);
+  onError.current = onErrorProp;
 
   useEffect(() => {
     let stopped = false;
@@ -150,7 +181,6 @@ function ReportStatusPoller(props: ReportStatusTrackerProps) {
         onError.current?.(REPORT_GONE_MESSAGE);
         return;
       }
-      // The server keeps no failure text, so a failure gets the generic message.
       if (check.kind === "status" && finish(check.report)) return;
       if (Date.now() >= deadline) {
         onError.current?.(REPORT_STILL_RUNNING_MESSAGE);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as Ably from "ably";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import type { SessionWithUser } from "~/app/api/lib/withPrivilege";
+import { reportStatusChannel } from "~/lib/reportStatusChannel";
 import type { NextRequest } from "next/server";
 
 async function generateRealtimeTokenHandler(
@@ -19,7 +20,11 @@ async function generateRealtimeTokenHandler(
   const clientId = session.user.id;
   const ably = new Ably.Rest(process.env.ABLY_API_KEY);
   try {
-    const tokenRequest = await ably.auth.createTokenRequest({ clientId });
+    const tokenRequest = await ably.auth.createTokenRequest({
+      clientId,
+      // Without a capability, the token gets everything the API key can do.
+      capability: { [reportStatusChannel(clientId, "*")]: ["subscribe"] },
+    });
     return NextResponse.json(tokenRequest, { status: 200 });
   } catch (err) {
     console.error("Ably token creation failed:", err);

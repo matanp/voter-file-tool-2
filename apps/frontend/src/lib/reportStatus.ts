@@ -1,25 +1,15 @@
 import { z } from "zod";
 
 /**
- * What GET /api/reports/[id] answers: a report's status, and its download URL
- * once it has a file.
+ * What GET /api/reports/[id] answers: a report's status, its download URL once
+ * it has a file, and the reason to show the user if the job was refused.
  */
 export const reportStatusResponseSchema = z.object({
   status: z.enum(["PENDING", "PROCESSING", "COMPLETED", "FAILED"]),
   url: z.string().nullable(),
+  refusal: z.string().nullable(),
 });
 export type ReportStatusResponse = z.infer<typeof reportStatusResponseSchema>;
-
-/**
- * A status from either source: the Ably message reportComplete publishes
- * (`url` on success, `error` on failure) or a status check.
- */
-export const reportStatusUpdateSchema = z.object({
-  status: reportStatusResponseSchema.shape.status,
-  url: z.string().nullish(),
-  error: z.string().optional(),
-});
-export type ReportStatusUpdate = z.infer<typeof reportStatusUpdateSchema>;
 
 /**
  * One status check: the report's status, `gone` when the server doesn't know

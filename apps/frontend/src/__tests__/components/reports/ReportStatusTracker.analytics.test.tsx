@@ -7,6 +7,7 @@ import { act, render } from "@testing-library/react";
 
 import { ReportStatusTracker } from "~/app/components/ReportStatusTracker";
 import { trackReportRequested } from "~/lib/analytics";
+import type { ReportStatusResponse } from "~/lib/reportStatus";
 import { fetchJsonResponse, installFetchMock } from "../../utils/mocks";
 
 const mockCapture = jest.fn<void, unknown[]>();
@@ -15,8 +16,13 @@ jest.mock("posthog-js", () => ({
   default: { capture: (...args: unknown[]) => mockCapture(...args) },
 }));
 
+jest.mock("next-auth/react", () => ({
+  useSession: () => ({ data: { user: { id: "user-7" } } }),
+}));
+
 type Listener = (message: { data: unknown }) => void;
 let mockListener: Listener | null = null;
+const mockChannel = { attach: () => Promise.resolve(null) };
 jest.mock("ably/react", () => ({
   AblyProvider: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
@@ -26,7 +32,7 @@ jest.mock("ably/react", () => ({
   ),
   useChannel: (_channel: string, listener: Listener) => {
     mockListener = listener;
-    return { channel: { attach: () => Promise.resolve(null) } };
+    return { channel: mockChannel };
   },
 }));
 jest.mock("~/lib/ably", () => ({
@@ -40,6 +46,13 @@ async function renderTracker(ui: React.ReactElement) {
   await act(async () => undefined);
 }
 
+let status: ReportStatusResponse["status"];
+/** The server's status changes and Ably says to look. */
+async function moveTo(next: typeof status) {
+  status = next;
+  await act(async () => mockListener?.({ data: {} }));
+}
+
 const events = (name: string) =>
   mockCapture.mock.calls.filter(([event]) => event === name);
 
@@ -47,8 +60,15 @@ describe("ReportStatusTracker analytics", () => {
   beforeEach(() => {
     mockCapture.mockClear();
     // The catch-up check after attaching finds the report still running.
+    status = "PROCESSING";
     installFetchMock(() =>
-      Promise.resolve(fetchJsonResponse({ status: "PROCESSING", url: null })),
+      Promise.resolve(
+        fetchJsonResponse({
+          status,
+          url: null,
+          refusal: null,
+        } satisfies ReportStatusResponse),
+      ),
     );
   });
 
@@ -59,9 +79,8 @@ describe("ReportStatusTracker analytics", () => {
       <ReportStatusTracker reportId="job-1" onError={onError} />,
     );
 
-    const failed = { data: { jobId: "job-1", status: "FAILED", error: "x" } };
-    mockListener?.(failed);
-    mockListener?.(failed);
+    await moveTo("FAILED");
+    await moveTo("FAILED");
 
     expect(onError).toHaveBeenCalled();
     expect(events("report_failed")).toEqual([
@@ -83,12 +102,10 @@ describe("ReportStatusTracker analytics", () => {
       <ReportStatusTracker reportId="job-2" onComplete={jest.fn()} />,
     );
 
-    mockListener?.({ data: { jobId: "job-2", status: "PROCESSING" } });
+    await moveTo("PROCESSING");
     expect(events("report_completed")).toHaveLength(0);
 
-    mockListener?.({
-      data: { jobId: "job-2", status: "COMPLETED", url: "https://x" },
-    });
+    await moveTo("COMPLETED");
     expect(events("report_completed")).toHaveLength(1);
   });
 });
