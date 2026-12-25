@@ -65,8 +65,9 @@ case ${1:-} in
   db)
     need_db_server
     need_image
-    [[ $(sql postgres -tAc "select 1 from pg_database where datname = '$BASE'") == 1 ]] ||
-      die "$BASE is missing; build it with run-frontend's reset-ust-db.sh --rebuild-base"
+    # reset-ust-db.sh leaves this comment only on a finished base.
+    [[ $(sql postgres -tAc "select shobj_description(oid, 'pg_database') from pg_database where datname = '$BASE'") == 'reset-ust-db complete' ]] ||
+      die "$BASE is missing or incomplete; build it with run-frontend's reset-ust-db.sh --rebuild-base"
     free_db
     sql postgres -c "create database $DB template $BASE"
     in_container -e CHECKPOINT_DISABLE=1 -w /repo/packages/shared-prisma "$IMAGE" \
