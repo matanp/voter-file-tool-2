@@ -27,10 +27,11 @@ local_storage_env() {
   export R2_ACCESS_KEY_ID="$LOCAL_STORAGE_KEY_ID" R2_SECRET_ACCESS_KEY="$LOCAL_STORAGE_SECRET"
 }
 
-# local_storage_serve DIR PORT ORIGIN: create DIR and the bucket, then become rclone, so run it in the background:
-# its $! is rclone's PID. DIR is absolute. ORIGIN is the frontend's exact origin (http://host:port), the only one
+# local_storage_serve DIR PORT ORIGIN: create DIR and the bucket, then become rclone. Run it in the background
+# (it changes the umask and replaces the shell): its $! is rclone's PID. DIR is absolute. ORIGIN is the frontend's exact origin (http://host:port), the only one
 # that passes the browser's preflight check for uploads; rclone takes one per process.
 local_storage_serve() {
+  umask 077   # the files hold voter data
   mkdir -p "$1/$LOCAL_STORAGE_BUCKET" || return 1
   # --config "" ignores the user's own rclone remotes. The default 5-minute folder cache would hide files that
   # another rclone, or a person, adds to DIR.

@@ -200,7 +200,8 @@ logs=$LOG
 if [[ -n $STORAGE ]]; then
   line="serve.sh: storage http://127.0.0.1:$STORAGE_PORT  dir=$STORAGE_DIR  origin=$ORIGIN  log=$STORAGE_LOG"
   echo "$line" | tee -a "$LOG" >"$STORAGE_LOG"
-  local_storage_serve "$STORAGE_DIR" "$STORAGE_PORT" "$ORIGIN" </dev/null >>"$STORAGE_LOG" 2>&1 &
+  # Browsers send the origin in lowercase, and rclone answers with exactly the text given here.
+  local_storage_serve "$STORAGE_DIR" "$STORAGE_PORT" "$(tr '[:upper:]' '[:lower:]' <<<"$ORIGIN")" </dev/null >>"$STORAGE_LOG" 2>&1 &
   pids+=($!)
   logs="$logs, $STORAGE_LOG"
   local_storage_wait "$!" "$STORAGE_PORT" || die "no local storage (see $STORAGE_LOG)"

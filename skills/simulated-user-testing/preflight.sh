@@ -103,9 +103,10 @@ code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' http://127.0.0.1:808
 ok "report server :8081 answers"
 
 # 6. Local storage: without it the runs' reports and letters go to the shared R2 dev bucket.
-# Another stack's rclone can hold :9100, so check whose origin it allows.
+# Another stack's rclone can hold :9100, so check whose origin it allows. One left behind by a killed serve.sh has
+# parent 1, and says nothing about the stack running now.
 pid=$(lsof -a -c rclone -tiTCP:9100 -sTCP:LISTEN 2>/dev/null | head -1 || true)
-[[ -n $pid && " $(ps -ww -o args= -p "$pid") " == *" --allow-origin $UST_BASE "* ]] ||
+[[ -n $pid && " $(ps -ww -o args= -p "$pid") " == *" --allow-origin $UST_BASE "* && $(ps -o ppid= -p "$pid") -ne 1 ]] ||
   fail "no rclone for $UST_BASE on :9100. Restart the stack with --local-storage (SKILL.md §0)."
 ok "local storage :9100"
 
