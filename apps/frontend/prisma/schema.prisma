@@ -669,6 +669,10 @@ model Report {
   completedAt   DateTime?
   deleted       Boolean    @default(false)
   metadata      Json?      // Store report-specific metadata (voter import stats, etc.)
+  /// The checked generateReport request, for "Try again". Null for types that can't be rerun.
+  options       Json?
+  /// Goes up by one on each rerun. An answer from an earlier attempt's job is ignored.
+  attempt       Int        @default(1)
 
   @@index([generatedById])
   @@index([status])

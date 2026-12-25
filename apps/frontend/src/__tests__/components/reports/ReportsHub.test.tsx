@@ -1,7 +1,13 @@
 import React, { act } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import { ReportsHub } from "~/components/reports/ReportsHub";
@@ -62,6 +68,7 @@ function report(overrides: Partial<HubReport>): HubReport {
     importStats: null,
     lost: false,
     refusal: null,
+    options: null,
     ...overrides,
   };
 }
@@ -434,17 +441,38 @@ describe("ReportsHub rows", () => {
     expect(rows[2]).not.toHaveTextContent("didn't finish");
   });
 
-  it("offers Try again on a failed job, opening that report's form in the drawer", async () => {
+  it("offers Open form on a failed job with no saved options, opening the drawer", async () => {
     render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={data} />));
 
-    const tryAgain = screen.getByRole("button", { name: /Try again/ });
-    await userEvent.click(tryAgain);
+    expect(
+      screen.queryByRole("button", { name: /Try again|Edit options/ }),
+    ).not.toBeInTheDocument();
+    const openForm = screen.getByRole("button", { name: /Open form/ });
+    await userEvent.click(openForm);
 
     expect(
       screen.getByRole("dialog", { name: "Changes Report" }),
     ).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    expect(tryAgain).toHaveFocus();
+    expect(openForm).toHaveFocus();
+  });
+
+  it.each([
+    ["VoterImport", "/admin/voter-import"],
+    ["DesignatedPetition", "/petitions"],
+    ["VoterList", "/voter-list-reports"],
+  ] as const)("links a failed %s to its form", (reportType, href) => {
+    const failed = report({ reportType, status: "FAILED", hasFile: false });
+    render(
+      withPrivilege(
+        PrivilegeLevel.Admin,
+        <Hub initial={hubData({ pinned: [failed] })} />,
+      ),
+    );
+    expect(screen.getByRole("link", { name: /Open form/ })).toHaveAttribute(
+      "href",
+      href,
+    );
   });
 
   it("marks other people's public reports and gives them no rename or delete", async () => {
@@ -1631,5 +1659,144 @@ describe("NewReportMenu", () => {
     expect(
       screen.getByRole("menuitem", { name: /Committee Report \(Advanced\)/ }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("ReportsHub Try again", () => {
+  const failed = report({
+    id: "f1",
+    status: "FAILED",
+    fileType: null,
+    hasFile: false,
+    options: {
+      type: "vacancyReport",
+      name: "Vacancy Report - November 18, 2026",
+      format: "xlsx",
+      scope: "countywide",
+      vacancyFilter: "all",
+    },
+  });
+  const failedList = hubData({
+    pinned: [failed],
+    jobsSignature: "|1",
+    counts: { total: 0, running: 0, failed: 1 },
+  });
+  const runningList = hubData({
+    pinned: [
+      {
+        ...failed,
+        status: "PROCESSING",
+        options: null,
+        requestedAt: "2026-12-01T15:00:00.000Z",
+      },
+    ],
+    jobsSignature: "f1|0",
+    runningIds: ["f1"],
+    counts: { total: 1, running: 1, failed: 0 },
+  });
+
+  /** Answers the rerun with `rerun()` and the list with `list`. */
+  function serve(rerun: () => Promise<Response>, list: ReportsHubData) {
+    const fetchMock = jest.fn((url: string) => {
+      if (url === "/api/reports/f1/rerun") return rerun();
+      if (url.startsWith("/api/reports?")) {
+        return Promise.resolve(jsonReply(200, list));
+      }
+      return new Promise<Response>(() => undefined);
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    return {
+      reruns: () =>
+        fetchMock.mock.calls.filter(([url]) => url.endsWith("/rerun")).length,
+      lists: () =>
+        fetchMock.mock.calls
+          .map(([url]) => url)
+          .filter((url) => url.startsWith("/api/reports?")),
+    };
+  }
+  const jsonReply = (status: number, body: unknown) =>
+    ({
+      ok: status < 400,
+      status,
+      statusText: "",
+      headers: new Headers({ "content-type": "application/json" }),
+      json: () => Promise.resolve(body),
+    }) as Response;
+  const accepted = () =>
+    Promise.resolve(jsonReply(200, { reportId: "f1", jobsAhead: 0 }));
+
+  it("reruns in one click, on the same row, and moves focus to New report", async () => {
+    const calls = serve(accepted, runningList);
+    render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={failedList} />));
+
+    await userEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+
+    expect(await screen.findByText("Generating…")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(calls.reruns()).toBe(1);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New report" })).toHaveFocus();
+    expect(mockCapture).toHaveBeenCalledWith("report_requested", {
+      report_type: "VacancyReport",
+      report_key: "vacancyReport",
+      format: "xlsx",
+    });
+  });
+
+  it("sends one request for two quick clicks", async () => {
+    const calls = serve(() => new Promise(() => undefined), runningList);
+    render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={failedList} />));
+
+    const button = screen.getByRole("button", { name: /^Try again/ });
+    await userEvent.dblClick(button);
+
+    expect(calls.reruns()).toBe(1);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("goes to All from the Failed list, where a running report isn't shown", async () => {
+    window.history.replaceState(null, "", "/reports?filter=failed");
+    const calls = serve(accepted, runningList);
+    const { pinned, ...rest } = failedList;
+    render(
+      withPrivilege(
+        PrivilegeLevel.Admin,
+        <Hub
+          initial={{ ...rest, filter: "failed", pinned: [], reports: pinned }}
+        />,
+      ),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+
+    expect(await screen.findByText("Generating…")).toBeInTheDocument();
+    expect(calls.lists().at(-1)).toContain("filter=all");
+  });
+
+  it("says why a rerun was refused, and offers it again", async () => {
+    serve(
+      () =>
+        Promise.resolve(
+          jsonReply(403, {
+            error: "You do not have access to the requested jurisdiction",
+          }),
+        ),
+      failedList,
+    );
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    render(withPrivilege(PrivilegeLevel.Leader, <Hub initial={failedList} />));
+
+    const button = screen.getByRole("button", { name: /^Try again/ });
+    await userEvent.click(button);
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith({
+        title: "Couldn't run the report again",
+        description: "You do not have access to the requested jurisdiction",
+        variant: "destructive",
+      }),
+    );
+    expect(button).toHaveAttribute("aria-disabled", "false");
+    expect(button).toHaveFocus();
+    expect(mockCapture).not.toHaveBeenCalled();
   });
 });

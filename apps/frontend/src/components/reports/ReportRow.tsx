@@ -3,7 +3,10 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import Link from "next/link";
 import { ReportType } from "@prisma/client";
-import type { ScopeReportType } from "@voter-file-tool/shared-validators";
+import type {
+  ScopedReportData,
+  ScopeReportType,
+} from "@voter-file-tool/shared-validators";
 import {
   Download,
   ExternalLink,
@@ -14,6 +17,7 @@ import {
   Lock,
   Pencil,
   RotateCw,
+  SquarePen,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -112,8 +116,18 @@ export type RowHandlers = {
   onRenameCancel: () => void;
   onDelete: (report: HubReport, trigger: HTMLButtonElement | null) => void;
   onTogglePublic: (report: HubReport) => void;
-  /** Opens the drawer on a failed report's form. */
-  onTryAgain: (type: ScopeReportType, trigger: HTMLButtonElement) => void;
+  /** Runs a failed report again with its saved options. */
+  onRerun: (
+    report: HubReport,
+    options: ScopedReportData,
+    trigger: HTMLButtonElement,
+  ) => void;
+  /** Opens the drawer on a failed report's form, filled in if there are options. */
+  onOpenForm: (
+    type: ScopeReportType,
+    trigger: HTMLButtonElement,
+    options: ScopedReportData | null,
+  ) => void;
   /** The user opened or downloaded the file. */
   onOpened: (report: HubReport) => void;
 };
@@ -209,6 +223,7 @@ export function hasOpenableFile(report: HubReport): boolean {
 export function ReportRow({
   report,
   justFinished,
+  rerunning,
   canTogglePublic,
   renameValue,
   takeRenameFocus,
@@ -217,6 +232,8 @@ export function ReportRow({
   report: HubReport;
   /** Finished while the user was on the page, and not opened yet. */
   justFinished: boolean;
+  /** Try again was clicked, and the list doesn't show the new run yet. */
+  rerunning: boolean;
   canTogglePublic: boolean;
   /** The rename input's text, or null while this row isn't being renamed. */
   renameValue: string | null;
@@ -265,13 +282,16 @@ export function ReportRow({
       };
   const FileIcon = opensInTab ? ExternalLink : Download;
   const fileAction = opensInTab ? "Open" : "Download";
-  const retryForm =
-    report.status === "FAILED" ? reportForm(report.reportType) : null;
-  const retryLabel = `Try again: open the ${typeLabel} form`;
-  const retryContent = (
+  const savedOptions = report.status === "FAILED" ? report.options : null;
+  const emptyForm =
+    report.status === "FAILED" && !savedOptions
+      ? reportForm(report.reportType)
+      : null;
+  const openFormLabel = `Open form: ${typeLabel}`;
+  const openFormContent = (
     <>
-      <RotateCw className="h-3.5 w-3.5 md:mr-1.5" aria-hidden />
-      <span className="max-md:hidden">Try again</span>
+      <SquarePen className="h-3.5 w-3.5 md:mr-1.5" aria-hidden />
+      <span className="max-md:hidden">Open form</span>
     </>
   );
 
@@ -349,6 +369,25 @@ export function ReportRow({
                     <span className="hidden truncate text-xs text-muted-foreground md:inline">
                       by {report.author}
                     </span>
+                  )}
+                  {savedOptions && (
+                    // Beside the title, so the columns after it stay in line
+                    // with other rows'.
+                    <button
+                      type="button"
+                      aria-label={`Edit options: ${fullTitle}`}
+                      disabled={rerunning}
+                      onClick={(event) =>
+                        handlers.onOpenForm(
+                          savedOptions.type,
+                          event.currentTarget,
+                          savedOptions,
+                        )
+                      }
+                      className="shrink-0 rounded py-1 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50"
+                    >
+                      Edit options
+                    </button>
                   )}
                   {canRename(report) && (
                     // A shortcut for the mouse; keyboard and touch have the menu. Only where
@@ -442,27 +481,49 @@ export function ReportRow({
                   <span className="max-md:hidden">{fileAction}</span>
                 </a>
               </Button>
-            ) : retryForm?.kind === "drawer" ? (
+            ) : savedOptions ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className={cn(ROW_BUTTON, rerunning && "opacity-50")}
+                aria-label={`Try again: ${fullTitle}`}
+                // Not `disabled`, which would drop the keyboard's focus.
+                aria-disabled={rerunning}
+                onClick={(event) => {
+                  if (rerunning) return;
+                  handlers.onRerun(report, savedOptions, event.currentTarget);
+                }}
+              >
+                <RotateCw
+                  className={cn(
+                    "h-3.5 w-3.5 md:mr-1.5",
+                    rerunning && "animate-spin",
+                  )}
+                  aria-hidden
+                />
+                <span className="max-md:hidden">Try again</span>
+              </Button>
+            ) : emptyForm?.kind === "drawer" ? (
               <Button
                 variant="outline"
                 size="sm"
                 className={ROW_BUTTON}
-                aria-label={retryLabel}
+                aria-label={openFormLabel}
                 onClick={(event) =>
-                  handlers.onTryAgain(retryForm.type, event.currentTarget)
+                  handlers.onOpenForm(emptyForm.type, event.currentTarget, null)
                 }
               >
-                {retryContent}
+                {openFormContent}
               </Button>
-            ) : retryForm ? (
+            ) : emptyForm ? (
               <Button
                 asChild
                 variant="outline"
                 size="sm"
                 className={ROW_BUTTON}
               >
-                <Link href={retryForm.href} aria-label={retryLabel}>
-                  {retryContent}
+                <Link href={emptyForm.href} aria-label={openFormLabel}>
+                  {openFormContent}
                 </Link>
               </Button>
             ) : (
@@ -481,7 +542,10 @@ export function ReportRow({
               <span
                 className={cn(
                   "w-7",
-                  !canOpenFile && !retryForm && "max-md:hidden",
+                  !canOpenFile &&
+                    !savedOptions &&
+                    !emptyForm &&
+                    "max-md:hidden",
                 )}
                 aria-hidden
               />

@@ -10,7 +10,10 @@ import {
 } from "react";
 import { useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
-import type { ScopeReportType } from "@voter-file-tool/shared-validators";
+import type {
+  ScopedReportData,
+  ScopeReportType,
+} from "@voter-file-tool/shared-validators";
 import {
   AlertCircle,
   ChevronLeft,
@@ -24,7 +27,10 @@ import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
 import { StatusPanel } from "~/components/ui/status-panel";
 import { toast } from "~/components/ui/use-toast";
 import { GlobalContext } from "~/components/providers/GlobalContext";
+import { useApiMutation } from "~/hooks/useApiMutation";
 import { useReportJobsPoll } from "~/hooks/useReportJobsPoll";
+import { trackReportRequested } from "~/lib/analytics";
+import { readableErrorMessage, RequestTimeoutError } from "~/lib/apiError";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
 import {
   reportsHubQuerySchema,
@@ -106,6 +112,18 @@ function replaceUrl(
 
 function sameView(a: ReportsHubQuery, b: ReportsHubQuery): boolean {
   return a.filter === b.filter && a.page === b.page;
+}
+
+/** One run of a report: a rerun keeps the id but not the time. */
+function runKey(report: HubReport): string {
+  return `${report.id} ${report.requestedAt}`;
+}
+
+function rerunFailureMessage(error: unknown): string {
+  if (error instanceof RequestTimeoutError) {
+    return "The server took too long to answer. The report may still have started, so check its row before you try again.";
+  }
+  return readableErrorMessage(error, "Try again in a moment.");
 }
 
 /**
@@ -309,7 +327,40 @@ export function ReportsHub({
   const openDrawer = (
     type: ScopeReportType,
     trigger: HTMLButtonElement | null,
-  ) => drawer.open(type, { returnFocusTo: trigger });
+    options: ScopedReportData | null = null,
+  ) => drawer.open(type, { returnFocusTo: trigger, options });
+
+  /** Runs with a rerun on its way. A run that started stays: its key is never shown again. */
+  const [rerunning, setRerunning] = useState<ReadonlySet<string>>(new Set());
+  const { mutate: requestRerun } = useApiMutation<{ reportId: string }>(
+    "/api/reports",
+  );
+  const rerun = async (
+    report: HubReport,
+    options: ScopedReportData,
+    trigger: HTMLButtonElement,
+  ) => {
+    const key = runKey(report);
+    setRerunning((prev) => new Set([...prev, key]));
+    try {
+      await requestRerun(undefined, `/api/reports/${report.id}/rerun`);
+    } catch (err) {
+      console.error("Couldn't run the report again", err);
+      toast({
+        title: "Couldn't run the report again",
+        description: rerunFailureMessage(err),
+        variant: "destructive",
+      });
+      setRerunning((prev) => new Set([...prev].filter((k) => k !== key)));
+      // It may have started anyway, or in another tab.
+      void reload();
+      return;
+    }
+    trackReportRequested(report.id, options);
+    // The button goes away once the row is generating.
+    if (document.activeElement === trigger) newReportRef.current?.focus();
+    showNewJob(report.id, true);
+  };
 
   const togglePublic = async (report: HubReport) => {
     try {
@@ -402,7 +453,8 @@ export function ReportsHub({
     onRenameCancel: () => setRenaming(null),
     onDelete: (report, trigger) => setDialog({ open: true, report, trigger }),
     onTogglePublic: (report) => void togglePublic(report),
-    onTryAgain: openDrawer,
+    onRerun: (report, options, trigger) => void rerun(report, options, trigger),
+    onOpenForm: openDrawer,
     onOpened: (report) => stopAwaiting(report.id),
   };
   const closeDialog = (open: boolean) => {
@@ -418,6 +470,7 @@ export function ReportsHub({
       key={report.id}
       report={edits.apply(report)}
       justFinished={isJustFinished(report)}
+      rerunning={rerunning.has(runKey(report))}
       canTogglePublic={canTogglePublic}
       renameValue={renaming?.reportId === report.id ? renaming.value : null}
       takeRenameFocus={takeRenameFocus}

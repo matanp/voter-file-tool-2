@@ -5,6 +5,7 @@ import { PrivilegeLevel } from "@prisma/client";
 import {
   SCOPE_REPORT_REGISTRY,
   SCOPE_REPORT_TYPES,
+  type ScopedReportData,
   type ScopeReportType,
 } from "@voter-file-tool/shared-validators";
 import {
@@ -162,7 +163,9 @@ function renderWithActingPrivilege(
     leaderAssignments = [],
     userPrivilegeLevel = actingPrivilege,
     initialScope = null,
+    initialOptions = null,
   }: {
+    initialOptions?: ScopedReportData | null;
     initialScope?: ReportScopeDefault | null;
     leaderAssignments?: Assignment[];
     userPrivilegeLevel?: PrivilegeLevel;
@@ -181,6 +184,7 @@ function renderWithActingPrivilege(
         leaderAssignments={leaderAssignments}
         userPrivilegeLevel={userPrivilegeLevel}
         initialScope={initialScope}
+        initialOptions={initialOptions}
         onQueued={jest.fn()}
         onCancel={jest.fn()}
       />
@@ -733,5 +737,93 @@ describe("ScopedReportForm errors", () => {
     expect(
       screen.getByRole("button", { name: "Generate Report" }),
     ).toBeEnabled();
+  });
+});
+
+describe("ScopedReportForm with an earlier report's options", () => {
+  const place = {
+    name: "Again",
+    scope: "jurisdiction",
+    cityTown: "ROCHESTER",
+    legDistrict: 17,
+  } as const;
+  // Each differs from the form's defaults wherever it can.
+  const SAVED: ScopedReportData[] = [
+    {
+      ...place,
+      type: "committeeRoster",
+      format: "pdf",
+      includeFields: ["email"],
+      xlsxConfig: {
+        includeCompoundFields: {
+          name: true,
+          address: false,
+          mailingAddress: true,
+        },
+      },
+    },
+    {
+      ...place,
+      type: "signInSheet",
+      format: "pdf",
+      meetingDate: "2026-03-04",
+      meetingName: "Spring meeting",
+    },
+    { ...place, type: "designationWeightSummary", format: "pdf" },
+    { ...place, type: "vacancyReport", format: "pdf", vacancyFilter: "all" },
+    {
+      ...place,
+      type: "changesReport",
+      format: "pdf",
+      dateFrom: "2026-01-02",
+      dateTo: "2026-02-03",
+    },
+    { ...place, type: "petitionOutcomesReport", format: "pdf" },
+  ];
+
+  beforeEach(() => {
+    mutateMock.mockClear();
+    mockRealPrivilegeHierarchy();
+  });
+
+  it("covers every type", () => {
+    expect(SAVED.map((s) => s.type).sort()).toEqual(
+      [...SCOPE_REPORT_TYPES].sort(),
+    );
+  });
+
+  const submit = (type: ScopeReportType) =>
+    userEvent.click(
+      screen.getByRole("button", {
+        name: SCOPE_REPORT_FORM_MESSAGES[type].submitLabel,
+      }),
+    );
+
+  it.each(SAVED)("submits $type unchanged for an Admin", async (saved) => {
+    renderWithActingPrivilege(PrivilegeLevel.Admin, saved.type, {
+      initialOptions: saved,
+    });
+    await submit(saved.type);
+    expect(firstCallArg(mutateMock)).toEqual(saved);
+  });
+
+  it("starts a Leader on the saved committee", async () => {
+    const saved = SAVED[3]!;
+    renderWithActingPrivilege(PrivilegeLevel.Leader, saved.type, {
+      initialOptions: { ...saved, legDistrict: 23 },
+      leaderAssignments: [ROCHESTER_LD_22, ROCHESTER_LD_23],
+    });
+    await submit(saved.type);
+    expect(firstCallArg(mutateMock)).toEqual({ ...saved, legDistrict: 23 });
+  });
+
+  it("asks for the town when the saved one is gone, not going countywide", async () => {
+    const saved = SAVED[3]!;
+    renderWithActingPrivilege(PrivilegeLevel.Admin, saved.type, {
+      initialOptions: { ...saved, cityTown: "GONE" },
+    });
+    await submit(saved.type);
+    expect(mutateMock).not.toHaveBeenCalled();
+    expect(screen.getByText(/City\/Town selection is required/)).toBeVisible();
   });
 });

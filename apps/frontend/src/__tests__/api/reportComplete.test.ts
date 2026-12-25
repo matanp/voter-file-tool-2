@@ -119,16 +119,16 @@ describe("POST /api/reportComplete", () => {
     mockPublish.mockReset().mockResolvedValue(undefined);
     mockAblyKeys.length = 0;
     prismaMock.report.findUnique.mockResolvedValue(
-      selectedRow<Pick<Report, "status" | "metadata" | "generatedById">>({
+      selectedRow<
+        Pick<Report, "status" | "metadata" | "generatedById" | "attempt">
+      >({
         status: JobStatus.PROCESSING,
         metadata: null,
         generatedById: "user-7",
+        attempt: 1,
       }),
     );
-    // The route doesn't read what update returns.
-    prismaMock.report.update.mockResolvedValue(
-      selectedRow<Pick<Report, "id">>({ id: JOB_ID }),
-    );
+    prismaMock.report.updateMany.mockResolvedValue({ count: 1 });
     jest.spyOn(console, "error").mockImplementation(() => undefined);
   });
 
@@ -144,9 +144,9 @@ describe("POST /api/reportComplete", () => {
     const res = await POST(signedRequest(completed));
 
     expect(res.status).toBe(200);
-    expect(prismaMock.report.update).toHaveBeenCalledWith(
+    expect(prismaMock.report.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: JOB_ID },
+        where: { id: JOB_ID, attempt: 1 },
         data: expect.objectContaining({
           status: JobStatus.COMPLETED,
           fileKey: "reports/a.pdf",
@@ -160,18 +160,21 @@ describe("POST /api/reportComplete", () => {
       "report",
       { jobId: JOB_ID, status: JobStatus.COMPLETED },
     );
-    expect(prismaMock.report.update.mock.invocationCallOrder[0]).toBeLessThan(
-      mockPublish.mock.invocationCallOrder[0]!,
-    );
+    expect(
+      prismaMock.report.updateMany.mock.invocationCallOrder[0],
+    ).toBeLessThan(mockPublish.mock.invocationCallOrder[0]!);
   });
 
   describe("for a report that is already failed", () => {
     const found = (metadata: Report["metadata"]) =>
       prismaMock.report.findUnique.mockResolvedValue(
-        selectedRow<Pick<Report, "status" | "metadata" | "generatedById">>({
+        selectedRow<
+          Pick<Report, "status" | "metadata" | "generatedById" | "attempt">
+        >({
           status: JobStatus.FAILED,
           metadata,
           generatedById: "user-7",
+          attempt: 1,
         }),
       );
     const LOST = { failureReason: "job_lost" };
@@ -188,7 +191,7 @@ describe("POST /api/reportComplete", () => {
       const res = await POST(signedRequest(completed));
 
       expect(await res.json()).toEqual({ received: true, skipped: true });
-      expect(prismaMock.report.update).not.toHaveBeenCalled();
+      expect(prismaMock.report.updateMany).not.toHaveBeenCalled();
     });
 
     it("skips a failure for a report counted as lost", async () => {
@@ -198,8 +201,40 @@ describe("POST /api/reportComplete", () => {
       );
 
       expect(await res.json()).toEqual({ received: true, skipped: true });
-      expect(prismaMock.report.update).not.toHaveBeenCalled();
+      expect(prismaMock.report.updateMany).not.toHaveBeenCalled();
     });
+  });
+
+  it("skips an answer when the report is rerun just before the save", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    prismaMock.report.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await POST(signedRequest(completed));
+
+    expect(await res.json()).toEqual({ received: true, skipped: true });
+    expect(mockPublish).not.toHaveBeenCalled();
+    jest.mocked(console.warn).mockRestore();
+  });
+
+  it("publishes a rerun's status under the report's own id", async () => {
+    prismaMock.report.findUnique.mockResolvedValue(
+      selectedRow<
+        Pick<Report, "status" | "metadata" | "generatedById" | "attempt">
+      >({
+        status: JobStatus.PROCESSING,
+        metadata: null,
+        generatedById: "user-7",
+        attempt: 2,
+      }),
+    );
+
+    await POST(signedRequest({ ...completed, jobId: `${JOB_ID}r2` }));
+
+    expect(mockPublish).toHaveBeenCalledWith(
+      `report-status:user-7:${JOB_ID}`,
+      "report",
+      { jobId: JOB_ID, status: JobStatus.COMPLETED },
+    );
   });
 
   it.each([
@@ -210,7 +245,7 @@ describe("POST /api/reportComplete", () => {
       signedRequest({ success: false, jobId: JOB_ID, error: "boom", refusal }),
     );
 
-    const [args] = prismaMock.report.update.mock.calls[0]!;
+    const [args] = prismaMock.report.updateMany.mock.calls[0]!;
     expect(args.data.status).toBe(JobStatus.FAILED);
     expect(args.data.metadata).toEqual(metadata);
   });
@@ -223,7 +258,7 @@ describe("POST /api/reportComplete", () => {
       error: "Invalid request data",
       details: [expect.objectContaining({ path: ["jobId"] })],
     });
-    expect(prismaMock.report.update).not.toHaveBeenCalled();
+    expect(prismaMock.report.updateMany).not.toHaveBeenCalled();
   });
 
   it("logs, reports and returns which metadata field was wrong", async () => {
@@ -261,7 +296,7 @@ describe("POST /api/reportComplete", () => {
     const res = await POST(signedRequest(completed));
 
     expect(res.status).toBe(200);
-    expect(prismaMock.report.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.report.updateMany).toHaveBeenCalledTimes(1);
     expect(mockAblyKeys).toEqual([]);
     expect(mockPublish).not.toHaveBeenCalled();
   });
@@ -286,7 +321,7 @@ describe("POST /api/reportComplete", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(prismaMock.report.update).toHaveBeenCalledWith(
+    expect(prismaMock.report.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: JobStatus.FAILED }) as unknown,
       }),
