@@ -647,7 +647,11 @@ export const createMeetingSchema = z
   .object({
     meetingDate: meetingIsoDateString,
     meetingType: z.nativeEnum(MeetingType).optional(),
-    notes: z.string().trim().max(MEETING_NOTES_MAX).optional(),
+    notes: z
+      .string()
+      .trim()
+      .max(MEETING_NOTES_MAX, "Meeting notes can be at most 2,000 characters")
+      .optional(),
   })
   .strict();
 

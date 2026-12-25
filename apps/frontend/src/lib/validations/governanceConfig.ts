@@ -55,8 +55,7 @@ export const governanceConfigUpdateSchema = z
     }),
     nonOverridableIneligibilityReasons: z
       .array(z.nativeEnum(IneligibilityReason), {
-        error:
-          "nonOverridableIneligibilityReasons must be an array",
+        error: "nonOverridableIneligibilityReasons must be an array",
       })
       .default([]),
     /**

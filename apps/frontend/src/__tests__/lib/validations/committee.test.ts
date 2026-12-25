@@ -8,7 +8,9 @@ import {
   removeCommitteeDataSchema,
   reportExitDataSchema,
   resignCommitteeDataSchema,
+  MEETING_NOTES_MAX,
   bulkDecisionSchema,
+  createMeetingSchema,
   recordPetitionOutcomeSchema,
 } from "~/lib/validations/committee";
 
@@ -394,6 +396,16 @@ describe("committeeDataSchema meetingRecordId", () => {
 describe("messages people see from the admin tables", () => {
   const messages = (result: { error?: ZodError }) =>
     result.error?.issues.map(({ message }) => message);
+
+  it("says how long meeting notes can be", () => {
+    const result = createMeetingSchema.safeParse({
+      meetingDate: "2026-06-23",
+      notes: "x".repeat(MEETING_NOTES_MAX + 1),
+    });
+    expect(messages(result)).toEqual([
+      "Meeting notes can be at most 2,000 characters",
+    ]);
+  });
 
   it("says how long a rejection note can be", () => {
     const decide = (rejectionNote: string) =>
