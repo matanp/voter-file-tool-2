@@ -8,8 +8,9 @@
 - **Inventory:** `pnpm review:freeze report-server-performance` · **Scan profile:** `report-server-performance`
 - **Methodology:** `docs/review/WHOLE_APP_REPORT_SERVER_PERFORMANCE_REVIEW_METHODOLOGY.md`
 - **Out of date since:** this describes the code of 2026-12-20, and those two commits are no longer in the branch's history. By 2026-12-24 `main` had changed what
-  finding 7 measured (`withPage` waits for the load event, not `networkidle0`), Puppeteer's pinned Chrome (160, not 131), and both trust-boundary notes
-  (`/start-job` checks a signature, and imports and absentee reports need Admin). The lab now runs the pinned Chrome and guards full-size imports (B1, B2).
+  finding 7 measured (`withPage` waits for the load event, not `networkidle0`), Puppeteer's pinned Chrome (160, not 131), both trust-boundary notes
+  (`/start-job` checks a signature, and imports and absentee reports need Admin), and the import's download stream (a failed download now fails the import).
+  Other statements weren't rechecked. The lab now runs the pinned Chrome and guards full-size imports (B1, B2).
 - **Axis:** wait from request to finished report, delay to other jobs, and memory headroom on the report server: queueing, fetch breadth, blocking work, PDF and XLSX memory, imports
 
 **Sources used**
