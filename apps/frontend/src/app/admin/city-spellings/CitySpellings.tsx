@@ -27,6 +27,9 @@ interface CitySpellingsProps {
 
 const byName = (a: City, b: City) => a.name.localeCompare(b.name);
 
+/** Fits the voter count, which tells look-alike spellings apart. */
+const PICKER_WIDTH = "w-[270px]";
+
 const toItem = ({ name, voters }: City) => ({
   value: name,
   label: `${name} (${voters.toLocaleString("en-US")})`,
@@ -117,6 +120,7 @@ export function CitySpellings({ cities, aliases }: CitySpellingsProps) {
           displayLabel="Select spelling"
           onSelect={setVariant}
           clearLabel="Clear spelling"
+          widthClassName={PICKER_WIDTH}
           ariaLabel="Spelling to group"
         />
         <span className="text-sm">means the same as</span>
@@ -126,6 +130,7 @@ export function CitySpellings({ cities, aliases }: CitySpellingsProps) {
           displayLabel="Select city"
           onSelect={setPreferred}
           clearLabel="Clear city"
+          widthClassName={PICKER_WIDTH}
           ariaLabel="City it means"
         />
         <Button

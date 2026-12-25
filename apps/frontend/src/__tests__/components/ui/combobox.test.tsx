@@ -180,4 +180,45 @@ describe("MultiSelectCombobox", () => {
     await user.click(screen.getByRole("option", { name: "GREECE" }));
     expect(onSelect).toHaveBeenLastCalledWith([]);
   });
+
+  const badge = (name: string) =>
+    screen.queryByRole("button", { name: `Remove ${name}`, hidden: true });
+
+  it("adds the badges only once the list closes, so the list doesn't move between picks", async () => {
+    const { user } = setup();
+    await user.click(trigger());
+    await user.click(screen.getByRole("option", { name: "GREECE" }));
+    await user.click(screen.getByRole("option", { name: "BRIGHTON" }));
+    expect(trigger()).toHaveTextContent("GREECE, BRIGHTON");
+    expect(badge("GREECE")).not.toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(badge("GREECE")).toBeInTheDocument();
+    expect(badge("BRIGHTON")).toBeInTheDocument();
+  });
+
+  it("keeps the badges it opened with until the list closes", async () => {
+    const { user } = setup();
+    await user.click(trigger());
+    await user.keyboard("gre{Enter}{Escape}");
+    expect(badge("GREECE")).toBeInTheDocument();
+
+    await user.click(trigger());
+    await user.click(screen.getByRole("option", { name: "GREECE" }));
+    expect(badge("GREECE")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(badge("GREECE")).not.toBeInTheDocument();
+  });
+
+  it("waits for the mouse button before showing badges, so what it's on doesn't move", async () => {
+    const { user } = setup();
+    await user.click(trigger());
+    await user.click(screen.getByRole("option", { name: "GREECE" }));
+
+    await user.pointer({ keys: "[MouseLeft>]", target: document.body });
+    await waitFor(() => expect(optionNames()).toEqual([]));
+    expect(badge("GREECE")).not.toBeInTheDocument();
+    await user.pointer({ keys: "[/MouseLeft]", target: document.body });
+    await waitFor(() => expect(badge("GREECE")).toBeInTheDocument());
+  });
 });

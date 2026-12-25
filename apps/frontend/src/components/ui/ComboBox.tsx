@@ -6,6 +6,7 @@ import {
   useComboboxInitialValues,
   type ComboboxItem,
 } from "./BaseCombobox";
+import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 
 export interface ComboboxDropdownProps {
@@ -20,6 +21,8 @@ export interface ComboboxDropdownProps {
    * button's visible text.
    */
   clearLabel?: string;
+  /** Replaces the button's default width, for long labels. */
+  widthClassName?: string;
   ariaLabel?: string;
   ariaDescribedBy?: string;
   id?: string;
@@ -38,6 +41,7 @@ export function ComboboxDropdown({
   displayLabel,
   onSelect,
   clearLabel,
+  widthClassName,
   ariaLabel,
   ariaDescribedBy,
   id,
@@ -73,11 +77,12 @@ export function ComboboxDropdown({
       triggerRef={triggerRef}
       items={items}
       displayLabel={displayLabel}
-      buttonClassName={
-        valueDisplayText && valueDisplayText.length > 22
-          ? "text-xs font-semibold"
-          : ""
-      }
+      buttonClassName={cn(
+        widthClassName,
+        valueDisplayText &&
+          valueDisplayText.length > 22 &&
+          "text-xs font-semibold",
+      )}
       onItemSelect={handleSelect}
       isItemSelected={(itemValue) => itemValue === value}
       ariaLabel={ariaLabel}

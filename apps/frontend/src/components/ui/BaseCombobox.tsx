@@ -37,6 +37,7 @@ interface BaseComboboxProps {
   onItemSelect: (value: string) => void;
   /** Keep the list open after a pick, for choosing several. */
   staysOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
   triggerRef?: React.Ref<HTMLButtonElement>;
   isItemSelected: (value: string) => boolean;
   children: React.ReactNode;
@@ -90,6 +91,7 @@ export function BaseCombobox({
   popoverClassName,
   onItemSelect,
   staysOpen = false,
+  onOpenChange,
   triggerRef,
   isItemSelected,
   children,
@@ -112,6 +114,7 @@ export function BaseCombobox({
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) setSearch("");
     setOpen(nextOpen);
+    onOpenChange?.(nextOpen);
   };
 
   const handlePick = (value: string) => {
@@ -120,7 +123,7 @@ export function BaseCombobox({
       // Typing the next search replaces this one.
       inputRef.current?.select();
     } else {
-      setOpen(false);
+      handleOpenChange(false);
     }
   };
 

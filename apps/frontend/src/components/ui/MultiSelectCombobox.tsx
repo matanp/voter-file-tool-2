@@ -27,6 +27,62 @@ export interface MultiSelectComboboxProps {
 }
 
 /**
+ * The values to show as badges. They hold still while the list is open: a badge
+ * coming or going can move the list, and the next click would hit another
+ * option. They also wait for a pressed mouse button, whose press closed the
+ * list, so what it is on doesn't move before the click.
+ */
+function useBadgeValues(values: string[], defaultOpen: boolean) {
+  const [held, setHeld] = React.useState(defaultOpen ? values : null);
+  const [open, setOpen] = React.useState(defaultOpen);
+  const pressed = React.useRef(false);
+
+  React.useEffect(() => {
+    const press = () => {
+      pressed.current = true;
+    };
+    const release = () => {
+      pressed.current = false;
+    };
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("pointerup", release, true);
+    window.addEventListener("pointercancel", release, true);
+    return () => {
+      window.removeEventListener("pointerdown", press, true);
+      window.removeEventListener("pointerup", release, true);
+      window.removeEventListener("pointercancel", release, true);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (open) return;
+    if (!pressed.current) {
+      setHeld(null);
+      return;
+    }
+    let timer: number | undefined;
+    // The click comes after pointerup.
+    const showCurrent = () => {
+      timer = window.setTimeout(() => setHeld(null));
+    };
+    window.addEventListener("pointerup", showCurrent, { once: true });
+    window.addEventListener("pointercancel", showCurrent, { once: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerup", showCurrent);
+      window.removeEventListener("pointercancel", showCurrent);
+    };
+  }, [open]);
+
+  const onOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) setHeld(values);
+    setOpen(nextOpen);
+  };
+
+  return { badgeValues: held ?? values, onOpenChange };
+}
+
+/**
  * Multi-select combobox dropdown component.
  * Allows users to select multiple options from a filtered list with badge display.
  */
@@ -38,9 +94,10 @@ export function MultiSelectCombobox({
   maxDisplayItems = 3,
   ariaLabel,
   ariaDescribedBy,
-  defaultOpen,
+  defaultOpen = false,
 }: MultiSelectComboboxProps) {
   const { values, setValues } = useComboboxInitialValues(initialValues, items);
+  const { badgeValues, onOpenChange } = useBadgeValues(values, defaultOpen);
 
   const labelsByValue = React.useMemo(
     () => new Map(items.map((item) => [item.value, item.label])),
@@ -91,6 +148,7 @@ export function MultiSelectCombobox({
         buttonClassName={SEARCH_DROPDOWN_MIN_HEIGHT}
         onItemSelect={handleSelect}
         staysOpen
+        onOpenChange={onOpenChange}
         isItemSelected={(itemValue) => values.includes(itemValue)}
         ariaLabel={ariaLabel}
         ariaDescribedBy={ariaDescribedBy}
@@ -100,11 +158,11 @@ export function MultiSelectCombobox({
       </BaseCombobox>
 
       {/* Display selected values as badges */}
-      {values.length > 0 && (
+      {badgeValues.length > 0 && (
         <div
           className={`flex flex-wrap gap-1 ${SEARCH_BADGE_CONTAINER_MAX_WIDTH}`}
         >
-          {values.slice(0, maxDisplayItems).map((value) => {
+          {badgeValues.slice(0, maxDisplayItems).map((value) => {
             const label = getLabel(value);
             return (
               <Badge
@@ -120,9 +178,9 @@ export function MultiSelectCombobox({
               </Badge>
             );
           })}
-          {values.length > maxDisplayItems && (
+          {badgeValues.length > maxDisplayItems && (
             <Badge variant="outline" className="text-xs px-2 py-1">
-              +{values.length - maxDisplayItems} more
+              +{badgeValues.length - maxDisplayItems} more
             </Badge>
           )}
         </div>
