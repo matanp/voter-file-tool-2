@@ -1772,6 +1772,44 @@ describe("ReportsHub Try again", () => {
     expect(calls.lists().at(-1)).toContain("filter=all");
   });
 
+  it("stays on a filter the user picked while the rerun was starting", async () => {
+    let answer = (_: Response) => undefined as void;
+    const calls = serve(
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+      hubData({ filter: "public" }),
+    );
+    render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={failedList} />));
+
+    await userEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Public" }));
+    await act(async () =>
+      answer(jsonReply(200, { reportId: "f1", jobsAhead: 0 })),
+    );
+
+    await waitFor(() => expect(calls.lists()).toHaveLength(2));
+    expect(calls.lists().every((url) => url.includes("filter=public"))).toBe(
+      true,
+    );
+    expect(window.location.search).toBe("?filter=public");
+  });
+
+  it("offers Try again again when the list can't be reloaded", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    global.fetch = jest.fn((url: string) =>
+      url.endsWith("/rerun")
+        ? accepted()
+        : Promise.reject(new TypeError("offline")),
+    ) as unknown as typeof fetch;
+    render(withPrivilege(PrivilegeLevel.Admin, <Hub initial={failedList} />));
+
+    const button = screen.getByRole("button", { name: /^Try again/ });
+    await userEvent.click(button);
+
+    await waitFor(() =>
+      expect(button).toHaveAttribute("aria-disabled", "false"),
+    );
+  });
+
   it("says why a rerun was refused, and offers it again", async () => {
     serve(
       () =>

@@ -817,6 +817,41 @@ describe("ScopedReportForm with an earlier report's options", () => {
     expect(firstCallArg(mutateMock)).toEqual({ ...saved, legDistrict: 23 });
   });
 
+  it.each([
+    [
+      "an Admin whose LD is gone",
+      PrivilegeLevel.Admin,
+      { cityTown: "ROCHESTER", legDistrict: 23 },
+      true,
+    ],
+    [
+      "an Admin whose LD is there",
+      PrivilegeLevel.Admin,
+      { cityTown: "ROCHESTER", legDistrict: 17 },
+      false,
+    ],
+    [
+      "a Leader whose committee is gone",
+      PrivilegeLevel.Leader,
+      { cityTown: "ROCHESTER", legDistrict: 23 },
+      true,
+    ],
+    [
+      "a Leader whose committee is there",
+      PrivilegeLevel.Leader,
+      { cityTown: "ROCHESTER", legDistrict: 22 },
+      false,
+    ],
+  ])("says when the scope changed for %s", (_name, role, scope, warned) => {
+    renderWithActingPrivilege(role, "vacancyReport", {
+      initialOptions: { ...SAVED[3]!, ...scope } as ScopedReportData,
+      leaderAssignments: [ROCHESTER_LD_22, BRIGHTON_TOWN_WIDE],
+    });
+    expect(screen.queryAllByText(/isn't one of your choices/)).toHaveLength(
+      warned ? 1 : 0,
+    );
+  });
+
   it("asks for the town when the saved one is gone, not going countywide", async () => {
     const saved = SAVED[3]!;
     renderWithActingPrivilege(PrivilegeLevel.Admin, saved.type, {

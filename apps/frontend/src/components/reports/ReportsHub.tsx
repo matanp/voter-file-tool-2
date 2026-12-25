@@ -289,13 +289,14 @@ export function ReportsHub({
     setFilter(nextFilter);
     setPage(nextPage);
     replaceUrl(nextFilter, nextPage);
-    void load({ filter: nextFilter, page: nextPage });
+    const loaded = load({ filter: nextFilter, page: nextPage });
     // Paging from the bottom of a long list: start the new page at its top.
     if (nextPage !== page && sectionRef.current) {
       if (sectionRef.current.getBoundingClientRect().top < 0) {
         sectionRef.current.scrollIntoView({ block: "start" });
       }
     }
+    return loaded;
   };
 
   useEffect(() => {
@@ -312,17 +313,21 @@ export function ReportsHub({
   const drawer = useReportDrawerWithUrl();
   // The header's New report, or FirstReport's while the list is empty.
   const newReportRef = useRef<HTMLButtonElement>(null);
-  const showNewJob = (reportId: string, drawerWasOpen: boolean) => {
+  /** Settles once the list has been asked for again, whether or not that worked. */
+  const showNewJob = async (reportId: string, userWaited: boolean) => {
     // A quick job can finish before the list ever shows it generating.
     awaitReports([reportId]);
     const shown = current.current;
     const pinsJobs = shown.filter === "all" || shown.filter === "mine";
     // Running jobs are pinned on the first page of All and Mine; go there,
-    // unless the user had moved on from the drawer.
-    if (!drawerWasOpen || (pinsJobs && shown.page === 1)) void reload();
-    else navigate(pinsJobs ? shown.filter : "all", 1);
+    // unless the user had moved on while the job was starting.
+    const loaded =
+      !userWaited || (pinsJobs && shown.page === 1)
+        ? reload()
+        : navigate(pinsJobs ? shown.filter : "all", 1);
     // Both start their request at once.
     queuedSeq.current = requestSeq.current;
+    await loaded;
   };
   const openDrawer = (
     type: ScopeReportType,
@@ -330,7 +335,7 @@ export function ReportsHub({
     options: ScopedReportData | null = null,
   ) => drawer.open(type, { returnFocusTo: trigger, options });
 
-  /** Runs with a rerun on its way. A run that started stays: its key is never shown again. */
+  /** Runs with a rerun on its way, until the list that should show it arrives or fails. */
   const [rerunning, setRerunning] = useState<ReadonlySet<string>>(new Set());
   const { mutate: requestRerun } = useApiMutation<{ reportId: string }>(
     "/api/reports",
@@ -341,6 +346,9 @@ export function ReportsHub({
     trigger: HTMLButtonElement,
   ) => {
     const key = runKey(report);
+    const clickedOn = current.current;
+    const notRerunning = () =>
+      setRerunning((prev) => new Set([...prev].filter((k) => k !== key)));
     setRerunning((prev) => new Set([...prev, key]));
     try {
       await requestRerun(undefined, `/api/reports/${report.id}/rerun`);
@@ -351,7 +359,7 @@ export function ReportsHub({
         description: rerunFailureMessage(err),
         variant: "destructive",
       });
-      setRerunning((prev) => new Set([...prev].filter((k) => k !== key)));
+      notRerunning();
       // It may have started anyway, or in another tab.
       void reload();
       return;
@@ -359,7 +367,8 @@ export function ReportsHub({
     trackReportRequested(report.id, options);
     // The button goes away once the row is generating.
     if (document.activeElement === trigger) newReportRef.current?.focus();
-    showNewJob(report.id, true);
+    await showNewJob(report.id, sameView(clickedOn, current.current));
+    notRerunning();
   };
 
   const togglePublic = async (report: HubReport) => {
@@ -558,7 +567,7 @@ export function ReportsHub({
                   key={key}
                   pressed={filter === key}
                   onPressedChange={() => {
-                    if (filter !== key) navigate(key, 1);
+                    if (filter !== key) void navigate(key, 1);
                   }}
                   count={
                     key === "failed" && counts.failed > 0
@@ -606,7 +615,7 @@ export function ReportsHub({
                 <Button
                   variant="outline"
                   onClick={() => {
-                    navigate("all", 1);
+                    void navigate("all", 1);
                     // This button goes away; "All" is the first chip.
                     sectionRef.current
                       ?.querySelector<HTMLElement>("[aria-pressed]")
@@ -635,7 +644,7 @@ export function ReportsHub({
                   <button
                     type="button"
                     className="text-danger-fg underline-offset-2 hover:underline"
-                    onClick={() => navigate("failed", 1)}
+                    onClick={() => void navigate("failed", 1)}
                   >
                     {hiddenFailed} more failed{" "}
                     {hiddenFailed === 1 ? "report" : "reports"}
@@ -664,7 +673,7 @@ export function ReportsHub({
               size="sm"
               className="h-8"
               disabled={data.page <= 1 || loading}
-              onClick={() => navigate(filter, data.page - 1)}
+              onClick={() => void navigate(filter, data.page - 1)}
             >
               <ChevronLeft className="mr-1 h-4 w-4" aria-hidden />
               Newer
@@ -674,7 +683,7 @@ export function ReportsHub({
               size="sm"
               className="h-8"
               disabled={data.page >= data.totalPages || loading}
-              onClick={() => navigate(filter, data.page + 1)}
+              onClick={() => void navigate(filter, data.page + 1)}
             >
               Older
               <ChevronRight className="ml-1 h-4 w-4" aria-hidden />
@@ -686,7 +695,7 @@ export function ReportsHub({
       <GenerateReportDrawer
         request={drawer.request}
         onClose={drawer.close}
-        onQueued={showNewJob}
+        onQueued={(id, wasOpen) => void showNewJob(id, wasOpen)}
         onSettled={() => void reload()}
         onOpened={stopAwaiting}
         fallbackFocus={() => newReportRef.current}

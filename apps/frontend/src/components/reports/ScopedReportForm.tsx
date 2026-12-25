@@ -256,6 +256,19 @@ export function ScopedReportForm({
   const [assignmentIndex, setAssignmentIndex] = useState(() =>
     leaderAssignmentDefault(initialScope, leaderAssignments),
   );
+  // A town that's gone has to be picked, but these would change the scope unseen.
+  const [savedScopeGone] = useState(() => {
+    if (!saved) return false;
+    const { cityTown: town, legDistrict: ld = null } = saved;
+    if (!isLeaderOnly) {
+      return adminDefault !== null && (adminDefault.legDistrict ?? null) !== ld;
+    }
+    const assignment = leaderAssignments[assignmentIndex];
+    return (
+      assignment !== undefined &&
+      (assignment.cityTown !== town || assignment.legDistrict !== ld)
+    );
+  });
   const [meetingDate, setMeetingDate] = useState(
     saved?.type === "signInSheet" ? (saved.meetingDate ?? "") : "",
   );
@@ -486,6 +499,13 @@ export function ScopedReportForm({
               ))}
             </select>
           </div>
+        )}
+
+        {savedScopeGone && (
+          <p className="text-sm text-warning-fg">
+            The area this report covered isn&apos;t one of your choices now.
+            Check the area below before you generate it.
+          </p>
         )}
 
         {!isLeaderOnly && (
