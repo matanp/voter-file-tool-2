@@ -3,6 +3,7 @@
  * the Admin-only **Election outcomes** section, gated by `actingPrivilege`
  * on top of the server's own omission (skills/auth-check-patterns).
  */
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import React from "react";
 import { render, screen, within } from "@testing-library/react";
 import { PrivilegeLevel } from "@prisma/client";
@@ -53,7 +54,7 @@ const ADMIN_EVENTS: HistoryEvent[] = [
     source: "manual",
     actor: { role: PrivilegeLevel.Admin, name: "Staffer Sam" },
     member: { name: "Rob Resigner", seatNumber: 2 },
-    effectiveDate: "2026-03-30T00:00:00.000Z",
+    effectiveDate: calendarDateSchema.parse("2026-03-30"),
     method: "EMAIL",
     reason: "OTHER",
     notes: "Personal reasons",
@@ -68,7 +69,7 @@ const ADMIN_EVENTS: HistoryEvent[] = [
     membershipType: "APPOINTED",
     meeting: {
       id: "m1",
-      meetingDate: "2026-02-28T00:00:00.000Z",
+      meetingDate: calendarDateSchema.parse("2026-02-28"),
       meetingType: "EXECUTIVE_COMMITTEE",
       notes: "Quorum present",
     },
@@ -100,7 +101,7 @@ const ADMIN_EVENTS: HistoryEvent[] = [
     member: { name: "Pat Pender", seatNumber: 2 },
     outcome: "won",
     seatNumber: 2,
-    primaryDate: "2025-06-24T00:00:00.000Z",
+    primaryDate: calendarDateSchema.parse("2025-06-24"),
     voteCount: 41,
   },
 ];
@@ -113,7 +114,7 @@ const PETITION_CONTEXT: PetitionOutcomeContext[] = [
     seatNumber: null,
     petitionSeatNumber: 2,
     status: "PETITIONED_LOST",
-    petitionPrimaryDate: "2025-06-24T00:00:00.000Z",
+    petitionPrimaryDate: calendarDateSchema.parse("2025-06-24"),
     petitionVoteCount: 12,
   },
   {
@@ -123,7 +124,7 @@ const PETITION_CONTEXT: PetitionOutcomeContext[] = [
     seatNumber: 2,
     petitionSeatNumber: 2,
     status: "ACTIVE",
-    petitionPrimaryDate: "2025-06-24T00:00:00.000Z",
+    petitionPrimaryDate: calendarDateSchema.parse("2025-06-24"),
     petitionVoteCount: 41,
   },
   {
@@ -133,7 +134,7 @@ const PETITION_CONTEXT: PetitionOutcomeContext[] = [
     seatNumber: null,
     petitionSeatNumber: 1,
     status: "RESIGNED",
-    petitionPrimaryDate: "2025-06-24T00:00:00.000Z",
+    petitionPrimaryDate: calendarDateSchema.parse("2025-06-24"),
     petitionVoteCount: 30,
   },
 ];
@@ -178,8 +179,8 @@ function detail(
     term: {
       id: "term-1",
       label: "2024–2026",
-      startDate: "2024-01-01T00:00:00.000Z",
-      endDate: "2026-12-31T00:00:00.000Z",
+      startDate: calendarDateSchema.parse("2024-01-01"),
+      endDate: calendarDateSchema.parse("2026-12-31"),
     },
     maxSeatsPerLted: 4,
     requireAssemblyDistrictMatch: true,
@@ -342,7 +343,7 @@ describe("HistoryTab", () => {
         ...(ADMIN_EVENTS[4] as Extract<HistoryEvent, { kind: "activated" }>),
         meeting: {
           id: "m2",
-          meetingDate: "2026-01-15T00:00:00.000Z",
+          meetingDate: calendarDateSchema.parse("2026-01-15"),
           meetingType: "EXECUTIVE_COMMITTEE",
           notes: "Filled vacancy",
         },

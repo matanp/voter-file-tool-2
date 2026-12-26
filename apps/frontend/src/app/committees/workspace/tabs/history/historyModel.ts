@@ -20,7 +20,7 @@ import type {
   ResignationMethod,
 } from "@prisma/client";
 
-import { formatCalendarDateForDisplay } from "~/lib/dateUtils";
+import { formatCalendarDate } from "@voter-file-tool/shared-validators";
 import { REMOVAL_REASON_LABELS } from "~/lib/removalReasonLabels";
 import type {
   HistoryEvent,
@@ -83,7 +83,7 @@ function describeMeeting(
   showAdminDetail: boolean,
 ): string[] {
   const lines = [
-    `At the ${MEETING_TYPE_LABELS[meeting.meetingType] ?? "meeting"} of ${formatCalendarDateForDisplay(meeting.meetingDate)}`,
+    `At the ${MEETING_TYPE_LABELS[meeting.meetingType] ?? "meeting"} of ${formatCalendarDate(meeting.meetingDate, "medium")}`,
   ];
   if (showAdminDetail && meeting.notes) lines.push(`Meeting notes: ${meeting.notes}`);
   return lines;
@@ -159,7 +159,7 @@ export function describeHistoryEvent(
       if (admin && event.replacedBy) details.push(`Replaced by ${describeMember(event.replacedBy)}`);
       if (event.effectiveDate) {
         details.push(
-          `Resignation received ${formatCalendarDateForDisplay(event.effectiveDate)}${
+          `Resignation received ${formatCalendarDate(event.effectiveDate, "medium")}${
             admin && event.method
               ? ` by ${RESIGNATION_METHOD_LABELS[event.method] ?? event.method.toLowerCase()}`
               : ""
@@ -211,7 +211,7 @@ export function describeHistoryEvent(
         details.push(`${event.voteCount} vote${event.voteCount === 1 ? "" : "s"}`);
       }
       if (event.primaryDate) {
-        details.push(`Primary of ${formatCalendarDateForDisplay(event.primaryDate)}`);
+        details.push(`Primary of ${formatCalendarDate(event.primaryDate, "medium")}`);
       }
       if (event.reversed) {
         details.push("Restored when a discrepancy resolution was undone, not a new result");
@@ -303,7 +303,7 @@ export function electionOutcomeRows(
         outcome,
         votes: row.petitionVoteCount,
         primaryDate: row.petitionPrimaryDate
-          ? formatCalendarDateForDisplay(row.petitionPrimaryDate)
+          ? formatCalendarDate(row.petitionPrimaryDate, "medium")
           : null,
       };
     })

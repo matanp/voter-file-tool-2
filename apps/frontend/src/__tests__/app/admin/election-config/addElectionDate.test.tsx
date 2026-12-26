@@ -1,3 +1,4 @@
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -18,7 +19,7 @@ it("adds an election date next year with the picker", async () => {
   const fetchMock = jest
     .fn()
     .mockResolvedValue(
-      mockJsonResponse({ id: 8, date: `${nextYear}-11-02T00:00:00.000Z` }),
+      mockJsonResponse({ id: 8, date: `${nextYear}-11-02` }),
     );
   globalThis.fetch = fetchMock;
   const user = userEvent.setup();
@@ -49,7 +50,7 @@ it("marks a date as a primary with its checkbox", async () => {
   const fetchMock = jest.fn().mockResolvedValue(
     mockJsonResponse({
       id: 7,
-      date: "2027-06-22T00:00:00.000Z",
+      date: "2027-06-22",
       isPrimary: true,
     }),
   );
@@ -58,7 +59,7 @@ it("marks a date as a primary with its checkbox", async () => {
   render(
     <ElectionDates
       electionDates={[
-        { id: 7, date: new Date("2027-06-22T00:00:00Z"), isPrimary: false },
+        { id: 7, date: calendarDateSchema.parse("2027-06-22"), isPrimary: false },
       ]}
     />,
   );

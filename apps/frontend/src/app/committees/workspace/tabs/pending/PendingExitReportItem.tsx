@@ -25,6 +25,7 @@
  * alone leaves the candidate pending as an ordinary add. The workspace's
  * Pending tab renders it inside the candidate's item (`as="div"`).
  */
+import { formatCalendarDate } from "@voter-file-tool/shared-validators";
 import React, { useId, useRef, useState } from "react";
 import Link from "next/link";
 
@@ -43,7 +44,6 @@ import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import {
-  formatCalendarDateForDisplay,
   formatInstantDateForDisplay,
 } from "~/lib/dateUtils";
 import { REMOVAL_REASON_LABELS } from "~/lib/removalReasonLabels";
@@ -194,7 +194,7 @@ export function PendingExitReportItem({
           <p>
             <span className="font-medium">Received:</span>{" "}
             {report.resignationDateReceived
-              ? formatCalendarDateForDisplay(report.resignationDateReceived)
+              ? formatCalendarDate(report.resignationDateReceived, "medium")
               : "date not given"}
             {report.resignationMethod
               ? ` by ${METHOD_LABELS[report.resignationMethod]}`

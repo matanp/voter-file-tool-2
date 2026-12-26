@@ -7,6 +7,7 @@
  * restoration are covered with the workspace in
  * `CommitteeWorkspace.drawer.test.tsx`.
  */
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import React from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -117,8 +118,8 @@ function detail({
     term: {
       id: "term-1",
       label: "2024–2026",
-      startDate: "2024-01-01T00:00:00.000Z",
-      endDate: "2026-12-31T00:00:00.000Z",
+      startDate: calendarDateSchema.parse("2024-01-01"),
+      endDate: calendarDateSchema.parse("2026-12-31"),
     },
     maxSeatsPerLted: maxSeats,
     requireAssemblyDistrictMatch,
@@ -815,7 +816,7 @@ describe("CommitteeActionDrawer: Admin add, meeting (ticket 07)", () => {
     meetings: [
       {
         id: "meet-1",
-        meetingDate: "2026-05-01T00:00:00.000Z",
+        meetingDate: "2026-05-01",
         meetingType: "EXECUTIVE_COMMITTEE",
         notes: null,
       },
@@ -824,7 +825,7 @@ describe("CommitteeActionDrawer: Admin add, meeting (ticket 07)", () => {
   const CREATED = {
     meeting: {
       id: "meet-new",
-      meetingDate: "2026-06-03T00:00:00.000Z",
+      meetingDate: "2026-06-03",
       meetingType: "EXECUTIVE_COMMITTEE",
       notes: null,
     },

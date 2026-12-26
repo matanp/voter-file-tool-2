@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import prisma from "~/lib/prisma";
 import { AuditAction, PrivilegeLevel } from "@prisma/client";
-import { createTermSchema } from "@voter-file-tool/shared-validators";
+import {
+  calendarDateFromDb,
+  createTermSchema,
+} from "@voter-file-tool/shared-validators";
 import {
   withPrivilege,
   type PrivilegedSession,
@@ -12,6 +15,7 @@ import {
   readJson,
 } from "~/app/api/lib/routeErrors";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
+import { toCommitteeTermResponse } from "~/lib/committeeTerm";
 import { parseTermDateRange } from "~/lib/dateUtils";
 
 const DUPLICATE_LABEL_MESSAGE = "Term with this label already exists";
@@ -21,7 +25,7 @@ async function getTermsHandler(_req: NextRequest, _session: PrivilegedSession) {
   const terms = await prisma.committeeTerm.findMany({
     orderBy: { startDate: "desc" },
   });
-  return NextResponse.json(terms);
+  return NextResponse.json(terms.map(toCommitteeTermResponse));
 }
 
 /** Handles POST /terms: validates body and creates a new CommitteeTerm. */
@@ -61,8 +65,8 @@ async function postTermHandler(req: NextRequest, session: PrivilegedSession) {
         before: null,
         after: {
           label: created.label,
-          startDate: created.startDate.toISOString(),
-          endDate: created.endDate.toISOString(),
+          startDate: calendarDateFromDb(created.startDate),
+          endDate: calendarDateFromDb(created.endDate),
           isActive: created.isActive,
         },
       });
@@ -76,7 +80,7 @@ async function postTermHandler(req: NextRequest, session: PrivilegedSession) {
       throw error;
     });
 
-  return NextResponse.json(term, { status: 201 });
+  return NextResponse.json(toCommitteeTermResponse(term), { status: 201 });
 }
 
 export const GET = withPrivilege(PrivilegeLevel.Admin, getTermsHandler);

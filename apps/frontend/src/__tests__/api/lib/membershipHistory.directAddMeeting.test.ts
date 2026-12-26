@@ -55,7 +55,7 @@ describe("history for a direct add with a meeting", () => {
     expect(events[0]).toMatchObject({
       kind: "activated",
       source: "meeting",
-      meeting: { id: "meeting-1", meetingDate: "2026-11-20T00:00:00.000Z" },
+      meeting: { id: "meeting-1", meetingDate: "2026-11-20" },
     });
   });
 

@@ -13,26 +13,23 @@ import type { VoterRecord } from "@prisma/client";
 
 import { VoterRecordTable } from "../recordsearch/VoterRecordTable";
 import React from "react";
-import type { ElectionDate, OfficeName } from "prisma/prisma-client";
+import type { OfficeName } from "prisma/prisma-client";
 import {
   defaultCustomPartyName,
+  formatCalendarDate,
   formatVoterAddress,
   formatVoterName,
   type GenerateReportRequest,
   generateReportSchema,
 } from "@voter-file-tool/shared-validators";
-import {
-  formatElectionDateForUser,
-  formatElectionDateForForm,
-  sortElectionDates,
-} from "~/lib/electionDateUtils";
+import { sortElectionDates, type ElectionDay } from "~/lib/electionDateUtils";
 import { ReportStatusTracker } from "../components/ReportStatusTracker";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
 
 type GeneratePetitionFormProps = {
   parties: string[];
   /** The upcoming primaries only: these are the dates the form offers. */
-  electionDates: ElectionDate[];
+  electionDates: ElectionDay[];
   officeNames: OfficeName[];
 };
 
@@ -46,7 +43,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
   const [customParty, setCustomParty] = useState<string>(
     defaultCustomPartyName,
   );
-  const [electionDate, setElectionDate] = useState<Date | null>(null);
+  const [electionDate, setElectionDate] = useState<string>("");
   const [numPages, setNumPages] = useState<number>(1);
   const [reportName, setReportName] = useState<string>("");
   const [reportDescription, setReportDescription] = useState<string>("");
@@ -120,9 +117,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
         candidates: candidatesData,
         vacancyAppointments: vacancyAppointmentsData,
         party: selectedParty,
-        electionDate: electionDate
-          ? formatElectionDateForForm(electionDate)
-          : "",
+        electionDate,
         numPages,
       },
     };
@@ -379,26 +374,13 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
 
         <div className="flex gap-4 items-center py-2">
           <label htmlFor="electionDate">Election Date</label>
-          {/** <DatePicker onChange={(date) => setElectionDate(date)} /> **/}
           <ComboboxDropdown
-            items={sortElectionDates(electionDates)
-              .map((ed) => {
-                const label = formatElectionDateForUser(ed.date);
-                const value = formatElectionDateForForm(ed.date);
-                if (!label || !value) return null;
-
-                return {
-                  label,
-                  value,
-                };
-              })
-              .filter(
-                (ed): ed is { label: string; value: string } => ed !== null,
-              )}
+            items={sortElectionDates(electionDates).map(({ date }) => ({
+              label: formatCalendarDate(date, "ordinal"),
+              value: date,
+            }))}
             displayLabel="Select Election Date"
-            onSelect={(date) => {
-              setElectionDate(new Date(date));
-            }}
+            onSelect={setElectionDate}
           />
         </div>
         {electionDates.length === 0 && (

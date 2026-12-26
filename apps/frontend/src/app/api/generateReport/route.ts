@@ -16,7 +16,7 @@ import { assertMayGenerate, startReportJob } from "~/app/api/lib/reportJobs";
 import { HttpError, readJson } from "~/app/api/lib/routeErrors";
 import { instantYear } from "~/lib/dateUtils";
 import {
-  formatElectionDateForForm,
+  toElectionDay,
   upcomingPrimaries,
 } from "~/lib/electionDateUtils";
 import { getMostRecentImportVersion } from "@voter-file-tool/shared-prisma";
@@ -53,13 +53,11 @@ async function assertPetitionNamesUpcomingPrimary(
   electionDate: string,
 ): Promise<void> {
   const primaries = upcomingPrimaries(
-    await prisma.electionDate.findMany({ where: { isPrimary: true } }),
+    (await prisma.electionDate.findMany({ where: { isPrimary: true } })).map(
+      toElectionDay,
+    ),
   );
-  if (
-    !primaries.some(
-      ({ date }) => formatElectionDateForForm(date) === electionDate,
-    )
-  ) {
+  if (!primaries.some(({ date }) => date === electionDate)) {
     throw new HttpError(
       409,
       "A petition can name only an upcoming primary. Pick another election date.",

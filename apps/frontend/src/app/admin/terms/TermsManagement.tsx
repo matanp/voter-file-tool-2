@@ -9,7 +9,7 @@ import { Badge } from "~/components/ui/badge";
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { useApiQuery } from "~/hooks/useApiQuery";
-import type { CommitteeTerm } from "@prisma/client";
+import { formatCalendarDate } from "@voter-file-tool/shared-validators";
 import { Check, Pencil } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import {
@@ -30,27 +30,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import {
-  formatCalendarDateForDisplay,
-  formatCalendarDateForForm,
-} from "~/lib/dateUtils";
+import type { CommitteeTermResponse } from "~/lib/committeeTerm";
 
 import { MissingCommittees } from "./MissingCommittees";
 import { readableErrorMessage } from "~/lib/apiError";
 
 interface TermsManagementProps {
-  initialTerms: CommitteeTerm[];
+  initialTerms: CommitteeTermResponse[];
 }
-
-type CommitteeTermApi = {
-  id: string;
-  label: string;
-  startDate: string;
-  endDate: string;
-  isActive: boolean;
-  createdAt: string;
-  boundaryFile: string | null;
-};
 
 type TermFieldsPayload = {
   label: string;
@@ -58,36 +45,23 @@ type TermFieldsPayload = {
   endDate: string;
 };
 
-/** Maps JSON term rows from the admin API into Date-backed CommitteeTerm objects. */
-function parseTermList(rawData: unknown): CommitteeTerm[] {
-  const terms = rawData as CommitteeTermApi[];
-
-  return terms.map((term) => ({
-    ...term,
-    startDate: new Date(term.startDate),
-    endDate: new Date(term.endDate),
-    createdAt: new Date(term.createdAt),
-  }));
-}
-
 export function TermsManagement({ initialTerms }: TermsManagementProps) {
   const { toast } = useToast();
   const [label, setLabel] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [editingTerm, setEditingTerm] = useState<CommitteeTerm | null>(null);
+  const [editingTerm, setEditingTerm] = useState<CommitteeTermResponse | null>(null);
   const [editLabel, setEditLabel] = useState("");
   const [editStartDate, setEditStartDate] = useState("");
   const [editEndDate, setEditEndDate] = useState("");
-  const termsQuery = useApiQuery<CommitteeTerm[]>("/api/admin/terms", {
+  const termsQuery = useApiQuery<CommitteeTermResponse[]>("/api/admin/terms", {
     initialData: initialTerms,
-    parseResponse: parseTermList,
     enabled: false,
   });
   const terms = termsQuery.data ?? [];
   const activeTerm = terms.find((term) => term.isActive);
 
-  const createTermMutation = useApiMutation<CommitteeTerm, TermFieldsPayload>(
+  const createTermMutation = useApiMutation<CommitteeTermResponse, TermFieldsPayload>(
     "/api/admin/terms",
     "POST",
     {
@@ -108,7 +82,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
     },
   );
 
-  const updateTermMutation = useApiMutation<CommitteeTerm, TermFieldsPayload>(
+  const updateTermMutation = useApiMutation<CommitteeTermResponse, TermFieldsPayload>(
     "/api/admin/terms",
     "PUT",
     {
@@ -164,11 +138,11 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
       .catch(() => undefined); // onError already told the user
   };
 
-  const handleOpenEdit = (term: CommitteeTerm) => {
+  const handleOpenEdit = (term: CommitteeTermResponse) => {
     setEditingTerm(term);
     setEditLabel(term.label);
-    setEditStartDate(formatCalendarDateForForm(term.startDate));
-    setEditEndDate(formatCalendarDateForForm(term.endDate));
+    setEditStartDate(term.startDate);
+    setEditEndDate(term.endDate);
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
@@ -282,7 +256,7 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
             </p>
           ) : (
             <ul className="space-y-2">
-              {terms.map((term: CommitteeTerm) => (
+              {terms.map((term: CommitteeTermResponse) => (
                 <li
                   key={term.id}
                   className="flex items-center justify-between py-2 border-b last:border-0 gap-3"
@@ -290,8 +264,8 @@ export function TermsManagement({ initialTerms }: TermsManagementProps) {
                   <div>
                     <span className="font-medium">{term.label}</span>
                     <span className="text-muted-foreground text-sm ml-2">
-                      {formatCalendarDateForDisplay(term.startDate)} –{" "}
-                      {formatCalendarDateForDisplay(term.endDate)}
+                      {formatCalendarDate(term.startDate, "medium")} –{" "}
+                      {formatCalendarDate(term.endDate, "medium")}
                     </span>
                     {term.isActive && (
                       <Badge variant="default" className="ml-2">

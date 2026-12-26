@@ -1,4 +1,5 @@
 import React from "react";
+import { calendarDateFromDb } from "@voter-file-tool/shared-validators";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
@@ -42,7 +43,7 @@ export default async function MeetingsPage() {
 
   const serializedMeetings = meetings.map((m) => ({
     id: m.id,
-    meetingDate: m.meetingDate.toISOString(),
+    meetingDate: calendarDateFromDb(m.meetingDate),
     meetingType: m.meetingType,
     notes: m.notes,
     createdBy: m.createdBy,

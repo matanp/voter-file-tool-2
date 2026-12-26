@@ -291,7 +291,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
                 seatNumber,
                 // Per-row cycle context: the membership's petition columns are
                 // overwritten by a later cycle, so History reads it from here.
-                primaryDate: primaryDateObj.toISOString(),
+                primaryDate,
                 outcome,
                 voteCount: c.voteCount ?? null,
                 resultingStatus: status,
@@ -358,7 +358,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
                 seatNumber,
                 // Per-row cycle context: the membership's petition columns are
                 // overwritten by a later cycle, so History reads it from here.
-                primaryDate: primaryDateObj.toISOString(),
+                primaryDate,
                 outcome,
                 voteCount: c.voteCount ?? null,
                 resultingStatus: status,
@@ -419,7 +419,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
           committeeListId,
           termId,
           seatNumber,
-          primaryDate: primaryDate,
+          primaryDate,
           candidateOutcomes: candidateOutcomeAuditRows,
           candidateCount: candidateOutcomeAuditRows.length,
         },

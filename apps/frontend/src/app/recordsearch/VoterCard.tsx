@@ -6,7 +6,6 @@ import {
   VILLAGE_WARD_LABEL,
 } from "@voter-file-tool/shared-validators";
 
-import { formatCalendarDateNumeric } from "~/lib/dateUtils";
 import { getTown, getVillageWard } from "~/lib/voterRecordFormatters";
 import { personName } from "~/lib/personName";
 import {
@@ -15,6 +14,7 @@ import {
   presentText,
   streetAddress,
   telHref,
+  voterDateText,
   voterLegDistrict,
 } from "~/lib/voterSummary";
 
@@ -69,9 +69,6 @@ function ContactValue({ text, href }: { text: string; href: string | null }) {
     </a>
   );
 }
-
-const calendarDate = (date: Date | string | null) =>
-  date ? presentText(formatCalendarDateNumeric(date)) : null;
 
 /**
  * One voter's details in sections, with empty fields left out. Used by record
@@ -182,8 +179,8 @@ export const VoterCard = ({
         title="Voter record"
         heading={heading}
         fields={[
-          { label: "Born", value: calendarDate(record.DOB) },
-          { label: "Registered", value: calendarDate(record.originalRegDate) },
+          { label: "Born", value: voterDateText(record.DOB) },
+          { label: "Registered", value: voterDateText(record.originalRegDate) },
           { label: "Voter ID", value: presentText(record.VRCNUM) },
         ]}
       />

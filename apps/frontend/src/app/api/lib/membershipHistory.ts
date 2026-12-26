@@ -35,6 +35,7 @@ import prisma from "~/lib/prisma";
 import { letterOnRow, type LetterColumns } from "~/lib/resignationLetter";
 import {
   formatVoterName,
+  calendarDateFromDb,
   readStoredCalendarDate,
 } from "@voter-file-tool/shared-validators";
 import {
@@ -290,7 +291,7 @@ export function buildHistoryEvents(
     if (!meeting) return undefined;
     return {
       id: meeting.id,
-      meetingDate: meeting.meetingDate.toISOString(),
+      meetingDate: calendarDateFromDb(meeting.meetingDate),
       meetingType: meeting.meetingType,
       notes: adminOnly(isAdmin, meeting.notes),
     };

@@ -2,13 +2,16 @@
 
 import React, { useCallback, useState } from "react";
 import { Button } from "~/components/ui/button";
-import { formatCalendarDateNumeric } from "~/lib/dateUtils";
+import {
+  formatCalendarDate,
+  type CalendarDate,
+} from "@voter-file-tool/shared-validators";
 import { CreateMeetingDialog } from "./CreateMeetingDialog";
 import { PendingSubmissionsTable } from "./PendingSubmissionsTable";
 
 export type MeetingSummary = {
   id: string;
-  meetingDate: string;
+  meetingDate: CalendarDate;
   meetingType: string;
   notes: string | null;
   createdBy: { name: string | null; email: string };
@@ -74,7 +77,7 @@ export function MeetingsManagement({
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-medium">
-                        {formatCalendarDateNumeric(m.meetingDate)} —{" "}
+                        {formatCalendarDate(m.meetingDate, "numeric")} —{" "}
                         {m.meetingType.replace("_", " ")}
                       </p>
                       {m.notes && (

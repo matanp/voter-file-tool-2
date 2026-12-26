@@ -6,7 +6,10 @@
 
 import { PrivilegeLevel, MeetingType } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
-import { calendarDateToDb } from "@voter-file-tool/shared-validators";
+import {
+  calendarDateFromDb,
+  calendarDateToDb,
+} from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import { logAuditEvent } from "~/lib/auditLog";
 import { createMeetingSchema } from "~/lib/validations/committee";
@@ -45,7 +48,7 @@ async function createMeetingHandler(
     entity: { type: "MeetingRecord", id: meeting.id },
     before: null,
     after: {
-      meetingDate: meeting.meetingDate.toISOString(),
+      meetingDate: calendarDateFromDb(meeting.meetingDate),
       meetingType: meeting.meetingType,
       notes: meeting.notes,
     },
@@ -55,7 +58,7 @@ async function createMeetingHandler(
     {
       meeting: {
         id: meeting.id,
-        meetingDate: meeting.meetingDate.toISOString(),
+        meetingDate: calendarDateFromDb(meeting.meetingDate),
         meetingType: meeting.meetingType,
         notes: meeting.notes,
       },
@@ -98,7 +101,7 @@ async function listMeetingsHandler(
   return NextResponse.json({
     meetings: meetings.map((m) => ({
       id: m.id,
-      meetingDate: m.meetingDate.toISOString(),
+      meetingDate: calendarDateFromDb(m.meetingDate),
       meetingType: m.meetingType,
       notes: m.notes,
       createdBy: m.createdBy,

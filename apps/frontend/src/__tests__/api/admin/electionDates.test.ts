@@ -67,9 +67,11 @@ describe("/api/admin/electionDates", () => {
       const response = await GET(request);
 
       expect(response.status).toBe(200);
-      type ElectionDateItem = { id: number; date: string };
-      const json = await parseJsonResponse<ElectionDateItem[]>(response);
-      expect(json).toHaveLength(2);
+      const json = await parseJsonResponse<unknown>(response);
+      expect(json).toEqual([
+        { id: 1, date: "2024-11-05" },
+        { id: 2, date: "2025-01-01" },
+      ]);
       expect(prismaMock.electionDate.findMany).toHaveBeenCalledWith({
         orderBy: { date: "asc" },
       });
@@ -134,10 +136,8 @@ describe("/api/admin/electionDates", () => {
       const response = await POST(request);
 
       expect(response.status).toBe(201);
-      type CreateElectionDateResponse = { id: number };
-      const json =
-        await parseJsonResponse<CreateElectionDateResponse>(response);
-      expect(json).toMatchObject({ id: 1 });
+      const json = await parseJsonResponse<unknown>(response);
+      expect(json).toEqual({ id: 1, date: "2025-06-15" });
     });
 
     it("should return 409 when date already exists", async () => {
@@ -260,6 +260,7 @@ describe("/api/admin/electionDates", () => {
           action: "ELECTION_DATE_CREATED",
           entityType: "ElectionDate",
           entityId: "3",
+          afterValue: { id: 3, date: "2026-11-03" },
         }),
       );
     });
