@@ -15,6 +15,10 @@ import { PrivilegeLevel, JobStatus } from "@prisma/client";
 import { assertMayGenerate, startReportJob } from "~/app/api/lib/reportJobs";
 import { HttpError, readJson } from "~/app/api/lib/routeErrors";
 import { instantYear } from "~/lib/dateUtils";
+import {
+  formatElectionDateForForm,
+  upcomingPrimaries,
+} from "~/lib/electionDateUtils";
 import { getMostRecentImportVersion } from "@voter-file-tool/shared-prisma";
 
 /**
@@ -44,6 +48,25 @@ async function assertImportVersionAllowed(
   }
 }
 
+/** Throws a 409 unless the petition names an upcoming primary on record. */
+async function assertPetitionNamesUpcomingPrimary(
+  electionDate: string,
+): Promise<void> {
+  const primaries = upcomingPrimaries(
+    await prisma.electionDate.findMany({ where: { isPrimary: true } }),
+  );
+  if (
+    !primaries.some(
+      ({ date }) => formatElectionDateForForm(date) === electionDate,
+    )
+  ) {
+    throw new HttpError(
+      409,
+      "A petition can name only an upcoming primary. Pick another election date.",
+    );
+  }
+}
+
 export const POST = withPrivilege(
   PrivilegeLevel.RequestAccess,
   async (
@@ -59,6 +82,10 @@ export const POST = withPrivilege(
 
     if (reportData.type === "voterImport") {
       await assertImportVersionAllowed(reportData);
+    }
+
+    if (reportData.type === "designatedPetition") {
+      await assertPetitionNamesUpcomingPrimary(reportData.payload.electionDate);
     }
 
     const reportType = getPrismaReportType(validateReportType(reportData.type));

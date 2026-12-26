@@ -88,8 +88,9 @@ _Avoid_: local time, user time zone, server time
 
 **Election Date**:
 The Calendar Date an election is held on. Held as a Reference List, chosen when generating a
-petition, and printed onto the petition itself.
-_Avoid_: primary date, poll date
+petition, and printed onto the petition itself. An Admin marks each one that is a primary; a petition
+may name only a primary on or after today, in the App Time Zone.
+_Avoid_: poll date
 
 ### Reference data
 

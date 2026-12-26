@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
 import { DatePicker } from "~/components/ui/datePicker";
 import type { ElectionDate } from "@prisma/client";
 import { useApiMutation, useApiDelete } from "~/hooks/useApiMutation";
@@ -130,6 +131,36 @@ export const ElectionDates = ({
     },
   );
 
+  const setPrimaryMutation = useApiMutation<
+    ElectionDate,
+    { isPrimary: boolean }
+  >("/api/admin/electionDates", "PATCH", {
+    onSuccess: (updated) =>
+      setElectionDates((prev) =>
+        prev.map((d) => (d.id === updated.id ? updated : d)),
+      ),
+    onError: (error) => {
+      console.error("Failed to change an election date", error);
+      toast({
+        title: "Couldn't change the election date",
+        description: readableErrorMessage(error),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSetPrimary = async (id: number, isPrimary: boolean) => {
+    try {
+      await setPrimaryMutation.mutate(
+        { isPrimary },
+        `/api/admin/electionDates/${id}`,
+      );
+    } catch (error) {
+      // Error handling is done in the mutation's onError callback
+      console.error("Set primary mutation failed:", error);
+    }
+  };
+
   const deleteDateMutation = useApiDelete<
     { id: number; message: string },
     { id: number }
@@ -233,6 +264,9 @@ export const ElectionDates = ({
   return (
     <div className="p-4 max-w-xl mx-auto">
       <h2 className="primary-header mb-4">Election Dates</h2>
+      <p className="mb-2 text-sm">
+        Petitions offer only upcoming dates marked as a primary.
+      </p>
 
       <ul className="mb-4">
         {electionDates.map((ed) => (
@@ -241,6 +275,17 @@ export const ElectionDates = ({
             className="flex justify-between items-center border-b py-2"
           >
             <p>{formatElectionDateForDisplay(ed.date)}</p>
+            <label className="ml-auto mr-4 flex items-center gap-2 text-sm">
+              <Checkbox
+                aria-label={`${formatElectionDateForDisplay(ed.date)} is a primary`}
+                checked={ed.isPrimary}
+                disabled={setPrimaryMutation.loading}
+                onCheckedChange={(checked) =>
+                  void handleSetPrimary(ed.id, checked === true)
+                }
+              />
+              Primary
+            </label>
             <DeleteWithConfirm
               kind="election date"
               name={formatElectionDateForDisplay(ed.date)}

@@ -5,7 +5,10 @@ import {
   type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { PrivilegeLevel } from "@prisma/client";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { logAuditEvent } from "~/lib/auditLog";
+import { HttpError, readJson } from "~/app/api/lib/routeErrors";
 
 type RouteContext = { params?: Promise<{ id: string }> };
 
@@ -40,6 +43,51 @@ async function deleteElectionDateHandler(
   });
   return NextResponse.json({ id, message: "Election date deleted" });
 }
+
+const updateElectionDateSchema = z.object({ isPrimary: z.boolean() });
+
+async function patchElectionDateHandler(
+  req: NextRequest,
+  session: PrivilegedSession,
+  ...contextArgs: unknown[]
+) {
+  const context = contextArgs[0] as RouteContext | undefined;
+  const params = context?.params;
+  if (!params) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  const id = parseInt((await params).id, 10);
+  if (isNaN(id)) {
+    return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
+  }
+  const { isPrimary } = await readJson(req, updateElectionDateSchema);
+
+  const before = await prisma.electionDate.findUnique({ where: { id } });
+  if (!before) {
+    throw new HttpError(404, "That election date no longer exists.");
+  }
+  const updated = await prisma.electionDate.update({
+    where: { id },
+    data: { isPrimary },
+  });
+
+  // Fail-open, as for the other election-config edits.
+  await logAuditEvent(prisma, {
+    actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
+    action: "ELECTION_DATE_UPDATED",
+    entity: { type: "ElectionDate", id: String(id) },
+    before: { id, date: before.date, isPrimary: before.isPrimary },
+    after: { id, date: updated.date, isPrimary: updated.isPrimary },
+  });
+
+  revalidatePath("/petitions");
+  return NextResponse.json(updated);
+}
+
+export const PATCH = withPrivilege(
+  PrivilegeLevel.Admin,
+  patchElectionDateHandler,
+);
 
 export const DELETE = withPrivilege(
   PrivilegeLevel.Admin,
