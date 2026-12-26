@@ -256,3 +256,94 @@ describe("MultiSelectCombobox", () => {
     await waitFor(() => expect(badge("GREECE")).toBeInTheDocument());
   });
 });
+
+describe("where the list goes", () => {
+  type Box = { top: number; bottom: number };
+  const rect = ({ top, bottom }: Box) =>
+    ({
+      top,
+      bottom,
+      left: 0,
+      right: 200,
+      width: 200,
+      height: bottom - top,
+      x: 0,
+      y: top,
+      toJSON: () => ({}),
+    }) as DOMRect;
+
+  /** The field at `field`; the list parked far above the screen for `parkedFor` reads, then at `placed`. */
+  function mockLayout(field: Box, placed: Box, parkedFor = 0) {
+    let reads = 0;
+    return jest
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        if (
+          this.getAttribute("role") === "combobox" &&
+          this.tagName === "BUTTON"
+        )
+          return rect(field);
+        if (
+          this.getAttribute("role") === "listbox" &&
+          this.hasAttribute("data-side")
+        )
+          return reads++ < parkedFor
+            ? rect({ top: -900, bottom: -600 })
+            : rect(placed);
+        return rect({ top: 0, bottom: 0 });
+      });
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  function renderTowns() {
+    render(
+      <ComboboxDropdown
+        items={towns}
+        displayLabel="Select town"
+        ariaLabel="Town"
+        onSelect={jest.fn()}
+      />,
+    );
+    return userEvent.setup();
+  }
+
+  it("waits until the list is beside its field to draw it and take the focus, without scrolling", async () => {
+    mockLayout({ top: 100, bottom: 140 }, { top: 144, bottom: 400 }, 3);
+    const focus = jest.spyOn(HTMLElement.prototype, "focus");
+    const user = renderTowns();
+    await user.click(trigger());
+    expect(screen.queryByPlaceholderText(/^Search/)).not.toBeInTheDocument();
+    expect(trigger()).toHaveFocus();
+
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/^Search/)).toHaveFocus(),
+    );
+    const input = screen.getByPlaceholderText(/^Search/);
+    expect(focus.mock.contexts).toContain(input);
+    const call = focus.mock.calls[focus.mock.contexts.indexOf(input)];
+    expect(call?.[0]).toEqual({ preventScroll: true });
+  });
+
+  it("keeps the side and height it opened with while the results change", async () => {
+    // Little room below a field near the bottom of the window, so the list opens above.
+    mockLayout({ top: 700, bottom: 740 }, { top: 400, bottom: 696 });
+    const user = renderTowns();
+    await user.click(trigger());
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/^Search/)).toHaveFocus(),
+    );
+    const list = () =>
+      document.querySelector<HTMLElement>("[cmdk-list]")!.style.height;
+    const side = () =>
+      screen.getByRole("listbox", { name: "Select town options" }).dataset.side;
+    expect(side()).toBe("top");
+    const height = list();
+    expect(height).toBe(`${towns.length * 32 + 8}px`);
+
+    await user.keyboard("roc");
+    expect(optionNames()).toHaveLength(2);
+    expect(side()).toBe("top");
+    expect(list()).toBe(height);
+  });
+});

@@ -192,7 +192,9 @@ export function BaseCombobox({
       <PopoverContent
         side={placement.side}
         align="start"
-        // The list keeps the side it opened on; `placeList` makes it fit there.
+        // The list keeps the side it opened on, where `placeList` makes it fit.
+        // This also turns off Radix's sideways shift, which a list exactly as
+        // wide as its field, aligned to its start, never needs.
         avoidCollisions={false}
         onOpenAutoFocus={(event) =>
           whenPlaced(event, buttonRef.current, () => setPlaced(true))
@@ -204,7 +206,7 @@ export function BaseCombobox({
           if (document.activeElement === document.body)
             buttonRef.current?.focus({ preventScroll: true });
         }}
-        className="w-[max(var(--radix-popover-trigger-width),12rem)] p-0"
+        className="w-[var(--radix-popover-trigger-width)] p-0"
         role="listbox"
         id={listboxId}
         aria-label={`${displayLabel} options`}

@@ -1,4 +1,4 @@
-import { isValid, parse } from "date-fns";
+import { isValid, parse, subYears } from "date-fns";
 
 /** Formats that may be complete while someone is still typing: each ends in a four-digit year. */
 const WHOLE_FORMATS = [
@@ -17,9 +17,15 @@ const SHORT_YEAR_FORMATS = ["M/d/yy", "M-d-yy", "M.d.yy"];
 /**
  * The day `text` names, at local midnight, or null when it names none: half
  * typed, impossible (02/30/2026) or in no format read here. A two-digit year
- * counts only with `finished`, for a field that has been left.
+ * counts only with `finished`, for a field that has been left; it goes in the
+ * century before when it would otherwise fall after `latest`, so 1/1/45 in a
+ * date of birth is 1945.
  */
-export function parseTypedDate(text: string, finished = false): Date | null {
+export function parseTypedDate(
+  text: string,
+  finished = false,
+  latest?: Date,
+): Date | null {
   const trimmed = text.trim().replace(/\s+/g, " ");
   if (!trimmed) return null;
   const formats = /\d{4}$|^\d{4}-/.test(trimmed)
@@ -29,18 +35,20 @@ export function parseTypedDate(text: string, finished = false): Date | null {
       : [];
   for (const f of formats) {
     const d = parse(trimmed, f, new Date(2000, 0, 1));
-    if (isValid(d)) return d;
+    if (!isValid(d)) continue;
+    if (latest && formats === SHORT_YEAR_FORMATS && d > latest)
+      return subYears(d, 100);
+    return d;
   }
   return null;
 }
 
 /**
- * Adds the slashes and leading zeros while someone types at the end of the
- * field: 11032026 and 11/3/2026 both become 11/03/2026. Deleting, a month's
- * name and a pasted 2026-11-03 are left as typed.
+ * Adds the slashes and leading zeros to what is typed or pasted:
+ * 11032026 and 11/3/2026 both become 11/03/2026. A month's name and a pasted
+ * 2026-11-03 are left as they are. The caller leaves deleting alone.
  */
-export function formatTypedDate(text: string, before: string): string {
-  if (text.length <= before.length) return text;
+export function formatTypedDate(text: string): string {
   if (/[^\d/.\- ]/.test(text) || /^\d{4}-/.test(text)) return text;
   const parts = [""];
   for (const ch of text) {

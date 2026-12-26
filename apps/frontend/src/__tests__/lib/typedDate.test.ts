@@ -2,7 +2,7 @@ import { formatTypedDate, parseTypedDate } from "~/lib/typedDate";
 
 /** Types `text` one character at a time at the end of the field, as the date field does. */
 const typeInto = (text: string) =>
-  [...text].reduce((shown, ch) => formatTypedDate(shown + ch, shown), "");
+  [...text].reduce((shown, ch) => formatTypedDate(shown + ch), "");
 
 describe("formatTypedDate", () => {
   it.each([
@@ -19,10 +19,13 @@ describe("formatTypedDate", () => {
     expect(typeInto(typed)).toBe(shown);
   });
 
-  it("leaves deleting, month names and a pasted ISO date alone", () => {
-    expect(formatTypedDate("11/0", "11/03")).toBe("11/0");
-    expect(formatTypedDate("Nov 3", "Nov ")).toBe("Nov 3");
-    expect(formatTypedDate("2026-11-03", "")).toBe("2026-11-03");
+  it("formats a pasted date", () => {
+    expect(formatTypedDate("11032026")).toBe("11/03/2026");
+  });
+
+  it("leaves month names and a pasted ISO date alone", () => {
+    expect(formatTypedDate("Nov 3")).toBe("Nov 3");
+    expect(formatTypedDate("2026-11-03")).toBe("2026-11-03");
   });
 });
 
@@ -48,6 +51,17 @@ describe("parseTypedDate", () => {
   ])("reads no date from %j", (text) => {
     expect(parseTypedDate(text)).toBeNull();
     expect(parseTypedDate(text, true)).toBeNull();
+  });
+
+  it("puts a two-digit year in the century before when it would fall after the latest day", () => {
+    const latest = new Date(2026, 11, 31);
+    expect(parseTypedDate("1/1/45", true, latest)).toEqual(
+      new Date(1945, 0, 1),
+    );
+    expect(parseTypedDate("1/1/26", true, latest)).toEqual(
+      new Date(2026, 0, 1),
+    );
+    expect(parseTypedDate("1/1/45", true)).toEqual(new Date(2045, 0, 1));
   });
 
   it("reads a two-digit year only once the field is finished", () => {

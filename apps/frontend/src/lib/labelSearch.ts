@@ -71,6 +71,12 @@ function matchTokens(
   raw: string,
 ): Match | null {
   const typed = query.filter((t) => !t.isUnit);
+  // A typed token that starts no word of the label rules it out, before the
+  // search through pairings, which grows fast with repeated letters.
+  const fits = (q: Token, l: Token) =>
+    l.isNumber === q.isNumber &&
+    (l.isUnit ? l.text === q.text : l.text.startsWith(q.text));
+  if (!typed.every((q) => label.some((l) => fits(q, l)))) return null;
   let best: { cost: number; used: number[] } | null = null;
   const used: number[] = [];
   // The number a lone typed number most likely means: the LD, where there is one.

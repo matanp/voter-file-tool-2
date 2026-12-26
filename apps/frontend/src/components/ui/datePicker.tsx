@@ -146,7 +146,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   const lastDay = new Date(lastYear, 11, 31);
   const inRange = (d: Date) => d >= firstDay && d <= lastDay;
 
-  const typed = parseTypedDate(text, left);
+  const typed = parseTypedDate(text, left, lastDay);
   const date = typed && inRange(typed) ? typed : undefined;
 
   // The value last sent to onChange or received in initialValue.
@@ -171,7 +171,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   const write = (nextText: string, finished: boolean) => {
     setText(nextText);
     setLeft(finished);
-    const d = parseTypedDate(nextText, finished);
+    const d = parseTypedDate(nextText, finished, lastDay);
     report(d && inRange(d) ? d : undefined);
   };
 
@@ -214,16 +214,21 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           className={cn(CONTROL_CLASS, "pr-11 placeholder:text-slate-500")}
           onChange={(event) => {
             const { value: next, selectionStart } = event.target;
-            // Formatting an edit in the middle would move the cursor.
+            const { inputType } = event.nativeEvent as Partial<InputEvent>;
+            const deleting = inputType
+              ? inputType.startsWith("delete")
+              : next.length < text.length;
+            // Formatting a deletion would put back what was deleted, and an
+            // edit in the middle would move the cursor.
             write(
-              selectionStart === next.length
-                ? formatTypedDate(next, text)
+              !deleting && selectionStart === next.length
+                ? formatTypedDate(next)
                 : next,
               false,
             );
           }}
           onBlur={() => {
-            const d = parseTypedDate(text, true);
+            const d = parseTypedDate(text, true, lastDay);
             if (d && inRange(d)) write(format(d, SHOWN), true);
             else setLeft(true);
           }}

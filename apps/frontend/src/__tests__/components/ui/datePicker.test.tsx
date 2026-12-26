@@ -199,21 +199,49 @@ describe("DatePicker", () => {
     expect(onChange.mock.calls).toEqual([[undefined]]);
   });
 
-  it("takes a new date from its caller, but keeps half-typed text when the caller echoes no date", async () => {
-    function Echo({ value }: { value?: Date }) {
-      const [date, setDate] = React.useState(value);
+  it("takes a new date, or no date, from its caller", () => {
+    const onChange = jest.fn();
+    const { rerender } = render(
+      <DatePicker initialValue={new Date(2026, 10, 3)} onChange={onChange} />,
+    );
+    expect(field()).toHaveValue("11/03/2026");
+    rerender(
+      <DatePicker initialValue={new Date(2025, 0, 2)} onChange={onChange} />,
+    );
+    expect(field()).toHaveValue("01/02/2025");
+    rerender(<DatePicker initialValue={undefined} onChange={onChange} />);
+    expect(field()).toHaveValue("");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps half-typed text when its caller echoes the no-date it was sent", async () => {
+    function Echo() {
+      const [date, setDate] = React.useState<Date | undefined>(
+        new Date(2026, 10, 3),
+      );
       return <DatePicker initialValue={date} onChange={setDate} />;
     }
-    const { rerender } = render(<Echo value={new Date(2026, 10, 3)} />);
+    render(<Echo />);
     const user = userEvent.setup();
     await user.click(field());
     await user.keyboard("{Backspace}");
     expect(field()).toHaveValue("11/03/202");
+  });
 
-    rerender(
-      <DatePicker initialValue={new Date(2025, 0, 2)} onChange={jest.fn()} />,
-    );
-    expect(field()).toHaveValue("01/02/2025");
+  it("formats a date pasted over the one in the field", async () => {
+    const { user, onChange } = setup({ initialValue: new Date(2025, 10, 3) });
+    await user.tripleClick(field());
+    await user.paste("11032026");
+    expect(field()).toHaveValue("11/03/2026");
+    expect(lastChosen(onChange)).toEqual(new Date(2026, 10, 3));
+  });
+
+  it("reads a two-digit year as the latest one in range", async () => {
+    const { user, onChange } = setup();
+    await user.type(field(), "1/1/45");
+    await user.tab();
+    expect(field()).toHaveValue("01/01/1945");
+    expect(lastChosen(onChange)).toEqual(new Date(1945, 0, 1));
   });
 
   const yearsOffered = async (user: ReturnType<typeof userEvent.setup>) => {
