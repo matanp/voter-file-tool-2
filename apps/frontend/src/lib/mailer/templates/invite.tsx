@@ -18,15 +18,18 @@ const UNNAMED_INVITER = "An administrator";
 const inviterOrDefault = (name: string | null | undefined) =>
   name?.trim() ? name.trim() : UNNAMED_INVITER;
 
+const midSentence = (inviterName: string) =>
+  inviterName === UNNAMED_INVITER ? "an administrator" : inviterName;
+
 const headline = (inviterName: string) =>
   `${inviterName} invited you to ${PRODUCT_NAME}`;
 const messageLabel = ({ inviterName }: InviteEmailProps) =>
-  `Message from ${inviterName}`;
+  `Message from ${midSentence(inviterName)}`;
 const SIGN_IN = "Sign in with the Google account for";
 const expiry = ({ expires }: InviteEmailProps) =>
   `The link expires on ${expires}.`;
 const footer = ({ inviterName }: InviteEmailProps) =>
-  `You got this email because ${inviterName} invited you. If you weren't expecting it, you can ignore it.`;
+  `You got this email because ${midSentence(inviterName)} invited you. If you weren't expecting it, you can ignore it.`;
 
 const INK = "#09090b";
 const MUTED = "#52525b";

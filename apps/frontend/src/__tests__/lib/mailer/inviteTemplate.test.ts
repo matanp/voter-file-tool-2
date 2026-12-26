@@ -56,6 +56,15 @@ describe("the invite email", () => {
     expect(content?.html).not.toContain("Message from");
   });
 
+  it("doesn't capitalize an unnamed inviter inside a sentence", async () => {
+    const content = await contentFor({}, null);
+
+    for (const body of [content?.html, content?.text]) {
+      expect(body).toContain("Message from an administrator");
+      expect(body).toContain("because an administrator invited you.");
+    }
+  });
+
   it("keeps the message's line breaks, and its markup as text", async () => {
     const content = await contentFor({
       customMessage: "One\r\nTwo\n\n<b>Three</b>",
