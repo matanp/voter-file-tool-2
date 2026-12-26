@@ -62,7 +62,7 @@ export const DateRangeWithExtensions: React.FC<
   // Regular range mode
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <div className="flex-1">
           <label className="block text-sm font-medium text-gray-700 mb-1">
             From
@@ -78,7 +78,7 @@ export const DateRangeWithExtensions: React.FC<
             ariaLabel="Select start date"
           />
         </div>
-        <div className="hidden items-center justify-center pt-6 sm:flex">
+        <div className="hidden h-[calc(var(--control-h)+1.5rem)] items-center justify-center pt-6 sm:flex">
           <Calendar className="h-4 w-4 text-gray-400" />
         </div>
         <div className="flex-1">

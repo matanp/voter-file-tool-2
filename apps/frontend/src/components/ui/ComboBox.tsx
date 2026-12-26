@@ -8,6 +8,7 @@ import {
 } from "./BaseCombobox";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
+import { CONTROL_RING } from "./controlStyles";
 
 export interface ComboboxDropdownProps {
   items: ComboboxItem[];
@@ -21,7 +22,7 @@ export interface ComboboxDropdownProps {
    * button's visible text.
    */
   clearLabel?: string;
-  /** Replaces the button's default width, for long labels. */
+  /** The width of the field with its Clear button. Without it, the field fills its container. */
   widthClassName?: string;
   ariaLabel?: string;
   ariaDescribedBy?: string;
@@ -77,12 +78,6 @@ export function ComboboxDropdown({
       triggerRef={triggerRef}
       items={items}
       displayLabel={displayLabel}
-      buttonClassName={cn(
-        widthClassName,
-        valueDisplayText &&
-          valueDisplayText.length > 22 &&
-          "text-xs font-semibold",
-      )}
       onItemSelect={handleSelect}
       isItemSelected={(itemValue) => itemValue === value}
       ariaLabel={ariaLabel}
@@ -91,22 +86,19 @@ export function ComboboxDropdown({
       modal={modal}
       disabled={disabled}
     >
-      {value && clearLabel ? (
-        // Uncut, a long value runs over the Clear button.
-        <span className="truncate" title={valueDisplayText}>
-          {valueDisplayText}
-        </span>
-      ) : (
-        valueDisplayText
-      )}
+      <span
+        className={cn("truncate", !value && "text-slate-500")}
+        title={value ? valueDisplayText : undefined}
+      >
+        {valueDisplayText}
+      </span>
     </BaseCombobox>
   );
-  if (!clearLabel) return combobox;
 
   return (
-    <div className="inline-flex items-center gap-1">
+    <div className={cn("flex w-full items-center gap-1", widthClassName)}>
       {combobox}
-      {value && (
+      {clearLabel && value && (
         <Button
           type="button"
           variant="ghost"
@@ -114,6 +106,7 @@ export function ComboboxDropdown({
           aria-label={clearLabel}
           disabled={disabled}
           onClick={handleClear}
+          className={cn("shrink-0", CONTROL_RING)}
         >
           Clear
         </Button>
