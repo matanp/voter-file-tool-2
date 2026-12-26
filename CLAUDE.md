@@ -10,6 +10,8 @@ When you ship a performance fix, add its before-and-after numbers to `.scratch/p
 
 Shared packages that client components import, such as `shared-validators`, may import only types from the root of `@voter-file-tool/shared-prisma`. A runtime import or re-export pulls Prisma Client's Node code into the browser build and breaks it. Browser code that needs a runtime helper from it uses a separate entry point that imports only types from Prisma, as `shared-prisma/committeeResidency` does.
 
+A downstream copy of this repo runs on the commands in `scripts/local/`, and its agent relies on their options, output and exit codes. Before changing how one behaves, read [scripts/local/README.md](scripts/local/README.md).
+
 ## Code comments
 
 Leave most code uncommented. A comment earns its place by telling the reader what the code can't: a rule, an invariant, an outside quirk, a measured reason, or what a plausible edit would break.
