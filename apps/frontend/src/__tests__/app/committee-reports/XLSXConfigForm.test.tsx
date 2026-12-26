@@ -7,6 +7,7 @@ import {
   resetOpenedReports,
   useOpenedReports,
 } from "~/components/reports/openedReports";
+import { useUnstartedReports } from "~/components/reports/unstartedReports";
 import {
   fetchJsonResponse,
   installFetchMock,
@@ -50,6 +51,21 @@ it("shows in the form why the report failed, until it's sent again", async () =>
 
   await userEvent.click(screen.getByRole("button", { name: "Generate XLSX" }));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("leaves a request that fails after leaving the page to the top bar", async () => {
+  let answer: (response: FetchJsonResponse) => void = () => undefined;
+  installFetchMock(() => new Promise((resolve) => (answer = resolve)));
+  const { unmount } = render(<XLSXConfigForm />);
+  await userEvent.type(screen.getByLabelText(/Report Name/), "Test roster");
+  await userEvent.click(screen.getByRole("button", { name: "Generate XLSX" }));
+  unmount();
+  await act(async () =>
+    answer(fetchJsonResponse({ error: "Admins only" }, 403)),
+  );
+  expect(
+    renderHook(() => useUnstartedReports()).result.current.at(-1),
+  ).toMatchObject({ href: "/committee-reports", message: "Admins only" });
 });
 
 it.each([

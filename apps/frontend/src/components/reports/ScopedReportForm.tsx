@@ -33,9 +33,12 @@ import {
 } from "./scopeReportFormSpecs";
 import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
 import { formatLeaderAssignmentLabel } from "./leaderAssignmentLabel";
-import { startFailure, type StartFailure } from "./unstartedReports";
+import {
+  startFailure,
+  startFailureMessage,
+  type StartFailure,
+} from "./unstartedReports";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
-import { isNoAnswer, readableErrorMessage } from "~/lib/apiError";
 
 /** Where the drawer was opened from; `legDistrict: null` is the whole town. */
 export type ReportScopeDefault = {
@@ -185,14 +188,6 @@ function savedRosterFields(
   };
 }
 
-/** What to tell the user: the server's reason if it gave a readable one. */
-function failureMessage(error: unknown, fallback: string): string {
-  if (isNoAnswer(error)) {
-    return "No answer from the server. The report may still have started, so check Reports before you try again.";
-  }
-  return readableErrorMessage(error, `${fallback}. Try again in a moment.`);
-}
-
 const ERROR_FIELDS = ["name", "cityTown", "dateFrom", "dateTo"] as const;
 type ErrorField = (typeof ERROR_FIELDS)[number];
 
@@ -303,7 +298,10 @@ export function ScopedReportForm({
   const generateReportMutation = useGenerateReport<GenerateReportData>({
     onSuccess: ({ reportId }) => onQueued(reportId),
     onError: (error) => {
-      const message = failureMessage(error, messages.errorFallback);
+      const message = startFailureMessage(
+        error,
+        `${messages.errorFallback}. Try again in a moment.`,
+      );
       setFailure(message);
       onFailed?.(message, startFailure(error));
       errors.focusAlert();

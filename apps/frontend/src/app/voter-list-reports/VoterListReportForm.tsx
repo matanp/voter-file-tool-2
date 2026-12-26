@@ -36,13 +36,13 @@ import {
 } from "@voter-file-tool/shared-validators";
 import { ReportStatusTracker } from "~/app/components/ReportStatusTracker";
 import { markReportOpened } from "~/components/reports/openedReports";
+import { usePageReportFailure } from "~/components/reports/usePageReportFailure";
 import { ReportFormFailure } from "~/components/reports/ReportFormFailure";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { ZodError } from "zod";
 import { parseCalendarDate } from "~/lib/dateUtils";
 import { SearchQueryDisplay } from "~/components/search/SearchQueryDisplay";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
-import { readableErrorMessage } from "~/lib/apiError";
 
 // Utility function to convert API records back to Prisma format for display
 const convertAPIToPrismaRecord = (apiRecord: VoterRecordAPI): VoterRecord => {
@@ -144,7 +144,10 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [totalRecords, setTotalRecords] = useState(0);
   const [reportId, setReportId] = useState<string | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const { failure, setFailure, onStartError } = usePageReportFailure({
+    type: "VoterList",
+    href: "/voter-list-reports",
+  });
   const { toast } = useToast();
 
   // Store toast in ref to avoid dependency issues
@@ -205,15 +208,13 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
     onError: handleFetchDataError,
   });
 
-  const generateReportMutation = useGenerateReport<
-    GenerateReportData
-  >({
+  const generateReportMutation = useGenerateReport<GenerateReportData>({
     onSuccess: (data) => {
       setReportId(data.reportId);
     },
     onError: (error) => {
       console.error("Failed to generate report:", error);
-      setFailure(readableErrorMessage(error));
+      onStartError(error);
     },
   });
 

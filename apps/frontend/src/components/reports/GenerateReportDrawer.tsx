@@ -17,9 +17,11 @@ import {
 } from "~/components/ui/action-drawer";
 import { Button } from "~/components/ui/button";
 import { LoadingRegion } from "~/components/ui/page-skeleton";
+import { SCOPE_REPORT_REGISTRY } from "@voter-file-tool/shared-validators";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useReportFormData } from "~/hooks/useReportFormData";
 import { hasPrivilegeFor } from "~/lib/utils";
+import { reportDrawerHref } from "./reportDrawerUrl";
 import { ScopedReportForm } from "./ScopedReportForm";
 import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
 import { addUnstartedReport, type StartFailure } from "./unstartedReports";
@@ -87,7 +89,12 @@ export function GenerateReportDrawer({
     failure: StartFailure,
   ) => {
     if (openRequest.current === from) return; // The form shows it.
-    addUnstartedReport({ type: from.type, message, failure });
+    addUnstartedReport({
+      type: SCOPE_REPORT_REGISTRY[from.type].prismaReportType,
+      href: reportDrawerHref(from.type),
+      message,
+      failure,
+    });
   };
 
   return (

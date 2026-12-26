@@ -9,6 +9,7 @@ import { Label } from "~/components/ui/label";
 import { ReportStatusTracker } from "~/app/components/ReportStatusTracker";
 import { Accordion } from "~/components/ui/accordion";
 import { markReportOpened } from "~/components/reports/openedReports";
+import { usePageReportFailure } from "~/components/reports/usePageReportFailure";
 import { ReportFormFailure } from "~/components/reports/ReportFormFailure";
 import type { XLSXConfigFormData } from "./types";
 import { DEFAULT_FORM_DATA } from "./types";
@@ -19,14 +20,16 @@ import { FieldSelection } from "./components/FieldSelection";
 import { XLSXConfig } from "./components/XLSXConfig";
 import type { GenerateReportData } from "@voter-file-tool/shared-validators";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
-import { readableErrorMessage } from "~/lib/apiError";
 
 export const XLSXConfigForm: React.FC = () => {
   const [formData, setFormData] =
     useState<XLSXConfigFormData>(DEFAULT_FORM_DATA);
   const [reportId, setReportId] = useState<string | null>(null);
   const [reportUrl, setReportUrl] = useState<string | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const { failure, setFailure, onStartError } = usePageReportFailure({
+    type: "CommitteeReport",
+    href: "/committee-reports",
+  });
 
   // API mutation hook
   const generateReportMutation = useGenerateReport<
@@ -35,9 +38,7 @@ export const XLSXConfigForm: React.FC = () => {
     onSuccess: (data) => {
       setReportId(data.reportId);
     },
-    onError: (error) => {
-      setFailure(readableErrorMessage(error));
-    },
+    onError: onStartError,
   });
 
   const {

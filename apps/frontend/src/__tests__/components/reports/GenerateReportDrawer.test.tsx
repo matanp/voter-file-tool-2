@@ -948,7 +948,8 @@ describe("on /reports", () => {
     await waitFor(() =>
       expect(result.current).toEqual([
         expect.objectContaining({
-          type: "committeeRoster",
+          type: "CommitteeReport",
+          href: "/reports?new=committeeRoster",
           message: "Not your committee",
           failure: "refused",
         }),
@@ -977,7 +978,7 @@ describe("on /reports", () => {
       const { result } = renderHook(() => useUnstartedReports());
       await waitFor(() =>
         expect(result.current.at(-1)).toMatchObject({
-          type: "committeeRoster",
+          type: "CommitteeReport",
           failure: "noAnswer",
         }),
       );

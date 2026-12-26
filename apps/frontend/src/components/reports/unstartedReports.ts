@@ -1,5 +1,5 @@
-import type { ScopeReportType } from "@voter-file-tool/shared-validators";
-import { ApiError, isNoAnswer } from "~/lib/apiError";
+import type { ReportType } from "@prisma/client";
+import { ApiError, isNoAnswer, readableErrorMessage } from "~/lib/apiError";
 import { createExternalStore, useExternalStore } from "~/lib/externalStore";
 
 /**
@@ -14,10 +14,20 @@ export function startFailure(error: unknown): StartFailure {
   return error instanceof ApiError && error.status < 500 ? "refused" : "error";
 }
 
+/** What the form tells the user: the server's reason if it gave a readable one. */
+export function startFailureMessage(error: unknown, fallback?: string): string {
+  if (isNoAnswer(error)) {
+    return "No answer from the server. The report may still have started, so check Reports before you try again.";
+  }
+  return readableErrorMessage(error, fallback);
+}
+
 /** A report whose request failed, or got no answer, after its form was closed. */
 export type UnstartedReport = {
   key: number;
-  type: ScopeReportType;
+  type: ReportType;
+  /** Opens its form again. */
+  href: string;
   failure: StartFailure;
   /** Why, as a sentence for the user. */
   message: string;

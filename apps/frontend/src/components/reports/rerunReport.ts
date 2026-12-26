@@ -3,6 +3,7 @@ import { useApiMutation } from "~/hooks/useApiMutation";
 import { trackReportRequested } from "~/lib/analytics";
 import { isNoAnswer, readableErrorMessage } from "~/lib/apiError";
 import type { RecentReport } from "~/lib/recentReports";
+import { recheckAfterFailedStart } from "~/lib/reportJobsCheck";
 
 /**
  * Runs one of the user's failed reports again with its saved options. Rejects
@@ -15,7 +16,13 @@ export function useRerunReport(): (
   const { mutate } = useApiMutation<{ reportId: string }>("/api/reports");
   return useCallback(
     async (reportId, options) => {
-      await mutate(undefined, `/api/reports/${reportId}/rerun`);
+      try {
+        await mutate(undefined, `/api/reports/${reportId}/rerun`);
+      } catch (error) {
+        // It may have started anyway, or in another tab.
+        recheckAfterFailedStart(error);
+        throw error;
+      }
       trackReportRequested(reportId, options);
     },
     [mutate],

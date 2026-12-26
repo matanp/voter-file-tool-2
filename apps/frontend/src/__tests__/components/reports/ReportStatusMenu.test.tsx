@@ -496,15 +496,16 @@ describe("Try again", () => {
 
 describe("a request that failed after its form was closed", () => {
   const unstarted = (
-    type: "signInSheet" | "vacancyReport",
+    type: "SignInSheet" | "VacancyReport",
     failure: StartFailure = "error",
-  ) => addUnstartedReport({ type, message: "Sorry.", failure });
+  ) => addUnstartedReport({ type, href: "/x", message: "Sorry.", failure });
 
   it("is in the list with the reason, until the list has been seen", async () => {
     await renderMenu();
     act(() =>
       addUnstartedReport({
-        type: "signInSheet",
+        type: "SignInSheet",
+        href: "/reports?new=signInSheet",
         message: "No connection.",
         failure: "error",
       }),
@@ -522,14 +523,14 @@ describe("a request that failed after its form was closed", () => {
   it("keeps a refusal when another report of its type fails", async () => {
     recent = [running({ id: "other" })];
     await renderMenu();
-    act(() => unstarted("signInSheet", "refused"));
+    act(() => unstarted("SignInSheet", "refused"));
     await moveTo([failed({ id: "other" })]);
     expect(button()).toHaveAccessibleName("Recent reports: 2 failed");
   });
 
   it("gives way to the report's own failed row", async () => {
     await renderMenu();
-    act(() => unstarted("signInSheet"));
+    act(() => unstarted("SignInSheet"));
     await moveTo([failed()]);
     expect(button()).toHaveAccessibleName("Recent reports: 1 failed");
   });
@@ -538,9 +539,14 @@ describe("a request that failed after its form was closed", () => {
 describe("two requests that failed after their forms were closed", () => {
   it("says the first one's news only once", async () => {
     await renderMenu();
-    for (const type of ["vacancyReport", "signInSheet"] as const) {
+    for (const type of ["VacancyReport", "SignInSheet"] as const) {
       act(() =>
-        addUnstartedReport({ type, message: "Sorry.", failure: "error" }),
+        addUnstartedReport({
+          type,
+          href: "/x",
+          message: "Sorry.",
+          failure: "error",
+        }),
       );
     }
     await moveTo([failed()]);
@@ -552,7 +558,8 @@ describe("a request that got no answer after its form was closed", () => {
   const noAnswer = () =>
     act(() =>
       addUnstartedReport({
-        type: "signInSheet",
+        type: "SignInSheet",
+        href: "/reports?new=signInSheet",
         message: "Sorry.",
         failure: "noAnswer",
       }),

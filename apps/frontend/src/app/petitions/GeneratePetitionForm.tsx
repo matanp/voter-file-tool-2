@@ -5,6 +5,7 @@ import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { ComboboxDropdown } from "~/components/ui/ComboBox";
 import { markReportOpened } from "~/components/reports/openedReports";
+import { usePageReportFailure } from "~/components/reports/usePageReportFailure";
 import { ReportFormFailure } from "~/components/reports/ReportFormFailure";
 import RecordSearchForm from "../components/RecordSearchForm";
 import type { VoterRecord } from "@prisma/client";
@@ -26,7 +27,6 @@ import {
 } from "~/lib/electionDateUtils";
 import { ReportStatusTracker } from "../components/ReportStatusTracker";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
-import { readableErrorMessage } from "~/lib/apiError";
 
 type GeneratePetitionFormProps = {
   parties: string[];
@@ -65,7 +65,10 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
 
   const [reportId, setReportId] = useState<string>("");
   const [reportUrl, setReportUrl] = useState<string | null>(null);
-  const [generationError, setGenerationError] = useState<string | null>(null);
+  const { failure: generationError, setFailure: setGenerationError, onStartError } = usePageReportFailure({
+    type: "DesignatedPetition",
+    href: "/petitions",
+  });
 
   // API mutation hook
   const generateReportMutation = useGenerateReport<
@@ -74,9 +77,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
     onSuccess: (data) => {
       setReportId(data.reportId);
     },
-    onError: (error) => {
-      setGenerationError(readableErrorMessage(error));
-    },
+    onError: onStartError,
   });
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {

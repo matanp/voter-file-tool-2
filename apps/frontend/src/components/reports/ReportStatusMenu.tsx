@@ -12,7 +12,6 @@ import {
   useState,
 } from "react";
 import { usePathname } from "next/navigation";
-import { SCOPE_REPORT_REGISTRY } from "@voter-file-tool/shared-validators";
 import {
   CheckCircle2,
   CircleHelp,
@@ -44,7 +43,6 @@ import type { RecentReport } from "~/lib/recentReports";
 import {
   checkReportJobs,
   onReportJobsStatus,
-  recheckAfterFailedStart,
   recheckReportJobs,
 } from "~/lib/reportJobsCheck";
 import { cn } from "~/lib/utils";
@@ -77,14 +75,10 @@ function reportName(report: RecentReport): string {
     : formatReportType(report.reportType);
 }
 
-function unstartedName({ type }: Pick<UnstartedReport, "type">): string {
-  return formatReportType(SCOPE_REPORT_REGISTRY[type].prismaReportType);
-}
-
 function unstartedAnnouncement(report: UnstartedReport): string {
   return report.failure === "noAnswer"
-    ? `No answer from the server about ${unstartedName(report)}.`
-    : `${unstartedName(report)} didn't start.`;
+    ? `No answer from the server about ${formatReportType(report.type)}.`
+    : `${formatReportType(report.type)} didn't start.`;
 }
 
 const isRunning = (report: RecentReport) => report.finishedAt === null;
@@ -158,9 +152,7 @@ function useRecentReports(onReportsPage: boolean) {
       // other reports of its type, and a refused one has no row.
       const failedNow = new Set(news.filter(isFailed).map((r) => r.reportType));
       keepUnstartedReports(
-        ({ type, failure }) =>
-          failure !== "error" ||
-          !failedNow.has(SCOPE_REPORT_REGISTRY[type].prismaReportType),
+        ({ type, failure }) => failure !== "error" || !failedNow.has(type),
       );
     });
     void checkReportJobs();
@@ -348,7 +340,7 @@ function ReportStatusList({
         Recent reports
       </h2>
       <ul className="max-h-[min(24rem,60vh)] overflow-y-auto">
-        {unstarted.map(({ key, type, message, failure }) => (
+        {unstarted.map(({ key, type, href, message, failure }) => (
           <li key={key} className="border-b px-3 py-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
               {failure === "noAnswer" ? (
@@ -363,13 +355,13 @@ function ReportStatusList({
                 />
               )}
               <span className="min-w-0 flex-1 truncate">
-                {unstartedName({ type })}
+                {formatReportType(type)}
                 {failure !== "noAnswer" && (
                   <span className="sr-only"> didn&apos;t start</span>
                 )}
               </span>
               <Button asChild variant="outline" size="sm" className={ACTION}>
-                <ProgressLink href={reportDrawerHref(type)} onClick={onLeave}>
+                <ProgressLink href={href} onClick={onLeave}>
                   Open form
                 </ProgressLink>
               </Button>
@@ -466,8 +458,6 @@ function StatusRow({
         run: isNoAnswer(err) ? run : null,
       });
       setRerunOf(null);
-      // It may have started anyway, or in another tab.
-      recheckAfterFailedStart(err);
     }
   };
 
