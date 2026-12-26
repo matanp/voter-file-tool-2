@@ -1,3 +1,10 @@
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    typeof (value as PromiseLike<unknown> | null | undefined)?.then ===
+    'function'
+  );
+}
+
 /**
  * Runs `run` with "now" stopped at `now`, then puts the real clock back, also when `run` throws or
  * rejects. Only the date is faked: timeouts and promises work as usual. For Jest tests that aren't
@@ -34,8 +41,9 @@ export function withClockAt<T>(now: Date | string, run: () => T): T {
     jest.useRealTimers();
     throw error;
   }
-  if (result instanceof Promise) {
-    return result.finally(() => jest.useRealTimers()) as T;
+  // Not instanceof Promise: Prisma's promises, and those Node makes outside Jest's sandbox, fail it.
+  if (isThenable(result)) {
+    return Promise.resolve(result).finally(() => jest.useRealTimers()) as T;
   }
   jest.useRealTimers();
   return result;

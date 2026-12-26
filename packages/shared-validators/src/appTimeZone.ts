@@ -1,10 +1,15 @@
 /**
  * The App Time Zone, the county party's zone, unless the frontend's `NEXT_PUBLIC_APP_TIME_ZONE`
- * overrides it. The report server always uses this one: an override doesn't reach it.
+ * overrides it. The report server always uses this one: an override doesn't reach it. Pass it there
+ * when formatting an instant: that server has no `TZ` set, so its own zone can put an evening report
+ * on the next day.
  */
 export const DEFAULT_APP_TIME_ZONE = 'America/New_York';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Prisma refuses a filter with a date after this one. */
+const LATEST_INSTANT_MS = Date.parse('9999-12-31T23:59:59.999Z');
 
 /** One formatter per zone: they're costly to build. */
 const dayFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -79,8 +84,9 @@ export function dayRangeInZone(
   lastDay: string,
   timeZone: string,
 ): { gte: Date; lt: Date } {
+  const end = startOfDay(parseDay(lastDay).getTime() + DAY_MS, timeZone);
   return {
     gte: startOfDay(parseDay(firstDay).getTime(), timeZone),
-    lt: startOfDay(parseDay(lastDay).getTime() + DAY_MS, timeZone),
+    lt: new Date(Math.min(end.getTime(), LATEST_INSTANT_MS)),
   };
 }

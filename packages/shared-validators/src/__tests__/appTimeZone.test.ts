@@ -71,9 +71,9 @@ describe('dayRangeInZone', () => {
     },
   );
 
-  it('accepts the last day a date input can hold', () => {
+  it('ends no later than Prisma accepts, for a last day of 9999-12-31', () => {
     expect(dayRangeInZone('9999-12-31', '9999-12-31', NEW_YORK).lt).toEqual(
-      new Date('+010000-01-01T05:00:00Z'),
+      new Date('9999-12-31T23:59:59.999Z'),
     );
   });
 

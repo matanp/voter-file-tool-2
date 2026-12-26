@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { withClockAt } from '../testClock';
 
 const FIXED = '2026-01-16T04:30:00.000Z';
@@ -20,6 +21,21 @@ describe('withClockAt', () => {
       return now();
     });
     expect(seen).toBe(FIXED);
+    expectRealClock();
+  });
+
+  it.each([
+    [
+      "a lazy promise of its own kind, as Prisma's are",
+      () => ({
+        then: (resolve: (seen: string) => void) => {
+          setTimeout(() => resolve(now()), 5);
+        },
+      }),
+    ],
+    ['a promise Node made itself', () => readFile(__filename).then(now)],
+  ])('holds now for %s', async (_kind, run) => {
+    expect(await withClockAt<unknown>(FIXED, run)).toBe(FIXED);
     expectRealClock();
   });
 
