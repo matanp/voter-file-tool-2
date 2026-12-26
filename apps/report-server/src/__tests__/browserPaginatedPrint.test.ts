@@ -99,7 +99,7 @@ describe('print rules for browser-paginated reports', () => {
 
   // These paginate in code with fixed page heights; page margins or break rules would move them.
   it.each([
-    ['weight summary', () => generateDesignationWeightSummaryHTML([], 'Countywide', 'Tester')],
+    ['weight summary', () => generateDesignationWeightSummaryHTML([], 'countywide', 'Countywide', 'Tester')],
     ['committee roster', () => generateCommitteeReportHTML([])],
     ['sign-in sheet', () => generateSignInSheetHTMLChunks([], { contactInfoDate: 'March 1, 2026' }).join('')],
     [

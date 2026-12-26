@@ -46,16 +46,21 @@ function committee(
   };
 }
 
-async function generatedRows(
+async function generatedSheets(
   summaries: DesignationWeightSummary[],
-): Promise<unknown[][]> {
-  await generateDesignationWeightSummaryXLSXAndUpload(summaries, 'weights.xlsx');
+  scope: 'jurisdiction' | 'countywide',
+): Promise<{ name: string; rows: unknown[][] }[]> {
+  await generateDesignationWeightSummaryXLSXAndUpload(summaries, scope, 'weights.xlsx');
   expect(uploadXLSXBufferMock).toHaveBeenCalledTimes(1);
   const [buffer] = uploadXLSXBufferMock.mock.calls[0]!;
   const workbook = XLSX.read(buffer, { type: 'buffer' });
-  const sheet = workbook.Sheets['Weight Summary']!;
-  return XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
+  return workbook.SheetNames.map((name) => ({
+    name,
+    rows: XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[name]!, { header: 1, defval: '' }),
+  }));
 }
+
+const INCOMPLETE = 'Incomplete: some petitioned seats have no weight';
 
 describe('generateDesignationWeightSummaryXLSXAndUpload', () => {
   beforeEach(() => {
@@ -63,12 +68,16 @@ describe('generateDesignationWeightSummaryXLSXAndUpload', () => {
   });
 
   it('shows the per-seat LTED weight and the base weight for each ED', async () => {
-    const [header, full, threeSeats, unweighted, subtotal, grandTotal] =
-      await generatedRows([
+    const sheets = await generatedSheets(
+      [
         committee(1, 128.5, 4),
         committee(2, 80.75, 3),
         committee(3, null, 2),
-      ]);
+      ],
+      'jurisdiction',
+    );
+    expect(sheets.map((s) => s.name)).toEqual(['Weight Summary']);
+    const [header, full, threeSeats, unweighted, subtotal, grandTotal] = sheets[0]!.rows;
 
     expect(header).toEqual([
       'City/Town',
@@ -92,8 +101,29 @@ describe('generateDesignationWeightSummaryXLSXAndUpload', () => {
     // No LTED weight: both weight columns are blank, and the seats are listed.
     expect(unweighted?.slice(8)).toEqual(['', '', '0.00', '1, 2']);
     expect(subtotal?.[0]).toBe('Subtotal');
-    expect(subtotal?.slice(8, 11)).toEqual(['', '', '418.50']);
+    expect(subtotal?.slice(8)).toEqual(['', '756.25', '418.50', INCOMPLETE]);
     expect(grandTotal?.[0]).toBe('Grand Total');
-    expect(grandTotal?.slice(8, 11)).toEqual(['', '', '418.50']);
+    expect(grandTotal?.slice(8)).toEqual(['', '756.25', '418.50', INCOMPLETE]);
+  });
+
+  it('opens a countywide file on a sheet with one row per LD or town', async () => {
+    const [ltTown, detail] = await generatedSheets(
+      [
+        { ...committee(1, 10, 4), cityTown: 'GREECE', legDistrict: 50 },
+        { ...committee(1, null, 2), cityTown: 'CHILI', legDistrict: 46 },
+        committee(1, 128.5, 4),
+      ],
+      'countywide',
+    );
+
+    expect(ltTown!.name).toBe('Weight by LT-Town');
+    expect(ltTown!.rows).toEqual([
+      ['LT/Town', 'Base Weight', 'Current Weight', 'Notes'],
+      ['LD 017', '514.00', '257.00', ''],
+      ['CHILI', '0.00', '0.00', INCOMPLETE],
+      ['GREECE', '40.00', '20.00', ''],
+      ['Committee Grand Total', '554.00', '277.00', INCOMPLETE],
+    ]);
+    expect(detail!.name).toBe('Weight Summary');
   });
 });

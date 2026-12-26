@@ -25,12 +25,25 @@ export type WeightSummaryGroup = {
   cityTown: string;
   legDistrict: number;
   rows: WeightSummaryRow[];
-  subtotalWeight: number;
+  subtotal: WeightTotals;
 };
+
+export type WeightTotals = {
+  /** Leaves out committees with no LTED weight, as `incomplete` then says. */
+  baseWeight: number;
+  /** Leaves out petitioned seats with no weight, as `incomplete` then says. */
+  designationWeight: number;
+  incomplete: boolean;
+};
+
+/** One line of the countywide "Committee Weight by LT/Town" table. */
+export type LtTownRow = { label: string; totals: WeightTotals };
 
 interface DesignationWeightSummaryReportProps {
   groups: WeightSummaryGroup[];
-  grandTotalWeight: number;
+  grandTotal: WeightTotals;
+  /** The countywide table of every LD and town; null on a jurisdiction report. */
+  ltTownTable: LtTownTable | null;
   scopeDescription: string;
   reportAuthor: string;
   committeesWithMissingWeights: { cityTown: string; legDistrict: number; electionDistrict: number }[];
@@ -82,6 +95,47 @@ export function sumWeights(weights: number[]): number {
     .toNumber();
 }
 
+/** True when some of the committee's petitioned seats have no weight to count. */
+export function isMissingWeight(row: WeightSummaryRow): boolean {
+  return (
+    row.missingWeights !== '' ||
+    (row.baseWeight == null && row.petitionedSeats > 0)
+  );
+}
+
+export function totalWeights(rows: WeightSummaryRow[]): WeightTotals {
+  return {
+    baseWeight: sumWeights(rows.map((r) => r.baseWeight ?? 0)),
+    designationWeight: sumWeights(rows.map((r) => r.designationWeight)),
+    incomplete: rows.some(isMissingWeight),
+  };
+}
+
+export type LtTownTable = { lds: LtTownRow[]; towns: LtTownRow[] };
+
+/** Totals each Rochester LD (in number order) and each town (A to Z, all its LDs together). */
+export function buildLtTownTable(groups: WeightSummaryGroup[]): LtTownTable {
+  const lds = groups
+    .filter((g) => g.cityTown === 'ROCHESTER')
+    .sort((a, b) => a.legDistrict - b.legDistrict)
+    .map((g) => ({
+      label: `LD ${g.legDistrict.toString().padStart(3, '0')}`,
+      totals: g.subtotal,
+    }));
+
+  const townRows = new Map<string, WeightSummaryRow[]>();
+  for (const g of groups) {
+    if (g.cityTown === 'ROCHESTER') continue;
+    townRows.set(g.cityTown, [...(townRows.get(g.cityTown) ?? []), ...g.rows]);
+  }
+  const towns = Array.from(townRows, ([label, rows]) => ({
+    label,
+    totals: totalWeights(rows),
+  })).sort((a, b) => a.label.localeCompare(b.label));
+
+  return { lds, towns };
+}
+
 /**
  * Groups DesignationWeightSummary[] by (cityTown, legDistrict) and computes subtotals.
  */
@@ -101,8 +155,7 @@ export function groupWeightSummaries(
   return Array.from(map.entries()).map(([key, rows]) => {
     const [cityTown, legStr] = key.split('|');
     const legDistrict = Number.parseInt(legStr ?? '0', 10);
-    const subtotalWeight = sumWeights(rows.map((r) => r.designationWeight));
-    return { cityTown, legDistrict, rows, subtotalWeight };
+    return { cityTown, legDistrict, rows, subtotal: totalWeights(rows) };
   });
 }
 
@@ -117,8 +170,8 @@ export const MAX_ROWS_PER_PAGE = 20;
  * Missing Weights list too long for one line breaks onto extra 20px lines at
  * points the code picks (see formatMissingSeats), so every row's height is
  * known. These are hand-measured: after changing this template's spacing or fonts, re-check
- * the weights-20, weights-200 and weights-multi-group fixtures in the PDF
- * validation harness (apps/report-server/pdf-validation).
+ * the weights-20, weights-200, weights-multi-group and weights-countywide
+ * fixtures in the PDF validation harness (apps/report-server/pdf-validation).
  */
 const ROW_PX = 25;
 /** Each extra line of a broken Missing Weights cell (text-sm line height). */
@@ -193,6 +246,22 @@ export function chunkRows<T>(
 export function weightSummaryRowPx(row: Pick<WeightSummaryRow, 'missingWeights'>): number {
   const lines = row.missingWeights ? formatMissingSeats(row.missingWeights).length : 1;
   return ROW_PX + (lines - 1) * EXTRA_LINE_PX;
+}
+
+/**
+ * Lays out the LT/Town table as pages of two side-by-side columns of at most
+ * MAX_ROWS_PER_PAGE rows, which leaves room for the Grand Total and note. LDs
+ * and towns never share a column, so up to 20 of each fit on one page.
+ */
+export function paginateLtTownTable({ lds, towns }: LtTownTable): LtTownRow[][][] {
+  const inChunks = <T,>(items: T[], size: number): T[][] =>
+    Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+      items.slice(i * size, (i + 1) * size),
+    );
+  return inChunks(
+    [...inChunks(lds, MAX_ROWS_PER_PAGE), ...inChunks(towns, MAX_ROWS_PER_PAGE)],
+    2,
+  );
 }
 
 export type WeightSummaryPage = {
@@ -282,6 +351,9 @@ export function formatMissingSeats(missingWeights: string): string[] {
 const formatOptionalWeight = (weight: number | null) =>
   weight != null ? formatWeight(weight) : '—';
 
+const withIncomplete = (label: string, totals: WeightTotals) =>
+  totals.incomplete ? `${label} (incomplete)` : label;
+
 const DesignationWeightSummaryReport = React.forwardRef<
   HTMLDivElement,
   DesignationWeightSummaryReportProps
@@ -289,7 +361,8 @@ const DesignationWeightSummaryReport = React.forwardRef<
   (
     {
       groups,
-      grandTotalWeight,
+      grandTotal,
+      ltTownTable,
       scopeDescription,
       reportAuthor,
       committeesWithMissingWeights,
@@ -406,9 +479,107 @@ const DesignationWeightSummaryReport = React.forwardRef<
             .join('; ')
         : null;
     const pages = paginateWeightSummary(groups, missingWeightsText);
+    const ltTownPages = ltTownTable ? paginateLtTownTable(ltTownTable) : [];
+    const pageCount = ltTownPages.length + pages.length;
+
+    const renderFooter = (pageNumber: number) => (
+      <div className="mt-auto pt-4 flex w-full text-xs justify-between">
+        <span>{generationDate}</span>
+        <span>{reportAuthor}</span>
+        <span>
+          Page {pageNumber} of {pageCount}
+        </span>
+      </div>
+    );
+
+    const renderLtTownCells = ({ label, totals }: LtTownRow) => (
+      <>
+        <td className={cell}>{withIncomplete(label, totals)}</td>
+        <td className={`${cell} text-right`}>
+          {formatWeight(totals.baseWeight)}
+        </td>
+        <td className={`${cell} text-right`}>
+          {formatWeight(totals.designationWeight)}
+        </td>
+      </>
+    );
+
+    const ltTownColWidths = (
+      <colgroup>
+        <col />
+        <col className="w-[1.25in]" />
+        <col className="w-[1.25in]" />
+      </colgroup>
+    );
 
     return (
       <div ref={ref}>
+        {ltTownPages.map((columns, pageIdx) => (
+          <div
+            key={`lt-town-${pageIdx}`}
+            className="w-[11in] h-[8.5in] p-8 font-sans bg-white mx-auto"
+            style={{ fontFamily: 'Arial, sans-serif' }}
+          >
+            <div className="flex flex-col h-full">
+              <div>
+                <h2 className="text-center text-lg font-black pt-4">
+                  Committee Weight by LT/Town — {generationDate}
+                </h2>
+                <h3 className="text-base font-semibold mt-4 mb-2">
+                  {scopeDescription}
+                </h3>
+                <div className="flex gap-6 items-start">
+                  {columns.map((rows, columnIdx) => (
+                    <div key={columnIdx} className="flex-1">
+                      <table className="w-full table-fixed text-sm border-collapse">
+                        {ltTownColWidths}
+                        <thead>
+                          <tr className="bg-gray-100">
+                            <th className={`${cell} text-left`}>LT/Town</th>
+                            <th className={`${cell} text-right`}>
+                              Base Weight
+                            </th>
+                            <th className={`${cell} text-right`}>
+                              Current Weight
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((row) => (
+                            <tr key={row.label}>{renderLtTownCells(row)}</tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+                </div>
+                {pageIdx === ltTownPages.length - 1 && (
+                  <>
+                    <table className="mt-2 w-full table-fixed text-sm border-collapse">
+                      {ltTownColWidths}
+                      <tbody>
+                        <tr className="bg-gray-50 font-semibold">
+                          {renderLtTownCells({
+                            label: 'Committee Grand Total',
+                            totals: grandTotal,
+                          })}
+                        </tr>
+                      </tbody>
+                    </table>
+                    {grandTotal.incomplete && (
+                      <p className="mt-2 text-xs text-gray-600">
+                        Incomplete totals leave out petitioned seats with no
+                        weight. The last page lists their committees.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+              {renderFooter(pageIdx + 1)}
+            </div>
+            <div className="page-break" />
+          </div>
+        ))}
         {pages.map((page, pageIdx) => {
           const group = groups[page.groupIndex];
           // Rochester gets zero-padded LD (domain-specific). Matches CommitteeReport.tsx.
@@ -438,11 +609,14 @@ const DesignationWeightSummaryReport = React.forwardRef<
                       {page.rows.map(renderRow)}
                       {page.isGroupEnd && (
                         <tr className="bg-gray-50 font-semibold">
-                          <td colSpan={8} className={`${cell} text-right`}>
-                            Subtotal
+                          <td colSpan={7} className={`${cell} text-right`}>
+                            {withIncomplete('Subtotal', group.subtotal)}
                           </td>
                           <td className={`${cell} text-right`}>
-                            {formatWeight(group.subtotalWeight)}
+                            {formatWeight(group.subtotal.baseWeight)}
+                          </td>
+                          <td className={`${cell} text-right`}>
+                            {formatWeight(group.subtotal.designationWeight)}
                           </td>
                           <td className={cell} />
                         </tr>
@@ -452,7 +626,9 @@ const DesignationWeightSummaryReport = React.forwardRef<
                   {page.isReportEnd && (
                     <div className="mt-2">
                       <div className="text-sm font-semibold">
-                        Grand Total: {formatWeight(grandTotalWeight)}
+                        {withIncomplete('Grand Total', grandTotal)}: Base Weight{' '}
+                        {formatWeight(grandTotal.baseWeight)}, Designation
+                        Weight {formatWeight(grandTotal.designationWeight)}
                       </div>
                       {missingWeightsText && (
                         <div className="mt-4 text-xs text-gray-600">
@@ -469,13 +645,7 @@ const DesignationWeightSummaryReport = React.forwardRef<
                     </div>
                   )}
                 </div>
-                <div className="mt-auto pt-4 flex w-full text-xs justify-between">
-                  <span>{generationDate}</span>
-                  <span>{reportAuthor}</span>
-                  <span>
-                    Page {pageIdx + 1} of {pages.length}
-                  </span>
-                </div>
+                {renderFooter(ltTownPages.length + pageIdx + 1)}
               </div>
               <div className="page-break" />
             </div>
