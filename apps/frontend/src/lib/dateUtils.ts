@@ -2,6 +2,7 @@ import {
   calendarDateToDb,
   type CalendarDate,
 } from "@voter-file-tool/shared-validators";
+import type { z } from "zod";
 import { APP_TIME_ZONE } from "./appTimeZone";
 
 /**
@@ -76,37 +77,6 @@ export function formatCalendarDateForForm(date: Date | string): string {
   return `${year}-${month}-${day}`;
 }
 
-/**
- * Formats a Date for display using UTC calendar parts (e.g. "Jan 1, 2026").
- */
-export function formatCalendarDateForDisplay(date: Date | string): string {
-  const value = typeof date === "string" ? new Date(date) : date;
-  if (isNaN(value.getTime())) {
-    return "";
-  }
-  return value.toLocaleDateString("en-US", {
-    timeZone: "UTC",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-/**
- * Formats a Calendar Date as numeric US month/day/year using UTC calendar
- * parts (e.g. "3/5/1972"). Use this to display DOB, registration dates, and
- * dates saved from a date input (meetings, primaries): they're stored at UTC
- * midnight, so formatting them in the viewer's time zone shows the day before
- * anywhere west of UTC.
- */
-export function formatCalendarDateNumeric(date: Date | string): string {
-  const value = typeof date === "string" ? new Date(date) : date;
-  if (isNaN(value.getTime())) {
-    return "";
-  }
-  return value.toLocaleDateString("en-US", { timeZone: "UTC" });
-}
-
 const INSTANT_STYLES = {
   date: { year: "numeric", month: "short", day: "numeric" },
   monthDay: { month: "short", day: "numeric" },
@@ -124,11 +94,14 @@ const INSTANT_STYLES = {
 
 type InstantStyle = keyof typeof INSTANT_STYLES;
 
+/** An Instant as a `Date` or ISO string. Refuses a `CalendarDate`, which has no time or zone. */
+export type InstantInput = Date | (string & { [z.$brand]?: never });
+
 /** One formatter per style and zone: they're costly to build once per row. */
 const instantFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatInstant(
-  instant: Date | string,
+  instant: InstantInput,
   style: InstantStyle,
   timeZone: string,
 ): string {
@@ -150,13 +123,13 @@ function formatInstant(
 
 /**
  * The calendar day of an Instant (e.g. when a request was submitted) in the
- * App Time Zone, "Jan 1, 2026". Unlike `formatCalendarDateForDisplay`, not
- * UTC: a request submitted at 9pm Eastern shows that day, not the next. Not
+ * App Time Zone, "Jan 1, 2026". Not UTC: a
+ * request submitted at 9pm Eastern shows that day, not the next. Not
  * the runtime's zone either, so a server in UTC and the browser print the
  * same day.
  */
 export function formatInstantDateForDisplay(
-  instant: Date | string,
+  instant: InstantInput,
   timeZone: string = APP_TIME_ZONE,
 ): string {
   return formatInstant(instant, "date", timeZone);
@@ -164,7 +137,7 @@ export function formatInstantDateForDisplay(
 
 /** As `formatInstantDateForDisplay`, but numeric: "1/1/2026". For tables. */
 export function formatInstantDateNumeric(
-  instant: Date | string,
+  instant: InstantInput,
   timeZone: string = APP_TIME_ZONE,
 ): string {
   return formatInstant(instant, "numericDate", timeZone);
@@ -175,7 +148,7 @@ export function formatInstantDateNumeric(
  * elsewhere can tell: "Jan 1, 2026, 9:05 PM EST".
  */
 export function formatInstantDateTime(
-  instant: Date | string,
+  instant: InstantInput,
   timeZone: string = APP_TIME_ZONE,
 ): string {
   return formatInstant(instant, "dateTime", timeZone);
@@ -214,12 +187,12 @@ export function instantYear(
  * hydration (`useHasMounted`).
  */
 export function formatRecentInstant(
-  instant: Date | string,
+  instant: InstantInput,
   now: Date,
   timeZone: string = APP_TIME_ZONE,
 ): string {
   /** The instant's calendar day as UTC midnight, so days subtract cleanly. */
-  const dayOf = (value: Date | string) => {
+  const dayOf = (value: InstantInput) => {
     const [month = NaN, day = NaN, year = NaN] = formatInstant(
       value,
       "numericDate",

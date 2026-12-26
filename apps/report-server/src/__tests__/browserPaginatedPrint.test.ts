@@ -1,6 +1,7 @@
 jest.mock('../s3Utils', () => ({ uploadFileToR2: jest.fn() }));
 jest.mock('puppeteer', () => ({ launch: jest.fn() }));
 
+import { calendarDateSchema } from '@voter-file-tool/shared-validators';
 import puppeteer from 'puppeteer';
 import { uploadFileToR2 } from '../s3Utils';
 import {
@@ -38,7 +39,7 @@ const changesRow: ChangesReportRow = {
   legDistrict: 16,
   electionDistrict: 1,
   changeType: 'Added',
-  changeDate: '2026-02-02',
+  changeDate: calendarDateSchema.parse('2026-02-02'),
   details: '',
 };
 
@@ -51,7 +52,7 @@ const outcomeRow: PetitionOutcomeRow = {
   candidateName: 'Test Candidate',
   voteCount: 10,
   outcome: 'Won',
-  primaryDate: '2026-06-23',
+  primaryDate: calendarDateSchema.parse('2026-06-23'),
 };
 
 /**
@@ -66,7 +67,7 @@ function fakeBrowser(createPDFStream: jest.Mock): Awaited<ReturnType<typeof pupp
 describe('print rules for browser-paginated reports', () => {
   const browserPaginated = {
     vacancy: generateVacancyReportHTML([vacancyRow], 'Tester'),
-    changes: generateChangesReportHTML([changesRow], '2026-02-01', '2026-02-28', 'Tester'),
+    changes: generateChangesReportHTML([changesRow], calendarDateSchema.parse('2026-02-01'), calendarDateSchema.parse('2026-02-28'), 'Tester'),
     outcomes: generatePetitionOutcomesReportHTML([outcomeRow], 'Tester'),
   };
 
@@ -104,7 +105,7 @@ describe('print rules for browser-paginated reports', () => {
     ['sign-in sheet', () => generateSignInSheetHTMLChunks([], { contactInfoDate: 'March 1, 2026' }).join('')],
     [
       'designating petition',
-      () => generateHTML([{ name: 'Test Candidate', address: '1 Test St', office: 'Member' }], [], 'DEM', '2026-06-23', 1),
+      () => generateHTML([{ name: 'Test Candidate', address: '1 Test St', office: 'Member' }], [], 'DEM', calendarDateSchema.parse('2026-06-23'), 1),
     ],
   ])('%s does not get the browser-paginated print rules', (_name, generate) => {
     const html = generate();

@@ -46,7 +46,7 @@ const config = {
       ].map((selector) => ({
         selector,
         message:
-          "Calendar dates render a day early in local time. Use formatCalendarDateNumeric from ~/lib/dateUtils, or pass timeZone: 'UTC'.",
+          "Calendar dates render a day early in local time. Use formatCalendarDate from @voter-file-tool/shared-validators, or pass timeZone: 'UTC'.",
       })),
     ],
     "@typescript-eslint/no-misused-promises": [

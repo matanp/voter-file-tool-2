@@ -13,7 +13,11 @@ import { useCallback, useEffect, useMemo, useReducer } from "react";
 import { z } from "zod";
 import { MeetingType } from "@prisma/client";
 
-import { formatCalendarDateForDisplay } from "~/lib/dateUtils";
+import {
+  calendarDateSchema,
+  formatCalendarDate,
+  type CalendarDate,
+} from "@voter-file-tool/shared-validators";
 import { createMeetingSchema, type CreateMeetingData } from "~/lib/validations/committee";
 import { errorMessage, firstFieldErrors, readJson } from "../apiJson";
 
@@ -31,7 +35,7 @@ export const MEETING_TYPE_LABELS: Record<MeetingType, string> = {
 
 const meetingSchema = z.object({
   id: z.string(),
-  meetingDate: z.string(),
+  meetingDate: calendarDateSchema,
   meetingType: z.nativeEnum(MeetingType),
 });
 type MeetingRecordSummary = z.infer<typeof meetingSchema>;
@@ -39,7 +43,7 @@ type MeetingRecordSummary = z.infer<typeof meetingSchema>;
 const meetingsResponseSchema = z.object({ meetings: z.array(meetingSchema) });
 const createdResponseSchema = z.object({ meeting: meetingSchema });
 
-export type MeetingOption = { id: string; label: string; meetingDate: string };
+export type MeetingOption = { id: string; label: string; meetingDate: CalendarDate };
 
 export type MeetingListStatus = "idle" | "loading" | "ready" | "error";
 
@@ -77,19 +81,14 @@ export type MeetingOptions = {
 };
 
 export function meetingLabel(meeting: {
-  meetingDate: string;
+  meetingDate: CalendarDate;
   meetingType: MeetingType;
 }): string {
-  return `${formatCalendarDateForDisplay(meeting.meetingDate)} · ${MEETING_TYPE_LABELS[meeting.meetingType]}`;
+  return `${formatCalendarDate(meeting.meetingDate, "medium")} · ${MEETING_TYPE_LABELS[meeting.meetingType]}`;
 }
 
 function toOption(meeting: MeetingRecordSummary): MeetingOption {
   return { id: meeting.id, label: meetingLabel(meeting), meetingDate: meeting.meetingDate };
-}
-
-function dateValue(option: MeetingOption): number {
-  const time = new Date(option.meetingDate).getTime();
-  return Number.isNaN(time) ? 0 : time;
 }
 
 /** Created meetings first among equals, then newest meeting date first. */
@@ -101,7 +100,9 @@ function mergeOptions(created: MeetingOption[], loaded: MeetingOption[]): Meetin
     return true;
   });
   // Array.prototype.sort is stable, so equal dates keep created-first order.
-  return all.sort((a, b) => dateValue(b) - dateValue(a));
+  return all.sort((a, b) =>
+    a.meetingDate > b.meetingDate ? -1 : a.meetingDate < b.meetingDate ? 1 : 0,
+  );
 }
 
 async function postMeeting(input: NewMeetingInput): Promise<CreateMeetingResult> {

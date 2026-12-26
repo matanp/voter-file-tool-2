@@ -5,7 +5,10 @@ import {
   PrivilegeLevel,
   type CommitteeTerm,
 } from "@prisma/client";
-import { updateTermSchema } from "@voter-file-tool/shared-validators";
+import {
+  calendarDateFromDb,
+  updateTermSchema,
+} from "@voter-file-tool/shared-validators";
 import {
   withPrivilege,
   type PrivilegedSession,
@@ -16,6 +19,7 @@ import {
   readJson,
 } from "~/app/api/lib/routeErrors";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
+import { toCommitteeTermResponse } from "~/lib/committeeTerm";
 import { parseTermDateRange } from "~/lib/dateUtils";
 
 type RouteContext = { params?: Promise<{ id: string }> };
@@ -152,13 +156,13 @@ async function updateTermHandler(
         entity: { type: "CommitteeTerm", id },
         before: {
           label: term.label,
-          startDate: term.startDate.toISOString(),
-          endDate: term.endDate.toISOString(),
+          startDate: calendarDateFromDb(term.startDate),
+          endDate: calendarDateFromDb(term.endDate),
         },
         after: {
           label: updated.label,
-          startDate: updated.startDate.toISOString(),
-          endDate: updated.endDate.toISOString(),
+          startDate: calendarDateFromDb(updated.startDate),
+          endDate: calendarDateFromDb(updated.endDate),
         },
       });
 
@@ -178,7 +182,7 @@ async function updateTermHandler(
     throw new HttpError(409, DUPLICATE_LABEL_MESSAGE);
   }
 
-  return NextResponse.json(outcome.term);
+  return NextResponse.json(toCommitteeTermResponse(outcome.term));
 }
 
 export const PATCH = withPrivilege(PrivilegeLevel.Admin, setActiveHandler);

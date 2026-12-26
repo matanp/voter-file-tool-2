@@ -2,7 +2,7 @@ import {
   formatInstantDateForDisplay,
   formatInstantDateNumeric,
   formatInstantDateTime,
-  formatCalendarDateForDisplay,
+  formatRecentInstant,
   formatCalendarDateForForm,
   parseCalendarDate,
   parseTermDateRange,
@@ -102,17 +102,28 @@ describe("parseTermDateRange", () => {
   });
 });
 
-describe("formatCalendarDateForForm and display", () => {
+describe("formatCalendarDateForForm", () => {
   it("formats UTC calendar parts as YYYY-MM-DD", () => {
     expect(
       formatCalendarDateForForm(new Date("2026-01-01T12:00:00.000Z")),
     ).toBe("2026-01-01");
   });
+});
 
-  it("formats UTC calendar parts for display", () => {
-    expect(
-      formatCalendarDateForDisplay(new Date("2026-01-01T12:00:00.000Z")),
-    ).toBe("Jan 1, 2026");
+describe("Instant formatters", () => {
+  it("refuse a CalendarDate when compiling", () => {
+    const day = calendarDateSchema.parse("2026-11-03");
+    const misuses = () => [
+      // @ts-expect-error a CalendarDate has no time or zone
+      formatInstantDateForDisplay(day),
+      // @ts-expect-error a CalendarDate has no time or zone
+      formatInstantDateNumeric(day),
+      // @ts-expect-error a CalendarDate has no time or zone
+      formatInstantDateTime(day),
+      // @ts-expect-error a CalendarDate has no time or zone
+      formatRecentInstant(day, new Date()),
+    ];
+    expect(misuses).toBeDefined();
   });
 });
 

@@ -6,18 +6,22 @@
  */
 import type { DeployedModules } from '../callShapes';
 import type { ChangesReportRow, CommitteeReportStructure, DesignationWeightSummary, PetitionOutcomeRow, SeatWeightBreakdown, VacancyReportRow } from '../../../src/committeeMappingHelpers';
+import type { CalendarDate } from '@voter-file-tool/shared-validators';
 import type { CommitteeRosterColumn } from '../../../src/committeeRosterConfig';
 import type * as utils from '../../../src/utils';
 import type { ChangesRowSpec, OutcomeRowSpec, SeatSpec, VacancyRowSpec, WeightSummarySpec } from '../fixtures/types';
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+/** Fixtures are JSON, so their Calendar Dates are plain strings. */
+type PlainDate<V> = V extends CalendarDate ? string : V;
+type WithPlainDates<T> = { [K in keyof T]: PlainDate<T[K]> };
 const assertType = <T extends true>(_proof?: T) => undefined;
 
 describe('fixture types match the deployed inputs', () => {
   it('row specs are the production row types', () => {
     assertType<Same<VacancyRowSpec, VacancyReportRow>>();
-    assertType<Same<ChangesRowSpec, ChangesReportRow>>();
-    assertType<Same<OutcomeRowSpec, PetitionOutcomeRow>>();
+    assertType<Same<ChangesRowSpec, WithPlainDates<ChangesReportRow>>>();
+    assertType<Same<OutcomeRowSpec, WithPlainDates<PetitionOutcomeRow>>>();
   });
 
   it('weight summaries differ only by the fields callShapes derives', () => {
@@ -32,9 +36,9 @@ describe('fixture types match the deployed inputs', () => {
 
   it('the generator signatures callShapes relies on still accept its arguments', () => {
     const pdf: DeployedModules['utils']['generatePDFAndUpload'] = null as unknown as typeof utils.generatePDFAndUpload;
-    const petition: (c: { name: string; address: string; office: string }[], v: { name: string; address: string }[], p: string, d: string, n: number) => string =
+    const petition: (c: { name: string; address: string; office: string }[], v: { name: string; address: string }[], p: string, d: CalendarDate, n: number) => string =
       null as unknown as typeof utils.generateHTML;
-    const changes: (rows: ChangesReportRow[], from: string, to: string, author: string) => string = null as unknown as typeof utils.generateChangesReportHTML;
+    const changes: (rows: ChangesReportRow[], from: CalendarDate, to: CalendarDate, author: string) => string = null as unknown as typeof utils.generateChangesReportHTML;
     const vacancy: (rows: VacancyReportRow[], author: string) => string = null as unknown as typeof utils.generateVacancyReportHTML;
     const outcomes: (rows: PetitionOutcomeRow[], author: string) => string = null as unknown as typeof utils.generatePetitionOutcomesReportHTML;
     const weights: (s: DesignationWeightSummary[], scope: string, author?: string) => string = null as unknown as typeof utils.generateDesignationWeightSummaryHTML;

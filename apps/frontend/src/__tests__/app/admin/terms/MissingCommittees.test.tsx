@@ -1,3 +1,4 @@
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import React from "react";
 import {
   fireEvent,
@@ -6,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { CommitteeTerm } from "@prisma/client";
+import type { CommitteeTermResponse } from "~/lib/committeeTerm";
 import { TermsManagement } from "~/app/admin/terms/TermsManagement";
 import { MissingCommittees } from "~/app/admin/terms/MissingCommittees";
 import { mockJsonResponse } from "../../../utils/testUtils";
@@ -15,13 +16,13 @@ jest.mock("~/components/ui/use-toast", () => ({
   useToast: () => ({ toast: jest.fn() }),
 }));
 
-const term = (id: string, isActive: boolean): CommitteeTerm => ({
+const term = (id: string, isActive: boolean): CommitteeTermResponse => ({
   id,
   label: id,
   isActive,
-  startDate: new Date("2026-01-01"),
-  endDate: new Date("2028-01-01"),
-  createdAt: new Date("2026-01-01"),
+  startDate: calendarDateSchema.parse("2026-01-01"),
+  endDate: calendarDateSchema.parse("2028-01-01"),
+  createdAt: "2026-01-01T00:00:00.000Z",
   boundaryFile: null,
 });
 const preview = (termId: string, missing = false) => ({

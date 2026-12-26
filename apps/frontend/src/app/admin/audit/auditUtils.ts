@@ -406,7 +406,7 @@ export function buildSummary(entry: AuditEntryForSummary): string {
     case AuditAction.ELECTION_DATE_DELETED: {
       const created = action === AuditAction.ELECTION_DATE_CREATED;
       const raw = created ? after.date : before.date;
-      // Stored as an ISO instant; the calendar day is the only meaningful part.
+      // Older rows hold a full ISO string; its first ten characters are the day.
       const label = typeof raw === "string" ? raw.slice(0, 10) : null;
       const verb = created ? "added" : "deleted";
       return label

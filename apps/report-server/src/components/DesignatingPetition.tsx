@@ -1,4 +1,8 @@
 import React from 'react';
+import {
+  formatCalendarDate,
+  type CalendarDate,
+} from '@voter-file-tool/shared-validators';
 import { ArrowRight } from '../icons/arrowRight';
 
 const SIGNATURE_ROWS = 5;
@@ -13,7 +17,7 @@ const PetitionForm = React.forwardRef<
     candidates: { name: string; address: string; office: string }[];
     vacancyAppointments: { name: string; address: string }[];
     party?: string;
-    electionDate?: string; // assumed to be in Month Day, Year format
+    electionDate?: CalendarDate;
   }
 >(
   (
@@ -25,7 +29,9 @@ const PetitionForm = React.forwardRef<
     const introduction = `I, the undersigned, do hereby state that I am a duly enrolled voter of the ${
       party ? party : '__________________'
     } Party and entitled to vote at the next primary election of such party, to be held on ${
-      electionDate ? electionDate : '________________, 20____'
+      electionDate
+        ? formatCalendarDate(electionDate, 'ordinal')
+        : '________________, 20____'
     }; that my place of residence is truly stated opposite my signature hereto, and I do hereby designate the following named person (or persons) as a candidate (or candidates) for the nomination of such party for public office or for election to a party position of such party.`;
 
     const committeeAppointment = `I do hereby appoint as a committee to fill vacancies in accordance with the provisions of the election law`;
@@ -157,7 +163,7 @@ const PetitionForm = React.forwardRef<
                     >
                       <td className="border border-black h-5 p-1">
                         {i + 1}. __/__/
-                        {electionDate?.split(',')[1]?.trim() || '____'}
+                        {electionDate?.slice(0, 4) ?? '____'}
                       </td>
                       <td className="border border-black h-8 p-1"></td>
                       <td

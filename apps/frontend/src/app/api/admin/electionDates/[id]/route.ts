@@ -7,7 +7,9 @@ import {
 import { PrivilegeLevel } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { calendarDateFromDb } from "@voter-file-tool/shared-validators";
 import { logAuditEvent } from "~/lib/auditLog";
+import { toElectionDay } from "~/lib/electionDateUtils";
 import { HttpError, readJson } from "~/app/api/lib/routeErrors";
 
 type RouteContext = { params?: Promise<{ id: string }> };
@@ -38,7 +40,7 @@ async function deleteElectionDateHandler(
     actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
     action: "ELECTION_DATE_DELETED",
     entity: { type: "ElectionDate", id: String(deleted.id) },
-    before: { id: deleted.id, date: deleted.date },
+    before: { id: deleted.id, date: calendarDateFromDb(deleted.date) },
     after: null,
   });
   return NextResponse.json({ id, message: "Election date deleted" });
@@ -76,12 +78,12 @@ async function patchElectionDateHandler(
     actor: { userId: session.user.id, userRole: session.user.privilegeLevel },
     action: "ELECTION_DATE_UPDATED",
     entity: { type: "ElectionDate", id: String(id) },
-    before: { id, date: before.date, isPrimary: before.isPrimary },
-    after: { id, date: updated.date, isPrimary: updated.isPrimary },
+    before: toElectionDay(before),
+    after: toElectionDay(updated),
   });
 
   revalidatePath("/petitions");
-  return NextResponse.json(updated);
+  return NextResponse.json(toElectionDay(updated));
 }
 
 export const PATCH = withPrivilege(

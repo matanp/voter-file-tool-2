@@ -1,3 +1,4 @@
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -29,7 +30,7 @@ describe.each([
     ui: (
       <ElectionDates
         electionDates={[
-          { id: 7, date: new Date("2026-11-03T00:00:00Z"), isPrimary: false },
+          { id: 7, date: calendarDateSchema.parse("2026-11-03"), isPrimary: false },
         ]}
       />
     ),

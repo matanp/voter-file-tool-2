@@ -14,6 +14,7 @@ import {
   electionDateInputSchema,
   utcDayRange,
 } from "~/lib/electionConfigParsing";
+import { toElectionDay } from "~/lib/electionDateUtils";
 import {
   HttpError,
   prismaErrorCode,
@@ -27,7 +28,7 @@ async function getElectionDatesHandler(_req: NextRequest, _session: Session) {
   const dates = await prisma.electionDate.findMany({
     orderBy: { date: "asc" },
   });
-  return NextResponse.json(dates);
+  return NextResponse.json(dates.map(toElectionDay));
 }
 
 const createDateSchema = z.object({ date: electionDateInputSchema });
@@ -66,12 +67,12 @@ async function postElectionDateHandler(
     action: "ELECTION_DATE_CREATED",
     entity: { type: "ElectionDate", id: String(newDate.id) },
     before: null,
-    after: { id: newDate.id, date: newDate.date },
+    after: { id: newDate.id, date },
   });
 
   revalidatePath("/petitions");
 
-  return NextResponse.json(newDate, { status: 201 });
+  return NextResponse.json(toElectionDay(newDate), { status: 201 });
 }
 
 export const GET = withPrivilege(PrivilegeLevel.Admin, getElectionDatesHandler);

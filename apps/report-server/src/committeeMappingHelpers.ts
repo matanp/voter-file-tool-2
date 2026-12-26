@@ -1,10 +1,12 @@
 import type { Seat, VoterRecord } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import type {
+  CalendarDate,
   CommitteeWithMembers,
   EnrichedPartialVoterRecordAPI,
 } from '@voter-file-tool/shared-validators';
 import {
+  calendarDateFromDb,
   convertPrismaVoterRecordToAPI,
   applyCompoundFields,
   formatVoterName,
@@ -470,7 +472,7 @@ export type ChangesReportRow = {
   legDistrict: number;
   electionDistrict: number;
   changeType: 'Added' | 'Resigned' | 'Removed' | 'Confirmed' | 'Petition Won' | 'Petition Lost';
-  changeDate: string;
+  changeDate: CalendarDate;
   details: string;
 };
 
@@ -633,7 +635,7 @@ export async function fetchChangesData(
         legDistrict: legDistrictVal,
         electionDistrict,
         changeType: c.changeType,
-        changeDate: c.changeDate.toISOString().slice(0, 10),
+        changeDate: calendarDateFromDb(c.changeDate),
         details: c.details,
       });
     }
@@ -652,7 +654,7 @@ export type PetitionOutcomeRow = {
   candidateName: string;
   voteCount: number | null;
   outcome: 'Won' | 'Unopposed' | 'Lost' | 'Tie';
-  primaryDate: string | null;
+  primaryDate: CalendarDate | null;
 };
 
 /**
@@ -768,7 +770,7 @@ export async function fetchPetitionOutcomesData(
         candidateName: name,
         voteCount: m.petitionVoteCount,
         outcome,
-        primaryDate: m.petitionPrimaryDate ? m.petitionPrimaryDate.toISOString().slice(0, 10) : null,
+        primaryDate: m.petitionPrimaryDate ? calendarDateFromDb(m.petitionPrimaryDate) : null,
       });
     }
   }

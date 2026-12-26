@@ -6,6 +6,7 @@
  */
 
 import { MembershipStatus, type Prisma } from "@prisma/client";
+import { calendarDateFromDb } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import {
   ACTIVE_MEMBERSHIP_STATUS,
@@ -122,8 +123,9 @@ export function toPendingExitReport(
             : undefined,
           removalReason: m.removalReason,
           removalNotes: m.removalNotes,
-          resignationDateReceived:
-            m.resignationDateReceived?.toISOString() ?? null,
+          resignationDateReceived: m.resignationDateReceived
+            ? calendarDateFromDb(m.resignationDateReceived)
+            : null,
           resignationMethod: m.resignationMethod,
         }
       : {}),

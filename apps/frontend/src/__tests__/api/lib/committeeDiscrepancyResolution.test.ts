@@ -38,6 +38,25 @@ function restored(before: MembershipBeforeSnapshot): Record<string, unknown> {
   };
 }
 
+describe("snapshotMembershipBefore", () => {
+  it("saves the calendar dates as plain days and the Instants in full", () => {
+    expect(
+      snapshotMembershipBefore(
+        createMockMembership({
+          status: "RESIGNED",
+          petitionPrimaryDate: new Date("2024-06-25T00:00:00.000Z"),
+          resignationDateReceived: new Date("2026-03-30T00:00:00.000Z"),
+          resignedAt: new Date(INSTANTS.resignedAt),
+        }),
+      ),
+    ).toMatchObject({
+      petitionPrimaryDate: "2024-06-25",
+      resignationDateReceived: "2026-03-30",
+      resignedAt: INSTANTS.resignedAt,
+    });
+  });
+});
+
 describe("membershipBeforeToRestore", () => {
   const FORMATS = [
     ["a plain day", "2024-06-25", "2026-03-30"],

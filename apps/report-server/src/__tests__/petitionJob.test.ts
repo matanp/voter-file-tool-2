@@ -1,3 +1,4 @@
+import { calendarDateSchema } from '@voter-file-tool/shared-validators';
 import { processPetitionJob, type PetitionJobDeps } from '../petitionJob';
 import type { PetitionOverflowPage } from '../petitionFit';
 
@@ -11,7 +12,7 @@ const input = {
   ],
   vacancyAppointments: [{ name: 'PETV0001 TESTER', address: '1 ELM ST' }],
   party: 'Democratic',
-  electionDate: '2026-06-23',
+  electionDate: calendarDateSchema.parse('2026-06-23'),
   numPages: 3,
 };
 

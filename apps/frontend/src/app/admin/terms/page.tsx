@@ -3,6 +3,7 @@ import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
 import prisma from "~/lib/prisma";
 import type { CommitteeTerm } from "@prisma/client";
+import { toCommitteeTermResponse } from "~/lib/committeeTerm";
 import { TermsManagement } from "./TermsManagement";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export default async function TermsPage() {
   return (
     <div className="w-full p-6">
       <h1 className="primary-header mb-6">Committee Terms</h1>
-      <TermsManagement initialTerms={terms} />
+      <TermsManagement initialTerms={terms.map(toCommitteeTermResponse)} />
     </div>
   );
 }

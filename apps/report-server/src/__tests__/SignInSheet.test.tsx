@@ -1,3 +1,7 @@
+import {
+  calendarDateSchema,
+  type CalendarDate,
+} from '@voter-file-tool/shared-validators';
 import React from 'react';
 import ReactDOMServer from 'react-dom/server';
 import SignInSheet from '../components/SignInSheet';
@@ -24,7 +28,7 @@ const rows = (count: number): SignInSheetRow[] =>
 
 const render = (
   sheets: SignInSheetData[],
-  options: { meetingName?: string; meetingDate?: string } = {},
+  options: { meetingName?: string; meetingDate?: CalendarDate } = {},
 ): string =>
   ReactDOMServer.renderToStaticMarkup(
     <SignInSheet
@@ -173,11 +177,11 @@ describe('SignInSheet title', () => {
   it.each([
     [
       'name and date',
-      { meetingName: 'Reorganization', meetingDate: '2026-03-15' },
-      'Reorganization — March 15, 2026',
+      { meetingName: 'Reorganization', meetingDate: calendarDateSchema.parse('2026-03-15') },
+      'Reorganization — Mar 15, 2026',
     ],
     ['name only', { meetingName: 'Reorganization' }, 'Reorganization'],
-    ['date only', { meetingDate: '2026-03-15' }, 'March 15, 2026'],
+    ['date only', { meetingDate: calendarDateSchema.parse('2026-03-15') }, 'Mar 15, 2026'],
   ])('should print the meeting line with %s', (_, options, expected) => {
     expect(titleOf(render(sheet, options))).toContain(`>${expected}</p>`);
   });

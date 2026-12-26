@@ -1,3 +1,4 @@
+import { calendarDateSchema } from '@voter-file-tool/shared-validators';
 import React from 'react';
 import ReactDOMServer from 'react-dom/server';
 import { withClockAt } from '@voter-file-tool/shared-validators/testClock';
@@ -21,7 +22,7 @@ const weightSummary: DesignationWeightSummary = {
 };
 
 const reports: [string, React.ReactElement][] = [
-  ['Changes', <ChangesReport rows={[]} dateFrom="2026-03-01" dateTo="2026-03-31" reportAuthor="Tester" />],
+  ['Changes', <ChangesReport rows={[]} dateFrom={calendarDateSchema.parse('2026-03-01')} dateTo={calendarDateSchema.parse('2026-03-31')} reportAuthor="Tester" />],
   ['Vacancy', <VacancyReport rows={[]} reportAuthor="Tester" />],
   ['Petition Outcomes', <PetitionOutcomesReport rows={[]} reportAuthor="Tester" />],
   [
