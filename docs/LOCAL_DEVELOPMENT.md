@@ -16,7 +16,7 @@ Choose one:
 
 - Follow [scripts/README.md](../scripts/README.md): run `./scripts/setup-dev-db.sh` from the repo root.
 - Ensure `apps/frontend/.env` has `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, and `POSTGRES_PRISMA_URL` (see [apps/frontend/.env.example](../apps/frontend/.env.example)).
-- If the database already exists: run `pnpm dev`, which starts it, then `pnpm db_migrate` after pulling new migrations.
+- If the database already exists: run `pnpm dev`, which starts it, then `pnpm db_migrate` after pulling new migrations, then restart `pnpm dev`: connections opened before a migration can fail after it.
 - The compose file is `compose.yaml` at the repo root: `postgres:17` (Neon production's major), container `vft-postgres-1`, data in the named volume `vft_pgdata`. It takes `POSTGRES_*` from `apps/frontend/.env`: the scripts pass it with `--env-file`, and `setup-dev-db.sh` links a root `.env` to it (`ln -s apps/frontend/.env .env`) so a bare `docker compose` works.
 
 #### Moving from the old container
@@ -73,7 +73,7 @@ When to run it:
 
 - **Additive migrations** (new table, nullable column, enum value): from the PR branch, up to date with `main`, just before merging.
 - **Drops and renames:** first ship code that no longer uses the old column, then migrate.
-- **Changes to a column's type:** like additive ones if the running code works with the new type. Straight after the migration, close the app's open connections in Neon's SQL editor. Until they close, their saved query plans can make every query that returns the column fail with `cached plan must not change result type`. The apps reconnect by themselves, after at most one failed query per connection.
+- **Changes to a column's type:** like additive ones if the running code works with the new type. Straight after the migration, close the app's open connections in Neon's SQL editor. Until they close, their saved query plans can make every query that returns the column fail with `cached plan must not change result type`. The apps reconnect by themselves, after at most one failed query per connection. If this returns no rows, the app connects as another role: put that role in place of `current_user`.
 
   ```sql
   SELECT pg_terminate_backend(pid) FROM pg_stat_activity
