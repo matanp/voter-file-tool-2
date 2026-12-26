@@ -54,7 +54,11 @@ describe('dayRangeInZone', () => {
 
   it('starts a day at 1am where the clocks skip midnight', () => {
     // Chile's clocks went from 23:59:59 on September 7 to 01:00 on September 8.
-    const range = dayRangeInZone('2024-09-08', '2024-09-08', 'America/Santiago');
+    const range = dayRangeInZone(
+      '2024-09-08',
+      '2024-09-08',
+      'America/Santiago',
+    );
     expect(range.gte).toEqual(new Date('2024-09-08T04:00:00Z'));
     expect(hoursIn(range)).toBe(23);
   });
@@ -77,17 +81,32 @@ describe('dayRangeInZone', () => {
     );
   });
 
-  it.each(['', '2026-02-30', '2026-2-3', '11/21/2026', '2026-11-21T00:00:00Z'])(
-    'throws on %p, which is not a calendar day',
-    (day) => {
-      expect(() => dayRangeInZone(day, '2026-11-21', NEW_YORK)).toThrow(
-        RangeError,
-      );
-      expect(() => dayRangeInZone('2026-11-21', day, NEW_YORK)).toThrow(
-        RangeError,
-      );
-    },
-  );
+  it.each([
+    ['0001-01-01', '0001-01-02'],
+    ['0026-03-05', '0026-03-06'],
+  ])('reads %s as that year, not 19xx or BC', (day, nextDay) => {
+    expect(dayRangeInZone(day, day, 'UTC')).toEqual({
+      gte: new Date(`${day}T00:00:00Z`),
+      lt: new Date(`${nextDay}T00:00:00Z`),
+    });
+    expect(calendarDayInZone(new Date(`${day}T12:00:00Z`), 'UTC')).toBe(day);
+  });
+
+  it.each([
+    '',
+    '0000-01-01',
+    '2026-02-30',
+    '2026-2-3',
+    '11/21/2026',
+    '2026-11-21T00:00:00Z',
+  ])('throws on %p, which is not a calendar day', (day) => {
+    expect(() => dayRangeInZone(day, '2026-11-21', NEW_YORK)).toThrow(
+      RangeError,
+    );
+    expect(() => dayRangeInZone('2026-11-21', day, NEW_YORK)).toThrow(
+      RangeError,
+    );
+  });
 });
 
 // Setting process.env.TZ inside a Jest test doesn't reach Node's ICU, so each zone gets its own process.

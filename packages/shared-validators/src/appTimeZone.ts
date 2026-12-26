@@ -19,6 +19,7 @@ function dayFormatter(timeZone: string): Intl.DateTimeFormat {
   if (!formatter) {
     formatter = new Intl.DateTimeFormat('en-US', {
       timeZone,
+      era: 'short',
       year: 'numeric',
       month: 'numeric',
       day: 'numeric',
@@ -31,19 +32,24 @@ function dayFormatter(timeZone: string): Intl.DateTimeFormat {
 /** The calendar day `instant` falls on in `timeZone`, as that day's UTC midnight. */
 function dayAsUtcMidnight(instant: Date, timeZone: string): Date {
   const parts = dayFormatter(timeZone).formatToParts(instant);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    Number(parts.find((p) => p.type === type)?.value);
+  const text = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value;
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(text(type));
+  // 1 BC is year 0, which the search for the start of 0001-01-01 passes through.
+  const year = text('era') === 'BC' ? 1 - part('year') : part('year');
   const midnight = new Date(0);
   // setUTCFullYear, not Date.UTC, which would remap years 0-99 to 19xx.
-  midnight.setUTCFullYear(part('year'), part('month') - 1, part('day'));
+  midnight.setUTCFullYear(year, part('month') - 1, part('day'));
   return midnight;
 }
 
 function parseDay(day: string): Date {
   const midnight = new Date(`${day}T00:00:00.000Z`);
-  // The round trip refuses days that would roll over, such as 2026-02-30.
+  // The round trip refuses days that would roll over, such as 2026-02-30. Year 0 is refused because
+  // its first day can start in a year Prisma won't accept.
   if (
     isNaN(midnight.getTime()) ||
+    midnight.getUTCFullYear() === 0 ||
     midnight.toISOString().slice(0, 10) !== day
   ) {
     throw new RangeError(`Not a YYYY-MM-DD calendar day: "${day}"`);

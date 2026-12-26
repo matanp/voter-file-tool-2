@@ -53,7 +53,46 @@ describe('withClockAt', () => {
     expectRealClock();
   });
 
-  it('refuses a date it cannot read', () => {
-    expect(() => withClockAt('nope', now)).toThrow('Not an instant: "nope"');
+  it.each(['nope', '2026-01-16T04:30:00', '2026-01-16', 'Jan 16, 2026 04:30'])(
+    'refuses %p, which is not an instant with a zone',
+    (value) => {
+      expect(() => withClockAt(value, now)).toThrow(RangeError);
+      expectRealClock();
+    },
+  );
+
+  it('reads an offset', () => {
+    expect(withClockAt('2026-01-15T23:30:00-05:00', now)).toBe(FIXED);
+  });
+
+  it('refuses a nested call, and restores the clock', () => {
+    expect(() =>
+      withClockAt(FIXED, () => withClockAt('2026-02-02T00:00:00Z', now)),
+    ).toThrow('already faked');
+    expectRealClock();
+  });
+
+  it('refuses an overlapping call, and holds now for the first', async () => {
+    const first = withClockAt(FIXED, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return now();
+    });
+    expect(() => withClockAt('2026-02-02T00:00:00Z', now)).toThrow(
+      'already faked',
+    );
+    expect(await first).toBe(FIXED);
+    expectRealClock();
+  });
+
+  it('leaves fake timers the test already uses alone', () => {
+    jest.useFakeTimers({ now: new Date(FIXED) });
+    try {
+      expect(() => withClockAt('2026-02-02T00:00:00Z', now)).toThrow(
+        'already faked',
+      );
+      expect(now()).toBe(FIXED);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
