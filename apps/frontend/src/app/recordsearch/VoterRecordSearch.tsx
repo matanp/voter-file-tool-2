@@ -218,6 +218,10 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
 
   const removeFilter = useCallback(
     (index: number) => {
+      // The filter being edited can go, unreadable date and all.
+      const removesEdited =
+        searchRowsRef.current[index]?.id === editingIdRef.current;
+      if (!removesEdited && holdForUnreadableDate()) return;
       commitThen(() => {
         setEditingId(null);
         removeSearchRow(index);

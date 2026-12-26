@@ -1028,10 +1028,19 @@ describe("VoterRecordSearch criteria builder", () => {
         ["a click outside", (user: User) => user.click(document.body)],
         ["Add filter", (user: User) => user.click(button("Add filter"))],
         ["another chip", (user: User) => user.click(filterChips()[0]!)],
+        [
+          "removing another filter",
+          (user: User) => user.click(button("Remove Name filter")),
+        ],
+        [
+          "← Simple search",
+          (user: User) => user.click(button("← Simple search")),
+        ],
       ])(
         "keeps the editor open when %s would drop a date it can't read",
         async (_, leave) => {
-          const { user } = renderSearch();
+          const onModeChange = jest.fn();
+          const { user } = renderSearch({ onModeChange });
           await addFirstNameFilter(user, "John");
           const editor = await addFilter(user, "Date of Birth");
           const date = within(editor).getByRole("textbox", {
@@ -1040,6 +1049,8 @@ describe("VoterRecordSearch criteria builder", () => {
           await user.type(date, "2/30/1980");
           await leave(user);
           await afterCloseFocus();
+          expect(onModeChange).not.toHaveBeenCalled();
+          expect(filterChips()).toHaveLength(2);
           expect(date).toBeInTheDocument();
           expect(date).toHaveAccessibleDescription(
             "Enter the date as MM/DD/YYYY.",
@@ -1048,8 +1059,22 @@ describe("VoterRecordSearch criteria builder", () => {
           await user.clear(date);
           await user.click(button("Done"));
           await waitFor(noEditor);
+          await waitFor(() => expect(filterChips()[1]).toHaveFocus());
         },
       );
+
+      it("lets a filter be removed while its own date can't be read", async () => {
+        const { user } = renderSearch();
+        await addFirstNameFilter(user, "John");
+        const editor = await addFilter(user, "Date of Birth");
+        await user.type(
+          within(editor).getByRole("textbox", { name: "Select date of birth" }),
+          "2/30/1980",
+        );
+        await user.click(button("Remove Date of Birth filter"));
+        await waitFor(noEditor);
+        expect(filterChips()).toHaveLength(1);
+      });
 
       it.each([
         ["Escape", (user: User) => user.keyboard("{Escape}")],
@@ -1206,6 +1231,23 @@ describe("VoterRecordSearch criteria builder", () => {
   describe("on a phone", () => {
     beforeEach(() => {
       mockDesktop = false;
+    });
+
+    it("stays open when a tap outside would drop a date it can't read, then gives the focus back", async () => {
+      const { user } = renderSearch();
+      const sheet = await addFilter(user, "Date of Birth");
+      const date = within(sheet).getByRole("textbox", {
+        name: "Select date of birth",
+      });
+      await user.type(date, "2/30/1980");
+      await user.click(sheet.previousElementSibling!);
+      await afterCloseFocus();
+      expect(date).toHaveAccessibleDescription("Enter the date as MM/DD/YYYY.");
+
+      await user.clear(date);
+      await user.click(button("Done"));
+      await waitFor(noEditor);
+      await waitFor(() => expect(filterChips()[0]).toHaveFocus());
     });
 
     it("edits in a titled bottom sheet that a click outside closes", async () => {
