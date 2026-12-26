@@ -1,4 +1,5 @@
 import type { Report } from "@prisma/client";
+import { withClockAt } from "@voter-file-tool/shared-validators/testClock";
 import type { MissingCommittee } from "~/lib/committees/missingCommittees";
 import { countMissingCommittees } from "~/lib/committees/countMissingCommittees";
 import { findMissingCommittees } from "~/lib/committees/missingCommittees";
@@ -61,8 +62,7 @@ it("scans the voter file only after a committee change, a voter import or a new 
   await countMissingCommittees("term-1");
   expect(mockFind).toHaveBeenCalledTimes(4);
 
-  jest.useFakeTimers({ now: Date.now() + 24 * 60 * 60 * 1000 });
-  await countMissingCommittees("term-1");
-  jest.useRealTimers();
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  await withClockAt(tomorrow, () => countMissingCommittees("term-1"));
   expect(mockFind).toHaveBeenCalledTimes(5);
 });

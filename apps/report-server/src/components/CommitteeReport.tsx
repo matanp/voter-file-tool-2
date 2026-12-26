@@ -1,9 +1,9 @@
 import React from 'react';
+import { DEFAULT_APP_TIME_ZONE } from '@voter-file-tool/shared-validators';
 import {
   COMMITTEE_ROSTER_COLUMN_ORDER,
   type CommitteeRosterColumn,
 } from '../committeeRosterConfig';
-import { REPORT_TIME_ZONE } from '../reportTimeZone';
 
 export type CommitteeMember = {
   name: string;
@@ -113,13 +113,13 @@ interface CommitteeReportProps {
 const CommitteeReport = React.forwardRef<HTMLDivElement, CommitteeReportProps>(
   ({ groupedCommittees, generatedAt, columns, pageRange }, ref) => {
     const titleDate = generatedAt.toLocaleDateString('en-US', {
-      timeZone: REPORT_TIME_ZONE,
+      timeZone: DEFAULT_APP_TIME_ZONE,
       year: 'numeric',
       month: 'long',
       day: 'numeric',
     });
     const footerDate = generatedAt.toLocaleDateString('en-US', {
-      timeZone: REPORT_TIME_ZONE,
+      timeZone: DEFAULT_APP_TIME_ZONE,
       weekday: 'long',
       year: 'numeric',
       month: 'long',
