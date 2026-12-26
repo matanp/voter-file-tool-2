@@ -1,11 +1,12 @@
 import { after, type NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
-import { EmailStatus, PrivilegeLevel } from "@prisma/client";
+import { PrivilegeLevel } from "@prisma/client";
 import { NoActiveTermError } from "@voter-file-tool/shared-prisma";
 import { canonicalEmailSchema } from "@voter-file-tool/shared-validators";
 import { mailer } from "~/lib/appMailer";
-import { getEmailStates, type EmailState } from "~/lib/mailer/emailStates";
+import { deliverInviteEmail } from "~/lib/invites/deliverInviteEmail";
+import { getEmailStates } from "~/lib/mailer/emailStates";
 import prisma from "~/lib/prisma";
 import { randomBytes } from "crypto";
 import { z } from "zod";
@@ -213,17 +214,6 @@ async function createInviteHandler(req: NextRequest, session: Session) {
     },
     emailState: await deliverInviteEmail(emailLogId),
   });
-}
-
-/** The invite is saved by now, so nothing that goes wrong here may fail the request. */
-async function deliverInviteEmail(emailLogId: string): Promise<EmailState> {
-  try {
-    return await mailer.deliver(emailLogId);
-  } catch (error) {
-    console.error("Invite saved, but its email couldn't be sent:", error);
-    Sentry.captureException(error, { tags: { email: "invite" } });
-    return { status: EmailStatus.QUEUED, errorMessage: null };
-  }
 }
 
 /**

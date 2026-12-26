@@ -6,6 +6,7 @@ import {
   type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import { mailer } from "~/lib/appMailer";
+import { deliverInviteEmail } from "~/lib/invites/deliverInviteEmail";
 import { openInviteWhere } from "~/lib/invites/validity";
 import prisma from "~/lib/prisma";
 
@@ -33,14 +34,16 @@ async function resendInviteEmailHandler(
     );
   }
 
-  const emailState = await mailer.resend("invite", invite.id);
-  if (!emailState) {
+  const emailLogId = await mailer.requeue("invite", invite.id);
+  if (!emailLogId) {
     throw new HttpError(
       409,
       "Only an email that failed can be resent. Reload to see where this one stands.",
     );
   }
-  return NextResponse.json({ emailState });
+  return NextResponse.json({
+    emailState: await deliverInviteEmail(emailLogId),
+  });
 }
 
 /** POST /api/admin/invites/[id]/resend - Send a failed invite email again */

@@ -66,7 +66,7 @@ export function emailResentToast(state: EmailState): {
   description?: string;
   variant: "success" | "default" | "destructive";
 } {
-  if (state.status === "SENT") {
+  if (state.status === "SENT" || state.status === "DELIVERED") {
     return { title: "Email sent", variant: "success" };
   }
   if (state.status === "SENDING") {
@@ -95,7 +95,8 @@ export function inviteCreatedToast(status: EmailStatus): {
   title: string;
   description?: string;
 } {
-  if (status === "SENT") return { title: "Invite created and emailed" };
+  if (status === "SENT" || status === "DELIVERED")
+    return { title: "Invite created and emailed" };
   if (status === "SENDING") {
     return {
       title: "Invite created. Its email is being sent",

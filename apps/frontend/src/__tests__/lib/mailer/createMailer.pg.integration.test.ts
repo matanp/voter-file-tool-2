@@ -14,7 +14,11 @@ import {
 } from "@prisma/client";
 import { inspect } from "node:util";
 import type * as AppMailerModule from "~/lib/appMailer";
-import { createMailer, type MailerConfig } from "~/lib/mailer/createMailer";
+import {
+  createMailer,
+  type Mailer,
+  type MailerConfig,
+} from "~/lib/mailer/createMailer";
 
 const canRunPg = Boolean(process.env.POSTGRES_PRISMA_URL_TEST);
 if (!canRunPg) {
@@ -76,6 +80,11 @@ describePg("the mailer (PostgreSQL)", () => {
   const find = () => prisma.emailLog.findUniqueOrThrow({ where: { id: LOG } });
   const keys = () => sendEmail.mock.calls.map(([, o]) => o.idempotencyKey);
   const soon = () => Date.now() + HOUR_MS;
+
+  const resend = async (mailer: Mailer) => {
+    const id = await mailer.requeue("invite", INVITE);
+    return id && mailer.deliver(id);
+  };
 
   /** A sender that doesn't answer until it is told to. */
   function heldAnswer() {
@@ -184,6 +193,18 @@ describePg("the mailer (PostgreSQL)", () => {
       expect(logged).toContain("attempt failed");
       expect(logged).not.toContain(TOKEN);
       expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it("keeps an API key that can't go in a header out of the log", async () => {
+      await queue();
+
+      await makeMailer({ sendEmail: undefined, apiKey: "re_one\ntwo" }).deliver(
+        LOG,
+      );
+
+      const logged = inspect(jest.mocked(console.error).mock.calls);
+      expect(logged).toContain("[key]");
+      expect(logged).not.toContain("re_one");
     });
 
     it("puts a queued subject on one line and the address in lowercase", async () => {
@@ -429,6 +450,23 @@ describePg("the mailer (PostgreSQL)", () => {
       });
     });
 
+    it("warns that a refused email may have been sent when an earlier answer was lost", async () => {
+      await queue();
+      const mailer = makeMailer();
+      sendEmail.mockResolvedValueOnce(refused("application_error", null));
+      await mailer.deliver(LOG);
+      await update({ nextAttemptAt: new Date(0) });
+      sendEmail.mockResolvedValueOnce(refused("invalid_access", 403));
+
+      await mailer.sweep(soon());
+
+      expect(await find()).toMatchObject({
+        status: EmailStatus.FAILED,
+        errorMessage:
+          "invalid_access (403): No. An earlier try may have been sent",
+      });
+    });
+
     it("starts no email it may not have time to finish", async () => {
       await queue();
 
@@ -508,6 +546,24 @@ describePg("the mailer (PostgreSQL)", () => {
       expect(keys()).toEqual([`${LOG}:1`, `${LOG}:1`]);
     });
 
+    it("record a success that arrives after another attempt failed", async () => {
+      await queue();
+      const mailer = makeMailer();
+      const first = heldAnswer();
+      const firstDone = mailer.deliver(LOG);
+      await first.hasStarted;
+      await update({ leaseUntil: new Date(0) });
+      sendEmail.mockResolvedValueOnce(refused("validation_error", 422));
+      expect((await mailer.deliver(LOG)).status).toBe(EmailStatus.FAILED);
+
+      first.answer(accepted());
+
+      expect(await firstDone).toEqual({
+        status: EmailStatus.SENT,
+        errorMessage: null,
+      });
+    });
+
     it("fail an email whose third sender crashed", async () => {
       await queue({
         status: EmailStatus.SENDING,
@@ -536,7 +592,7 @@ describePg("the mailer (PostgreSQL)", () => {
         errorMessage: "old",
       });
 
-      expect(await makeMailer().resend("invite", INVITE)).toEqual({
+      expect(await resend(makeMailer())).toEqual({
         status: EmailStatus.SENT,
         errorMessage: null,
       });
@@ -555,10 +611,7 @@ describePg("the mailer (PostgreSQL)", () => {
 
       for (let round = 0; round < rounds; round += 1) {
         await update({ status: EmailStatus.FAILED });
-        const states = await Promise.all([
-          mailer.resend("invite", INVITE),
-          mailer.resend("invite", INVITE),
-        ]);
+        const states = await Promise.all([resend(mailer), resend(mailer)]);
         expect(states.filter((state) => state === null)).toHaveLength(1);
       }
 
@@ -594,7 +647,7 @@ describePg("the mailer (PostgreSQL)", () => {
       async (status) => {
         await queue({ status });
 
-        expect(await makeMailer().resend("invite", INVITE)).toBeNull();
+        expect(await resend(makeMailer())).toBeNull();
         expect(await find()).toMatchObject({ status, sendNumber: 1 });
         expect(sendEmail).not.toHaveBeenCalled();
       },
@@ -612,7 +665,7 @@ describePg("the mailer (PostgreSQL)", () => {
       await update({ status: EmailStatus.FAILED, leaseUntil: null });
 
       const newer = heldAnswer();
-      const second = mailer.resend("invite", INVITE);
+      const second = resend(mailer);
       await newer.hasStarted;
       old.answer(late);
       await first;

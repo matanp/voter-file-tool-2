@@ -7,7 +7,7 @@
  * test URL.
  */
 import { EmailStatus, PrivilegeLevel, type PrismaClient } from "@prisma/client";
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import type * as NextServer from "next/server";
 import type * as InvitesRoute from "~/app/api/admin/invites/route";
 import type * as ResendRoute from "~/app/api/admin/invites/[id]/resend/route";
@@ -80,6 +80,12 @@ describePg("emailing invites (PostgreSQL)", () => {
   const create = () =>
     invites.POST(request({ email: TO, privilegeLevel: "ReadAccess" }));
   const createdBody = async () => (await (await create()).json()) as Created;
+  const listedEmails = async () => {
+    const response = await invites.GET(request());
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { invites: { email: string }[] };
+    return body.invites.map(({ email }) => email);
+  };
   const resend = (id: string) =>
     resendRoute.POST(request(), { params: Promise.resolve({ id }) });
 
@@ -198,24 +204,33 @@ describePg("emailing invites (PostgreSQL)", () => {
     expect(await prisma.invite.count()).toBe(1);
   });
 
-  it.each([
-    ["throws", () => Promise.reject(new Error("db is down"))],
-    ["never finishes", () => new Promise<never>(() => undefined)],
-  ])(
-    "still lists invites when sending stuck emails %s",
-    async (_name, sweep) => {
-      await create();
-      jest.spyOn(mailer, "sweep").mockImplementation(sweep);
+  it("still lists invites when sending stuck emails throws", async () => {
+    await create();
+    jest.spyOn(mailer, "sweep").mockRejectedValue(new Error("db is down"));
 
-      const response = await invites.GET(request());
+    expect(await listedEmails()).toEqual([TO]);
+  });
 
-      expect(response.status).toBe(200);
-      expect(
-        ((await response.json()) as { invites: unknown[] }).invites,
-      ).toEqual([expect.objectContaining({ email: TO })]);
-    },
-    10_000,
-  );
+  it("lists invites without waiting for a slow send, which goes on after the reply", async () => {
+    await create();
+    let finish!: () => void;
+    jest
+      .spyOn(mailer, "sweep")
+      .mockReturnValue(
+        new Promise((resolve) => (finish = () => resolve({ tried: 1 }))),
+      );
+    jest.mocked(after).mockClear();
+
+    expect(await listedEmails()).toEqual([TO]);
+
+    const afterReply = jest.mocked(after).mock.calls[0]?.[0] as () => unknown;
+    const done = jest.fn();
+    const work = Promise.resolve(afterReply()).then(done);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(done).not.toHaveBeenCalled();
+    finish();
+    await work;
+  }, 10_000);
 
   it("lists an invite from before invites were emailed", async () => {
     await create();
@@ -275,6 +290,21 @@ describePg("emailing invites (PostgreSQL)", () => {
 
       expect((await resend(id)).status).toBe(401);
       expect(mockSendEmail).not.toHaveBeenCalled();
+    });
+
+    it("doesn't report a failed resend when only saving the result failed", async () => {
+      jest.spyOn(mailer, "deliver").mockRejectedValue(new Error("db is down"));
+
+      const response = await resend(id);
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        emailState: { status: EmailStatus.QUEUED, errorMessage: null },
+      });
+      expect(await prisma.emailLog.findFirst()).toMatchObject({
+        status: EmailStatus.QUEUED,
+        sendNumber: 2,
+      });
     });
 
     it("refuses an invite that was deleted, and one that doesn't exist", async () => {

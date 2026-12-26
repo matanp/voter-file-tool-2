@@ -171,6 +171,7 @@ describe("an invite's email in the list", () => {
 describe("creating an invite", () => {
   it.each([
     ["SENT", "Invite created and emailed"],
+    ["DELIVERED", "Invite created and emailed"],
     ["SENDING", "Invite created. Its email is being sent"],
     ["SKIPPED", "Invite created, not emailed"],
     ["FAILED", "Invite created, but the email wasn't sent"],

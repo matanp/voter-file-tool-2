@@ -70,10 +70,11 @@ function isRetryable({ name, statusCode }: SendError): boolean {
   );
 }
 
+const NO_ANSWER =
+  "The email service didn't answer, so the email may have been sent";
+
 const describeError = ({ name, statusCode, message }: SendError) =>
-  hasNoStatus(statusCode)
-    ? "The email service didn't answer, so the email may have been sent"
-    : `${name} (${statusCode}): ${message}`;
+  hasNoStatus(statusCode) ? NO_ANSWER : `${name} (${statusCode}): ${message}`;
 
 export type Mailer = ReturnType<typeof createMailer>;
 
@@ -193,7 +194,7 @@ export function createMailer({
                   ),
                 }
               : {}),
-            errorMessage: scrubInviteTokens(outcome.message),
+            errorMessage: scrubInviteTokens(failedReason(row, outcome.message)),
           };
     // Matching the attempt keeps a slow sender from overwriting whoever took over.
     await prisma.emailLog.updateMany({
@@ -214,17 +215,23 @@ export function createMailer({
   const skippedReason = (row: ClaimedEmailLog, reason: string) =>
     row.attempts > 1 || row.sendNumber > 1 ? `UNCONFIRMED: ${reason}` : reason;
 
+  /** Warns whoever might resend it that the invitee may get a second copy. */
+  const failedReason = (row: ClaimedEmailLog, message: string) =>
+    row.attempts > 1 && message !== NO_ANSWER
+      ? `${message.replace(/\.$/, "")}. An earlier try may have been sent`
+      : message;
+
   async function sendAndRecord(row: ClaimedEmailLog): Promise<void> {
     let outcome: Outcome;
     try {
       outcome = await send(row);
     } catch (error) {
-      // The error can quote the invite link, which holds the token.
+      // The error can quote the invite link, which holds the token, or the API key.
       const detail =
         error instanceof Error ? (error.stack ?? error.message) : String(error);
       console.error(
         `Email ${row.id}: attempt failed`,
-        scrubInviteTokens(detail),
+        scrubInviteTokens(apiKey ? detail.replaceAll(apiKey, "[key]") : detail),
       );
       outcome = {
         kind: "failed",
@@ -286,14 +293,14 @@ export function createMailer({
     deliver,
 
     /**
-     * Sends a FAILED email again as a new email, so the provider doesn't drop it as
-     * a repeat. Null if it isn't FAILED, which is also what the second of two quick
-     * clicks gets.
+     * Queues a FAILED email again as a new email, so the provider doesn't drop it as
+     * a repeat. Call `deliver` with the returned id. Null if it isn't FAILED, which is
+     * also what the second of two quick clicks gets.
      */
-    async resend(
+    async requeue(
       template: TemplateId,
       targetId: string,
-    ): Promise<EmailState | null> {
+    ): Promise<string | null> {
       const { targetType } = templates[template];
       const log = await prisma.emailLog.findFirst({
         where: { templateId: template, targetType, targetId },
@@ -317,7 +324,7 @@ export function createMailer({
           errorMessage: null,
         },
       });
-      return count === 1 ? deliver(log.id) : null;
+      return count === 1 ? log.id : null;
     },
 
     /**
