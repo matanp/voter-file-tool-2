@@ -152,3 +152,17 @@ _Avoid_: error, validation failure
 **Eligibility Override**:
 An Admin adding a candidate despite hard stops, with a recorded reason. Some hard stops cannot be overridden.
 _Avoid_: force add
+
+### Reports and email
+
+**Report**:
+A file a person asks the tool to make, such as a sign-in sheet, a petition or a voter list. It's made in the background, and the person downloads it once it's ready. Work the tool runs on its own schedule, such as checking members against the BOE file, is not a Report, and neither is a voter import.
+_Avoid_: job, export
+
+**Sent**:
+An email the mail provider accepted. It says nothing about whether the email reached the recipient: a Sent email can still bounce.
+_Avoid_: delivered
+
+**Delivered**:
+An email the recipient's mail server accepted. Only the provider's later notice can show it, so an email is Sent first and Delivered, if ever, after.
+_Avoid_: sent, received
