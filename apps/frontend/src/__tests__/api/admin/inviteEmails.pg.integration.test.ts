@@ -195,6 +195,20 @@ describePg("emailing invites (PostgreSQL)", () => {
     ]);
   });
 
+  it.each([
+    PrivilegeLevel.Leader,
+    PrivilegeLevel.RequestAccess,
+    PrivilegeLevel.ReadAccess,
+  ])("refuses to list invites and their emails to a %s", async (level) => {
+    await create();
+    signInAs(level);
+
+    const response = await invites.GET(request());
+
+    expect(response.status).toBe(403);
+    expect(JSON.stringify(await response.json())).not.toContain(TO);
+  });
+
   describe("resending", () => {
     let id: string;
     beforeEach(async () => {

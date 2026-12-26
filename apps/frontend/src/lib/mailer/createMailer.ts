@@ -175,7 +175,7 @@ export function createMailer({
         ? {
             ...released,
             status: EmailStatus.SKIPPED,
-            errorMessage: outcome.reason,
+            errorMessage: skippedReason(row, outcome.reason),
           }
         : {
             ...released,
@@ -200,6 +200,13 @@ export function createMailer({
       data,
     });
   }
+
+  /**
+   * An earlier attempt whose answer was lost may have sent the email, so a retry
+   * that finds it no longer wanted can't say that nothing was sent.
+   */
+  const skippedReason = (row: ClaimedEmailLog, reason: string) =>
+    row.attempts > 1 ? `UNCONFIRMED: ${reason}` : reason;
 
   async function sendAndRecord(row: ClaimedEmailLog): Promise<void> {
     let outcome: Outcome;

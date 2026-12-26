@@ -79,6 +79,10 @@ describe("an invite's email in the list", () => {
     [state("SENDING"), "Sending email"],
     [state("SKIPPED", "DISABLED"), "Not emailed"],
     [state("BOUNCED"), "Email bounced"],
+    [
+      state("SKIPPED", "UNCONFIRMED: TARGET_CLOSED"),
+      "Email may have been sent",
+    ],
   ])("shows %j with no Resend button", async (emailState, label) => {
     await open(invite(emailState));
 
@@ -127,6 +131,22 @@ describe("an invite's email in the list", () => {
     );
   });
 
+  it("doesn't call an email that is still being sent a failure", async () => {
+    await open(invite(state("FAILED")));
+    posted = { emailState: state("SENDING") };
+
+    await userEvent.click(resendButton()!);
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "The email is being sent",
+          variant: "default",
+        }),
+      ),
+    );
+  });
+
   it("shows a refusal and reloads the list", async () => {
     await open(invite(state("FAILED")));
     fetchMock.mockImplementationOnce(() =>
@@ -151,6 +171,7 @@ describe("an invite's email in the list", () => {
 describe("creating an invite", () => {
   it.each([
     ["SENT", "Invite created and emailed"],
+    ["SENDING", "Invite created. Its email is being sent"],
     ["SKIPPED", "Invite created, not emailed"],
     ["FAILED", "Invite created, but the email wasn't sent"],
     ["QUEUED", "Invite created, but the email wasn't sent"],

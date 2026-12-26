@@ -383,6 +383,25 @@ describePg("the mailer (PostgreSQL)", () => {
       });
     });
 
+    it("doesn't claim nothing was sent when an invite closes after a lost answer", async () => {
+      await queue();
+      sendEmail.mockResolvedValue(refused("application_error", null));
+      const mailer = makeMailer();
+      await mailer.deliver(LOG);
+      await prisma.invite.update({
+        where: { id: INVITE },
+        data: { usedAt: new Date() },
+      });
+      await update({ nextAttemptAt: new Date(0) });
+
+      await mailer.sweep(soon());
+
+      expect(await find()).toMatchObject({
+        status: EmailStatus.SKIPPED,
+        errorMessage: "UNCONFIRMED: TARGET_CLOSED",
+      });
+    });
+
     it("starts no email it may not have time to finish", async () => {
       await queue();
 
@@ -474,17 +493,48 @@ describePg("the mailer (PostgreSQL)", () => {
       expect(await prisma.emailLog.count()).toBe(1);
     });
 
-    it("sends once when it is asked twice at the same moment", async () => {
+    // Many rounds, because the two only sometimes overlap.
+    it("sends once each time it is asked twice at the same moment", async () => {
       await queue({ status: EmailStatus.FAILED });
       const mailer = makeMailer();
+      const rounds = 40;
+      let id = 0;
+      sendEmail.mockImplementation(async () => accepted(`msg-${(id += 1)}`));
 
-      const states = await Promise.all([
-        mailer.resend("invite", INVITE),
-        mailer.resend("invite", INVITE),
-      ]);
+      for (let round = 0; round < rounds; round += 1) {
+        await update({ status: EmailStatus.FAILED });
+        const states = await Promise.all([
+          mailer.resend("invite", INVITE),
+          mailer.resend("invite", INVITE),
+        ]);
+        expect(states.filter((state) => state === null)).toHaveLength(1);
+      }
 
-      expect(states.filter((state) => state === null)).toHaveLength(1);
-      expect(keys()).toEqual([`${LOG}:2`]);
+      expect(keys()).toEqual(
+        Array.from({ length: rounds }, (_, round) => `${LOG}:${round + 2}`),
+      );
+    });
+
+    it("waits for a row that is locked for a moment instead of skipping it", async () => {
+      await queue();
+      let unlock!: () => void;
+      let locked!: () => void;
+      const isLocked = new Promise<void>((resolve) => (locked = resolve));
+      const held = new Promise<void>((resolve) => (unlock = resolve));
+      const holder = prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "EmailLog" WHERE "id" = ${LOG} FOR UPDATE`;
+        locked();
+        await held;
+      });
+      await isLocked;
+
+      const sending = makeMailer().deliver(LOG);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(sendEmail).not.toHaveBeenCalled();
+      unlock();
+      await holder;
+
+      expect((await sending).status).toBe(EmailStatus.SENT);
     });
 
     it.each(Object.values(EmailStatus).filter((s) => s !== EmailStatus.FAILED))(

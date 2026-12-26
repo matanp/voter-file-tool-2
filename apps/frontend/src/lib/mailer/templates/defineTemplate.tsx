@@ -23,10 +23,12 @@ export type EmailTemplate<SubjectProps> = {
 };
 
 /**
- * Comments React adds for its own use, which differ between versions 18 (the report
- * server's) and 19. Text from props can't match: React escapes its `<`.
+ * What tools add to the markup for their own use: React's comments, which differ
+ * between versions 18 (the report server's) and 19, and the attributes Sentry's
+ * build plugin puts on every component. Text from props can't match, because React
+ * escapes its `<` and `"`.
  */
-const REACT_MARKER = /<!--.*?-->/g;
+const TOOL_MARKUP = /<!--.*?-->| data-sentry-[a-z-]+="[^"]*"/g;
 
 /**
  * `load` reads the props again for every attempt, because they are never stored.
@@ -53,10 +55,7 @@ export function defineTemplate<SubjectProps, Props extends object>({
       const props = await load(context, targetId);
       if (!props) return null;
       return {
-        html: (await render(<Component {...props} />)).replace(
-          REACT_MARKER,
-          "",
-        ),
+        html: (await render(<Component {...props} />)).replace(TOOL_MARKUP, ""),
         text: text(props),
       };
     },

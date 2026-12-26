@@ -42,6 +42,9 @@ const RETRIES_LEFT = Prisma.sql`(
  * Leases the oldest email that is due, or the one with `id` if it is due, and
  * counts the attempt. Two callers never get the same lease. Commit before sending:
  * the provider must not be called while a transaction is open.
+ *
+ * With an `id` it waits for a locked row and checks it again. Skipping it would
+ * lose the email to anyone who locks the row for a moment, such as a refused resend.
  */
 export async function claimEmailLog(
   client: OutboxClient,
@@ -54,7 +57,7 @@ export async function claimEmailLog(
         ${id === undefined ? Prisma.empty : Prisma.sql`AND "id" = ${id}`}
       ORDER BY "createdAt"
       LIMIT 1
-      FOR UPDATE SKIP LOCKED
+      FOR UPDATE ${id === undefined ? Prisma.sql`SKIP LOCKED` : Prisma.empty}
     )
     UPDATE "EmailLog" AS log
     SET "status" = 'SENDING',

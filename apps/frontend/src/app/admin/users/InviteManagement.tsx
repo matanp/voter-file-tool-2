@@ -32,6 +32,7 @@ import {
   type SerializedInviteJurisdiction,
 } from "~/lib/invites/display";
 import {
+  emailResentToast,
   inviteCreatedToast,
   inviteEmailDisplay,
 } from "~/lib/invites/emailDisplay";
@@ -402,14 +403,7 @@ export function InviteManagement({
     {
       timeout: EMAIL_REQUEST_TIMEOUT_MS,
       onSuccess: ({ emailState }) => {
-        const sent = emailState.status === "SENT";
-        toast({
-          title: sent ? "Email sent" : "The email wasn't sent",
-          description: sent
-            ? undefined
-            : inviteEmailDisplay(emailState).detail,
-          variant: sent ? "success" : "destructive",
-        });
+        toast(emailResentToast(emailState));
       },
       onError: (error) => {
         toast({

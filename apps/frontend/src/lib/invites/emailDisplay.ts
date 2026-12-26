@@ -45,6 +45,13 @@ export function inviteEmailDisplay({
         detail: SHARE_THE_LINK,
       };
     case "SKIPPED":
+      if (errorMessage?.startsWith("UNCONFIRMED")) {
+        return {
+          label: "Email may have been sent",
+          tone: "neutral",
+          detail: SHARE_THE_LINK,
+        };
+      }
       return {
         label: "Not emailed",
         tone: "neutral",
@@ -55,12 +62,44 @@ export function inviteEmailDisplay({
   }
 }
 
+/** Someone else's request can be sending the same email, so SENDING isn't a failure. */
+const IN_PROGRESS = "The list shows when it's sent.";
+
+/** The toast after an email is resent. */
+export function emailResentToast(state: EmailState): {
+  title: string;
+  description?: string;
+  variant: "success" | "default" | "destructive";
+} {
+  if (state.status === "SENT") {
+    return { title: "Email sent", variant: "success" };
+  }
+  if (state.status === "SENDING") {
+    return {
+      title: "The email is being sent",
+      description: IN_PROGRESS,
+      variant: "default",
+    };
+  }
+  return {
+    title: "The email wasn't sent",
+    description: inviteEmailDisplay(state).detail,
+    variant: "destructive",
+  };
+}
+
 /** The toast after an invite is created. */
 export function inviteCreatedToast(status: EmailStatus): {
   title: string;
   description?: string;
 } {
   if (status === "SENT") return { title: "Invite created and emailed" };
+  if (status === "SENDING") {
+    return {
+      title: "Invite created. Its email is being sent",
+      description: IN_PROGRESS,
+    };
+  }
   return {
     title:
       status === "SKIPPED"
