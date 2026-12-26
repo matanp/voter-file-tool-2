@@ -315,8 +315,9 @@ describe("where the list goes", () => {
       { top: 144, bottom: 400 },
     );
     layout.parked = true;
-    const focus = jest.spyOn(HTMLElement.prototype, "focus");
     const user = renderTowns();
+    // After userEvent.setup(), which redefines focus; spied before, it can't be restored.
+    const focus = jest.spyOn(HTMLElement.prototype, "focus");
     await user.click(trigger());
     for (let frame = 0; frame < 3; frame++)
       await act(() => new Promise((done) => requestAnimationFrame(done)));
