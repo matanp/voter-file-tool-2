@@ -33,20 +33,18 @@ import {
 } from "./scopeReportFormSpecs";
 import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
 import { formatLeaderAssignmentLabel } from "./leaderAssignmentLabel";
+import {
+  reportFailureTitle,
+  startFailure,
+  startFailureMessage,
+  type StartFailure,
+} from "./unstartedReports";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
-import { readableErrorMessage, RequestTimeoutError } from "~/lib/apiError";
 
 /** Where the drawer was opened from; `legDistrict: null` is the whole town. */
 export type ReportScopeDefault = {
   cityTown: string;
   legDistrict: number | null;
-};
-
-/** A report job the server accepted. */
-export type QueuedReport = {
-  reportId: string;
-  type: ScopeReportType;
-  format: ReportFormat;
 };
 
 interface ScopedReportFormProps {
@@ -63,9 +61,10 @@ interface ScopedReportFormProps {
   initialScope?: ReportScopeDefault | null;
   /** An earlier report's options to start on, in place of every default. */
   initialOptions?: ScopedReportData | null;
-  onQueued: (report: QueuedReport) => void;
+  /** The server accepted the job. */
+  onQueued: (reportId: string) => void;
   /** The form shows the failure itself; this is for when it's gone by then. */
-  onFailed?: (message: string) => void;
+  onFailed?: (message: string, failure: StartFailure) => void;
   onCancel: () => void;
 }
 
@@ -190,21 +189,13 @@ function savedRosterFields(
   };
 }
 
-/** What to tell the user: the server's reason if it gave a readable one. */
-function failureMessage(error: unknown, fallback: string): string {
-  if (error instanceof RequestTimeoutError) {
-    return "The server took too long to answer. The report may still have started, so check Reports before you try again.";
-  }
-  return readableErrorMessage(error, `${fallback}. Try again in a moment.`);
-}
-
 const ERROR_FIELDS = ["name", "cityTown", "dateFrom", "dateTo"] as const;
 type ErrorField = (typeof ERROR_FIELDS)[number];
 
 /**
  * The form inside the Generate report drawer, for every scoped report type:
  * a scrolling body and the drawer's footer. It only starts the job; the
- * drawer (`GenerateReportDrawer`) toasts, closes and follows the job.
+ * drawer (`GenerateReportDrawer`) then closes.
  */
 export function ScopedReportForm({
   type,
@@ -306,17 +297,14 @@ export function ScopedReportForm({
   const leaderHasNoAssignment = isLeaderOnly && !selectedAssignment;
 
   const generateReportMutation = useGenerateReport<GenerateReportData>({
-    // The payload's format: the field can change while the request runs.
-    onSuccess: ({ reportId }, payload) =>
-      onQueued({
-        reportId,
-        type,
-        format: payload?.format === "pdf" ? "pdf" : "xlsx",
-      }),
+    onSuccess: ({ reportId }) => onQueued(reportId),
     onError: (error) => {
-      const message = failureMessage(error, messages.errorFallback);
+      const message = startFailureMessage(
+        error,
+        `${messages.errorFallback}. Try again in a moment.`,
+      );
       setFailure(message);
-      onFailed?.(message);
+      onFailed?.(message, startFailure(error));
       errors.focusAlert();
     },
   });
@@ -461,7 +449,7 @@ export function ScopedReportForm({
       <ActionDrawerBody className="space-y-6">
         {failure !== null && (
           <ActionDrawerAlert
-            title="Couldn't generate the report"
+            title={reportFailureTitle(failure)}
             alertRef={errors.alertRef}
           >
             {failure}

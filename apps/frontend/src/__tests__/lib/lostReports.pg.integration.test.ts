@@ -126,11 +126,18 @@ describePg("lost reports (PostgreSQL)", () => {
     await makeReport("deleted", 500, { deleted: true });
 
     // The read that marks them already counts them as failed.
-    expect(await hub.loadReportJobsStatus(ME)).toEqual({
+    const status = await hub.loadReportJobsStatus(ME);
+    expect(status).toMatchObject({
       signature: "file-recent,import-running|3",
       running: 2,
       failed: 3,
     });
+    expect(
+      status.recent
+        .filter((r) => r.lost && r.finishedAt !== null)
+        .map((r) => r.id)
+        .sort(),
+    ).toEqual(["file-old", "import-old", "pending-old"]);
 
     const rows = await prisma.report.findMany({ orderBy: { id: "asc" } });
     expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({

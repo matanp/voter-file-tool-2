@@ -10,7 +10,6 @@ import type { ReportScopeDefault } from "~/components/reports/ScopedReportForm";
 import { MEETING_MATERIALS } from "~/components/reports/scopeReportUiRegistry";
 import { useReportDrawer } from "~/components/reports/useReportDrawer";
 import { Button } from "~/components/ui/button";
-import { ToastAction } from "~/components/ui/toast";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { hasPrivilegeFor } from "~/lib/utils";
 import type { RosterSummary } from "~/lib/validations/committee";
@@ -88,15 +87,7 @@ export function CommitteeWorkspaceHeader({
           )
         }
       />
-      <GenerateReportDrawer
-        request={drawer.request}
-        onClose={drawer.close}
-        queuedAction={
-          <ToastAction asChild altText="Find it on the Reports page">
-            <Link href="/reports">View in Reports</Link>
-          </ToastAction>
-        }
-      />
+      <GenerateReportDrawer request={drawer.request} onClose={drawer.close} />
     </>
   );
 }

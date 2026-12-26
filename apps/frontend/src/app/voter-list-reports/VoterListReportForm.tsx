@@ -35,12 +35,15 @@ import {
   normalizeSearchQuery,
 } from "@voter-file-tool/shared-validators";
 import { ReportStatusTracker } from "~/app/components/ReportStatusTracker";
+import { markReportOpened } from "~/components/reports/openedReports";
+import { usePageReportFailure } from "~/components/reports/usePageReportFailure";
+import { ReportFormFailure } from "~/components/reports/ReportFormFailure";
+import Link from "next/link";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { ZodError } from "zod";
 import { parseCalendarDate } from "~/lib/dateUtils";
 import { SearchQueryDisplay } from "~/components/search/SearchQueryDisplay";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
-import { readableErrorMessage } from "~/lib/apiError";
 
 // Utility function to convert API records back to Prisma format for display
 const convertAPIToPrismaRecord = (apiRecord: VoterRecordAPI): VoterRecord => {
@@ -142,6 +145,10 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [totalRecords, setTotalRecords] = useState(0);
   const [reportId, setReportId] = useState<string | null>(null);
+  const { failure, setFailure, onStartError } = usePageReportFailure({
+    type: "VoterList",
+    href: "/voter-list-reports",
+  });
   const { toast } = useToast();
 
   // Store toast in ref to avoid dependency issues
@@ -202,25 +209,13 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
     onError: handleFetchDataError,
   });
 
-  const generateReportMutation = useGenerateReport<
-    GenerateReportData
-  >({
+  const generateReportMutation = useGenerateReport<GenerateReportData>({
     onSuccess: (data) => {
       setReportId(data.reportId);
-      toast({
-        title: "Report queued",
-        description:
-          "Your report is being generated. You'll be notified when it's ready.",
-        variant: "success",
-      });
     },
     onError: (error) => {
       console.error("Failed to generate report:", error);
-      toast({
-        title: "Couldn't generate the report",
-        description: readableErrorMessage(error),
-        variant: "destructive",
-      });
+      onStartError(error);
     },
   });
 
@@ -268,15 +263,8 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
 
   // Handle report completion
   const handleReportComplete = (url: string) => {
-    toast({
-      description: formData.autoDownload
-        ? "Document generated successfully! Download will start shortly."
-        : "Document generated successfully! You can download it from the reports page.",
-      duration: 5000,
-      variant: "success",
-    });
-
     if (formData.autoDownload) {
+      if (reportId) markReportOpened(reportId);
       // Force direct download for XLSX files
       const link = document.createElement("a");
       link.href = url;
@@ -291,12 +279,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
   };
 
   const handleReportError = (errorMessage: string) => {
-    toast({
-      variant: "destructive",
-      title: "Couldn't generate the report",
-      description: errorMessage || "Failed to generate document",
-      duration: 5000,
-    });
+    setFailure(errorMessage);
     setReportId(null);
   };
 
@@ -355,6 +338,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
       return;
     }
 
+    setFailure(null);
     clearErrorTracking();
 
     try {
@@ -410,6 +394,9 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
           setTotalRecords(0);
         }}
       />
+
+      {/* The search can be cleared, which hides the form, before the answer. */}
+      {failure && !canExport && <ReportFormFailure message={failure} />}
 
       {/* Search Results Preview */}
       {searchResults.length > 0 && (
@@ -513,6 +500,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
                   hasUserSubmitted={hasUserSubmitted}
                   hadErrorsSinceLastSubmit={hadErrorsSinceLastSubmit}
                 />
+                {failure && <ReportFormFailure message={failure} />}
 
                 <div className="flex items-start justify-between">
                   <div className="flex flex-col space-y-1">
@@ -537,12 +525,12 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
                       ) : (
                         <>
                           Find your report in the{" "}
-                          <a
+                          <Link
                             href="/reports"
                             className="text-blue-600 hover:text-blue-800 underline"
                           >
                             Reports page
-                          </a>
+                          </Link>
                         </>
                       )}
                     </p>

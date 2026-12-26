@@ -130,4 +130,23 @@ describePg("reports hub rules (PostgreSQL)", () => {
     // Not failed, deleted or others-private.
     expect(data.counts).toEqual({ total: 6, running: 1, failed: 1 });
   });
+
+  it("lists only the user's own reports in the top bar, newest finish first", async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 10, 18, 15, minute));
+    await prisma.report.update({
+      where: { id: "mine" },
+      data: { completedAt: at(1) },
+    });
+    await prisma.report.update({
+      where: { id: "failed" },
+      data: { completedAt: at(2) },
+    });
+
+    const { recent } = await hub.loadReportJobsStatus(ME);
+
+    const ids = recent.map((r) => r.id);
+    // The rest have no finish time, so they come last.
+    expect(ids.slice(0, 3)).toEqual(["running", "failed", "mine"]);
+    expect(ids.slice(3).sort()).toEqual(["import", "no-file", "untitled-xlsx"]);
+  });
 });

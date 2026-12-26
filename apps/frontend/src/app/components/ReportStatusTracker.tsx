@@ -4,7 +4,6 @@ import { AblyProvider, ChannelProvider, useChannel } from "ably/react";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAblyClient, isRealtimeEnabled } from "~/lib/ably";
-import { trackReportStatus } from "~/lib/analytics";
 import {
   fetchReportStatus,
   type ReportStatusResponse,
@@ -29,14 +28,13 @@ interface ReportStatusTrackerProps {
 }
 
 /**
- * Handles a report's final status once, whichever check finds it: records it
- * and calls back. `finish` returns whether the status was final.
+ * Calls back once with a report's final status, whichever check finds it.
+ * `finish` returns whether the status was final.
  */
 function useReportFinisher({
-  reportId,
   onComplete,
   onError,
-}: ReportStatusTrackerProps) {
+}: Omit<ReportStatusTrackerProps, "reportId">) {
   // The latest callbacks, without re-subscribing or restarting the poll.
   const callbacks = useRef({ onComplete, onError });
   callbacks.current = { onComplete, onError };
@@ -49,7 +47,6 @@ function useReportFinisher({
       if (finished.current) return true;
       finished.current = true;
       setDone(true);
-      trackReportStatus(reportId, status);
       if (status === "COMPLETED") {
         if (url) callbacks.current.onComplete?.(url);
       } else {
@@ -57,7 +54,7 @@ function useReportFinisher({
       }
       return true;
     },
-    [reportId],
+    [],
   );
   return { finish, done };
 }
@@ -65,6 +62,9 @@ function useReportFinisher({
 type Finish = ReturnType<typeof useReportFinisher>["finish"];
 
 /**
+ * For a form that does something with its own report's file, or shows why it
+ * failed. The top bar (`ReportStatusMenu`) follows every report.
+ *
  * Keyed by report: a form can swap in a new report while a check for the last
  * one is in flight, and that answer mustn't finish the new one.
  */

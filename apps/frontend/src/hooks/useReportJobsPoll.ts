@@ -1,15 +1,41 @@
 import { useEffect, useRef } from "react";
-import type { ReportJobsStatus } from "~/lib/reportsHub";
+import { checkReportJobs, onReportJobsStatus } from "~/lib/reportJobsCheck";
 
 /** How often to check: often while a job runs, else for jobs started elsewhere. */
 export const POLL_RUNNING_MS = 5000;
 export const POLL_IDLE_MS = 30000;
 
 /**
- * Polls GET /api/reports/status (no rows or files, so it's cheap) and calls
- * `onChange` when the user's job signature differs from `signature`: a job
- * started, finished or failed, here or in another tab. Skips while the tab
- * is hidden, and checks at once when it comes back.
+ * Checks the user's report jobs every `intervalMs`, or never when it's null.
+ * Skips while the tab is hidden, and checks at once when it comes back.
+ * The answers go to `onReportJobsStatus`.
+ */
+export function useReportJobsTimer(intervalMs: number | null): void {
+  useEffect(() => {
+    if (intervalMs === null) return;
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") void checkReportJobs();
+    }, intervalMs);
+    return () => clearInterval(id);
+  }, [intervalMs]);
+}
+
+/** Checks the user's report jobs whenever the tab comes back into view. */
+export function useReportJobsOnReturn(enabled = true): void {
+  useEffect(() => {
+    if (!enabled) return;
+    const check = () => {
+      if (document.visibilityState === "visible") void checkReportJobs();
+    };
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [enabled]);
+}
+
+/**
+ * Keeps checking the user's report jobs and calls `onChange` when their
+ * signature differs from `signature`: a job started, finished or failed, here
+ * or in another tab.
  */
 export function useReportJobsPoll({
   signature,
@@ -25,24 +51,15 @@ export function useReportJobsPoll({
   const latest = useRef({ signature, onChange });
   latest.current = { signature, onChange };
 
-  useEffect(() => {
-    const check = () => {
-      if (document.visibilityState !== "visible") return;
-      fetch("/api/reports/status")
-        .then(async (response) => {
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const body = (await response.json()) as ReportJobsStatus;
-          if (body.signature !== latest.current.signature) {
-            latest.current.onChange();
-          }
-        })
-        .catch((err) => console.error("Error checking report jobs:", err));
-    };
-    const id = setInterval(check, running ? POLL_RUNNING_MS : POLL_IDLE_MS);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, [running]);
+  useEffect(
+    () =>
+      onReportJobsStatus((status) => {
+        if (status.signature !== latest.current.signature) {
+          latest.current.onChange();
+        }
+      }),
+    [],
+  );
+  useReportJobsTimer(running ? POLL_RUNNING_MS : POLL_IDLE_MS);
+  useReportJobsOnReturn();
 }

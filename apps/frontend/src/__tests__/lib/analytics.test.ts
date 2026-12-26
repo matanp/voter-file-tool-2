@@ -67,23 +67,26 @@ describe("analytics", () => {
       format: "xlsx",
     });
 
-    trackReportStatus("r1", "FAILED");
+    trackReportStatus("r1", "FAILED", 4200);
     expect(mockCapture).toHaveBeenLastCalledWith("report_failed", {
       report_type: "VoterList",
       report_key: "voterList",
       format: "xlsx",
-      ms_since_request: expect.any(Number) as unknown,
+      ms_since_request: 4200,
     });
   });
 
-  it("still records a status for a job requested in another tab", () => {
-    trackReportStatus("elsewhere", "COMPLETED");
-    expect(mockCapture).toHaveBeenLastCalledWith("report_completed", {
-      report_type: "unknown",
-      report_key: null,
-      format: null,
-      ms_since_request: null,
-    });
+  it("records a request's end once, and nothing for another tab's", () => {
+    trackReportRequested("r2", { type: "voterList", format: "xlsx" });
+    mockCapture.mockReset();
+
+    trackReportStatus("elsewhere", "COMPLETED", 1);
+    trackReportStatus("r2", "COMPLETED", 1);
+    trackReportStatus("r2", "COMPLETED", 1);
+
+    expect(mockCapture.mock.calls.map(([event]) => event as string)).toEqual([
+      "report_completed",
+    ]);
   });
 
   it("reports an unknown report key as given", () => {

@@ -4,7 +4,9 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { ComboboxDropdown } from "~/components/ui/ComboBox";
-import { toast } from "~/components/ui/use-toast";
+import { markReportOpened } from "~/components/reports/openedReports";
+import { usePageReportFailure } from "~/components/reports/usePageReportFailure";
+import { ReportFormFailure } from "~/components/reports/ReportFormFailure";
 import RecordSearchForm from "../components/RecordSearchForm";
 import type { VoterRecord } from "@prisma/client";
 
@@ -63,7 +65,10 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
 
   const [reportId, setReportId] = useState<string>("");
   const [reportUrl, setReportUrl] = useState<string | null>(null);
-  const [generationError, setGenerationError] = useState<string | null>(null);
+  const { failure: generationError, setFailure: setGenerationError, onStartError } = usePageReportFailure({
+    type: "DesignatedPetition",
+    href: "/petitions",
+  });
 
   // API mutation hook
   const generateReportMutation = useGenerateReport<
@@ -71,26 +76,8 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
   >({
     onSuccess: (data) => {
       setReportId(data.reportId);
-      toast({
-        title: "Report queued",
-        description:
-          "Your petition is being generated. You'll be notified when it's ready.",
-        variant: "success",
-      });
     },
-    onError: (error) => {
-      const errorMessage =
-        error instanceof Error
-          ? error.message
-          : typeof error === "string"
-            ? error
-            : "An unknown error occurred";
-      toast({
-        title: "Couldn't generate the petition",
-        description: errorMessage,
-        variant: "destructive",
-      });
-    },
+    onError: onStartError,
   });
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -162,15 +149,11 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
 
     setErrors({});
 
-    toast({
-      description: "Generating PDF, your report will download soon",
-      duration: 3000,
-    });
-
     setReportUrl(null);
     setGenerationError(null);
     setReportId("");
-    void generateReportMutation.mutate(formData);
+    // `onError` has already shown a failure.
+    void generateReportMutation.mutate(formData).catch(() => undefined);
   };
 
   useEffect(() => {
@@ -492,6 +475,8 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
           reportId={reportId}
           onComplete={(url) => {
             setReportUrl(url);
+            // Shown below, so the top bar needn't offer it.
+            markReportOpened(reportId);
           }}
           onError={(error) => {
             setGenerationError(error);
@@ -518,10 +503,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
       )}
       {generationError && (
         <div className="py-4">
-          <div className="bg-red-50 border border-red-200 rounded-md p-4">
-            <p className="text-red-800 font-medium">Generation Error</p>
-            <p className="text-red-700 mt-1">{generationError}</p>
-          </div>
+          <ReportFormFailure message={generationError} />
         </div>
       )}
     </div>

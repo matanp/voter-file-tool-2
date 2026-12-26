@@ -19,7 +19,7 @@ jest.mock("~/lib/reportsHub", () => ({
     mockLoadReportJobsStatus(...args),
 }));
 
-const STATUS = { signature: "a|2", running: 1, failed: 2 };
+const STATUS = { signature: "a|2", running: 1, failed: 2, recent: [] };
 
 function get() {
   return GET(new NextRequest("http://localhost:3000/api/reports/status"));

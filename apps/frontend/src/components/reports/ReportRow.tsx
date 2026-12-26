@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, type MouseEvent } from "react";
 import Link from "next/link";
-import { ReportType } from "@prisma/client";
 import type {
   ScopedReportData,
   ScopeReportType,
@@ -33,35 +32,15 @@ import { formatRecentInstant } from "~/lib/dateUtils";
 import { cn } from "~/lib/utils";
 import type { HubReport } from "~/lib/reportsHub";
 import { RenameField } from "./RenameField";
-import { formatReportType } from "./reportUtils";
+import {
+  formatReportType,
+  hasOpenableFile,
+  lostReportMessage,
+  reportFileHref,
+  reportFullTitle,
+  shortReportTitle,
+} from "./reportUtils";
 import { reportForm } from "./reportTypeLinks";
-
-/**
- * Drops the " - November 18, 2026" the report forms append to default
- * names; the row shows the date itself.
- */
-export function shortReportTitle(title: string): string {
-  return title.replace(/\s+-\s+[A-Z][a-z]+ \d{1,2}, \d{4}$/, "");
-}
-
-/** A report's name as the row shows it, without the date suffix. */
-export function reportDisplayTitle(report: HubReport): string {
-  return shortReportTitle(reportFullTitle(report));
-}
-
-function reportFullTitle(report: HubReport): string {
-  return report.title?.trim()
-    ? report.title
-    : `Untitled ${formatReportType(report.reportType)}`;
-}
-
-/**
- * The app route that signs the file's URL on each click, so a link on a page
- * left open never goes stale. `inline` opens it in the tab instead of saving.
- */
-export function reportFileHref(id: string, inline = false): string {
-  return `/api/reports/${id}/file${inline ? "?disposition=inline" : ""}`;
-}
 
 /** What the report is, in the slot before its name. */
 function RowGlyph({
@@ -98,13 +77,6 @@ function RowGlyph({
       {report.fileType && <span className="sr-only">{report.fileType}</span>}
     </>
   );
-}
-
-/** Why a lost report failed and what to do. An import may have saved some rows. */
-function lostReportMessage(type: ReportType): string {
-  return type === ReportType.VoterImport
-    ? "This import didn't finish, and part of the file may already be saved. Please import the file again."
-    : "This report didn't finish. Please try again.";
 }
 
 export type RowHandlers = {
@@ -210,15 +182,6 @@ function rowMenuItems(
 }
 
 const ROW_BUTTON = "h-7 w-7 p-0 text-xs md:w-28 md:px-3";
-
-/** The same rule as the file route's: a stored file, and not an import. */
-export function hasOpenableFile(report: HubReport): boolean {
-  return (
-    report.hasFile &&
-    report.reportType !== ReportType.VoterImport &&
-    report.fileType !== null
-  );
-}
 
 export function ReportRow({
   report,
