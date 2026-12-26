@@ -1,6 +1,7 @@
 import React from 'react';
 import { Prisma } from '@prisma/client';
 import type { DesignationWeightSummary } from '../committeeMappingHelpers';
+import { formatGenerationDate } from '../generationDate';
 
 /** Row-ready summary with derived aggregates for report display */
 export type WeightSummaryRow = {
@@ -296,12 +297,7 @@ const DesignationWeightSummaryReport = React.forwardRef<
     },
     ref,
   ) => {
-    const generationDate = new Date().toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    const generationDate = formatGenerationDate(new Date());
 
     const headerTitle = `Designation Weight Summary — ${scopeDescription} — ${generationDate}`;
 

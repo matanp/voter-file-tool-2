@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ChangesReportRow } from '../committeeMappingHelpers';
+import { formatGenerationDate } from '../generationDate';
 
 interface ChangesReportProps {
   rows: ChangesReportRow[];
@@ -46,12 +47,7 @@ function ChangesReport({ rows, dateFrom, dateTo, reportAuthor }: ChangesReportPr
 
     const fromFmt = formatDate(dateFrom);
     const toFmt = formatDate(dateTo);
-    const generationDate = new Date().toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    const generationDate = formatGenerationDate(new Date());
 
     return (
       <div className="w-full p-6 font-sans bg-white" style={{ fontFamily: 'Arial, sans-serif' }}>

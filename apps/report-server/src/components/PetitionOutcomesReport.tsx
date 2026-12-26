@@ -1,5 +1,6 @@
 import React from 'react';
 import type { PetitionOutcomeRow } from '../committeeMappingHelpers';
+import { formatGenerationDate } from '../generationDate';
 
 interface PetitionOutcomesReportProps {
   rows: PetitionOutcomeRow[];
@@ -48,12 +49,7 @@ function rowBgClass(outcome: PetitionOutcomeRow['outcome']): string {
  */
 function PetitionOutcomesReport({ rows, reportAuthor }: PetitionOutcomesReportProps) {
     const groups = groupByCommittee(rows);
-    const generationDate = new Date().toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    const generationDate = formatGenerationDate(new Date());
 
     return (
       <div className="w-[11in] p-6 font-sans bg-white" style={{ fontFamily: 'Arial, sans-serif' }}>

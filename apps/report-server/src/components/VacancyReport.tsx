@@ -1,5 +1,6 @@
 import React from 'react';
 import type { VacancyReportRow } from '../committeeMappingHelpers';
+import { formatGenerationDate } from '../generationDate';
 
 interface VacancyReportProps {
   rows: VacancyReportRow[];
@@ -31,12 +32,7 @@ function groupByCityLd(
  */
 function VacancyReport({ rows, reportAuthor }: VacancyReportProps) {
     const groups = groupByCityLd(rows);
-    const generationDate = new Date().toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    const generationDate = formatGenerationDate(new Date());
 
     let grandTotalSeats = 0;
     let grandFilled = 0;
