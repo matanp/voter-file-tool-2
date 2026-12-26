@@ -78,8 +78,10 @@ take_lock() {
     run) exec 8>>"$LOCAL_STATE_DIR/run.lock"; fd=8 ;;
     backup)
       mkdir -p "$dir"
-      folder=$(cd "$LOCAL_BACKUP_DIR" && pwd -P) || die "Couldn't open the backup folder $LOCAL_BACKUP_DIR."
-      exec 9>>"$dir/backups-$(printf %s "$folder" | openssl dgst -sha256 -r | cut -c1-16).lock" ;;
+      # Its device and inode, because one folder can be spelled several ways, by a link or by letter case.
+      folder=$(perl -e 'my @s = stat $ARGV[0] or exit 1; print "$s[0]-$s[1]"' "$LOCAL_BACKUP_DIR") ||
+        die "Couldn't open the backup folder $LOCAL_BACKUP_DIR."
+      exec 9>>"$dir/backups-$folder.lock" ;;
   esac
   perl -MFcntl=:flock -e '
     my ($fd, $seconds, $what) = @ARGV;
@@ -258,8 +260,8 @@ list_backups() {
 backup_info() { sed -n "s/^$2: //p" "$LOCAL_BACKUP_DIR/$1/info"; }
 
 format_time() {
-  date -d "@$1" '+%a %b %e %Y, %l:%M %p' 2>/dev/null || date -r "$1" '+%a %b %e %Y, %l:%M %p' 2>/dev/null ||
-    echo "unknown time"
+  [[ $1 =~ ^[0-9]+$ ]] || { echo "unknown time"; return; }
+  date -d "@$1" '+%a %b %e %Y, %l:%M %p' 2>/dev/null || date -r "$1" '+%a %b %e %Y, %l:%M %p'
 }
 
 print_backups() {

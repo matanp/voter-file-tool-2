@@ -156,6 +156,7 @@ for taken in "$(($(date +%s) + 9000000))" ""; do
   says "Backup saved"
   run 0 backup --list
 done
+says "unknown time"
 
 begin "a backup from another checkout doesn't disturb one that's being written"
 printf '#!/bin/bash\n[[ "$*" != *pg_dump* ]] || sleep 3\nexec "%s" "$@"\n' "$REAL_DOCKER" >"$WORK/bin/docker"

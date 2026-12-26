@@ -49,10 +49,11 @@ ensure_postgres
 # The stamp is the commit, then a checksum. `next build` and `next dev` empty .next first, so a failed build or a
 # development server leaves no stamp and the next start builds. The checksum covers what can change while the stamp
 # stays: `next dev --turbo` overwrites the routes manifest, and an install or build on another commit replaces the
-# packages, the shared code and the database client that the servers load.
+# packages, the shared code, the database client and the stylesheet that the servers load.
 STAMP=$FRONTEND/.next/local-build
 build_checksum() {
   { cat "$FRONTEND/.next/routes-manifest.json" "$ROOT/node_modules/.pnpm/lock.yaml" \
+      "$REPORT_SERVER/public/tailwind.css" \
       "$ROOT"/node_modules/.pnpm/@prisma+client@*/node_modules/.prisma/client/schema.prisma &&
       find "$ROOT"/packages/*/dist "$REPORT_SERVER/dist" -type f -name '*.js' | LC_ALL=C sort | tr '\n' '\0' | xargs -0 cat
   } | cksum
