@@ -221,7 +221,7 @@ describe("resignCommitteeDataSchema", () => {
       }),
     ).toMatchObject({
       path: ["resignationDateReceived"],
-      message: "Resignation date must be a valid date",
+      message: "Use a real date, such as 2026-11-03",
     });
   });
 
@@ -272,7 +272,7 @@ describe("reportExitDataSchema", () => {
       }),
     ).toMatchObject({
       path: ["resignationDateReceived"],
-      message: "Resignation date must be a valid date",
+      message: "Use a real date, such as 2026-11-03",
     });
   });
 

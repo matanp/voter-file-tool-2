@@ -11,7 +11,10 @@ import {
 import { PrivilegeLevel } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { readJson } from "~/app/api/lib/routeErrors";
-import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
+import {
+  calendarDateToDb,
+  toDbSentinelValue,
+} from "@voter-file-tool/shared-validators";
 import { ACTIVE_MEMBERSHIP_STATUS, getActiveTermId } from "~/app/api/lib/committeeValidation";
 import type { Session } from "next-auth";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
@@ -154,7 +157,9 @@ async function removeCommitteeHandler(req: NextRequest, session: Session) {
       }
       exit = {
         status: "RESIGNED",
-        resignationDateReceived: new Date(resignData.resignationDateReceived),
+        resignationDateReceived: calendarDateToDb(
+          resignData.resignationDateReceived,
+        ),
         resignationMethod: resignData.resignationMethod,
         removalReason: null,
         removalNotes: trimmedNotes,

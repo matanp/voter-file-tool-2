@@ -1714,7 +1714,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
       expect(petition).toMatchObject({
         outcome: "lost",
         seatNumber: 3,
-        primaryDate: "2024-06-25T00:00:00.000Z",
+        primaryDate: "2024-06-25",
         voteCount: 40,
         source: "petition_outcome",
         member: { name: "Lou Lost", voterRecordId: "V-LOST" },
@@ -1902,7 +1902,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
           lastName: "Added",
         });
 
-      it("shows the earlier cycle's primary date and seat from the event's metadata", async () => {
+      it.each(["2024-06-25", "2024-06-25T00:00:00.000Z"])("shows the earlier cycle's primary date and seat from the event's metadata, saved as %s", async (primaryDate) => {
         adminSession();
         const m = readded();
         mockCommitteeWithMemberships(mockCommittee({ memberships: [m] }), [m]);
@@ -1917,7 +1917,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
               source: "petition_outcome",
               outcome: "LOST",
               seatNumber: 2,
-              primaryDate: "2024-06-25T00:00:00.000Z",
+              primaryDate,
               voteCount: 12,
             },
           }),
@@ -1929,7 +1929,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
         expect(petition).toMatchObject({
           outcome: "lost",
           seatNumber: 2,
-          primaryDate: "2024-06-25T00:00:00.000Z",
+          primaryDate: "2024-06-25",
         });
       });
 

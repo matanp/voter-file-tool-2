@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { adminDateSchema, voterSearchDateSchema } from '../calendarDate';
 import { generateDesignatedPetitionDataSchema } from './designatedPetition';
 import { partialVoterRecordSchema } from './voterRecord';
 import {
@@ -36,11 +37,18 @@ const stringFieldSchema = z.object({
     .min(1, 'At least one value is required'),
 });
 
+// Searches may send a day either as `YYYY-MM-DD` or as a UTC datetime, whose UTC day counts. The
+// datetime has no year limit: "extend after" sends today plus 100 years.
+const searchDateSchema = z.union([
+  voterSearchDateSchema,
+  z.string().datetime(),
+]);
+
 // Date field with values array
 const dateValuesFieldSchema = z.object({
   field: z.enum(DATE_FIELDS),
   values: z
-    .array(z.string().datetime().nullable())
+    .array(searchDateSchema.nullable())
     .min(1, 'At least one value is required'),
 });
 
@@ -49,8 +57,8 @@ const dateRangeFieldSchema = z
   .object({
     field: z.enum(DATE_FIELDS),
     range: z.object({
-      startDate: z.string().datetime().nullable(),
-      endDate: z.string().datetime().nullable(),
+      startDate: searchDateSchema.nullable(),
+      endDate: searchDateSchema.nullable(),
     }),
   })
   .refine((data) => !('values' in data), {
@@ -176,7 +184,7 @@ const signInSheetReportSchema = z.object({
   name: z.string(),
   format: z.literal('pdf'),
   ...scopeFieldsBase.shape,
-  meetingDate: z.string().optional(),
+  meetingDate: adminDateSchema.optional(),
   meetingName: z
     .string()
     .trim()
@@ -208,12 +216,8 @@ const changesReportSchema = z.object({
   name: z.string(),
   format: z.enum(['pdf', 'xlsx']),
   ...scopeFieldsBase.shape,
-  dateFrom: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected ISO date YYYY-MM-DD'),
-  dateTo: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected ISO date YYYY-MM-DD'),
+  dateFrom: adminDateSchema,
+  dateTo: adminDateSchema,
 });
 
 const petitionOutcomesReportSchema = z.object({
@@ -415,6 +419,8 @@ export type FieldValueType<T extends SearchableFieldName> =
 
 // Type exports
 export type GenerateReportData = z.infer<typeof generateReportSchema>;
+/** A request as a form sends it, unchecked: dates are plain strings, and fields with a default may be missing. */
+export type GenerateReportRequest = z.input<typeof generateReportSchema>;
 export type EnrichedReportData = z.infer<typeof enrichedReportDataSchema>;
 
 // Enforce, at compile time, that `enrichedReportVariants` stays in sync with
@@ -461,6 +467,11 @@ export { SCOPE_REPORT_TYPES, type ScopeReportType };
 // Extract the union variants that correspond to scope-based report types
 export type ScopedReportData = Extract<
   GenerateReportData,
+  { type: ScopeReportType }
+>;
+
+export type ScopedReportRequest = Extract<
+  GenerateReportRequest,
   { type: ScopeReportType }
 >;
 

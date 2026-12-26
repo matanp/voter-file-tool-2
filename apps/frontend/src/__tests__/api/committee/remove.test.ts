@@ -26,7 +26,10 @@ import type {
   ResignCommitteeData,
 } from "~/lib/validations/committee";
 import { type RemovalReason } from "@prisma/client";
-import { LEG_DISTRICT_SENTINEL } from "@voter-file-tool/shared-validators";
+import {
+  calendarDateSchema,
+  LEG_DISTRICT_SENTINEL,
+} from "@voter-file-tool/shared-validators";
 import {
   mockAuthSession,
   prismaMock,
@@ -429,7 +432,7 @@ describe("/api/committee/remove", () => {
         electionDistrict: 1,
         memberId: "TEST123456",
         action: "RESIGN",
-        resignationDateReceived: "2025-02-19",
+        resignationDateReceived: calendarDateSchema.parse("2025-02-19"),
         resignationMethod: "EMAIL",
         ...overrides,
       });

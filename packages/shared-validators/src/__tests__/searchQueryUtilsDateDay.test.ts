@@ -1,5 +1,5 @@
 import { buildPrismaWhereClause } from '@voter-file-tool/shared-validators';
-import type { SearchQueryField } from '@voter-file-tool/shared-validators';
+import type { CalendarDate, SearchQueryField } from '@voter-file-tool/shared-validators';
 
 /**
  * Voter-record date columns hold calendar dates at UTC midnight, or at Pacific
@@ -8,10 +8,11 @@ import type { SearchQueryField } from '@voter-file-tool/shared-validators';
  * its end days.
  */
 describe('buildPrismaWhereClause - date fields match whole UTC days', () => {
-  it('matches a single date over its whole UTC day', () => {
-    const searchQuery: SearchQueryField[] = [
-      { field: 'DOB', values: ['1960-12-12T00:00:00.000Z'] },
-    ];
+  it.each([
+    '1960-12-12' as CalendarDate,
+    '1960-12-12T00:00:00.000Z',
+  ])('matches %s over its whole UTC day', (day) => {
+    const searchQuery: SearchQueryField[] = [{ field: 'DOB', values: [day] }];
 
     expect(buildPrismaWhereClause(searchQuery)).toEqual({
       AND: [

@@ -284,7 +284,7 @@ describe('generateReportSchema - changesReport', () => {
       dateTo: '2025-12-31',
     };
 
-    expect(() => generateReportSchema.parse(invalid)).toThrow(/Expected ISO date YYYY-MM-DD/);
+    expect(() => generateReportSchema.parse(invalid)).toThrow(/Use a real date/);
   });
 
   it('strips a client-supplied includePetitionOutcomes (worker-only field)', () => {

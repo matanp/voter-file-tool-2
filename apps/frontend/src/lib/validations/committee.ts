@@ -9,7 +9,10 @@ import {
   RemovalReason,
   ResignationMethod,
 } from "@prisma/client";
-import { firstFieldMessages } from "@voter-file-tool/shared-validators";
+import {
+  adminDateSchema,
+  firstFieldMessages,
+} from "@voter-file-tool/shared-validators";
 import type { EligibilityWarning } from "~/lib/eligibility";
 import {
   LETTER_CONTENT_TYPES,
@@ -227,18 +230,13 @@ export const removeCommitteeDataSchema = committeeMemberTargetSchema
     }
   });
 
-/** Valid ISO date string for resignationDateReceived. */
-const isoDateString = z
-  .string()
-  .trim()
-  .min(1, "Resignation date received is required")
-  .refine(
-    (s) => {
-      const d = new Date(s);
-      return !Number.isNaN(d.getTime());
-    },
-    { message: "Resignation date must be a valid date" },
-  );
+function requiredDate(requiredMessage: string) {
+  return z.string().trim().min(1, requiredMessage).pipe(adminDateSchema);
+}
+
+const resignationDateSchema = requiredDate(
+  "Resignation date received is required",
+);
 
 /**
  * SRS 2.3 / §6.5 — Record resignation (action RESIGN): the date received and
@@ -248,7 +246,7 @@ const isoDateString = z
 export const resignCommitteeDataSchema = committeeMemberTargetSchema
   .extend({
     action: z.literal("RESIGN"),
-    resignationDateReceived: isoDateString,
+    resignationDateReceived: resignationDateSchema,
     resignationMethod: z.nativeEnum(ResignationMethod),
     removalNotes: z.string().trim().max(1000).optional(),
     /**
@@ -311,14 +309,7 @@ export const recordPetitionOutcomeSchema = z
     committeeListId: z.coerce.number().int().positive(),
     termId: z.string().trim().min(1).optional(),
     seatNumber: z.coerce.number().int().positive(),
-    primaryDate: z
-      .string()
-      .trim()
-      .min(1, "Primary date is required")
-      .refine(
-        (s) => !Number.isNaN(new Date(s).getTime()),
-        { message: "Primary date must be a valid ISO date" },
-      ),
+    primaryDate: requiredDate("Primary date is required"),
     candidates: z
       .array(
         z.object({
@@ -386,7 +377,7 @@ const exitReportFieldsShape = {
   }),
   removalReason: z.nativeEnum(RemovalReason).optional(),
   removalNotes: z.string().trim().max(1000).optional(),
-  resignationDateReceived: isoDateString.optional(),
+  resignationDateReceived: resignationDateSchema.optional(),
   resignationMethod: z.nativeEnum(ResignationMethod).optional(),
 };
 
@@ -630,22 +621,12 @@ export type HandleCommitteeRequestData = z.infer<
 // SRS 2.4 — Meeting Record + Bulk Decision schemas
 // ---------------------------------------------------------------------------
 
-/** Valid ISO date string (reused from resignCommitteeDataSchema). */
-const meetingIsoDateString = z
-  .string()
-  .trim()
-  .min(1, "Meeting date is required")
-  .refine(
-    (s) => !Number.isNaN(new Date(s).getTime()),
-    { message: "Meeting date must be a valid date" },
-  );
-
 /** The longest meeting notes `createMeetingSchema` accepts. */
 export const MEETING_NOTES_MAX = 2000;
 
 export const createMeetingSchema = z
   .object({
-    meetingDate: meetingIsoDateString,
+    meetingDate: requiredDate("Meeting date is required"),
     meetingType: z.nativeEnum(MeetingType).optional(),
     notes: z
       .string()
@@ -1244,7 +1225,7 @@ export const historyEventSchema = z.discriminatedUnion("kind", [
   z.object({
     ...historyEventBase,
     kind: z.literal("resigned"),
-    /** `resignationDateReceived`, ISO. */
+    /** `resignationDateReceived`, `YYYY-MM-DD`. */
     effectiveDate: z.string().optional(),
     /**
      * Admin only, on the newest resignation of a membership that is still

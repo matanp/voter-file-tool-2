@@ -5,6 +5,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { DatePicker } from "~/components/ui/datePicker";
 import type { ElectionDate } from "@prisma/client";
+import { calendarDateToDb } from "@voter-file-tool/shared-validators";
 import { useApiMutation, useApiDelete } from "~/hooks/useApiMutation";
 import { useToast } from "~/components/ui/use-toast";
 import { useDebouncedValue } from "~/hooks/useDebouncedValue";
@@ -15,9 +16,8 @@ import {
 } from "~/lib/electionDateUtils";
 import {
   calendarDateFromLocalDate,
+  electionDateInputSchema,
   formatCalendarDateWithWeekday,
-  INVALID_DATE_MESSAGE,
-  parseCalendarDate,
   splitPastedLines,
 } from "~/lib/electionConfigParsing";
 import {
@@ -61,16 +61,17 @@ export const ElectionDates = ({
 
     const rows = splitPastedLines(debouncedBulkText).map<PreviewRow>(
       (line, lineIndex) => {
-        const parsed = parseCalendarDate(line);
-        if (parsed === null) {
+        const result = electionDateInputSchema.safeParse(line);
+        if (!result.success) {
           return {
             lineIndex,
             original: line,
             value: "—",
             status: "invalid",
-            detail: INVALID_DATE_MESSAGE,
+            detail: result.error.issues[0]?.message,
           };
         }
+        const parsed = calendarDateToDb(result.data);
 
         // Weekday is shown deliberately: NY elections are Tuesdays, so a fat-fingered
         // 11/4/2026 -> Wed is visible at a glance.

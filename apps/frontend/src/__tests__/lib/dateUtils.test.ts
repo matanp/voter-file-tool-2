@@ -7,6 +7,7 @@ import {
   parseCalendarDate,
   parseTermDateRange,
 } from "~/lib/dateUtils";
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 
 describe("parseCalendarDate", () => {
   describe("YYYY-MM-DD format parsing", () => {
@@ -79,34 +80,24 @@ describe("parseCalendarDate", () => {
 });
 
 describe("parseTermDateRange", () => {
-  it("parses a valid range", () => {
-    const result = parseTermDateRange("2026-01-01", "2028-12-31");
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.start.toISOString()).toBe(
-        parseCalendarDate("2026-01-01")?.toISOString(),
-      );
-      expect(result.end.toISOString()).toBe(
-        parseCalendarDate("2028-12-31")?.toISOString(),
-      );
-    }
+  const day = (text: string) => calendarDateSchema.parse(text);
+
+  it("gives both days as UTC midnight", () => {
+    expect(parseTermDateRange(day("2026-01-01"), day("2028-12-31"))).toEqual({
+      ok: true,
+      start: new Date("2026-01-01T00:00:00.000Z"),
+      end: new Date("2028-12-31T00:00:00.000Z"),
+    });
   });
 
   it("rejects end on or before start", () => {
-    expect(parseTermDateRange("2026-01-01", "2026-01-01")).toEqual({
+    expect(parseTermDateRange(day("2026-01-01"), day("2026-01-01"))).toEqual({
       ok: false,
       error: "End date must be after start date",
     });
-    expect(parseTermDateRange("2028-01-01", "2026-01-01")).toEqual({
+    expect(parseTermDateRange(day("2028-01-01"), day("2026-01-01"))).toEqual({
       ok: false,
       error: "End date must be after start date",
-    });
-  });
-
-  it("rejects unparseable dates", () => {
-    expect(parseTermDateRange("not-a-date", "2028-12-31")).toEqual({
-      ok: false,
-      error: "Invalid start or end date",
     });
   });
 });

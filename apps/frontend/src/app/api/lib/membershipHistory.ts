@@ -33,7 +33,10 @@ import {
 import { z } from "zod";
 import prisma from "~/lib/prisma";
 import { letterOnRow, type LetterColumns } from "~/lib/resignationLetter";
-import { formatVoterName } from "@voter-file-tool/shared-validators";
+import {
+  formatVoterName,
+  readStoredCalendarDate,
+} from "@voter-file-tool/shared-validators";
 import {
   type HistoryEvent,
   type HistorySource,
@@ -240,13 +243,6 @@ function toOutcome(
   return undefined;
 }
 
-/** ISO form of a recorded date, or null when it is missing or unparseable. */
-function toIsoDate(value: string | undefined): string | null {
-  if (value === undefined) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
 // Admin-only fields are left `undefined` for other readers; JSON serialization
 // drops them, so the body omits the key rather than sending null.
 
@@ -398,7 +394,8 @@ export function buildHistoryEvents(
         events.push({
           ...base,
           kind: "resigned",
-          effectiveDate: after.resignationDateReceived,
+          effectiveDate:
+            readStoredCalendarDate(after.resignationDateReceived) ?? undefined,
           letter,
           method: adminOnly(isAdmin, after.resignationMethod),
           reason: adminOnly(
@@ -460,7 +457,7 @@ export function buildHistoryEvents(
           kind: "petition_outcome",
           outcome,
           seatNumber: metadata.seatNumber ?? null,
-          primaryDate: toIsoDate(metadata.primaryDate),
+          primaryDate: readStoredCalendarDate(metadata.primaryDate),
           voteCount: metadata.voteCount ?? null,
           reversed:
             metadata.source === "discrepancy_undo"

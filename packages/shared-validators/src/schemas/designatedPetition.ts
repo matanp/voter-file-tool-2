@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { adminDateSchema } from '../calendarDate';
 
 export const defaultCustomPartyName = 'Enter Party Name';
 
@@ -29,9 +30,10 @@ export const generateDesignatedPetitionDataSchema = z.object({
         message: 'Party is required',
       }
     ),
-  electionDate: z.string().refine((val) => val.trim() !== '', {
-    message: 'Election date is required',
-  }),
+  electionDate: z
+    .string()
+    .min(1, 'Election date is required')
+    .pipe(adminDateSchema),
   numPages: z
     .number()
     .min(1, { message: 'Minimum 1 page' })

@@ -50,6 +50,36 @@ describe('searchQueryFieldSchema - DateRange', () => {
     });
   });
 
+  it.each(['1850-01-01', '2023-06-15', '2023-06-15T00:00:00.000Z'])(
+    'accepts %s, as a value and at either end of a range',
+    (day) => {
+      for (const field of [
+        { field: 'DOB', values: [day] },
+        { field: 'DOB', range: { startDate: day, endDate: null } },
+        { field: 'DOB', range: { startDate: null, endDate: day } },
+      ]) {
+        expect(searchQueryFieldSchema.parse(field)).toEqual(field);
+      }
+    },
+  );
+
+  it('limits the year of a plain day only: "extend after" sends a far-off datetime', () => {
+    const accepts = (day: string) =>
+      searchQueryFieldSchema.safeParse({ field: 'DOB', values: [day] }).success;
+    expect(accepts('2101-01-01')).toBe(false);
+    expect(accepts('1799-12-31')).toBe(false);
+    expect(accepts('2126-12-25T17:00:00.000Z')).toBe(true);
+  });
+
+  it('refuses a day that does not exist, in either format', () => {
+    for (const day of ['2023-02-31', '2023-02-31T00:00:00.000Z']) {
+      expect(
+        searchQueryFieldSchema.safeParse({ field: 'DOB', values: [day] })
+          .success,
+      ).toBe(false);
+    }
+  });
+
   it('rejects date field with neither values nor range', () => {
     const invalidField = {
       field: 'DOB',
