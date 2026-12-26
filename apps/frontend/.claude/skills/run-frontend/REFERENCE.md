@@ -13,10 +13,25 @@ http://localhost:3000. Other ports need their OAuth redirect URI registered.
 ## Other services
 
 `serve.sh` starts only Next.js unless you pass `--with-report-server`, which also starts the report-server
-on the same database (`serve.sh --help`). It doesn't configure R2: both apps read the bucket from their `.env`
-files, and the local database override doesn't change other service settings there. For upload or storage
-flows, follow [Local Development](../../../../../docs/LOCAL_DEVELOPMENT.md) to set up a separate dev R2
-bucket. See the [deployment settings](../../../../../README.md#manual-setup) for
+on the same database (`serve.sh --help`).
+
+For report, upload or letter flows, add `--local-storage`. It keeps their files in a folder on this machine, through
+`rclone serve s3` (`brew install rclone`), and points both servers at it:
+
+```bash
+.claude/skills/run-frontend/serve.sh --with-report-server --local-storage
+```
+
+- A file's key is its path under `~/.local/share/voter-file-tool/app-files/vft-local/`, so you can open it there.
+  The files hold voter data, and nothing cleans them up. `--storage-dir` picks another folder.
+- Reports and letters the database lists from before stay in R2, so their links are dead under this flag. The ones
+  made with the flag are dead in a run without it.
+- Two runs at once need their own `--storage-port`: rclone accepts uploads from one frontend origin only.
+
+Without the flag, both apps use the R2 bucket in their `.env` files, which must be a dev bucket
+([Local Development](../../../../../docs/LOCAL_DEVELOPMENT.md#r2-object-storage)).
+
+See the [deployment settings](../../../../../README.md#manual-setup) for
 the production architecture.
 
 ## Gotchas
@@ -52,5 +67,7 @@ the production architecture.
 - A result screenshot shows grey bars: you caught the loading skeleton. Wait for
   the real rows (on record search, the `Voter records` list).
 - `playwright-core not found`: run the install line from SKILL.md's Prerequisites. `PW_DIR` must match.
+- An upload fails in the browser with a CORS error under `--local-storage`: the page's origin isn't the one
+  `serve.sh` printed. Open the app on that exact host and port.
 - `serve.sh: port 3000 is in use`: often another worktree's `next dev`. Use `serve.sh --port 3100` and
   pass `--base http://localhost:3100` to the driver.

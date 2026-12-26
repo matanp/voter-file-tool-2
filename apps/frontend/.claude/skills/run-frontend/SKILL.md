@@ -8,7 +8,7 @@ description: Run, start, launch, or screenshot the voter-file-tool frontend (Nex
 Runs `next dev` for `apps/frontend` against the **local** Docker Postgres, signs you in by inserting a
 database session and setting its cookie, and takes screenshots with a Playwright driver. It starts
 Next.js (a production build instead with `serve.sh --prod`), plus the report server with
-`serve.sh --with-report-server`; for other services, gotchas and troubleshooting see [REFERENCE.md](REFERENCE.md).
+`serve.sh --with-report-server` and file storage on this machine with `serve.sh --local-storage`; for other services, gotchas and troubleshooting see [REFERENCE.md](REFERENCE.md).
 Shell paths below are relative to `apps/frontend/`.
 
 Files in `.claude/skills/run-frontend/`: `serve.sh` (start server), `build-stamp.sh` (what a `--prod` build
