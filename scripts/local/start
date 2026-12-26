@@ -66,8 +66,11 @@ build_step() {
   "$@" </dev/null >>"$LOGS/build.log" 2>&1 8>&- ||
     die "This step failed, so there is no app to open until it's fixed. Details: $LOGS/build.log"
 }
+# pnpm's launcher, not Next's own file: it sets NODE_PATH, without which the build can't find a package Sentry imports.
+# It replaces itself with node, so a server started with it keeps its PID.
+NEXT=node_modules/.bin/next
 build_frontend() {
-  cd "$FRONTEND" && NODE_ENV=production LOW_MEMORY_BUILD=1 node node_modules/next/dist/bin/next build
+  cd "$FRONTEND" && NODE_ENV=production LOW_MEMORY_BUILD=1 "$NEXT" build
 }
 
 if build_needed; then
@@ -139,7 +142,7 @@ wait_for report "The report server" "$PDF_SERVER_URL/" '^[2-4]'
 
 cd "$FRONTEND"
 start_if_needed web "the app" "$LOCAL_APP_PORT" LOCAL_APP_PORT \
-  env NODE_ENV=production node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port "$LOCAL_APP_PORT"
+  env NODE_ENV=production "$NEXT" start --hostname 127.0.0.1 --port "$LOCAL_APP_PORT"
 wait_for web "The app" "http://127.0.0.1:$LOCAL_APP_PORT/api/auth/session" '^200$'
 
 if backup_due 24; then
