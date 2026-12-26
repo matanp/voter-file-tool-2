@@ -22,7 +22,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 load_settings
-for tool in curl git openssl perl pnpm; do need "$tool"; done
+for tool in curl git openssl perl pnpm rclone; do need "$tool"; done
 load_database
 take_lock run 1800 "another start, stop or restore"
 refuse_dev_server
@@ -46,14 +46,17 @@ unset NODE_ENV NEXT_DIST_DIR PORT
 
 ensure_postgres
 
-# The stamp is in .next because `next build` and `next dev` both empty that folder first. So a failed build, or a
-# development server run since, leaves no stamp and the next start builds.
+# The stamp is the commit, then a checksum of one of the build's files. `next build` and `next dev` empty .next first, so
+# a failed build or a development server leaves no stamp and the next start builds. `next dev --turbo` keeps the
+# folder but overwrites that file, so the checksum no longer matches.
 STAMP=$FRONTEND/.next/local-build
+build_checksum() { cksum <"$FRONTEND/.next/routes-manifest.json"; }
 HEAD=$(git -C "$ROOT" rev-parse HEAD)
-UNSAVED=$(git -C "$ROOT" status --porcelain -- apps packages package.json pnpm-lock.yaml)
-BUILT=$(cat "$STAMP" 2>/dev/null || true)
+UNSAVED=$(git -C "$ROOT" status --porcelain -- apps packages package.json pnpm-lock.yaml 8>&-)   # git can start a daemon
+BUILT=$(head -n 1 "$STAMP" 2>/dev/null || true)
 build_needed() {
   [[ -z $REBUILD && -f $FRONTEND/.next/BUILD_ID && -f $REPORT_SERVER/dist/index.js ]] || return 0
+  [[ $(sed -n 2p "$STAMP" 2>/dev/null) == "$(build_checksum 2>/dev/null)" ]] || return 0
   # "+unsaved" marks a build that included uncommitted changes. Once they're gone, it no longer matches the commit.
   [[ $BUILT != "$HEAD" && ($BUILT != "$HEAD+unsaved" || -z $UNSAVED) ]]
 }
@@ -86,7 +89,8 @@ if build_needed; then
   build_step "Preparing shared code and database clients" pnpm run build:packages
   build_step "Building the report server" pnpm --filter node-pdf-generation run build
   build_step "Building the pages" build_frontend
-  echo "$HEAD${UNSAVED:+"+unsaved"}" >"$STAMP"
+  CHECKSUM=$(build_checksum)
+  printf '%s\n%s\n' "$HEAD${UNSAVED:+"+unsaved"}" "$CHECKSUM" >"$STAMP"
   say "Built in $((SECONDS / 60)) min $((SECONDS % 60)) s."
 elif [[ -n $UNSAVED ]]; then
   say "Note: there are uncommitted changes, which the running build may not include. To include them: scripts/local/start --rebuild"
@@ -128,7 +132,6 @@ wait_for() {
   die "$2 is running but not answering properly. Try scripts/local/stop, then start again. Details: $LOGS/$1.log"
 }
 
-need rclone
 start_if_needed storage "file storage" "$LOCAL_STORAGE_PORT" LOCAL_STORAGE_PORT \
   bash -c 'source "$1"; local_storage_serve "$2" "$3" "$4"' _ \
   "$ROOT/scripts/local-storage.sh" "$LOCAL_FILES_DIR" "$LOCAL_STORAGE_PORT" "$APP_URL"

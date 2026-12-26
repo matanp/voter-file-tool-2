@@ -4,7 +4,7 @@
 #   POSTGRES_PRISMA_URL=postgresql://postgres:postgres@localhost:5432/scripts_local_test \
 #     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test.sh
 #
-# The database's name must end in _test, and the app's migrations must be applied to it.
+# The database's name must end in _test. It has to be new, with the app's migrations applied and nothing else.
 # `start` isn't covered beyond what it refuses: building the app takes minutes.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -93,6 +93,21 @@ says "still as it was"
 equal "$(query "$STATE_SQL")" "$BEFORE" "rows after the failed restores"
 rm -rf "${LOCAL_BACKUP_DIR:?}/$BAD"
 
+begin "an error that quotes a voter's row stays out of the output, and only the owner can read the files"
+query "create function avi.allowed(text) returns boolean language sql immutable as 'select true';
+  create table avi.quoted (name text check (avi.allowed(name))); insert into avi.quoted values ('$SURNAME');
+  create or replace function avi.allowed(text) returns boolean language sql immutable as 'select false'"
+run 0 backup --undo "Breaks a rule when it's put back"
+QUOTED=$(newest undo)
+run 1 restore "$QUOTED" --yes
+[[ $LAST != *"$SURNAME"* ]] || fail "the output quotes the row"
+says "still as it was"
+grep -q quoted "$LOGS/restore.log" || fail "the restore failed for another reason"
+equal "$(find "$LOCAL_STATE_DIR" "$LOCAL_BACKUP_DIR" -maxdepth 0 -perm 700 | wc -l | tr -d ' ')" 2 "private folders"
+equal "$(find "$LOCAL_BACKUP_DIR" -type f ! -perm 600 | wc -l | tr -d ' ')" 0 "backup files others can read"
+query "drop table avi.quoted; drop function avi.allowed(text)"
+rm -rf "${LOCAL_BACKUP_DIR:?}/$QUOTED"
+
 begin "a failed backup keeps the earlier ones and leaves nothing behind"
 HAD=$(count)
 mkdir "$LOCAL_BACKUP_DIR/.unfinished-from-a-killed-backup"
@@ -130,13 +145,22 @@ wait "$one" && wait "$two" || fail "one of the two failed"
 equal "$(for name in $(list_backups routine); do backup_info "$name" label; done | grep -c '^At once$')" 1 \
   "backups made by the two"
 
+begin "a backup from another checkout doesn't disturb one that's being written"
+printf '#!/bin/bash\n[[ "$*" != *pg_dump* ]] || sleep 3\nexec "%s" "$@"\n' "$REAL_DOCKER" >"$WORK/bin/docker"
+PATH=$WORK/bin:$PATH "$HERE/backup" --undo "Slow" >>"$OUTPUT" 2>&1 & one=$!
+sleep 1.5
+LOCAL_STATE_DIR=$WORK/state-2 run 0 backup --undo "From another checkout"
+wait "$one" || fail "the slow backup failed"
+
 begin "stop ends what start recorded, and leaves a stranger with a reused PID alone"
 start_service web test-setup sleep 300
 OURS=$SPAWNED
 service_running web || fail "a service that was just started isn't recognised"
+TZ=Asia/Tokyo service_running web || fail "the service isn't recognised in another time zone"
 [[ $(ps -o pgid= -p "$OURS" | tr -d ' ') == "$OURS" ]] || fail "the service shares this shell's process group"
 sleep 300 &
 STRANGER=$!
+disown "$STRANGER"
 SLEEPERS+=("$OURS" "$STRANGER")
 printf '%s\n%s\n%s\n' "$STRANGER" "another start time" test-setup >"$LOCAL_STATE_DIR/report.pid"
 run 0 stop

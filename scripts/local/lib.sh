@@ -69,12 +69,16 @@ load_settings() {
 
 # take_lock run|backup SECONDS WHAT: wait up to SECONDS for the lock, saying that WHAT holds it. The lock goes when this
 # process ends, however it ends. Take "run" before "backup" when a command needs both.
+# The backup lock is per backup folder, because several checkouts can share one. It's kept in the home folder, not with
+# the backups, because locks aren't reliable on a Windows drive.
 # perl, because macOS has no flock command. Its lock belongs to the descriptor it shares with this shell.
 take_lock() {
-  local fd=9
+  local fd=9 dir=${XDG_STATE_HOME:-$HOME/.local/state}/voter-file-tool
   case $1 in
     run) exec 8>>"$LOCAL_STATE_DIR/run.lock"; fd=8 ;;
-    backup) exec 9>>"$LOCAL_STATE_DIR/backup.lock" ;;
+    backup)
+      mkdir -p "$dir"
+      exec 9>>"$dir/backups-$(printf %s "$LOCAL_BACKUP_DIR" | openssl dgst -sha256 -r | cut -c1-16).lock" ;;
   esac
   perl -MFcntl=:flock -e '
     my ($fd, $seconds, $what) = @ARGV;
@@ -100,7 +104,8 @@ process_id() {
     [[ $1 != Z ]] || return 1
     echo "$(cat /proc/sys/kernel/random/boot_id) ${20}"
   else
-    ps -o lstart= -p "$1" 2>/dev/null
+    # Fixed zone and language, or the same process reads differently after the laptop's time zone changes.
+    TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null
   fi
 }
 

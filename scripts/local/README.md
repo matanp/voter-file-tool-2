@@ -25,8 +25,8 @@ settings needs care.
 - **Local only.** `database-url.mjs` refuses a database host that isn't this computer. Take the address from
   `load_database`, and never source a `.env` file.
 - **Nothing about one person's machine** in the code. Add a setting instead.
-- **Folders can be on a Windows drive and have spaces** in their names, so quote every path. Keep locks in
-  `LOCAL_STATE_DIR`: they aren't reliable on a Windows drive.
+- **Folders can be on a Windows drive and have spaces** in their names, so quote every path. Never keep a
+  lock there: they aren't reliable on a Windows drive.
 - **Bash 3.2 or later**, which is what macOS has.
 
 `smoke-test.sh` covers them in CI, against its own Postgres and made-up data. It leaves out the build and the servers, so
