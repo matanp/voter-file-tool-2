@@ -10,7 +10,11 @@ import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
 import { restoreEmptySubFields } from "~/lib/savedRecordSearch";
 import { searchCriteria } from "~/lib/searchCriteria";
 import { useIsDesktop } from "~/hooks/useIsDesktop";
-import { ADDING_FILTER, CriteriaBuilder } from "./CriteriaBuilder";
+import {
+  ADDING_FILTER,
+  CriteriaBuilder,
+  holdForUnreadableDate,
+} from "./CriteriaBuilder";
 import { SEARCH_CONFIG } from "~/lib/searchConfiguration";
 import { useSearchState } from "~/lib/useSearchState";
 import {
@@ -179,6 +183,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     useChipSettling(searchRows);
 
   const closeEditor = useCallback(() => {
+    if (holdForUnreadableDate()) return;
     const closingId = editingIdRef.current;
     settleThen(() => {
       // Another filter may have been opened meanwhile.
@@ -188,7 +193,8 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
 
   const openNewFilter = useCallback(() => {
     if (editingIdRef.current === ADDING_FILTER) closeEditor();
-    else settleThen(() => setEditingId(ADDING_FILTER));
+    else if (!holdForUnreadableDate())
+      settleThen(() => setEditingId(ADDING_FILTER));
   }, [closeEditor, settleThen]);
 
   const addFilter = useCallback(
@@ -205,13 +211,17 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   const editFilter = useCallback(
     (rowId: string) => {
       if (rowId === editingIdRef.current) closeEditor();
-      else commitThen(() => setEditingId(rowId));
+      else if (!holdForUnreadableDate()) commitThen(() => setEditingId(rowId));
     },
     [closeEditor, commitThen],
   );
 
   const removeFilter = useCallback(
     (index: number) => {
+      // The filter being edited can go, unreadable date and all.
+      const removesEdited =
+        searchRowsRef.current[index]?.id === editingIdRef.current;
+      if (!removesEdited && holdForUnreadableDate()) return;
       commitThen(() => {
         setEditingId(null);
         removeSearchRow(index);
@@ -263,6 +273,10 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // advanced, but never filter a simple search.
   const submitRows = useCallback(
     async (filteredRows: SearchField[]) => {
+      if (holdForUnreadableDate()) {
+        focusOnSearch.current = null;
+        return;
+      }
       focusOnSearch.current?.focus();
       focusOnSearch.current = null;
       setEditingId(null);
@@ -335,6 +349,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // Carry the name across the switch, including one typed in the editor this click closed.
   const handleModeChange = useCallback(
     (next: SearchMode) => {
+      if (holdForUnreadableDate()) return;
       commitThen(() => {
         focusBuilderOnOpen.current = next === "advanced";
         // The closing editor may still have the focus when returning to simple search.

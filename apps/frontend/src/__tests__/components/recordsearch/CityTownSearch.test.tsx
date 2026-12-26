@@ -38,7 +38,7 @@ it("clears the city filter and leaves the focus on its picker", async () => {
   render(<CityFilter onChange={onChange} />);
 
   await user.click(screen.getByRole("combobox"));
-  await user.click(screen.getByRole("option", { name: "CHILI" }));
+  await user.click(await screen.findByRole("option", { name: "CHILI" }));
   expect(onChange).toHaveBeenLastCalledWith("CHILI");
   expect(screen.getByRole("combobox")).toHaveTextContent("CHILI");
 

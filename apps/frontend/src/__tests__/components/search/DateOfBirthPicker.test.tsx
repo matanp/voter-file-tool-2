@@ -424,7 +424,7 @@ describe("DateOfBirthPicker", () => {
       });
     });
 
-    it("should clear boundary dates when switching back to regular range mode", async () => {
+    it("clears only the placeholder date when switching back to regular range mode", async () => {
       const user = userEvent.setup();
       const initialValue: DateOfBirthValue = {
         mode: "range",
@@ -453,11 +453,36 @@ describe("DateOfBirthPicker", () => {
             extendBefore: false,
             extendAfter: false,
             singleDate: undefined,
-            range: undefined, // Should clear range with boundary dates
+            range: {
+              startDate: undefined,
+              endDate: new Date("1990-06-15"),
+            },
           }),
         );
       });
     });
+  });
+
+  it("keeps the typed start date and drops the far-off end when later dates are turned off", async () => {
+    const user = userEvent.setup();
+    render(
+      <DateOfBirthPicker
+        initialValue={{
+          mode: "range",
+          range: { startDate: new Date("1990-06-15"), endDate: undefined },
+          extendBefore: false,
+          extendAfter: false,
+        }}
+        onChange={mockOnChange}
+      />,
+    );
+    await user.click(screen.getByTestId("extend-after-toggle"));
+    await user.click(screen.getByTestId("extend-after-toggle"));
+    expect(mockOnChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        range: { startDate: new Date("1990-06-15"), endDate: undefined },
+      }),
+    );
   });
 
   describe("State Management Safety", () => {

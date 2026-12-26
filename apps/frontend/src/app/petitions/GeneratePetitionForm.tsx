@@ -352,6 +352,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
               };
             })}
             displayLabel={"Select Party"}
+            widthClassName="max-w-xs"
             onSelect={(party) => {
               setParty(party);
             }}
@@ -396,6 +397,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
                 (ed): ed is { label: string; value: string } => ed !== null,
               )}
             displayLabel="Select Election Date"
+            widthClassName="max-w-xs"
             onSelect={(date) => {
               setElectionDate(new Date(date));
             }}
