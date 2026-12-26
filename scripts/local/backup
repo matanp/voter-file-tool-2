@@ -1,0 +1,84 @@
+#!/bin/bash
+# Back up the whole local database.
+#
+#   scripts/local/backup --undo "Before loading the December voter file"
+#   scripts/local/backup --routine "Daily backup" [--if-older-than-hours 24]
+#   scripts/local/backup --list
+#
+#   --undo LABEL      a backup to go back to: before a data load, a schema change or an update. The last 10 are kept.
+#   --routine LABEL   an everyday backup. The last 3 are kept. The two kinds never push each other out.
+#   --if-older-than-hours N
+#                     do nothing if there's already a backup of either kind from the last N hours
+#   --list            show the backups, newest first
+#
+# The app can stay open. Prints the new backup's name, which scripts/local/restore takes. Each backup also records its
+# time, the code version and the latest database migration.
+# Settings: scripts/local/settings.example.env.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+KIND= LABEL= HOURS= LIST=
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --undo | --routine)
+      [[ $# -ge 2 && -z $KIND ]] || die "Give one of --undo or --routine, with a label (see --help)."
+      KIND=${1#--} LABEL=$2; shift 2 ;;
+    --if-older-than-hours)
+      [[ $# -ge 2 && $2 =~ ^[1-9][0-9]{0,3}$ ]] || die "--if-older-than-hours needs a number of hours."
+      HOURS=$2; shift 2 ;;
+    --list) LIST=1; shift ;;
+    -h | --help) show_help; exit 0 ;;
+    *) die "Unknown option $1 (see --help)." ;;
+  esac
+done
+load_settings
+if [[ -n $LIST ]]; then
+  [[ -z $KIND$HOURS ]] || die "--list doesn't go with other options."
+  print_backups
+  exit 0
+fi
+[[ -n $KIND ]] || die "Say which kind of backup: --undo or --routine, with a label (see --help)."
+[[ -n ${LABEL//[[:space:]]/} && $LABEL != *[[:cntrl:]]* ]] || die "The label must be one line of plain words."
+
+load_database
+umask 077
+mkdir -p "$LOCAL_BACKUP_DIR" || die "Couldn't create the backup folder $LOCAL_BACKUP_DIR."
+take_lock backup 1800 "another backup or restore"
+if [[ -n $HOURS ]] && ! backup_due "$HOURS"; then
+  say "There's already a backup from the last $HOURS hours, so no new one was made."
+  exit 0
+fi
+ensure_postgres
+
+# Holding the lock, so anything unfinished is from a backup that was killed.
+rm -rf "$LOCAL_BACKUP_DIR"/.unfinished-*
+while :; do
+  NOW=$(date +%s)
+  NAME=$(perl -MPOSIX=strftime -e 'print strftime("%Y-%m-%dT%H-%M-%SZ", gmtime $ARGV[0])' "$NOW")-$KIND
+  [[ -e $LOCAL_BACKUP_DIR/$NAME ]] || break
+  sleep 0.2
+done
+PARTIAL=$LOCAL_BACKUP_DIR/.unfinished-$NAME
+trap 'rm -rf "$PARTIAL"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+mkdir "$PARTIAL"
+
+: >"$LOGS/backup-errors.log"
+FAILED="The backup failed, so nothing was saved. Your earlier backups are still there. Details: $LOGS/backup-errors.log"
+COMMIT=$(git -C "$ROOT" rev-parse HEAD)
+MIGRATION=$(latest_migration 2>>"$LOGS/backup-errors.log") || die "$FAILED"
+docker exec "$LOCAL_PG_CONTAINER" pg_dump -Fc -U "$PG_SUPERUSER" -d "$DATABASE_NAME" \
+  >"$PARTIAL/database.dump" 2>>"$LOGS/backup-errors.log" || die "$FAILED"
+dump_readable "$PARTIAL/database.dump" || die "$FAILED"
+printf 'taken: %s\nkind: %s\nlabel: %s\ncommit: %s\nmigration: %s\n' \
+  "$NOW" "$KIND" "$LABEL" "$COMMIT" "$MIGRATION" >"$PARTIAL/info" || die "$FAILED"
+mv "$PARTIAL" "$LOCAL_BACKUP_DIR/$NAME" || die "$FAILED"
+
+KEEP=$KEEP_UNDO
+[[ $KIND == undo ]] || KEEP=$KEEP_ROUTINE
+# Never this one, even if the clock went back and its name sorts as the oldest.
+while read -r old; do
+  [[ $old == "$NAME" ]] || rm -rf "${LOCAL_BACKUP_DIR:?}/$old"
+done < <(list_backups "$KIND" | tail -n "+$((KEEP + 1))")
+say "Backup saved: $NAME ($(du -h "$LOCAL_BACKUP_DIR/$NAME/database.dump" | awk '{print $1}'))"

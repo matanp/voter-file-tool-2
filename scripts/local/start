@@ -1,0 +1,149 @@
+#!/bin/bash
+# Start the app on this computer: the database, file storage, the report server and the app itself. Returns once the app
+# answers. Everything keeps running after this shell closes; scripts/local/stop stops it.
+#
+#   scripts/local/start [--rebuild]
+#
+# If the code has moved to a different commit since the last build, it stops the app, installs packages and builds
+# again first, which takes a few minutes. Running it again when the app is up does no harm.
+#   --rebuild   build even if the commit is the same: after changing a NEXT_PUBLIC_ value in apps/frontend/.env, or to
+#               include changes that aren't committed
+# If the newest backup is over a day old, it takes a routine one in the background.
+# Settings: scripts/local/settings.example.env.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+REBUILD=
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --rebuild) REBUILD=1; shift ;;
+    -h | --help) show_help; exit 0 ;;
+    *) die "Unknown option $1 (see --help)." ;;
+  esac
+done
+load_settings
+for tool in curl git openssl perl pnpm; do need "$tool"; done
+load_database
+take_lock run 1800 "another start, stop or restore"
+refuse_dev_server
+
+# Saved, so that one server can be restarted without the others: they share these.
+if [[ ! -f $LOCAL_STATE_DIR/secrets ]]; then
+  (umask 077 && for i in 1 2 3; do openssl rand -hex 32; done >"$LOCAL_STATE_DIR/secrets.new")
+  mv "$LOCAL_STATE_DIR/secrets.new" "$LOCAL_STATE_DIR/secrets"
+fi
+{ read -r LOCAL_STORAGE_SECRET; read -r WEBHOOK_SECRET; read -r START_JOB_SECRET; } <"$LOCAL_STATE_DIR/secrets"
+source "$ROOT/scripts/local-storage.sh"
+
+# The process env wins over both apps' .env files, so both use the database checked above, whatever those files say.
+APP_URL=http://localhost:$LOCAL_APP_PORT
+local_storage_env "$LOCAL_STORAGE_PORT"
+export POSTGRES_PRISMA_URL=$DATABASE_URL NEXTAUTH_URL=$APP_URL AUTH_URL=$APP_URL
+# `next start` refuses every sign-in without it.
+export AUTH_TRUST_HOST=true
+export PDF_SERVER_URL=http://127.0.0.1:$LOCAL_REPORT_PORT WEBHOOK_SECRET START_JOB_SECRET LOCAL_STORAGE_SECRET
+unset NODE_ENV NEXT_DIST_DIR PORT
+
+ensure_postgres
+
+# The stamp is in .next because `next build` and `next dev` both empty that folder first. So a failed build, or a
+# development server run since, leaves no stamp and the next start builds.
+STAMP=$FRONTEND/.next/local-build
+HEAD=$(git -C "$ROOT" rev-parse HEAD)
+UNSAVED=$(git -C "$ROOT" status --porcelain -- apps packages package.json pnpm-lock.yaml)
+BUILT=$(cat "$STAMP" 2>/dev/null || true)
+build_needed() {
+  [[ -z $REBUILD && -f $FRONTEND/.next/BUILD_ID && -f $REPORT_SERVER/dist/index.js ]] || return 0
+  # "+unsaved" marks a build that included uncommitted changes. Once they're gone, it no longer matches the commit.
+  [[ $BUILT != "$HEAD" && ($BUILT != "$HEAD+unsaved" || -z $UNSAVED) ]]
+}
+
+build_step() {
+  local what=$1
+  shift
+  say "  $what"
+  echo "== $what" >>"$LOGS/build.log"
+  "$@" </dev/null >>"$LOGS/build.log" 2>&1 8>&- ||
+    die "This step failed, so there is no app to open until it's fixed. Details: $LOGS/build.log"
+}
+build_frontend() {
+  cd "$FRONTEND" && NODE_ENV=production LOW_MEMORY_BUILD=1 node node_modules/next/dist/bin/next build
+}
+
+if build_needed; then
+  # First, to leave the build as much memory as possible.
+  stop_service web "the app"
+  stop_service report "the report server"
+  say "Building the app. This takes a few minutes."
+  cd "$ROOT"
+  : >"$LOGS/build.log"
+  rm -f "$STAMP"
+  SECONDS=0
+  build_step "Installing packages" bash scripts/pnpm-install-low-memory.sh
+  build_step "Preparing shared code and database clients" pnpm run build:packages
+  build_step "Building the report server" pnpm --filter node-pdf-generation run build
+  build_step "Building the pages" build_frontend
+  echo "$HEAD${UNSAVED:+"+unsaved"}" >"$STAMP"
+  say "Built in $((SECONDS / 60)) min $((SECONDS % 60)) s."
+elif [[ -n $UNSAVED ]]; then
+  say "Note: there are uncommitted changes, which the running build may not include. To include them: scripts/local/start --rebuild"
+fi
+
+# What the servers were started with. If it changes, they restart.
+SETUP=$({
+  echo "$DATABASE_URL $LOCAL_APP_PORT $LOCAL_REPORT_PORT $LOCAL_STORAGE_PORT $LOCAL_FILES_DIR"
+  cat "$LOCAL_STATE_DIR/secrets"
+  for file in "$FRONTEND"/.env "$FRONTEND"/.env.local "$FRONTEND"/.env.production* "$REPORT_SERVER"/.env; do
+    [[ ! -f $file ]] || cat "$file"
+  done
+} | openssl dgst -sha256 -r | cut -d' ' -f1)
+
+# start_if_needed NAME TITLE PORT PORT_SETTING COMMAND...
+start_if_needed() {
+  local name=$1 title=$2 port=$3 setting=$4
+  shift 4
+  if service_running "$name"; then
+    [[ $SERVICE_SETUP != "$SETUP" ]] || return 0
+    say "The settings for $title changed."
+  fi
+  stop_service "$name" "$title"
+  ! port_in_use "$port" ||
+    die "Another program is using port $port, which $title needs. Stop that program, or change $setting."
+  say "Starting $title."
+  start_service "$name" "$SETUP" "$@"
+}
+
+# wait_for NAME TITLE URL CODES: until URL answers with an HTTP status matching CODES.
+wait_for() {
+  local i code
+  for ((i = 0; i < 120; i++)); do
+    service_running "$1" || die "$2 stopped unexpectedly. Details: $LOGS/$1.log"
+    code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$3" || true)
+    [[ ! $code =~ $4 ]] || return 0
+    sleep 0.5
+  done
+  die "$2 is running but not answering properly. Try scripts/local/stop, then start again. Details: $LOGS/$1.log"
+}
+
+need rclone
+start_if_needed storage "file storage" "$LOCAL_STORAGE_PORT" LOCAL_STORAGE_PORT \
+  bash -c 'source "$1"; local_storage_serve "$2" "$3" "$4"' _ \
+  "$ROOT/scripts/local-storage.sh" "$LOCAL_FILES_DIR" "$LOCAL_STORAGE_PORT" "$APP_URL"
+wait_for storage "File storage" "$R2_ENDPOINT/" '^[2-4]'
+
+cd "$REPORT_SERVER"   # it reads .env and its stylesheet from here
+start_if_needed report "the report server" "$LOCAL_REPORT_PORT" LOCAL_REPORT_PORT \
+  env NODE_ENV=production PORT="$LOCAL_REPORT_PORT" CALLBACK_URL="http://127.0.0.1:$LOCAL_APP_PORT/api/reportComplete" \
+  node dist/index.js
+wait_for report "The report server" "$PDF_SERVER_URL/" '^[2-4]'
+
+cd "$FRONTEND"
+start_if_needed web "the app" "$LOCAL_APP_PORT" LOCAL_APP_PORT \
+  env NODE_ENV=production node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port "$LOCAL_APP_PORT"
+wait_for web "The app" "http://127.0.0.1:$LOCAL_APP_PORT/api/auth/session" '^200$'
+
+if backup_due 24; then
+  say "The newest backup is over a day old, so one is being taken in the background."
+  spawn "$LOGS/backup.log" "$ROOT/scripts/local/backup" --routine "Daily backup" --if-older-than-hours 24
+fi
+say "The app is running at $APP_URL"
