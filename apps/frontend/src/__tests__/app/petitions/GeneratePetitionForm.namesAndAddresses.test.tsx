@@ -71,7 +71,7 @@ const voter = (overrides: Partial<VoterRecord>) =>
 
 const OFFICES: OfficeName[] = [{ id: 1, officeName: "Sheriff" }];
 const DATES: ElectionDate[] = [
-  { id: 1, date: new Date("2027-06-22T00:00:00Z") },
+  { id: 1, date: new Date("2027-06-22T00:00:00Z"), isPrimary: true },
 ];
 
 const pressFirst = async (name: string) => {

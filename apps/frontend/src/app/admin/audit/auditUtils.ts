@@ -33,6 +33,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   OFFICE_NAME_DELETED: "Office Name Deleted",
   ELECTION_DATE_CREATED: "Election Date Created",
   ELECTION_DATE_DELETED: "Election Date Deleted",
+  ELECTION_DATE_UPDATED: "Election Date Updated",
   VALUE_ALIAS_CREATED: "Spelling Grouped",
   VALUE_ALIAS_DELETED: "Spelling Separated",
 };
@@ -411,6 +412,15 @@ export function buildSummary(entry: AuditEntryForSummary): string {
       return label
         ? `Election date ${verb}: ${label}`
         : `Election date ${verb}`;
+    }
+    case AuditAction.ELECTION_DATE_UPDATED: {
+      const summary =
+        after.isPrimary === true
+          ? "Election date marked as a primary"
+          : "Election date no longer marked as a primary";
+      return typeof after.date === "string"
+        ? `${summary}: ${after.date.slice(0, 10)}`
+        : summary;
     }
     case AuditAction.VALUE_ALIAS_CREATED:
     case AuditAction.VALUE_ALIAS_DELETED: {

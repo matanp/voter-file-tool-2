@@ -8,6 +8,7 @@ import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getAuthenticatedPageAccess } from "~/lib/getAdminPageAccess";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { VoterDataNotLoaded } from "~/components/ui/VoterDataNotLoaded";
+import { upcomingPrimaries } from "~/lib/electionDateUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,11 @@ const PetitionsPage: React.FC = async () => {
   }
 
   const dropdownLists = await prisma.dropdownLists.findFirst({});
-  const electionDates = await prisma.electionDate.findMany();
+  // Filtered here, not in the client form, so the server's clock decides
+  // what "today" is, as it does when /api/generateReport checks the date.
+  const electionDates = upcomingPrimaries(
+    await prisma.electionDate.findMany({ where: { isPrimary: true } }),
+  );
   const officeNames = await prisma.officeName.findMany();
 
   if (!dropdownLists) {

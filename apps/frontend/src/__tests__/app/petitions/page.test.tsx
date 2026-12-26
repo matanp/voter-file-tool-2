@@ -23,7 +23,9 @@ jest.mock("~/components/ui/PageSignInRequired", () => ({
 }));
 jest.mock("~/app/petitions/GeneratePetitionForm", () => ({
   __esModule: true,
-  default: () => null,
+  default: function GeneratePetitionForm() {
+    return null;
+  },
 }));
 
 const PRIVILEGE_ORDER = [
@@ -91,5 +93,40 @@ describe("PetitionsPage", () => {
 
     expect(element.type).not.toBe(AdminPageAccessDenied);
     expect(prismaMock.dropdownLists.findFirst).toHaveBeenCalled();
+  });
+
+  it("offers the form only upcoming primaries", async () => {
+    jest.useFakeTimers({ now: new Date("2026-12-25T12:00:00Z") });
+    jest.mocked(getAuthenticatedPageAccess).mockResolvedValue({
+      ok: true,
+      userId: "admin-1",
+      privilegeLevel: PrivilegeLevel.Admin,
+    });
+    prismaMock.dropdownLists.findFirst.mockResolvedValue({
+      party: ["DEM"],
+    } as never);
+    const primary = (day: string, id: number) => ({
+      id,
+      date: new Date(`${day}T00:00:00Z`),
+      isPrimary: true,
+    });
+    prismaMock.electionDate.findMany.mockResolvedValue([
+      primary("2027-06-22", 2),
+      primary("2026-06-23", 1),
+    ]);
+    prismaMock.officeName.findMany.mockResolvedValue([]);
+
+    const element = await renderPage();
+    jest.useRealTimers();
+
+    expect(prismaMock.electionDate.findMany).toHaveBeenCalledWith({
+      where: { isPrimary: true },
+    });
+    const form = (element.props as { children: React.ReactElement }).children;
+    expect(
+      (form.props as { electionDates: { id: number }[] }).electionDates.map(
+        ({ id }) => id,
+      ),
+    ).toEqual([2]);
   });
 });

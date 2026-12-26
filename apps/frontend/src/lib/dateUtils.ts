@@ -180,6 +180,20 @@ export function formatInstantDateTime(
   return formatInstant(instant, "dateTime", timeZone);
 }
 
+/** The calendar day an Instant falls on in the App Time Zone, as "2026-01-31". */
+export function instantCalendarDay(
+  instant: Date,
+  timeZone: string = APP_TIME_ZONE,
+): string {
+  // en-CA writes dates as YYYY-MM-DD.
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone,
+  }).format(instant);
+}
+
 /** The year an Instant falls in, in the App Time Zone. */
 export function instantYear(
   instant: Date,

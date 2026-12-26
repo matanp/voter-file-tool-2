@@ -1,7 +1,10 @@
 import React from 'react';
 import { ArrowRight } from '../icons/arrowRight';
 
-const NUM_SIGNATURES = 5;
+const SIGNATURE_ROWS = 5;
+// Election Law 6-132: the witness or notary writes in how many signed, so the
+// count is never printed.
+const SIGNATURE_COUNT_BLANK = '(fill in number) __________';
 
 const PetitionForm = React.forwardRef<
   HTMLDivElement,
@@ -32,15 +35,11 @@ const PetitionForm = React.forwardRef<
       party ? party : '____________________'
     } Party.`;
     const witnessResidence = `I now reside at (residence address) ________________________________________________________________________.`;
-    const witnessResidences2 = `Each of the individuals whose names are subscribed to this petition sheet containing ${
-      NUM_SIGNATURES ? NUM_SIGNATURES : `(fill in number) __________`
-    } signatures, subscribed the same in my presence on the dates above indicated and identified himself or herself to be the individual who signed this sheet.`;
+    const witnessResidences2 = `Each of the individuals whose names are subscribed to this petition sheet containing ${SIGNATURE_COUNT_BLANK} signatures, subscribed the same in my presence on the dates above indicated and identified himself or herself to be the individual who signed this sheet.`;
     const witnessUnderstanding = `I understand that this statement will be accepted for all purposes as the equivalent of an affidavit and, if it contains a material false statement, shall subject me to the same penalties as if I had been duly sworn.`;
     const witnessIdHeader = `Witness Identification Information:`;
     const witnessIdInfo = `The following information for the witness named above must be completed prior to filing with the board of elections in order for this petition to be valid.`;
-    const notaryStatement = `On the dates above indicated before me personally came each of the voters whose signatures appear on this petition sheet containing ${
-      NUM_SIGNATURES ? NUM_SIGNATURES : '(fill in number) __________'
-    } signatures, who signed same in my presence and who, being by me duly sworn, each for himself or herself, said that the foregoing statement made and subscribed by him or her was true.`;
+    const notaryStatement = `On the dates above indicated before me personally came each of the voters whose signatures appear on this petition sheet containing ${SIGNATURE_COUNT_BLANK} signatures, who signed same in my presence and who, being by me duly sworn, each for himself or herself, said that the foregoing statement made and subscribed by him or her was true.`;
     const sheetNoText = `Sheet No. ${sheetNumber ? sheetNumber : '__________'}`;
 
     const repeatUnderscore = (count: number) => '_'.repeat(count);
@@ -149,7 +148,7 @@ const PetitionForm = React.forwardRef<
               </tr>
             </thead>
             <tbody>
-              {Array(NUM_SIGNATURES)
+              {Array(SIGNATURE_ROWS)
                 .fill(0)
                 .map((_, i) => (
                   <React.Fragment key={i}>
