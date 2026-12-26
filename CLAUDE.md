@@ -44,6 +44,7 @@ Each push there uses one of the 100 deployments a day that production shares, so
 ## Pushing and PRs
 
 Agents push and open PRs on their own; the user merges.
+This covers work the user has told you to build. It isn't permission to start.
 
 - **When:** once the work is committed and the checks relevant to the change pass (the affected tests, plus typecheck/lint), push the feature branch and open a PR without asking. Don't ask for confirmation first.
 - **Draft or ready:** open a normal PR when the work is finished. Open a draft only when something known is left (a failing or skipped test, a deferred piece), and say what in the PR body.
