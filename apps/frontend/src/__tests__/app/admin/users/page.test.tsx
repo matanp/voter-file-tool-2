@@ -149,6 +149,10 @@ it("lists every account, with no access for one that has no grant and no session
   expect(query?.select?.sessions).toMatchObject({
     where: { expires: { gt: expect.any(Date) }, updatedAt: { gt: expect.any(Date) } },
   });
+  const { updatedAt } = (
+    query?.select?.sessions as { where: { updatedAt: { gt: Date } } }
+  ).where;
+  expect((Date.now() - updatedAt.gt.getTime()) / 86_400_000).toBeCloseTo(7, 2);
   expect(
     screen.getAllByRole("button", { name: /^Revoke access for/ }),
   ).toHaveLength(2);

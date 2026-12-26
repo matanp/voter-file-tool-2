@@ -358,6 +358,34 @@ describePg("Google sign-in and live sessions (PostgreSQL)", () => {
     ).toBe(0);
   });
 
+  it("a sign-in that starts before a revoke commits can't write the old level back", async () => {
+    await new Browser().signIn(INVITEE);
+    const id = await userId(INVITEE);
+    // Out of step with the grant, so the sign-in has a level to write.
+    await prisma.user.update({
+      where: { id },
+      data: { privilegeLevel: PrivilegeLevel.ReadAccess },
+    });
+    let signingIn: Promise<string | null> | undefined;
+
+    await prisma.$transaction(async (tx) => {
+      await setPrivilegeGrant(tx, {
+        authority: PrivilegeLevel.Admin,
+        userId: id,
+        email: INVITEE.email,
+        privilegeLevel: null,
+      });
+      signingIn = new Browser().signIn(INVITEE);
+      // Long enough for it to reach the lock and wait there.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    expect(await signingIn).toContain("/auth/access-denied");
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id } })).privilegeLevel,
+    ).toBe(PrivilegeLevel.ReadAccess);
+  });
+
   /** Moves every session's last extension back, and optionally sets when it ends. */
   const ageSessions = (hours: number, endsInDays = 6) =>
     prisma.$executeRaw`UPDATE "Session" SET
