@@ -59,8 +59,9 @@ thresholds.
 ### `render --mode full --measured`
 
 - Renders the measured fixtures (`MEASURED_FIXTURES` in `src/measurements.ts`: the large fixture
-  of each family plus `roster-ed45-split` as an ordinary single report; together they cover every
-  job type) `--repetitions` times per browser (default 3). Within a repetition, each fixture's
+  of each family, `roster-ed45-split` as an ordinary single report, and `signin-sliced` as a
+  sign-in sheet long enough to print in slices, which `signin-151` isn't; together they cover
+  every job type) `--repetitions` times per browser (default 3). Within a repetition, each fixture's
   browsers run back to back, and which browser goes first alternates between repetitions.
   `--fixtures` narrows the set. A measured run replaces the normal fixture plan, so it isn't
   also ticket 19's full run: run `--mode full` without `--measured` for that.
@@ -214,7 +215,7 @@ the run directory, the baseline cache and the compiled harness. Homebrew Poppler
    ```bash
    pnpm -s run pdf-validation render --mode full --browser both --measured --failure-scenarios
    ```
-   This takes roughly 25–30 minutes: 9 fixtures × 2 browsers × 3 repetitions, each with a 10 s
+   This takes roughly 30 minutes: 10 fixtures × 2 browsers × 3 repetitions, each with a 10 s
    idle baseline (full Chrome took about 135 s of render time per pass on the box), then 10
    scenarios. `shell` is harness-installed. On the Mac, `verify` it and do the LLM
    pass as in step 2. The summary's **Memory** table compares full Chrome with headless-shell on

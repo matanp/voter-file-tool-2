@@ -190,6 +190,29 @@ export function paginateSignInSheetRows(
   return pages;
 }
 
+export type SignInSheetPage = {
+  committeeLabel: string;
+  /** Members on the whole sheet, not just this page. */
+  memberCount: number;
+  /** 1-based within the committee's own sheet. */
+  pageNumber: number;
+  rows: SignInSheetRow[];
+};
+
+/** Every printed page of the report, in order. */
+export function paginateSignInSheets(
+  sheets: SignInSheetData[],
+): SignInSheetPage[] {
+  return sheets.flatMap(({ committeeLabel, rows }) =>
+    paginateSignInSheetRows(rows).map((pageRows, pageIndex) => ({
+      committeeLabel,
+      memberCount: rows.length,
+      pageNumber: pageIndex + 1,
+      rows: pageRows,
+    })),
+  );
+}
+
 /**
  * Formats a Calendar Date (`YYYY-MM-DD`) as `March 15, 2026` from its parts.
  * `new Date(iso)` would parse UTC midnight and print the day before in a

@@ -14,7 +14,7 @@ export type DeployedModules = {
   utils: {
     generateHTML: (...args: unknown[]) => string;
     generateCommitteeReportHTMLChunks: (...args: unknown[]) => string[];
-    generateSignInSheetHTML: (...args: unknown[]) => string;
+    generateSignInSheetHTMLChunks: (...args: unknown[]) => string[];
     generateDesignationWeightSummaryHTML: (...args: unknown[]) => string;
     generateVacancyReportHTML: (...args: unknown[]) => string;
     generateChangesReportHTML: (...args: unknown[]) => string;
@@ -30,7 +30,7 @@ export type DeployedModules = {
 };
 
 export type PdfCall = {
-  /** One HTML document, or a large committee report's slices, printed one per browser. */
+  /** One HTML document, or a large committee report's or sign-in sheet's slices, printed one per browser. */
   html: string | string[];
   useLandscape: boolean;
   overrides?: { format?: 'Letter' | 'Legal'; landscape?: boolean };
@@ -78,7 +78,7 @@ export function buildPdfCall(input: FixtureInput, d: DeployedModules): PdfCall {
         input.latestImportCompletedAt ? new Date(input.latestImportCompletedAt) : null,
         new Date(),
       );
-      const html = d.utils.generateSignInSheetHTML(committeeRows(input.committees), {
+      const html = d.utils.generateSignInSheetHTMLChunks(committeeRows(input.committees), {
         ...d.signInSheetHelpers.resolveSignInSheetTitleScope({ scope: input.scope, cityTown: input.cityTown, legDistrict: input.legDistrict }),
         meetingName: input.meetingName,
         meetingDate: input.meetingDate,

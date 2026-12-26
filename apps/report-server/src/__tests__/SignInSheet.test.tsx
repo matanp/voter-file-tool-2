@@ -3,6 +3,7 @@ import ReactDOMServer from 'react-dom/server';
 import SignInSheet from '../components/SignInSheet';
 import {
   buildSignInSheets,
+  paginateSignInSheets,
   resolveSignInSheetTitleScope,
   type SignInSheetData,
   type SignInSheetRow,
@@ -26,7 +27,11 @@ const render = (
   options: { meetingName?: string; meetingDate?: string } = {},
 ): string =>
   ReactDOMServer.renderToStaticMarkup(
-    <SignInSheet sheets={sheets} contactInfoDate="9/23/2026" {...options} />,
+    <SignInSheet
+      pages={paginateSignInSheets(sheets)}
+      contactInfoDate="9/23/2026"
+      {...options}
+    />,
   );
 
 const count = (html: string, text: string): number =>

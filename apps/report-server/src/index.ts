@@ -8,7 +8,7 @@ import {
   generateHTML,
   generatePDFAndUpload,
   generateCommitteeReportHTMLChunks,
-  generateSignInSheetHTML,
+  generateSignInSheetHTMLChunks,
   generateDesignationWeightSummaryHTML,
   generateVacancyReportHTML,
   generateChangesReportHTML,
@@ -354,7 +354,7 @@ async function processJob(jobData: WorkerJob) {
         await fetchLatestVoterImportCompletedAt(),
         new Date(),
       );
-      const html = generateSignInSheetHTML(data, {
+      const html = generateSignInSheetHTMLChunks(data, {
         ...resolveSignInSheetTitleScope({ scope, cityTown, legDistrict }),
         meetingName,
         meetingDate,

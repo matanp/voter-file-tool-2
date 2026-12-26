@@ -24,6 +24,7 @@ import type { CommitteeRosterColumn } from './committeeRosterConfig';
 import SignInSheet from './components/SignInSheet';
 import {
   buildSignInSheets,
+  paginateSignInSheets,
   type SignInSheetCommitteeInput,
   type SignInSheetTitleScope,
 } from './signInSheetHelpers';
@@ -139,10 +140,10 @@ const PUPPETEER_LAUNCH_OPTIONS = {
 /**
  * Generates a PDF from HTML and uploads to storage.
  * @param htmlContent - Rendered HTML. An array is one report split into consecutive slices
- *   (see generateCommitteeReportHTMLChunks): each slice prints in its own Chrome, one after
- *   another, and the PDFs are merged with their accessibility tags. Chrome's memory follows
- *   the size of what it prints and isn't returned between prints in one browser, so a fresh
- *   browser per slice is what keeps a large report's peak to one slice's (ticket 24).
+ *   (see generateCommitteeReportHTMLChunks and generateSignInSheetHTMLChunks): each slice prints
+ *   in its own Chrome, one after another, and the PDFs are merged with their accessibility tags.
+ *   Chrome's memory follows the size of what it prints and isn't returned between prints in one
+ *   browser, so a fresh browser per slice is what keeps a large report's peak to one slice's.
  * @param useLandscape - Legacy: true = Letter landscape, false = Legal portrait
  * @param fileName - Output filename
  * @param overrides - Optional: format + landscape (e.g. Legal landscape for sign-in sheets)
@@ -367,7 +368,18 @@ export type SignInSheetHTMLOptions = SignInSheetTitleScope & {
   contactInfoDate: string;
 };
 
-export const generateSignInSheetHTML = (
+/** Pages per PDF slice, the size COMMITTEE_REPORT_PAGES_PER_PDF was measured at. */
+export const SIGN_IN_SHEET_PAGES_PER_PDF = 20;
+
+/**
+ * The sign-in sheet as consecutive HTML documents of at most `pagesPerPdf` pages each, for
+ * generatePDFAndUpload to print one at a time. A slice can start partway through a committee's
+ * sheet, whose page numbers and member count still cover the whole sheet.
+ *
+ * It has no page limit like COMMITTEE_REPORT_MAX_PAGES: with every seat filled the county is about
+ * 370 pages, and merging 1,000 peaked at 251 MiB of heap under the service's 384 MB cap.
+ */
+export const generateSignInSheetHTMLChunks = (
   committees: SignInSheetCommitteeInput[],
   {
     cityTown,
@@ -376,16 +388,33 @@ export const generateSignInSheetHTML = (
     meetingDate,
     contactInfoDate,
   }: SignInSheetHTMLOptions,
-): string => {
+  pagesPerPdf = SIGN_IN_SHEET_PAGES_PER_PDF,
+): string[] => {
+  const pages = paginateSignInSheets(
+    buildSignInSheets(committees, { cityTown, legDistrict }),
+  );
+  const slices: string[] = [];
+  // Runs once for a report with no pages, which prints as one blank page.
+  for (let start = 0; start === 0 || start < pages.length; start += pagesPerPdf) {
+    slices.push(
+      signInSheetHTML({
+        pages: pages.slice(start, start + pagesPerPdf),
+        meetingName,
+        meetingDate,
+        contactInfoDate,
+      }),
+    );
+  }
+  return slices;
+};
+
+function signInSheetHTML(
+  props: React.ComponentPropsWithoutRef<typeof SignInSheet>,
+): string {
   const tailwindCSS = tailwindCssLink();
 
   const html = ReactDOMServer.renderToStaticMarkup(
-    React.createElement(SignInSheet, {
-      sheets: buildSignInSheets(committees, { cityTown, legDistrict }),
-      meetingName,
-      meetingDate,
-      contactInfoDate,
-    }),
+    React.createElement(SignInSheet, props),
   );
   return `<!DOCTYPE html>
       <html>
@@ -397,7 +426,7 @@ export const generateSignInSheetHTML = (
           ${html}
         </body>
       </html>`;
-};
+}
 
 /**
  * Generates HTML for the Designation Weight Summary PDF report.
