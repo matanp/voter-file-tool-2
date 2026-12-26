@@ -73,6 +73,12 @@ When to run it:
 
 - **Additive migrations** (new table, nullable column, enum value): from the PR branch, up to date with `main`, just before merging.
 - **Drops and renames:** first ship code that no longer uses the old column, then migrate.
+- **Changes to a column's type:** like additive ones if the running code works with the new type. Straight after the migration, close the app's open connections in Neon's SQL editor. Until they close, their saved query plans can make every query that returns the column fail with `cached plan must not change result type`. The apps reconnect by themselves, after at most one failed query per connection.
+
+  ```sql
+  SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+  WHERE datname = current_database() AND usename = current_user AND pid <> pg_backend_pid();
+  ```
 
 It reads the credentials from two macOS Keychain items. Create each once; the command prompts for the value.
 

@@ -1,12 +1,7 @@
 import { buildPrismaWhereClause } from '@voter-file-tool/shared-validators';
 import type { CalendarDate, SearchQueryField } from '@voter-file-tool/shared-validators';
 
-/**
- * Voter-record date columns hold calendar dates at UTC midnight, or at Pacific
- * midnight (07:00/08:00Z) for rows imported from a Pacific machine. A date
- * search therefore matches the whole UTC day, and a range includes both of
- * its end days.
- */
+/** A date search matches the whole UTC day, and a range includes both of its end days. */
 describe('buildPrismaWhereClause - date fields match whole UTC days', () => {
   it.each([
     '1960-12-12' as CalendarDate,
