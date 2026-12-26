@@ -90,6 +90,28 @@
       }
     },
     {
+      "fixtureId": "legacy-large-800x4",
+      "fixtureHash": "27724a92f5c4534e5d9ed92d1932982b822791e20d81c380f64269137b533803",
+      "browser": "chrome",
+      "pdfSha256": "cc2825f0795809bb2d9fc2a0a5bec501083d4e9ae850e6191504794cc8adc105",
+      "key": "pdf-validation/baselines/cc2825f0795809bb2d9fc2a0a5bec501083d4e9ae850e6191504794cc8adc105.pdf",
+      "pages": 134,
+      "sourceRunId": "20261226T051008Z-iz25qm",
+      "reviewer": "Matan Presberg",
+      "approvedAt": "2026-12-26T06:00:32.783Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "0efa90ee518b955ea993938612257856a85e452b",
+        "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
+        "poppler": "22.12.0 (22.12.0-2+deb12u1)",
+        "fonts": [
+          "AAAAAA+LiberationSans-Bold",
+          "BAAAAA+LiberationSans"
+        ]
+      }
+    },
+    {
       "fixtureId": "legacy-quick",
       "fixtureHash": "c082b1715ca05f86373629099533e45d0ed29198bb97dc157a1a7a040a8d0351",
       "browser": "chrome",
@@ -103,6 +125,28 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1a5d1b6238fb3f9a318539a9f8fd9fdc1b470b2f",
+        "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
+        "poppler": "22.12.0 (22.12.0-2+deb12u1)",
+        "fonts": [
+          "AAAAAA+LiberationSans-Bold",
+          "BAAAAA+LiberationSans"
+        ]
+      }
+    },
+    {
+      "fixtureId": "legacy-quick",
+      "fixtureHash": "063039dbce0714eb6bd38c0c705ad8d764b8eef11526b9f30358a67c4e209d64",
+      "browser": "chrome",
+      "pdfSha256": "0d8e10b4fdabf1b7f28a444c72d1a0b6c553b7649c4bc96ba3cfc10dc564aba9",
+      "key": "pdf-validation/baselines/0d8e10b4fdabf1b7f28a444c72d1a0b6c553b7649c4bc96ba3cfc10dc564aba9.pdf",
+      "pages": 1,
+      "sourceRunId": "20261226T051008Z-iz25qm",
+      "reviewer": "Matan Presberg",
+      "approvedAt": "2026-12-26T06:00:32.783Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "0efa90ee518b955ea993938612257856a85e452b",
         "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
         "poppler": "22.12.0 (22.12.0-2+deb12u1)",
         "fonts": [
@@ -270,6 +314,28 @@
       }
     },
     {
+      "fixtureId": "roster-cols-default",
+      "fixtureHash": "ff38c5d15de222fbbbd610c6e153e9c81994493b763c54fba813a899128d7c98",
+      "browser": "chrome",
+      "pdfSha256": "dd1c10aed16be95e9d2e830465c3c61fbf9447991e78e5088c84fbf4e071d8f2",
+      "key": "pdf-validation/baselines/dd1c10aed16be95e9d2e830465c3c61fbf9447991e78e5088c84fbf4e071d8f2.pdf",
+      "pages": 1,
+      "sourceRunId": "20261226T051008Z-iz25qm",
+      "reviewer": "Matan Presberg",
+      "approvedAt": "2026-12-26T06:00:32.783Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "0efa90ee518b955ea993938612257856a85e452b",
+        "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
+        "poppler": "22.12.0 (22.12.0-2+deb12u1)",
+        "fonts": [
+          "AAAAAA+LiberationSans-Bold",
+          "BAAAAA+LiberationSans"
+        ]
+      }
+    },
+    {
       "fixtureId": "roster-cols-min",
       "fixtureHash": "c7f74ba0eafd2cfbeb025e546d0baeb085283fac325e36f77c50ea461b2f5a03",
       "browser": "chrome",
@@ -283,6 +349,28 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1a5d1b6238fb3f9a318539a9f8fd9fdc1b470b2f",
+        "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
+        "poppler": "22.12.0 (22.12.0-2+deb12u1)",
+        "fonts": [
+          "AAAAAA+LiberationSans-Bold",
+          "BAAAAA+LiberationSans"
+        ]
+      }
+    },
+    {
+      "fixtureId": "roster-cols-min",
+      "fixtureHash": "3f82ef54fb8107a65a5669a380ac10ed62ac653bf346744204074397476363ea",
+      "browser": "chrome",
+      "pdfSha256": "5c5376c41909a2bb981209631c4dd267556da4a67ddcc339731f8adf67cefa5b",
+      "key": "pdf-validation/baselines/5c5376c41909a2bb981209631c4dd267556da4a67ddcc339731f8adf67cefa5b.pdf",
+      "pages": 1,
+      "sourceRunId": "20261226T051008Z-iz25qm",
+      "reviewer": "Matan Presberg",
+      "approvedAt": "2026-12-26T06:00:32.783Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "0efa90ee518b955ea993938612257856a85e452b",
         "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
         "poppler": "22.12.0 (22.12.0-2+deb12u1)",
         "fonts": [
@@ -336,6 +424,28 @@
       }
     },
     {
+      "fixtureId": "roster-ed45-split",
+      "fixtureHash": "c119fbe8d23ba9f12c74b2d97f694599a2f61dd2c48b490d480557dedcb121fa",
+      "browser": "chrome",
+      "pdfSha256": "c23ddc64e023f197c4e3feda5356febdcb3c6a2d4d22ed008d384b4540dc1200",
+      "key": "pdf-validation/baselines/c23ddc64e023f197c4e3feda5356febdcb3c6a2d4d22ed008d384b4540dc1200.pdf",
+      "pages": 2,
+      "sourceRunId": "20261226T051008Z-iz25qm",
+      "reviewer": "Matan Presberg",
+      "approvedAt": "2026-12-26T06:00:32.783Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "0efa90ee518b955ea993938612257856a85e452b",
+        "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
+        "poppler": "22.12.0 (22.12.0-2+deb12u1)",
+        "fonts": [
+          "AAAAAA+LiberationSans-Bold",
+          "BAAAAA+LiberationSans"
+        ]
+      }
+    },
+    {
       "fixtureId": "roster-large-800x4",
       "fixtureHash": "c586ccb50701a0768a3746980b5f7db68eb4dbba401b8d27374d200025bd5d6b",
       "browser": "chrome",
@@ -349,6 +459,28 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1a5d1b6238fb3f9a318539a9f8fd9fdc1b470b2f",
+        "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
+        "poppler": "22.12.0 (22.12.0-2+deb12u1)",
+        "fonts": [
+          "AAAAAA+LiberationSans-Bold",
+          "BAAAAA+LiberationSans"
+        ]
+      }
+    },
+    {
+      "fixtureId": "roster-large-800x4",
+      "fixtureHash": "5d10aad67289ea493b623e75b5e8563973d94beb533479f18fb6b0e2e9e42034",
+      "browser": "chrome",
+      "pdfSha256": "9f0eae3dd3ef465a770b11ce47aa142ae2b9937169fcbfbc5f7625730e27cdd4",
+      "key": "pdf-validation/baselines/9f0eae3dd3ef465a770b11ce47aa142ae2b9937169fcbfbc5f7625730e27cdd4.pdf",
+      "pages": 134,
+      "sourceRunId": "20261226T051008Z-iz25qm",
+      "reviewer": "Matan Presberg",
+      "approvedAt": "2026-12-26T06:00:32.783Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "0efa90ee518b955ea993938612257856a85e452b",
         "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
         "poppler": "22.12.0 (22.12.0-2+deb12u1)",
         "fonts": [
@@ -415,6 +547,28 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1a5d1b6238fb3f9a318539a9f8fd9fdc1b470b2f",
+        "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
+        "poppler": "22.12.0 (22.12.0-2+deb12u1)",
+        "fonts": [
+          "AAAAAA+LiberationSans-Bold",
+          "BAAAAA+LiberationSans"
+        ]
+      }
+    },
+    {
+      "fixtureId": "roster-quick",
+      "fixtureHash": "aebf29640458f68247fa949fd162eef805957932855455c2a2a98e087e5863af",
+      "browser": "chrome",
+      "pdfSha256": "8f791d4f34e4e423a1dac741c4a93bbe7b27742204468f78fea650afd3eeed44",
+      "key": "pdf-validation/baselines/8f791d4f34e4e423a1dac741c4a93bbe7b27742204468f78fea650afd3eeed44.pdf",
+      "pages": 1,
+      "sourceRunId": "20261226T051008Z-iz25qm",
+      "reviewer": "Matan Presberg",
+      "approvedAt": "2026-12-26T06:00:32.783Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "0efa90ee518b955ea993938612257856a85e452b",
         "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
         "poppler": "22.12.0 (22.12.0-2+deb12u1)",
         "fonts": [
@@ -548,6 +702,28 @@
         "browserVersion": "Chrome/131.0.6778.204",
         "puppeteer": "23.11.1",
         "deployedCommit": "1a5d1b6238fb3f9a318539a9f8fd9fdc1b470b2f",
+        "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
+        "poppler": "22.12.0 (22.12.0-2+deb12u1)",
+        "fonts": [
+          "AAAAAA+LiberationSans-Bold",
+          "BAAAAA+LiberationSans"
+        ]
+      }
+    },
+    {
+      "fixtureId": "signin-sliced",
+      "fixtureHash": "ed8b8d8c3f88f271a8dcf3a9a17380d241135bf61269caa20752a21f76403858",
+      "browser": "chrome",
+      "pdfSha256": "d6b4604c30d527d433bde264ce04cfffb47690d56683d8f4b239ea19e27ba8d1",
+      "key": "pdf-validation/baselines/d6b4604c30d527d433bde264ce04cfffb47690d56683d8f4b239ea19e27ba8d1.pdf",
+      "pages": 41,
+      "sourceRunId": "20261226T051008Z-iz25qm",
+      "reviewer": "Matan Presberg",
+      "approvedAt": "2026-12-26T06:00:32.783Z",
+      "versions": {
+        "browserVersion": "Chrome/160.0.8195.19",
+        "puppeteer": "26.3.0",
+        "deployedCommit": "0efa90ee518b955ea993938612257856a85e452b",
         "comparisonImage": "sha256:0234db51493129fd7012d03485293d1a688cf2817e9b1017f9fe1fd77c2f6e56",
         "poppler": "22.12.0 (22.12.0-2+deb12u1)",
         "fonts": [
