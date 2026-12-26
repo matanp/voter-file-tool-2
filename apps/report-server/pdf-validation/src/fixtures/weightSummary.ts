@@ -2,7 +2,10 @@ import { PAPER } from '../common';
 import { FIXED_DATE_LONG, REPORT_AUTHOR } from './shared';
 import type { Expectations, Fixture, FixtureFamily, FixtureInput, Scope, SeatSpec, WeightSummarySpec } from './types';
 
-/** Independent of the component: 20 committee rows per page, each group starts a new page. */
+/**
+ * Independent of the component: 20 committee rows per page, each group starts a new page. A countywide
+ * report also opens with a one-page table of every LD and town; these fixtures stay within its 20 + 20 rows.
+ */
 const ROWS_PER_PAGE = 20;
 
 type WeightInput = Extract<FixtureInput, { jobType: 'designationWeightSummary' }>;
@@ -59,6 +62,28 @@ function weightCells(s: WeightSummarySpec): string {
 }
 const pad3 = (n: number) => String(n).padStart(3, '0');
 
+/** Base Weight and Designation Weight over `rows`, and whether some petitioned seat has no weight. */
+function totals(rows: WeightSummarySpec[]) {
+  const base = rows.reduce((sum, r) => sum + (r.ltedWeight ?? 0) * r.seats.filter((x) => x.isPetitioned).length, 0);
+  const current = rows.reduce((sum, r) => sum + r.totalWeight, 0);
+  return { base: money(base), current: money(current), mark: rows.some((r) => r.missingWeightSeatNumbers.length > 0) ? ' (incomplete)' : '' };
+}
+
+/** The countywide table's rows: Rochester LDs in number order, towns A to Z, then the Grand Total. */
+function ltTownLines(summaries: WeightSummarySpec[]): string[] {
+  const label = (s: WeightSummarySpec) => (s.cityTown === 'ROCHESTER' ? `LD ${pad3(s.legDistrict)}` : s.cityTown);
+  const labelsOf = (rows: WeightSummarySpec[]) => [...new Set(rows.map(label))].sort();
+  const labels = [
+    ...labelsOf(summaries.filter((s) => s.cityTown === 'ROCHESTER')),
+    ...labelsOf(summaries.filter((s) => s.cityTown !== 'ROCHESTER')),
+  ];
+  const line = (name: string, rows: WeightSummarySpec[]) => {
+    const t = totals(rows);
+    return `${name}${t.mark} ${t.base} ${t.current}`;
+  };
+  return [...labels.map((l) => line(l, summaries.filter((s) => label(s) === l))), line('Committee Grand Total', summaries)];
+}
+
 function weightExpectations(input: WeightInput): Expectations {
   const scope =
     input.scope === 'countywide'
@@ -77,23 +102,25 @@ function weightExpectations(input: WeightInput): Expectations {
     g.rows.push(s);
   }
   const pages: { tokens: string[]; text: string[] }[] = [];
-  let grand = 0;
+  if (input.scope === 'countywide') {
+    pages.push({ tokens: [], text: [`Committee Weight by LT/Town — ${FIXED_DATE_LONG}`, ...ltTownLines(input.summaries)] });
+  }
   for (const g of groups) {
-    const subtotal = g.rows.reduce((sum, r) => sum + r.totalWeight, 0);
-    grand += subtotal;
+    const subtotal = totals(g.rows);
     for (let i = 0; i < g.rows.length; i += ROWS_PER_PAGE) {
       const chunk = g.rows.slice(i, i + ROWS_PER_PAGE);
       const last = i + ROWS_PER_PAGE >= g.rows.length;
       pages.push({
         tokens: chunk.map((r) => money(r.totalWeight)),
-        text: [g.label, ...chunk.map(weightCells), ...(last ? [`Subtotal ${money(subtotal)}`] : [])],
+        text: [g.label, ...chunk.map(weightCells), ...(last ? [`Subtotal${subtotal.mark} ${subtotal.base} ${subtotal.current}`] : [])],
       });
     }
   }
   const missing = input.summaries.filter((s) => s.missingWeightSeatNumbers.length > 0);
   const lastPage = pages[pages.length - 1];
   if (lastPage) {
-    lastPage.text.push(`Grand Total: ${money(grand)}`);
+    const grand = totals(input.summaries);
+    lastPage.text.push(`Grand Total${grand.mark}: Base Weight ${grand.base}, Designation Weight ${grand.current}`);
     if (missing.length) {
       lastPage.text.push(
         `Committees with missing weights: ${missing.map((s) => `${s.cityTown} LD${s.legDistrict} ED${pad3(s.electionDistrict)}`).join('; ')}`,
@@ -109,7 +136,10 @@ function weightExpectations(input: WeightInput): Expectations {
     orderedTokens: tokens,
     required: [`Designation Weight Summary — ${scope} — ${FIXED_DATE_LONG}`, REPORT_AUTHOR],
     requiredOnPage: pages.flatMap((p, i) => [...p.text, `Page ${i + 1} of ${pages.length}`].map((text) => ({ page: i + 1, text }))),
-    forbidden: missing.length ? [] : ['Committees with missing weights'],
+    forbidden: [
+      ...(missing.length ? [] : ['Committees with missing weights', '(incomplete)']),
+      ...(input.scope === 'countywide' ? [] : ['Committee Weight by LT/Town', 'Committee Grand Total']),
+    ],
   };
 }
 
@@ -117,6 +147,12 @@ function weightFixture(id: string, tier: Fixture['tier'], purpose: string, scope
   const input: WeightInput = { jobType: 'designationWeightSummary', scope, ...where, summaries };
   return { id, tier, purpose, input, expect: weightExpectations(input) };
 }
+
+const COUNTY_LDS = [4, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 29];
+const COUNTY_TOWNS = [
+  'BRIGHTON', 'CHILI', 'CLARKSON', 'EAST ROCHESTER', 'GATES', 'GREECE', 'HAMLIN', 'HENRIETTA', 'IRONDEQUOIT', 'MENDON',
+  'OGDEN', 'PARMA', 'PENFIELD', 'PERINTON', 'PITTSFORD', 'RIGA', 'RUSH', 'SWEDEN', 'WEBSTER', 'WHEATLAND',
+];
 
 export const weightSummaryFamily: FixtureFamily = {
   family: 'weight-summary',
@@ -129,9 +165,20 @@ export const weightSummaryFamily: FixtureFamily = {
     weightFixture(
       'weights-multi-group',
       'full',
-      'Countywide, 3 groups (25 / 3 / 12 rows) with some committees missing an LTED weight; independent subtotals and grand total',
+      'Countywide: the LT/Town table, then 3 groups (25 / 3 / 12 rows) with some committees missing an LTED weight; independent subtotals and grand total',
       'countywide',
       [...group('BRIGHTON', 16, 25, 600, 10), ...group('HENRIETTA', 17, 3, 700), ...group('ROCHESTER', 22, 12, 800, 5)],
+    ),
+    weightFixture(
+      'weights-countywide',
+      'full',
+      "The LT/Town table at the county's size, 12 LDs and 20 towns, on one page with its incomplete note; then 32 one-page groups",
+      'countywide',
+      [
+        // Two committees each: with one, a row's Current Weight would repeat that committee's token.
+        ...COUNTY_TOWNS.flatMap((town, i) => group(town, 45 + i, 2, 900 + 2 * i, town === 'EAST ROCHESTER' ? 2 : 0)),
+        ...COUNTY_LDS.flatMap((ld, i) => group('ROCHESTER', ld, 2, 940 + 2 * i, ld === 29 ? 2 : 0)),
+      ],
     ),
   ],
 };

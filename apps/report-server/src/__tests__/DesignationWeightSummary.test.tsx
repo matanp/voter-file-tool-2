@@ -10,9 +10,18 @@ import DesignationWeightSummaryReport, {
   missingWeightsNotesHeight,
   formatMissingSeats,
   weightSummaryRowPx,
+  buildLtTownTable,
+  paginateLtTownTable,
+  totalWeights,
 } from '../components/DesignationWeightSummary';
-import type { DesignationWeightSummary } from '../committeeMappingHelpers';
+import {
+  computeDesignationWeight,
+  type DesignationWeightSummary,
+} from '../committeeMappingHelpers';
+import { generateDesignationWeightSummaryHTML } from '../utils';
 
+jest.mock('puppeteer', () => ({ __esModule: true, default: { launch: jest.fn() } }));
+jest.mock('../s3Utils', () => ({ uploadFileToR2: jest.fn() }));
 
 /** A committee with four seats, the first `petitioned` of them petitioned and filled. */
 function committee({
@@ -187,9 +196,9 @@ describe('DesignationWeightSummary', () => {
       const brightonGroup = groups.find(
         (g) => g.cityTown === 'BRIGHTON' && g.legDistrict === 2,
       );
-      expect(rochesterGroup?.subtotalWeight).toBe(15);
+      expect(rochesterGroup?.subtotal.designationWeight).toBe(15);
       expect(rochesterGroup?.rows).toHaveLength(2);
-      expect(brightonGroup?.subtotalWeight).toBe(3);
+      expect(brightonGroup?.subtotal.designationWeight).toBe(3);
       expect(brightonGroup?.rows).toHaveLength(1);
     });
   });
@@ -219,7 +228,7 @@ describe('DesignationWeightSummary', () => {
         { ...committee({ ltedWeight: null, petitioned: 0, electionDistrict: 1 }), totalWeight: 0.501 },
         { ...committee({ ltedWeight: null, petitioned: 0, electionDistrict: 2 }), totalWeight: 1.134 },
       ]);
-      expect(formatWeight(group!.subtotalWeight)).toBe('1.64');
+      expect(formatWeight(group!.subtotal.designationWeight)).toBe('1.64');
     });
   });
   describe('formatMissingSeats', () => {
@@ -321,7 +330,8 @@ describe('DesignationWeightSummary', () => {
       const html = ReactDOMServer.renderToStaticMarkup(
         <DesignationWeightSummaryReport
           groups={groupWeightSummaries(rows)}
-          grandTotalWeight={40}
+          grandTotal={{ baseWeight: 50, designationWeight: 40, incomplete: false }}
+          ltTownTable={null}
           scopeDescription="ROCHESTER"
           reportAuthor="Test"
           committeesWithMissingWeights={[]}
@@ -329,7 +339,7 @@ describe('DesignationWeightSummary', () => {
       );
       expect(html.match(/Page \d+ of \d+/g)).toEqual(['Page 1 of 1']);
       expect(html).toContain('Subtotal');
-      expect(html).toContain('Grand Total: 40.00');
+      expect(html).toContain('Grand Total: Base Weight 50.00, Designation Weight 40.00');
     });
 
     it('numbers pages across groups in the rendered footer', () => {
@@ -345,7 +355,8 @@ describe('DesignationWeightSummary', () => {
       const html = ReactDOMServer.renderToStaticMarkup(
         <DesignationWeightSummaryReport
           groups={groupWeightSummaries(rows)}
-          grandTotalWeight={46}
+          grandTotal={{ baseWeight: 46, designationWeight: 46, incomplete: false }}
+          ltTownTable={null}
           scopeDescription="ROCHESTER"
           reportAuthor="Test"
           committeesWithMissingWeights={[]}
@@ -370,7 +381,8 @@ describe('DesignationWeightSummary', () => {
       const html = ReactDOMServer.renderToStaticMarkup(
         <DesignationWeightSummaryReport
           groups={groups}
-          grandTotalWeight={514}
+          grandTotal={{ baseWeight: 514, designationWeight: 514, incomplete: true }}
+          ltTownTable={null}
           scopeDescription="ROCHESTER"
           reportAuthor="Test"
           committeesWithMissingWeights={[]}
@@ -392,8 +404,121 @@ describe('DesignationWeightSummary', () => {
       ]);
       expect(full).toEqual(['001', '4', '4', '4', '0', '0', '128.50', '514.00', '514.00', '—']);
       expect(unweighted?.slice(6, 8)).toEqual(['—', '—']);
-      // The subtotal still sits under Designation Weight.
-      expect(subtotal?.slice(-2)).toEqual(['514.00', '']);
+      expect(subtotal).toEqual(['Subtotal (incomplete)', '514.00', '514.00', '']);
+    });
+  });
+
+  describe('LT/Town table', () => {
+    /** Four petitioned seats, seats 1 to `filled` held by petitioned or appointed members. */
+    function countyCommittee(
+      cityTown: string,
+      legDistrict: number,
+      electionDistrict: number,
+      weight: number | null,
+      filled: number,
+    ): DesignationWeightSummary {
+      return computeDesignationWeight({
+        id: electionDistrict,
+        termId: 'term',
+        cityTown,
+        legDistrict,
+        electionDistrict,
+        ltedWeight: weight,
+        seats: [1, 2, 3, 4].map((seatNumber) => ({ seatNumber, isPetitioned: true, weight })),
+        memberships: Array.from({ length: filled }, (_, i) => ({
+          status: 'ACTIVE',
+          seatNumber: i + 1,
+          membershipType: i === 0 ? 'APPOINTED' : 'PETITIONED',
+        })),
+      } as unknown as Parameters<typeof computeDesignationWeight>[0]);
+    }
+
+    /** Vacancies in GREECE (1 + 2 seats) and CHILI (1 seat). */
+    const county = [
+      countyCommittee('GREECE', 50, 1, 10.5, 3),
+      countyCommittee('GREECE', 51, 2, 20.25, 2),
+      countyCommittee('CHILI', 46, 1, 7.1, 3),
+      countyCommittee('ROCHESTER', 17, 1, 5, 4),
+      countyCommittee('ROCHESTER', 4, 1, 6, 4),
+    ];
+
+    it('lists Rochester LDs in number order, then towns A to Z with their LDs together', () => {
+      const { lds, towns } = buildLtTownTable(groupWeightSummaries(county));
+      expect(lds.map((r) => r.label)).toEqual(['LD 004', 'LD 017']);
+      expect(towns.map((r) => r.label)).toEqual(['CHILI', 'GREECE']);
+      expect(towns[1]!.totals).toEqual({ baseWeight: 123, designationWeight: 72, incomplete: false });
+    });
+
+    it('has Base minus Current equal the weight of vacant petitioned seats', () => {
+      const groups = groupWeightSummaries(county);
+      const { towns } = buildLtTownTable(groups);
+      const gap = (t: { baseWeight: number; designationWeight: number }) =>
+        formatWeight(sumWeights([t.baseWeight, -t.designationWeight]));
+      expect(towns.map((r) => gap(r.totals))).toEqual(['7.10', '51.00']);
+      // 7.1 + 10.5 + 2 x 20.25
+      expect(gap(totalWeights(groups.flatMap((g) => g.rows)))).toBe('58.10');
+    });
+
+    it('marks a missing weight on its row and the Grand Total, not on other rows', () => {
+      const html = generateDesignationWeightSummaryHTML(
+        [...county, countyCommittee('CHILI', 46, 2, null, 4)],
+        'countywide',
+        'Countywide',
+        'Test',
+      );
+      const firstPage = html.slice(0, html.indexOf('Page 1 of'));
+      expect(firstPage).toContain('CHILI (incomplete)');
+      expect(firstPage).toContain('Committee Grand Total (incomplete)');
+      expect(firstPage.match(/\(incomplete\)/g)).toHaveLength(2);
+      expect(firstPage).toContain('Incomplete totals leave out petitioned seats with no');
+      expect(html).toContain('CHILI LD46 ED002');
+    });
+
+    it('marks a committee whose LTED weight alone is missing', () => {
+      const drifted = { ...countyCommittee('CHILI', 46, 1, 7.1, 4), ltedWeight: null };
+      const html = generateDesignationWeightSummaryHTML([drifted], 'countywide', 'Countywide');
+      expect(html).toContain('CHILI (incomplete)');
+      expect(html).toContain('CHILI LD46 ED001');
+    });
+
+    it('leaves a committee with no petitioned seats and no weight unmarked', () => {
+      const [group] = groupWeightSummaries([committee({ ltedWeight: null, petitioned: 0 })]);
+      expect(group!.subtotal.incomplete).toBe(false);
+    });
+
+    it('opens a countywide report, and counts in its page numbers', () => {
+      const html = generateDesignationWeightSummaryHTML(county, 'countywide', 'Countywide', 'Test');
+      expect(html.match(/Page \d+ of \d+/g)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Page ${n} of 6`));
+      expect(html.indexOf('Committee Weight by LT/Town')).toBeLessThan(html.indexOf('Page 1 of 6'));
+      expect(html.indexOf('Designation Weight Summary —')).toBeGreaterThan(html.indexOf('Page 1 of 6'));
+    });
+
+    it('is left out of a jurisdiction report', () => {
+      const html = generateDesignationWeightSummaryHTML(
+        [countyCommittee('CHILI', 46, 1, 7.1, 3)],
+        'jurisdiction',
+        'CHILI',
+        'Test',
+      );
+      expect(html).not.toContain('LT/Town');
+      expect(html).not.toContain('Committee Grand Total');
+      expect(html).toContain('Grand Total: Base Weight 28.40, Designation Weight 21.30');
+      expect(html.match(/Page \d+ of \d+/g)).toEqual(['Page 1 of 1']);
+    });
+
+    it('fits 20 LDs and 20 towns on one page and carries more to another', () => {
+      const rows = (n: number) =>
+        Array.from({ length: n }, (_, i) => ({
+          label: String(i),
+          totals: { baseWeight: 0, designationWeight: 0, incomplete: false },
+        }));
+      const shape = (lds: number, towns: number) =>
+        paginateLtTownTable({ lds: rows(lds), towns: rows(towns) }).map((page) =>
+          page.map((column) => column.length),
+        );
+      expect(shape(20, 20)).toEqual([[20, 20]]);
+      expect(shape(21, 20)).toEqual([[20, 1], [20]]);
+      expect(shape(0, 0)).toEqual([]);
     });
   });
 });

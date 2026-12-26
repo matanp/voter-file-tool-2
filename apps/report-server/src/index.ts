@@ -393,10 +393,11 @@ async function processJob(jobData: WorkerJob) {
       console.log(`Fetched ${data.length} committees for designation weight summary`);
 
       if (jobData.format === 'xlsx') {
-        await generateDesignationWeightSummaryXLSXAndUpload(data, fileName);
+        await generateDesignationWeightSummaryXLSXAndUpload(data, scope, fileName);
       } else {
         const html = generateDesignationWeightSummaryHTML(
           data,
+          scope,
           scopeDescription,
           reportAuthor,
         );

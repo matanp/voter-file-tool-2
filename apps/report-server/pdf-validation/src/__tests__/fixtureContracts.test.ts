@@ -8,7 +8,7 @@ import type { DeployedModules } from '../callShapes';
 import type { ChangesReportRow, CommitteeReportStructure, DesignationWeightSummary, PetitionOutcomeRow, SeatWeightBreakdown, VacancyReportRow } from '../../../src/committeeMappingHelpers';
 import type { CommitteeRosterColumn } from '../../../src/committeeRosterConfig';
 import type * as utils from '../../../src/utils';
-import type { ChangesRowSpec, OutcomeRowSpec, SeatSpec, VacancyRowSpec, WeightSummarySpec } from '../fixtures/types';
+import type { ChangesRowSpec, OutcomeRowSpec, Scope, SeatSpec, VacancyRowSpec, WeightSummarySpec } from '../fixtures/types';
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const assertType = <T extends true>(_proof?: T) => undefined;
@@ -37,7 +37,7 @@ describe('fixture types match the deployed inputs', () => {
     const changes: (rows: ChangesReportRow[], from: string, to: string, author: string) => string = null as unknown as typeof utils.generateChangesReportHTML;
     const vacancy: (rows: VacancyReportRow[], author: string) => string = null as unknown as typeof utils.generateVacancyReportHTML;
     const outcomes: (rows: PetitionOutcomeRow[], author: string) => string = null as unknown as typeof utils.generatePetitionOutcomesReportHTML;
-    const weights: (s: DesignationWeightSummary[], scope: string, author?: string) => string = null as unknown as typeof utils.generateDesignationWeightSummaryHTML;
+    const weights: (s: DesignationWeightSummary[], scope: Scope, scopeDescription: string, author?: string) => string = null as unknown as typeof utils.generateDesignationWeightSummaryHTML;
     const committee: (groups: CommitteeReportStructure[], columns?: CommitteeRosterColumn[]) => string[] =
       null as unknown as typeof utils.generateCommitteeReportHTMLChunks;
     expect([pdf, petition, changes, vacancy, outcomes, weights, committee].every((f) => f === null)).toBe(true);

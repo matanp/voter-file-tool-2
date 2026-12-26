@@ -131,7 +131,7 @@ A committee's LTED Weight times its petitioned seats, whether those seats are fi
 _Avoid_: total weight, ED weight, full weight
 
 **Designation Weight**:
-The part of a committee's weight that counts toward designation: the LTED Weight of each petitioned seat that is currently filled. It is incomplete, and not shown as a number, while any petitioned seat has no weight.
+The part of a committee's weight that counts toward designation: the LTED Weight of each petitioned seat that is currently filled. It is incomplete, and not shown as a number, while any petitioned seat has no weight. The Weight Report instead prints the total of the weights it has and marks it incomplete. Its LT/Town table calls this Current Weight, as the county's own report did.
 _Avoid_: total weight, vote weight
 
 **Submission**:
