@@ -29,7 +29,8 @@ import {
   jurisdictionLabel,
   type SerializedInviteJurisdiction,
 } from "~/lib/invites/display";
-import { findAreaOutlines, InviteAreaMap } from "./InviteAreaMap";
+import { InviteAreaMap } from "./InviteAreaMap";
+import { findAreaOutlines } from "./inviteAreaMapModel";
 
 type InviteJurisdiction = SerializedInviteJurisdiction & {
   term: { boundaryFile: string | null };

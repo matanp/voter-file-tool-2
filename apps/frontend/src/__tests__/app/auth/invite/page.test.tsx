@@ -260,20 +260,46 @@ describe("InvitePage", () => {
       expect(rings()[0]).toHaveAttribute("data-invite-area-ring", "ROCHESTER-4");
     });
 
-    it("keeps the name of a Leader's own town over a neighbor's", async () => {
-      serveInvite({
-        privilegeLevel: PrivilegeLevel.Leader,
-        jurisdictions: [
-          area("names.json", "HAMLIN", null),
-          area("names.json", "MENDON", null),
-        ],
-      });
-      render(<InvitePage />);
+    it("lays the map out for the size it has on a phone", async () => {
+      const original = global.ResizeObserver;
+      global.ResizeObserver = class {
+        constructor(private callback: ResizeObserverCallback) {}
+        observe() {
+          this.callback(
+            [
+              { contentRect: { width: 356, height: 200 } },
+            ] as ResizeObserverEntry[],
+            this as unknown as ResizeObserver,
+          );
+        }
+        unobserve() {
+          return undefined;
+        }
+        disconnect() {
+          return undefined;
+        }
+      };
+      try {
+        serveInvite({
+          privilegeLevel: PrivilegeLevel.Leader,
+          jurisdictions: [
+            area("phone.json", "HAMLIN", null),
+            area("phone.json", "MENDON", null),
+          ],
+        });
+        render(<InvitePage />);
 
-      const map = await screen.findByRole("img");
-      const names = [...map.querySelectorAll("text")].map((t) => t.textContent);
-      expect(names).toEqual(expect.arrayContaining(["Hamlin", "Mendon"]));
-      expect(names).not.toContain("Rush");
+        const map = await screen.findByRole("img");
+        const [, , width, height] = map
+          .getAttribute("viewBox")!
+          .split(" ")
+          .map(Number);
+        expect(width! / height!).toBeCloseTo(356 / 200);
+        expect(screen.getByText("Hamlin")).toBeInTheDocument();
+        expect(screen.getByText("Mendon")).toBeInTheDocument();
+      } finally {
+        global.ResizeObserver = original;
+      }
     });
 
     it("holds space while the map loads, then closes up when it stalls", async () => {
