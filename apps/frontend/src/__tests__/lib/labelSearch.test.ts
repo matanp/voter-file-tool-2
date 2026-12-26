@@ -74,6 +74,18 @@ describe("searchLabels", () => {
     expect(find(districts, "roc l")).not.toEqual([]);
   });
 
+  it("ignores ld and ed in a list of bare numbers", () => {
+    const numbers = ["All districts", "1", "17", "170"];
+    for (const typed of ["l", "ld", "ld ", "ed"])
+      expect(find(numbers, typed)).toEqual(["1", "17", "170"]);
+    for (const typed of ["17", "ld 17", "l17", "ed 17"])
+      expect(find(numbers, typed)).toEqual(["17", "170"]);
+    expect(find(numbers, "ld 9")).toEqual([]);
+    expect(find(numbers, "ld 1 ed 7")).toEqual([]);
+    expect(find(["—"], "ld")).toEqual([]);
+    expect(bold("17", "ld 17")).toEqual(["17"]);
+  });
+
   it("bolds the matched part of each word, and the LD or ED with its number", () => {
     expect(bold("EAST ROCHESTER", "roc e")).toEqual(["E", "ROC"]);
     expect(bold("ROCHESTER LD 17 ED 5", "l17 e5")).toEqual(["LD 17", "ED 5"]);

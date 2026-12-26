@@ -334,6 +334,50 @@ describe("where the list goes", () => {
     expect(call?.[0]).toEqual({ preventScroll: true });
   });
 
+  it("draws the list when it opens again before its closing animation has ended", async () => {
+    // Radix keeps the closed popover mounted while a different animation runs.
+    const real = window.getComputedStyle.bind(window);
+    jest.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo);
+      const state = el.getAttribute("data-state");
+      if (el.hasAttribute("data-side"))
+        Object.defineProperty(style, "animationName", {
+          value: state === "open" ? "enter" : "exit",
+        });
+      return style;
+    });
+    const user = renderTowns();
+    await openList(user);
+
+    await user.click(trigger());
+    expect(trigger()).toHaveAttribute("aria-expanded", "false");
+    expect(document.querySelector("[data-side]")).toBeInTheDocument();
+    await user.click(trigger());
+
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/^Search/)).toHaveFocus(),
+    );
+    expect(optionNames()).toHaveLength(towns.length);
+  });
+
+  it("makes room for items that load while the list is open", async () => {
+    mockLayout({ top: 100, bottom: 140 }, { top: 144, bottom: 400 });
+    const list = (items: typeof towns) => (
+      <ComboboxDropdown
+        items={items}
+        displayLabel="Select town"
+        ariaLabel="Town"
+        onSelect={jest.fn()}
+      />
+    );
+    const { rerender } = render(list([]));
+    await openList(userEvent.setup());
+    rerender(list(towns));
+    expect(
+      document.querySelector<HTMLElement>("[cmdk-list]")!.style.height,
+    ).toBe(`${towns.length * 32 + 8}px`);
+  });
+
   it("keeps the side and height it opened with while the results change", async () => {
     // Little room below a field near the bottom of the window, so the list opens above.
     mockLayout({ top: 700, bottom: 740 }, { top: 400, bottom: 696 });

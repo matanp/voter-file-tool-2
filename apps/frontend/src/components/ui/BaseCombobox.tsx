@@ -21,7 +21,7 @@ import {
 } from "~/components/ui/popover";
 import { CONTROL_CLASS } from "./controlStyles";
 import { MatchedText } from "./MatchedText";
-import { whenPlaced } from "./whenPlaced";
+import { usePlaced } from "./usePlaced";
 
 export interface ComboboxItem {
   value: string;
@@ -32,7 +32,6 @@ interface BaseComboboxProps {
   items: ComboboxItem[];
   displayLabel: string;
   placeholder?: string;
-  buttonClassName?: string;
   onItemSelect: (value: string) => void;
   /** Keep the list open after a pick, for choosing several. */
   staysOpen?: boolean;
@@ -59,9 +58,13 @@ const SEARCH_BOX_H = 37;
 const EDGE = 12;
 const MAX_LIST_H = 300;
 const MIN_LIST_H = 80;
+/** The list is as wide as its field, but no narrower than this, in px. Matches `min-w-56`. */
+const MIN_LIST_W = 224;
 
 interface Placement {
   side: "top" | "bottom";
+  /** The edge of the field that a list wider than it lines up with. */
+  align: "start" | "end";
   /** The list's height in px, without the search box. */
   listHeight: number;
 }
@@ -81,6 +84,10 @@ function placeList(trigger: HTMLElement, itemCount: number): Placement {
   const side = below >= wanted || below >= above ? "bottom" : "top";
   return {
     side,
+    align:
+      box.left + MIN_LIST_W > window.innerWidth - EDGE && box.right > MIN_LIST_W
+        ? "end"
+        : "start",
     listHeight: Math.max(
       MIN_LIST_H,
       Math.min(wanted, side === "bottom" ? below : above),
@@ -101,7 +108,6 @@ export function BaseCombobox({
   items,
   displayLabel,
   placeholder,
-  buttonClassName,
   onItemSelect,
   staysOpen = false,
   onOpenChange,
@@ -118,25 +124,29 @@ export function BaseCombobox({
   const [open, setOpen] = React.useState(defaultOpen);
   const [placement, setPlacement] = React.useState<Placement>({
     side: "bottom",
+    align: "start",
     listHeight: MAX_LIST_H,
   });
-  // The list and the search box wait for the popover's position; see `whenPlaced`.
-  const [placed, setPlaced] = React.useState(false);
 
   const [search, setSearch] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement>(null);
   const buttonRef = React.useRef<HTMLButtonElement | null>(null);
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  // The list and the search box wait for this.
+  const placed = usePlaced(open, contentRef, buttonRef);
   const matches = React.useMemo(
     () => searchLabels(items, search, (item) => item.label),
     [items, search],
   );
 
+  const hasItems = items.length > 0;
   React.useLayoutEffect(() => {
     if (!open || !buttonRef.current) return;
     setPlacement(placeList(buttonRef.current, items.length));
-    // Only on opening: the list holds its place while the results change.
+    // Only on opening, or when the items first load into an open list: the
+    // list holds its place while the results change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, hasItems]);
 
   React.useEffect(() => {
     if (placed) inputRef.current?.focus({ preventScroll: true });
@@ -144,7 +154,6 @@ export function BaseCombobox({
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) setSearch("");
-    else setPlaced(false);
     setOpen(nextOpen);
     onOpenChange?.(nextOpen);
   };
@@ -180,7 +189,7 @@ export function BaseCombobox({
           aria-describedby={ariaDescribedBy}
           id={id}
           disabled={disabled}
-          className={cn(CONTROL_CLASS, "justify-between", buttonClassName)}
+          className={cn(CONTROL_CLASS, "justify-between")}
         >
           {children}
           <CaretSortIcon
@@ -190,15 +199,14 @@ export function BaseCombobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        ref={contentRef}
         side={placement.side}
-        align="start"
+        align={placement.align}
         // The list keeps the side it opened on, where `placeList` makes it fit.
-        // This also turns off Radix's sideways shift, which a list exactly as
-        // wide as its field, aligned to its start, never needs.
+        // This also turns off Radix's sideways shift, which `placement.align`
+        // stands in for.
         avoidCollisions={false}
-        onOpenAutoFocus={(event) =>
-          whenPlaced(event, buttonRef.current, () => setPlaced(true))
-        }
+        onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => {
           // Back to the field, without panning a pinch-zoomed page to it, and
           // only if the focus didn't go somewhere else.
@@ -206,7 +214,7 @@ export function BaseCombobox({
           if (document.activeElement === document.body)
             buttonRef.current?.focus({ preventScroll: true });
         }}
-        className="w-[var(--radix-popover-trigger-width)] p-0"
+        className="w-[var(--radix-popover-trigger-width)] min-w-56 p-0"
         role="listbox"
         id={listboxId}
         aria-label={`${displayLabel} options`}

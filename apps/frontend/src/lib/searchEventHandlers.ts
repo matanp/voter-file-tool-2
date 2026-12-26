@@ -14,7 +14,7 @@ import type {
 import { SEARCH_CONFIG } from "./searchConfiguration";
 import { SearchFieldProcessor } from "./searchFieldProcessor";
 import type { SearchState } from "./useSearchState";
-import { focusedInputWithPendingChip } from "~/lib/pendingChip";
+import { focusedInputWithPendingText } from "~/lib/pendingChip";
 
 const runNow = (run: () => void) => run();
 
@@ -64,7 +64,7 @@ export const useSubmitHandler = (
         return;
       }
 
-      const pending = focusedInputWithPendingChip();
+      const pending = focusedInputWithPendingText();
       if (pending) {
         waitingForChip.current = true;
         pending.blur();

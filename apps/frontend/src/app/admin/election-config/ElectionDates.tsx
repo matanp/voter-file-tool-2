@@ -201,7 +201,10 @@ export const ElectionDates = ({
   };
 
   const handleAddDate = async () => {
-    if (!newDate) return;
+    if (!newDate) {
+      toast({ title: "Enter an election date first", variant: "destructive" });
+      return;
+    }
     try {
       // The picker gives a LOCAL-midnight Date; its local components are the day the
       // admin clicked at every UTC offset. `formatElectionDateForForm` would read UTC
@@ -283,7 +286,9 @@ export const ElectionDates = ({
           />
           <Button
             onClick={handleAddDate}
-            disabled={newDate === null || addDateMutation.loading}
+            // Stays enabled with no date: "11/3/26" is read only as the field is left, often by
+            // pressing this button, and a button disabled at that moment would lose the click.
+            disabled={addDateMutation.loading}
             aria-busy={addDateMutation.loading}
           >
             {addDateMutation.loading ? "Adding..." : "Add Election Date"}

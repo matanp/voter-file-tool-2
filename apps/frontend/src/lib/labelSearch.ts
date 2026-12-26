@@ -6,6 +6,7 @@
  *   first, so "5" lists ED 5 before ED 50;
  * - "ld" or "ed" (or "l" or "e") just before a number says which number it is;
  *   bare numbers prefer the label's own order (LD, then ED);
+ * - in a list of bare numbers, such as districts, "ld" and "ed" are ignored;
  * - nothing matches inside a word, and there is no typo correction.
  */
 
@@ -21,6 +22,8 @@ interface Token {
 }
 
 const UNITS = new Set(["LD", "ED"]);
+/** "LD" or "ED", or the start of one. */
+const UNIT_STARTS = new Set(["L", "E", "LD", "ED"]);
 const APOSTROPHE = /['’]/;
 const normal = (s: string) => s.toUpperCase().replace(/['’]/g, "");
 
@@ -70,7 +73,10 @@ function matchTokens(
   label: Token[],
   raw: string,
 ): Match | null {
-  const typed = query.filter((t) => !t.isUnit);
+  const isBareNumber = label.length > 0 && label.every((l) => l.isNumber);
+  const typed = query.filter(
+    (t) => !t.isUnit && !(isBareNumber && UNIT_STARTS.has(t.text)),
+  );
   // A typed token that starts no word of the label rules it out, before the
   // search through pairings, which grows fast with repeated letters.
   const fits = (q: Token, l: Token) =>
@@ -101,7 +107,7 @@ function matchTokens(
         add = 1000;
       } else if (!l.text.startsWith(q.text)) return;
       if (q.isNumber) {
-        if (q.unit && q.unit !== l.unit) return;
+        if (q.unit && !isBareNumber && q.unit !== l.unit) return;
         if (l.text !== q.text) add += 100;
         const earlier = used.filter((_, n) => typed[n]!.isNumber);
         if (earlier.length) {

@@ -6,6 +6,7 @@ import { format, getDaysInMonth, startOfMonth } from "date-fns";
 import type { CaptionProps } from "react-day-picker";
 
 import { cn } from "~/lib/utils";
+import { READ_ON_BLUR_ATTR } from "~/lib/pendingChip";
 import { formatTypedDate, parseTypedDate } from "~/lib/typedDate";
 import { Button } from "~/components/ui/button";
 import { Calendar } from "~/components/ui/calendar";
@@ -22,7 +23,7 @@ import {
   SelectValue,
 } from "./select";
 import { CONTROL_CLASS, CONTROL_RING } from "./controlStyles";
-import { whenPlaced } from "./whenPlaced";
+import { usePlaced } from "./usePlaced";
 
 export interface DatePickerProps {
   initialValue?: Date;
@@ -135,6 +136,17 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   const [isOpen, setIsOpen] = React.useState(false);
   const [left, setLeft] = React.useState(false);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
+  const calendarRef = React.useRef<HTMLDivElement>(null);
+  const calendarPlaced = usePlaced(isOpen, calendarRef, buttonRef);
+  React.useEffect(() => {
+    const calendar = calendarRef.current;
+    if (
+      calendarPlaced &&
+      calendar &&
+      !calendar.contains(document.activeElement)
+    )
+      focusDay(calendar);
+  }, [calendarPlaced]);
   const fallbackId = React.useId();
   const inputId = id ?? fallbackId;
   const errorId = `${inputId}-error`;
@@ -148,6 +160,11 @@ export const DatePicker: React.FC<DatePickerProps> = ({
 
   const typed = parseTypedDate(text, left, lastDay);
   const date = typed && inRange(typed) ? typed : undefined;
+  /** What leaving the field would read its text as. */
+  const finishedDate = () => {
+    const d = parseTypedDate(text, true, lastDay);
+    return d && inRange(d) ? d : undefined;
+  };
 
   // The value last sent to onChange or received in initialValue.
   const reported = React.useRef<Date | undefined>(initialValue);
@@ -212,6 +229,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           className={cn(CONTROL_CLASS, "pr-11 placeholder:text-slate-500")}
+          {...(!date && finishedDate() ? { [READ_ON_BLUR_ATTR]: "" } : {})}
           onChange={(event) => {
             const { value: next, selectionStart } = event.target;
             const { inputType } = event.nativeEvent as Partial<InputEvent>;
@@ -228,8 +246,8 @@ export const DatePicker: React.FC<DatePickerProps> = ({
             );
           }}
           onBlur={() => {
-            const d = parseTypedDate(text, true, lastDay);
-            if (d && inRange(d)) write(format(d, SHOWN), true);
+            const d = finishedDate();
+            if (d) write(format(d, SHOWN), true);
             else setLeft(true);
           }}
         />
@@ -259,14 +277,13 @@ export const DatePicker: React.FC<DatePickerProps> = ({
             </Button>
           </PopoverTrigger>
           <PopoverContent
+            ref={calendarRef}
             // The scroll padding keeps a focused day out from under the sticky caption.
             className="max-h-[var(--radix-popover-content-available-height)] w-auto scroll-pt-14 overflow-y-auto p-0"
             align="end"
             collisionPadding={8}
             aria-label={ariaLabel}
-            onOpenAutoFocus={(event) =>
-              whenPlaced(event, buttonRef.current, focusDay)
-            }
+            onOpenAutoFocus={(event) => event.preventDefault()}
           >
             <CaptionContext.Provider value={caption}>
               <Calendar
@@ -288,17 +305,17 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           </PopoverContent>
         </Popover>
       </div>
-      {error ? (
-        <p id={errorId} className="mt-1.5 text-sm text-danger-fg">
-          {error}
-        </p>
-      ) : (
-        date && (
-          <p className="mt-1.5 text-sm text-slate-600">
-            {format(date, "EEEE, MMMM d, yyyy")}
-          </p>
-        )
-      )}
+      {/* Always takes its line: it fills in as the field is left, often by a
+          press on a button below, which would miss if the button moved. */}
+      <p
+        id={errorId}
+        className={cn(
+          "mt-1.5 min-h-5 text-sm",
+          error ? "text-danger-fg" : "text-slate-600",
+        )}
+      >
+        {error ?? (date && format(date, "EEEE, MMMM d, yyyy"))}
+      </p>
     </div>
   );
 };

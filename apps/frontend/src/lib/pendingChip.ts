@@ -1,6 +1,9 @@
 /** Marks multi-value inputs whose typed text becomes a chip when they lose focus. */
 export const ADDS_CHIP_ON_BLUR_ATTR = "data-adds-chip-on-blur";
 
+/** Marks an input while its text has a value that is read only once it loses focus, such as a two-digit year. */
+export const READ_ON_BLUR_ATTR = "data-read-on-blur";
+
 /**
  * The focused multi-value input, if it holds typed text that losing focus would turn into a chip.
  * A form can blur it before submitting, so the typed text is part of the search.
@@ -15,9 +18,21 @@ export function focusedInputWithPendingChip(): HTMLInputElement | null {
 }
 
 /**
+ * The focused input whose typed text only reaches the form when it loses focus,
+ * as a chip or as a date. Blur it before submitting or closing its editor.
+ */
+export function focusedInputWithPendingText(): HTMLInputElement | null {
+  const el = typeof document === "undefined" ? null : document.activeElement;
+  return el instanceof HTMLInputElement && el.hasAttribute(READ_ON_BLUR_ATTR)
+    ? el
+    : focusedInputWithPendingChip();
+}
+
+/**
  * For `onMouseDown` on controls near such an input: keeps focus in it, so its chip isn't added
  * mid-click, which could move the control out from under the pointer or arrive after the click
- * was handled. The click handler blurs the input instead.
+ * was handled. The click handler blurs the input instead. Not for a date read on blur, which moves
+ * nothing and has to reach the form before a click on a control that replaces the field.
  */
 export function keepPendingChipFocus(event: React.MouseEvent) {
   if (

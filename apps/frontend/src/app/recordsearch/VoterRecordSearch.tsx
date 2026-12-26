@@ -22,7 +22,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
-  focusedInputWithPendingChip,
+  focusedInputWithPendingText,
   keepPendingChipFocus,
 } from "~/lib/pendingChip";
 import {
@@ -95,7 +95,7 @@ function useChipSettling(rows: SearchField[]) {
    */
   const settleThen = useCallback(
     (run: () => void) => {
-      const pending = focusedInputWithPendingChip();
+      const pending = focusedInputWithPendingText();
       if (!pending) {
         window.setTimeout(run, 0);
         return;
@@ -112,7 +112,7 @@ function useChipSettling(rows: SearchField[]) {
   /** Runs `run` with typed text in the rows: at once if there is none. For click handlers. */
   const commitThen = useCallback(
     (run: () => void) => {
-      if (focusedInputWithPendingChip()) settleThen(run);
+      if (focusedInputWithPendingText()) settleThen(run);
       else whenRowsSettled(run);
     },
     [settleThen, whenRowsSettled],

@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { ElectionDates } from "~/app/admin/election-config/ElectionDates";
 import { mockJsonResponse } from "../../../utils/testUtils";
 
+const mockToast = jest.fn();
 jest.mock("~/components/ui/use-toast", () => ({
-  useToast: () => ({ toast: jest.fn() }),
+  useToast: () => ({ toast: mockToast }),
 }));
 
 const originalFetch = globalThis.fetch;
@@ -43,4 +44,38 @@ it("adds an election date next year with the picker", async () => {
   expect(JSON.parse(init.body as string)).toEqual({
     date: `${nextYear}-11-02`,
   });
+});
+
+it("adds a date typed with a two-digit year on the first press of the button", async () => {
+  const fetchMock = jest
+    .fn()
+    .mockResolvedValue(
+      mockJsonResponse({ id: 9, date: "2026-11-03T00:00:00.000Z" }),
+    );
+  globalThis.fetch = fetchMock;
+  const user = userEvent.setup();
+  render(<ElectionDates electionDates={[]} />);
+
+  await user.type(
+    screen.getByRole("textbox", { name: "Select election date" }),
+    "11/3/26",
+  );
+  await user.click(screen.getByRole("button", { name: "Add Election Date" }));
+
+  const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(JSON.parse(init.body as string)).toEqual({ date: "2026-11-03" });
+});
+
+it("asks for a date, and sends nothing, when there is none", async () => {
+  const fetchMock = jest.fn();
+  globalThis.fetch = fetchMock;
+  const user = userEvent.setup();
+  render(<ElectionDates electionDates={[]} />);
+
+  await user.click(screen.getByRole("button", { name: "Add Election Date" }));
+
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(mockToast).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Enter an election date first" }),
+  );
 });

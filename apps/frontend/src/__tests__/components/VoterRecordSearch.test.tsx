@@ -77,7 +77,7 @@ const addFilterFromAnywhere = async (user: User, field: string) => {
   if (!screen.queryByRole("dialog", { name: "Add filter" })) {
     await user.click(button("Add filter"));
   }
-  await user.click(screen.getByRole("option", { name: field }));
+  await user.click(await screen.findByRole("option", { name: field }));
 };
 
 /** Adds a Name filter with a first name, closed with Done. */
@@ -175,6 +175,7 @@ describe("VoterRecordSearch criteria builder", () => {
       const add = screen.getByRole("button", { name: "Add filter" });
 
       await user.click(add);
+      await screen.findByRole("option", { name: "Name" });
       expect(
         within(filterEditor())
           .getAllByRole("option")
@@ -213,6 +214,9 @@ describe("VoterRecordSearch criteria builder", () => {
     it("picks a field with the keyboard and moves focus into its editor", async () => {
       const { user } = renderSearch();
       await user.click(screen.getByRole("button", { name: "Add filter" }));
+      await waitFor(() =>
+        expect(screen.getByPlaceholderText("Find a field")).toHaveFocus(),
+      );
       await user.keyboard("addr{Enter}");
 
       expect(
@@ -596,7 +600,9 @@ describe("VoterRecordSearch criteria builder", () => {
       await addFirstNameFilter(user, "John");
 
       await user.click(screen.getByRole("button", { name: "Add filter" }));
-      expect(screen.getByRole("option", { name: "Party" })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("option", { name: "Party" }),
+      ).toBeInTheDocument();
       expect(
         screen.queryByRole("option", { name: "Name" }),
       ).not.toBeInTheDocument();
@@ -921,6 +927,47 @@ describe("VoterRecordSearch criteria builder", () => {
       },
     );
 
+    describe("a date of birth with a two-digit year, read only as its field is left", () => {
+      const typeDate = async () => {
+        const view = renderSearch();
+        const editor = await addFilter(view.user, "Date of Birth");
+        await view.user.type(
+          within(editor).getByRole("textbox", { name: "Select date of birth" }),
+          "1/5/80",
+        );
+        return view;
+      };
+      const chip = () => filterChips()[0];
+
+      it.each([
+        "{Enter}",
+        "{Control>}{Enter}{/Control}",
+        "{Meta>}{Enter}{/Meta}",
+      ])("is in the search that %s runs", async (keys) => {
+        const { user, handleSubmit, submittedRows } = await typeDate();
+        await user.keyboard(keys);
+        await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+        expect(submittedRows()).toEqual([
+          expect.objectContaining({
+            name: "DOB",
+            value: expect.objectContaining({
+              singleDate: new Date(1980, 0, 5),
+            }) as unknown,
+          }),
+        ]);
+      });
+
+      it.each([
+        ["Escape", (user: User) => user.keyboard("{Escape}")],
+        ["Done", (user: User) => user.click(button("Done"))],
+      ])("is kept when %s closes the editor", async (_, leave) => {
+        const { user } = await typeDate();
+        await leave(user);
+        await waitFor(noEditor);
+        expect(chip()).toHaveAccessibleName(/1980/);
+      });
+    });
+
     it("searches nothing when there are no filters", async () => {
       const { user, handleSubmit } = renderSearch();
       await user.click(searchButton());
@@ -1000,7 +1047,9 @@ describe("VoterRecordSearch criteria builder", () => {
         const onBlankNoteChange = jest.fn();
         const { user, handleSubmit } = renderSearch({ onBlankNoteChange });
         await user.click(button("Add filter"));
-        await screen.findByRole("dialog", { name: "Add filter" });
+        await waitFor(() =>
+          expect(screen.getByPlaceholderText("Find a field")).toHaveFocus(),
+        );
         await user.keyboard(`{${key}>}{Enter}{/${key}}`);
         await waitFor(noEditor);
         expect(filterChips()).toHaveLength(0);

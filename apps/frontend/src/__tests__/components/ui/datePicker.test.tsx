@@ -244,6 +244,17 @@ describe("DatePicker", () => {
     expect(lastChosen(onChange)).toEqual(new Date(1945, 0, 1));
   });
 
+  it("has the line under the field from the start, so filling it in moves nothing", async () => {
+    const { user } = setup();
+    const line = field().parentElement!.nextElementSibling!;
+    expect(line).toBeEmptyDOMElement();
+    expect(line).toHaveClass("min-h-5");
+    await user.type(field(), "1/5/80");
+    await user.tab();
+    expect(line).toHaveTextContent("Saturday, January 5, 1980");
+    expect(field().parentElement!.nextElementSibling).toBe(line);
+  });
+
   const yearsOffered = async (user: ReturnType<typeof userEvent.setup>) => {
     await open(user);
     screen.getByRole("combobox", { name: "Year" }).focus();

@@ -7,6 +7,7 @@ import type { DropdownLists } from "@prisma/client";
 
 import { SearchRow } from "~/components/search/SearchRow";
 import { Button } from "~/components/ui/button";
+import { usePlaced } from "~/components/ui/usePlaced";
 import {
   Command,
   CommandEmpty,
@@ -151,6 +152,18 @@ export function CriteriaBuilder({
     // Only for the row that was just opened, not when its value changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
+  const editorRef = React.useRef<HTMLDivElement>(null);
+  const placed = usePlaced(isOpen && !asSheet, editorRef, anchorRef);
+  React.useEffect(() => {
+    const popover = editorRef.current;
+    if (!placed || opensList || popover?.contains(document.activeElement))
+      return;
+    popover
+      ?.querySelector<HTMLElement>("button, input")
+      ?.focus({ preventScroll: true });
+    // Only as it opens. The effect above handles switching rows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placed]);
   const onOpenAutoFocus = (event: Event) => {
     if (opensList) event.preventDefault();
   };
@@ -270,6 +283,7 @@ export function CriteriaBuilder({
         <PopoverPrimitive.Anchor virtualRef={anchorRef} />
         <PopoverPrimitive.Portal>
           <PopoverPrimitive.Content
+            ref={editorRef}
             id={EDITOR_ID}
             aria-label={`${title} filter`}
             align="start"
@@ -277,11 +291,12 @@ export function CriteriaBuilder({
             collisionPadding={8}
             onInteractOutside={onInteractOutside}
             onMouseDown={keepPendingChipFocus}
-            onOpenAutoFocus={onOpenAutoFocus}
+            onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={restoreFocus}
             onKeyDown={submitOnEnter}
+            // 33rem keeps the line under each date of a range from wrapping, which would move Done.
             className={`z-50 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-md border border-slate-200 bg-white text-slate-950 shadow-md outline-none ${
-              adding ? "w-60" : "w-[min(29rem,calc(100vw-1rem))] p-4"
+              adding ? "w-60" : "w-[min(33rem,calc(100vw-1rem))] p-4"
             }`}
           >
             {!adding && (
@@ -289,7 +304,18 @@ export function CriteriaBuilder({
                 {title}
               </p>
             )}
-            {editor}
+            {/* These lists scroll or open as they mount, so they wait for `placed`. */}
+            {placed || !(adding || opensList) ? (
+              editor
+            ) : (
+              <div
+                style={{
+                  height: adding
+                    ? fieldListHeight(available.length)
+                    : undefined,
+                }}
+              />
+            )}
           </PopoverPrimitive.Content>
         </PopoverPrimitive.Portal>
       </PopoverPrimitive.Root>
@@ -401,6 +427,10 @@ function FilterChip({
     </li>
   );
 }
+
+/** About the height of `FieldList` in px: its search box, then rows of 32 up to its 300 limit. */
+const fieldListHeight = (count: number) =>
+  37 + Math.min(300, Math.max(count, 1) * 32 + 8);
 
 /** The fields to add a filter for. */
 function FieldList({
