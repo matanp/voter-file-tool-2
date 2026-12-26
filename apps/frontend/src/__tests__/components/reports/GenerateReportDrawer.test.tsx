@@ -950,33 +950,39 @@ describe("on /reports", () => {
         expect.objectContaining({
           type: "committeeRoster",
           message: "Not your committee",
-          noAnswer: false,
+          failure: "refused",
         }),
       ]),
     );
   });
 
-  it("tells the top bar when no answer came after the drawer was closed", async () => {
-    let drop: (error: Error) => void = () => undefined;
-    serve({
-      generate: () => new Promise<FetchJsonResponse>((_, r) => (drop = r)),
-    });
-    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
-    const dialog = await pick("New report", /^Committee Roster/);
-    await userEvent.click(
-      await within(dialog).findByRole("button", { name: "Generate Report" }),
-    );
-    await userEvent.keyboard("{Escape}");
-    act(() => drop(new TypeError("Failed to fetch")));
+  it.each([
+    ["the connection dropped", new TypeError("Failed to fetch")],
+    ["the request timed out", new DOMException("Aborted", "AbortError")],
+  ])(
+    "tells the top bar when %s after the drawer was closed",
+    async (_, error) => {
+      let drop: (error: Error) => void = () => undefined;
+      serve({
+        generate: () => new Promise<FetchJsonResponse>((_, r) => (drop = r)),
+      });
+      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+      const dialog = await pick("New report", /^Committee Roster/);
+      await userEvent.click(
+        await within(dialog).findByRole("button", { name: "Generate Report" }),
+      );
+      await userEvent.keyboard("{Escape}");
+      act(() => drop(error));
 
-    const { result } = renderHook(() => useUnstartedReports());
-    await waitFor(() =>
-      expect(result.current.at(-1)).toMatchObject({
-        type: "committeeRoster",
-        noAnswer: true,
-      }),
-    );
-  });
+      const { result } = renderHook(() => useUnstartedReports());
+      await waitFor(() =>
+        expect(result.current.at(-1)).toMatchObject({
+          type: "committeeRoster",
+          failure: "noAnswer",
+        }),
+      );
+    },
+  );
 
   it("leaves the next page's URL alone when the answer comes after leaving", async () => {
     window.history.replaceState(null, "", "/reports?filter=public");

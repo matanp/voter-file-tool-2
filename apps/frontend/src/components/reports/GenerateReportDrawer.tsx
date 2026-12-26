@@ -22,7 +22,7 @@ import { useReportFormData } from "~/hooks/useReportFormData";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { ScopedReportForm } from "./ScopedReportForm";
 import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
-import { addUnstartedReport } from "./unstartedReports";
+import { addUnstartedReport, type StartFailure } from "./unstartedReports";
 import type { ReportDrawerRequest } from "./useReportDrawer";
 
 export interface GenerateReportDrawerProps {
@@ -84,10 +84,10 @@ export function GenerateReportDrawer({
   const handleFailed = (
     from: ReportDrawerRequest,
     message: string,
-    noAnswer: boolean,
+    failure: StartFailure,
   ) => {
     if (openRequest.current === from) return; // The form shows it.
-    addUnstartedReport({ type: from.type, message, noAnswer });
+    addUnstartedReport({ type: from.type, message, failure });
   };
 
   return (
@@ -124,8 +124,8 @@ export function GenerateReportDrawer({
           request={current}
           formData={formData}
           onQueued={(reportId) => handleQueued(current, reportId)}
-          onFailed={(message, noAnswer) =>
-            handleFailed(current, message, noAnswer)
+          onFailed={(message, failure) =>
+            handleFailed(current, message, failure)
           }
           onClose={onClose}
         />
@@ -146,7 +146,7 @@ function DrawerContent({
   request: ReportDrawerRequest;
   formData: ReturnType<typeof useReportFormData>;
   onQueued: (reportId: string) => void;
-  onFailed: (message: string, noAnswer: boolean) => void;
+  onFailed: (message: string, failure: StartFailure) => void;
   onClose: () => void;
 }) {
   const retry = () => {

@@ -30,7 +30,7 @@ export class ApiError extends Error {
   }
 }
 
-/** The request never got a reply: offline, a dropped connection, a bad host. */
+/** The request got no reply, or only part of one: offline, a dropped connection, a bad host. */
 export class NetworkError extends Error {
   constructor(cause: TypeError) {
     super(cause.message, { cause });
@@ -40,13 +40,16 @@ export class NetworkError extends Error {
 
 /**
  * True when the request ended without an answer from our API, so the server may
- * still have done what it asked. Vercel answers 504 for a function it cut off.
+ * still have done what it asked. Our API's own 5xx replies carry an `error`
+ * sentence; Vercel's, for a function that crashed or was cut off, don't.
  */
 export function isNoAnswer(error: unknown): boolean {
   return (
     error instanceof RequestTimeoutError ||
     error instanceof NetworkError ||
-    (error instanceof ApiError && error.status === 504)
+    (error instanceof ApiError &&
+      error.status >= 500 &&
+      error.body?.error === undefined)
   );
 }
 
@@ -107,7 +110,13 @@ export async function parseApiResponse(response: Response): Promise<unknown> {
 
   const contentType = response.headers.get("content-type");
   if (contentType?.includes("application/json")) {
-    return (await response.json()) as unknown;
+    try {
+      return (await response.json()) as unknown;
+    } catch (error) {
+      // The connection dropped partway through the reply.
+      if (error instanceof TypeError) throw new NetworkError(error);
+      throw error;
+    }
   }
   if (response.status === 204 || !response.body) {
     return null;

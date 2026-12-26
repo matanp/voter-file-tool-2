@@ -33,6 +33,7 @@ import {
 } from "./scopeReportFormSpecs";
 import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
 import { formatLeaderAssignmentLabel } from "./leaderAssignmentLabel";
+import { startFailure, type StartFailure } from "./unstartedReports";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
 import { isNoAnswer, readableErrorMessage } from "~/lib/apiError";
 
@@ -59,7 +60,7 @@ interface ScopedReportFormProps {
   /** The server accepted the job. */
   onQueued: (reportId: string) => void;
   /** The form shows the failure itself; this is for when it's gone by then. */
-  onFailed?: (message: string, noAnswer: boolean) => void;
+  onFailed?: (message: string, failure: StartFailure) => void;
   onCancel: () => void;
 }
 
@@ -304,7 +305,7 @@ export function ScopedReportForm({
     onError: (error) => {
       const message = failureMessage(error, messages.errorFallback);
       setFailure(message);
-      onFailed?.(message, isNoAnswer(error));
+      onFailed?.(message, startFailure(error));
       errors.focusAlert();
     },
   });

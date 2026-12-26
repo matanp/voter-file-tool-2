@@ -1,12 +1,24 @@
 import type { ScopeReportType } from "@voter-file-tool/shared-validators";
+import { ApiError, isNoAnswer } from "~/lib/apiError";
 import { createExternalStore, useExternalStore } from "~/lib/externalStore";
+
+/**
+ * How a request to start a report failed. After "noAnswer" the server may have
+ * started the job after all. After "error" it may have saved the report as
+ * failed. After "refused" it saved nothing.
+ */
+export type StartFailure = "noAnswer" | "error" | "refused";
+
+export function startFailure(error: unknown): StartFailure {
+  if (isNoAnswer(error)) return "noAnswer";
+  return error instanceof ApiError && error.status < 500 ? "refused" : "error";
+}
 
 /** A report whose request failed, or got no answer, after its form was closed. */
 export type UnstartedReport = {
   key: number;
   type: ScopeReportType;
-  /** Nothing came back, so the server may have started the job after all. */
-  noAnswer: boolean;
+  failure: StartFailure;
   /** Why, as a sentence for the user. */
   message: string;
 };

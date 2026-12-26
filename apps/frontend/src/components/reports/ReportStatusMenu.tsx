@@ -82,7 +82,7 @@ function unstartedName({ type }: Pick<UnstartedReport, "type">): string {
 }
 
 function unstartedAnnouncement(report: UnstartedReport): string {
-  return report.noAnswer
+  return report.failure === "noAnswer"
     ? `No answer from the server about ${unstartedName(report)}.`
     : `${unstartedName(report)} didn't start.`;
 }
@@ -153,12 +153,13 @@ function useRecentReports(onReportsPage: boolean) {
       last.current = status.recent;
       setRecent(status.recent);
       setOutdated(false);
-      // A failed report's own row says why, so it takes over. One with no
-      // answer stays: nothing says which report, if any, came of it.
+      // The row of a report that was saved as failed takes over from its
+      // request. The others stay: one with no answer can't be told apart from
+      // other reports of its type, and a refused one has no row.
       const failedNow = new Set(news.filter(isFailed).map((r) => r.reportType));
       keepUnstartedReports(
-        ({ type, noAnswer }) =>
-          noAnswer ||
+        ({ type, failure }) =>
+          failure !== "error" ||
           !failedNow.has(SCOPE_REPORT_REGISTRY[type].prismaReportType),
       );
     });
@@ -229,7 +230,7 @@ export function ReportStatusMenu({ userId }: { userId: string }) {
     !opened.has(report.id) &&
     !isSeen(report);
   const fresh = reports.filter(isNew);
-  const unsure = unstarted.filter((r) => r.noAnswer).length;
+  const unsure = unstarted.filter((r) => r.failure === "noAnswer").length;
   const failed = fresh.filter(isFailed).length + unstarted.length - unsure;
   const ready = fresh.length - fresh.filter(isFailed).length;
   const running = reports.filter(isRunning).length;
@@ -239,7 +240,11 @@ export function ReportStatusMenu({ userId }: { userId: string }) {
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
-    if (next) return;
+    if (next) {
+      // The checks may have failed, or stopped, since the last answer.
+      void checkReportJobs();
+      return;
+    }
     // The list has shown these, and they have no file to open.
     markSeen(reports.filter((r) => !isRunning(r) && !hasOpenableFile(r)));
     keepUnstartedReports((r) => !unstarted.includes(r));
@@ -343,10 +348,10 @@ function ReportStatusList({
         Recent reports
       </h2>
       <ul className="max-h-[min(24rem,60vh)] overflow-y-auto">
-        {unstarted.map(({ key, type, message, noAnswer }) => (
+        {unstarted.map(({ key, type, message, failure }) => (
           <li key={key} className="border-b px-3 py-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
-              {noAnswer ? (
+              {failure === "noAnswer" ? (
                 <CircleHelp
                   className="h-4 w-4 shrink-0 text-warning-solid"
                   aria-hidden
@@ -359,7 +364,7 @@ function ReportStatusList({
               )}
               <span className="min-w-0 flex-1 truncate">
                 {unstartedName({ type })}
-                {!noAnswer && (
+                {failure !== "noAnswer" && (
                   <span className="sr-only"> didn&apos;t start</span>
                 )}
               </span>
@@ -370,7 +375,7 @@ function ReportStatusList({
               </Button>
             </div>
             <p className={REASON}>
-              {noAnswer
+              {failure === "noAnswer"
                 ? "No answer from the server. Check here before you try again."
                 : message}
             </p>

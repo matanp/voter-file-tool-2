@@ -18,6 +18,7 @@ import { resetOpenedReports } from "~/components/reports/openedReports";
 import {
   addUnstartedReport,
   keepUnstartedReports,
+  type StartFailure,
 } from "~/components/reports/unstartedReports";
 import {
   API_MUTATION_EVENT,
@@ -494,8 +495,10 @@ describe("Try again", () => {
 });
 
 describe("a request that failed after its form was closed", () => {
-  const unstarted = (type: "signInSheet" | "vacancyReport", noAnswer = false) =>
-    addUnstartedReport({ type, message: "Sorry.", noAnswer });
+  const unstarted = (
+    type: "signInSheet" | "vacancyReport",
+    failure: StartFailure = "error",
+  ) => addUnstartedReport({ type, message: "Sorry.", failure });
 
   it("is in the list with the reason, until the list has been seen", async () => {
     await renderMenu();
@@ -503,7 +506,7 @@ describe("a request that failed after its form was closed", () => {
       addUnstartedReport({
         type: "signInSheet",
         message: "No connection.",
-        noAnswer: false,
+        failure: "error",
       }),
     );
     expect(spoken()).toHaveTextContent("Sign-In Sheet didn't start.");
@@ -514,6 +517,14 @@ describe("a request that failed after its form was closed", () => {
     ).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     expect(button()).not.toBeInTheDocument();
+  });
+
+  it("keeps a refusal when another report of its type fails", async () => {
+    recent = [running({ id: "other" })];
+    await renderMenu();
+    act(() => unstarted("signInSheet", "refused"));
+    await moveTo([failed({ id: "other" })]);
+    expect(button()).toHaveAccessibleName("Recent reports: 2 failed");
   });
 
   it("gives way to the report's own failed row", async () => {
@@ -529,7 +540,7 @@ describe("two requests that failed after their forms were closed", () => {
     await renderMenu();
     for (const type of ["vacancyReport", "signInSheet"] as const) {
       act(() =>
-        addUnstartedReport({ type, message: "Sorry.", noAnswer: false }),
+        addUnstartedReport({ type, message: "Sorry.", failure: "error" }),
       );
     }
     await moveTo([failed()]);
@@ -543,7 +554,7 @@ describe("a request that got no answer after its form was closed", () => {
       addUnstartedReport({
         type: "signInSheet",
         message: "Sorry.",
-        noAnswer: true,
+        failure: "noAnswer",
       }),
     );
 
@@ -656,6 +667,29 @@ describe("how often it checks", () => {
     await wait(5_000);
     await wait(60_000);
     expect(checks()).toBe(5);
+  });
+
+  it("looks for a report again after a rerun got no answer", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    recent = [failed()];
+    await renderMenu();
+    fireEvent.click(button()!);
+    await flush();
+    const before = checks();
+    rerunAnswer = () => Promise.reject(new TypeError("Failed to fetch"));
+    fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+    await flush();
+    await wait(120_000);
+    expect(checks() - before).toBe(4);
+  });
+
+  it("checks when the list is opened", async () => {
+    recent = [ready()];
+    await renderMenu();
+    recent = [running({ id: "late" }), ready()];
+    fireEvent.click(button()!);
+    await flush();
+    expect(screen.getByText(", generating")).toBeInTheDocument();
   });
 
   it("asks again when the check after a start fails", async () => {
