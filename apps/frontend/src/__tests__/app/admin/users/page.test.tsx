@@ -145,6 +145,10 @@ it("lists every account, with no access for one that has no grant and no session
   expect(row("granted")).toHaveTextContent("Request Access");
   expect(row("signed-in")).toHaveTextContent("Read Access");
   expect(row("gone")).toHaveTextContent("No access");
+  const [query] = jest.mocked(prisma.user.findMany).mock.calls[0]!;
+  expect(query?.select?.sessions).toMatchObject({
+    where: { expires: { gt: expect.any(Date) }, updatedAt: { gt: expect.any(Date) } },
+  });
   expect(
     screen.getAllByRole("button", { name: /^Revoke access for/ }),
   ).toHaveLength(2);

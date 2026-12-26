@@ -6,14 +6,12 @@ import {
   canonicalizeAuthEmail,
 } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
+import { lockUserLevels } from "~/lib/privilegeGrant";
 import { PrivilegeLevel } from "@prisma/client";
 import { findValidUnusedInvite } from "~/lib/applyPendingInvite";
 import { toAppSession } from "~/lib/appSession";
-import {
-  authAdapter,
-  SESSION_MAX_AGE,
-  SESSION_UPDATE_AGE,
-} from "~/lib/authAdapter";
+import { authAdapter } from "~/lib/authAdapter";
+import { SESSION_MAX_AGE, SESSION_UPDATE_AGE } from "~/lib/sessionLimits";
 
 /**
  * A copy of `error` with `email` masked in its message and stack: Prisma can
@@ -90,29 +88,23 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
       // For existing users, sync privilege level from PrivilegedUser table
       try {
-        const privileged = await prisma.privilegedUser.findUnique({
-          where: { email: user.email },
+        const { email } = user;
+        const privileged = await prisma.$transaction(async (tx) => {
+          // Locked, so this can't write back a level that a revoke is taking away.
+          const levels = await lockUserLevels(tx, [existingUser.id]);
+          const grant = await tx.privilegedUser.findUnique({
+            where: { email },
+          });
+          const privilegeLevel =
+            grant?.privilegeLevel ?? PrivilegeLevel.ReadAccess;
+          if (levels.get(existingUser.id) !== privilegeLevel) {
+            await tx.user.update({
+              where: { id: existingUser.id },
+              data: { privilegeLevel },
+            });
+          }
+          return grant;
         });
-
-        if (
-          privileged &&
-          existingUser.privilegeLevel !== privileged.privilegeLevel
-        ) {
-          await prisma.user.update({
-            where: { id: existingUser.id },
-            data: { privilegeLevel: privileged.privilegeLevel },
-          });
-        }
-
-        if (
-          !privileged &&
-          existingUser.privilegeLevel !== PrivilegeLevel.ReadAccess
-        ) {
-          await prisma.user.update({
-            where: { id: existingUser.id },
-            data: { privilegeLevel: PrivilegeLevel.ReadAccess },
-          });
-        }
 
         if (!privileged && !(await findValidUnusedInvite(user.email))) {
           return accessDeniedUrl(user.email);

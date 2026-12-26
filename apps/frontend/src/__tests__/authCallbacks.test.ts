@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { PrivilegeLevel } from "@prisma/client";
 import type { Invite, PrivilegedUser, User } from "@prisma/client";
-import { prismaMock } from "./utils/mocks";
+import { prismaMock, rawQueryMock } from "./utils/mocks";
 
 // jest.setup mocks ~/auth for every test; this one needs the real module so
 // it can check the config ~/auth hands to NextAuth.
@@ -112,6 +112,9 @@ describe("the signIn callback in ~/auth, for an existing user", () => {
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     // Stored as Admin, so any other grant needs an update.
+    rawQueryMock("$queryRaw").mockResolvedValue([
+      { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
+    ]);
     prismaMock.user.findUnique.mockResolvedValue({
       ...userRow,
       email: EMAIL,

@@ -10,6 +10,7 @@ import { NextRequest } from "next/server";
 import type { DELETE as Revoke } from "~/app/api/admin/users/[id]/access/route";
 import type { POST as CreateInvite } from "~/app/api/admin/invites/route";
 import type { POST as AssignArea } from "~/app/api/admin/jurisdictions/route";
+import type { authAdapter as AuthAdapter } from "~/lib/authAdapter";
 import type * as PrivilegeGrant from "~/lib/privilegeGrant";
 import type * as ApplyInvite from "~/lib/applyPendingInvite";
 import { expectRollsBackWhenAuditFails } from "../../utils/auditRollback";
@@ -35,6 +36,8 @@ describePg("Revoking access (PostgreSQL)", () => {
   let revokeRoute: typeof Revoke;
   let createInvite: typeof CreateInvite;
   let assignArea: typeof AssignArea;
+  let authAdapter: typeof AuthAdapter;
+  let lockUserLevels: typeof PrivilegeGrant.lockUserLevels;
   let setPrivilegeGrant: typeof PrivilegeGrant.setPrivilegeGrant;
   let applyPendingInvite: typeof ApplyInvite.applyPendingInvite;
 
@@ -108,7 +111,10 @@ describePg("Revoking access (PostgreSQL)", () => {
     ({ POST: assignArea } = await import(
       "~/app/api/admin/jurisdictions/route"
     ));
-    ({ setPrivilegeGrant } = await import("~/lib/privilegeGrant"));
+    ({ authAdapter } = await import("~/lib/authAdapter"));
+    ({ lockUserLevels, setPrivilegeGrant } = await import(
+      "~/lib/privilegeGrant"
+    ));
     ({ applyPendingInvite } = await import("~/lib/applyPendingInvite"));
     prisma = (await import("~/lib/prisma")).default;
   });
@@ -335,6 +341,57 @@ describePg("Revoking access (PostgreSQL)", () => {
 
     expect((await assigning)?.status).toBe(400);
     expect((await accessOf("leader")).jurisdictions).toBe(0);
+  });
+
+  it("creates no session when the sign-in started before the revoke committed", async () => {
+    await addUser("leader", Leader);
+    let signingIn: Promise<unknown> | undefined;
+
+    await prisma.$transaction(async (tx) => {
+      await setPrivilegeGrant(tx, {
+        authority: Admin,
+        userId: "leader",
+        email: emailOf("leader"),
+        privilegeLevel: null,
+      });
+      await tx.session.deleteMany({ where: { userId: "leader" } });
+      signingIn = Promise.resolve(
+        authAdapter.createSession!({
+          sessionToken: "late",
+          userId: "leader",
+          expires: tomorrow(),
+        }),
+      ).catch((error: unknown) => error);
+      // Long enough for it to reach the lock and wait there.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    expect(await signingIn).toBeInstanceOf(Error);
+    expect((await accessOf("leader")).sessions).toBe(0);
+  });
+
+  it("doesn't deadlock with an Admin assigning an area", async () => {
+    await addUser("leader", Leader);
+    let revoking: Promise<Response> | undefined;
+
+    // The assign route's steps: lock the Leader, then insert a row that refers to the Admin.
+    await prisma.$transaction(async (tx) => {
+      await lockUserLevels(tx, ["leader"]);
+      revoking = revokeAs("admin", Admin, "leader");
+      // Long enough for the revoke to lock the Admin and wait for the Leader.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await tx.userJurisdiction.create({
+        data: {
+          userId: "leader",
+          cityTown: "GREECE",
+          termId: TERM_ID,
+          createdById: "admin",
+        },
+      });
+    });
+
+    expect((await revoking)?.status).toBe(200);
+    expect(await accessOf("leader")).toEqual(NO_ACCESS);
   });
 
   it("an invite gives only its own areas when old ones outlived the grant", async () => {

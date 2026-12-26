@@ -34,7 +34,8 @@ function assertMayChangePrivilege(
 
 /**
  * Locks these User rows and reads their levels, by id. Always locks in the same order, so two
- * callers locking the same people can't deadlock.
+ * callers locking the same people can't deadlock. NO KEY, because a plain FOR UPDATE also blocks
+ * inserts that refer to these people, which can deadlock with a caller that locked only one.
  */
 export async function lockUserLevels(
   tx: Prisma.TransactionClient,
@@ -43,7 +44,7 @@ export async function lockUserLevels(
   const rows = await tx.$queryRaw<
     Array<{ id: string; privilegeLevel: PrivilegeLevel }>
   >`SELECT "id", "privilegeLevel" FROM "User"
-    WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE`;
+    WHERE "id" = ANY(${ids}) ORDER BY "id" FOR NO KEY UPDATE`;
   return new Map(rows.map((row) => [row.id, row.privilegeLevel]));
 }
 

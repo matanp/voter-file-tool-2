@@ -4,13 +4,9 @@ import { canonicalizeAuthEmail } from "@voter-file-tool/shared-validators";
 import { unusedInviteWhere } from "~/lib/invites/validity";
 import prisma from "~/lib/prisma";
 import { lockUserLevels } from "~/lib/privilegeGrant";
+import { SESSION_MAX_AGE, SESSION_UPDATE_AGE } from "~/lib/sessionLimits";
 
 type AuthAdapter = ReturnType<typeof PrismaAdapter>;
-
-/** Seconds a session lasts without a visit. */
-export const SESSION_MAX_AGE = 7 * 24 * 60 * 60;
-/** Seconds between extensions of a session that is in use. */
-export const SESSION_UPDATE_AGE = 60 * 60;
 
 /** Whether someone may be signed in: they hold a grant, or a valid invite to redeem. */
 async function maySignIn(

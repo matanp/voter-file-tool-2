@@ -7,6 +7,7 @@ import type { PrivilegeLevel } from "@prisma/client";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
+import { SESSION_MAX_AGE } from "~/lib/sessionLimits";
 import prisma from "~/lib/prisma";
 import { parseAreaLink } from "./areaLink";
 import { UsersManagementClient } from "./UsersManagementClient";
@@ -92,7 +93,11 @@ async function AdminUsersContent({
         email: true,
         privilegeLevel: true,
         sessions: {
-          where: { expires: { gt: new Date() } },
+          // authAdapter ends sessions idle for longer than this, whatever `expires` says.
+          where: {
+            expires: { gt: new Date() },
+            updatedAt: { gt: new Date(Date.now() - SESSION_MAX_AGE * 1000) },
+          },
           select: { userId: true },
           take: 1,
         },
@@ -166,8 +171,8 @@ async function AdminUsersContent({
       <div>
         <h1 className="primary-header">User Management</h1>
         <p className="text-muted-foreground">
-          See who has access, assign jurisdictions to Leaders and revoke access,
-          or create and manage pending signup invites.
+          See each account&apos;s access, assign jurisdictions to Leaders and
+          revoke access, or create and manage pending signup invites.
         </p>
       </div>
       <UsersManagementClient
