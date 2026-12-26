@@ -12,6 +12,7 @@ import type * as NextServer from "next/server";
 import type * as InvitesRoute from "~/app/api/admin/invites/route";
 import type * as ResendRoute from "~/app/api/admin/invites/[id]/resend/route";
 import type * as CreateMailer from "~/lib/mailer/createMailer";
+import type { Mailer } from "~/lib/mailer/createMailer";
 import type * as PrismaModule from "~/lib/prisma";
 
 const mockAuth = jest.fn();
@@ -59,6 +60,7 @@ describePg("emailing invites (PostgreSQL)", () => {
   let prisma: PrismaClient;
   let invites: typeof InvitesRoute;
   let resendRoute: typeof ResendRoute;
+  let mailer: Mailer;
 
   const signInAs = (privilegeLevel: PrivilegeLevel) =>
     mockAuth.mockResolvedValue({
@@ -83,6 +85,7 @@ describePg("emailing invites (PostgreSQL)", () => {
 
   beforeAll(async () => {
     prisma = (await import("~/lib/prisma")).default;
+    mailer = (await import("~/lib/appMailer")).mailer;
     invites = await import("~/app/api/admin/invites/route");
     resendRoute = await import("~/app/api/admin/invites/[id]/resend/route");
   });
@@ -182,6 +185,37 @@ describePg("emailing invites (PostgreSQL)", () => {
       { id: invite.id, emailState: { status: EmailStatus.SENT } },
     ]);
   });
+
+  it("still creates the invite when sending throws", async () => {
+    jest.spyOn(mailer, "deliver").mockRejectedValue(new Error("db is down"));
+
+    const response = await create();
+
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as Created).emailState.status).toBe(
+      EmailStatus.QUEUED,
+    );
+    expect(await prisma.invite.count()).toBe(1);
+  });
+
+  it.each([
+    ["throws", () => Promise.reject(new Error("db is down"))],
+    ["never finishes", () => new Promise<never>(() => undefined)],
+  ])(
+    "still lists invites when sending stuck emails %s",
+    async (_name, sweep) => {
+      await create();
+      jest.spyOn(mailer, "sweep").mockImplementation(sweep);
+
+      const response = await invites.GET(request());
+
+      expect(response.status).toBe(200);
+      expect(
+        ((await response.json()) as { invites: unknown[] }).invites,
+      ).toEqual([expect.objectContaining({ email: TO })]);
+    },
+    10_000,
+  );
 
   it("lists an invite from before invites were emailed", async () => {
     await create();

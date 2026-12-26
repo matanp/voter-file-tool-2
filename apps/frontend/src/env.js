@@ -14,7 +14,11 @@ export const env = createEnv({
     AUTH_GOOGLE_ID: z.string(),
     AUTH_GOOGLE_SECRET: z.string(),
     // Email. Optional, so a missing one stops emails and not the whole app.
-    APP_URL: z.string().url().optional(),
+    APP_URL: z
+      .string()
+      .url()
+      .regex(/^https?:\/\//, "Must start with https:// or http://")
+      .optional(),
     RESEND_API_KEY: z.string().optional(),
     CRON_SECRET: z.string().optional(),
     EMAIL_FROM: z.string().optional(),

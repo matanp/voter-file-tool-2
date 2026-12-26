@@ -14,7 +14,7 @@ export function inviteEmailDisplay({
   switch (status) {
     case "QUEUED":
       return {
-        label: "Email not sent yet",
+        label: "Email may not have gone out yet",
         tone: "warning",
         detail:
           "It's tried again when this list is opened, and once a day. You can also copy the invite link and send it yourself.",
@@ -45,17 +45,12 @@ export function inviteEmailDisplay({
         detail: SHARE_THE_LINK,
       };
     case "SKIPPED":
-      if (errorMessage?.startsWith("UNCONFIRMED")) {
-        return {
-          label: "Email may have been sent",
-          tone: "neutral",
-          detail: SHARE_THE_LINK,
-        };
-      }
       return {
-        label: "Not emailed",
+        label: errorMessage?.startsWith("UNCONFIRMED")
+          ? "Email may have been sent"
+          : "Not emailed",
         tone: "neutral",
-        detail: errorMessage?.startsWith("SUPPRESSED")
+        detail: errorMessage?.includes("SUPPRESSED")
           ? `An earlier email to this address bounced or was reported as spam. ${SHARE_THE_LINK}`
           : SHARE_THE_LINK,
       };
@@ -63,7 +58,7 @@ export function inviteEmailDisplay({
 }
 
 /** Someone else's request can be sending the same email, so SENDING isn't a failure. */
-const IN_PROGRESS = "The list shows when it's sent.";
+const IN_PROGRESS = "Reload the page to see when it's sent.";
 
 /** The toast after an email is resent. */
 export function emailResentToast(state: EmailState): {
@@ -78,6 +73,13 @@ export function emailResentToast(state: EmailState): {
     return {
       title: "The email is being sent",
       description: IN_PROGRESS,
+      variant: "default",
+    };
+  }
+  if (state.status === "QUEUED") {
+    return {
+      title: "The email may not have gone out yet",
+      description: inviteEmailDisplay(state).detail,
       variant: "default",
     };
   }
@@ -100,11 +102,12 @@ export function inviteCreatedToast(status: EmailStatus): {
       description: IN_PROGRESS,
     };
   }
+  const titles: Partial<Record<EmailStatus, string>> = {
+    SKIPPED: "Invite created, not emailed",
+    QUEUED: "Invite created. Its email may not have gone out yet",
+  };
   return {
-    title:
-      status === "SKIPPED"
-        ? "Invite created, not emailed"
-        : "Invite created, but the email wasn't sent",
+    title: titles[status] ?? "Invite created, but the email wasn't sent",
     description: "Its entry in the list has the link to copy.",
   };
 }

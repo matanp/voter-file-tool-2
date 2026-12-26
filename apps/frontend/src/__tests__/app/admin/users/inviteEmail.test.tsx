@@ -75,7 +75,7 @@ const resendButton = () => screen.queryByRole("button", { name: "Resend" });
 describe("an invite's email in the list", () => {
   it.each([
     [state("SENT"), "Email sent"],
-    [state("QUEUED"), "Email not sent yet"],
+    [state("QUEUED"), "Email may not have gone out yet"],
     [state("SENDING"), "Sending email"],
     [state("SKIPPED", "DISABLED"), "Not emailed"],
     [state("BOUNCED"), "Email bounced"],
@@ -131,18 +131,18 @@ describe("an invite's email in the list", () => {
     );
   });
 
-  it("doesn't call an email that is still being sent a failure", async () => {
+  it.each([
+    ["SENDING", "The email is being sent"],
+    ["QUEUED", "The email may not have gone out yet"],
+  ] as const)("doesn't call a %s email a failure", async (status, title) => {
     await open(invite(state("FAILED")));
-    posted = { emailState: state("SENDING") };
+    posted = { emailState: state(status) };
 
     await userEvent.click(resendButton()!);
 
     await waitFor(() =>
       expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "The email is being sent",
-          variant: "default",
-        }),
+        expect.objectContaining({ title, variant: "default" }),
       ),
     );
   });
@@ -174,7 +174,7 @@ describe("creating an invite", () => {
     ["SENDING", "Invite created. Its email is being sent"],
     ["SKIPPED", "Invite created, not emailed"],
     ["FAILED", "Invite created, but the email wasn't sent"],
-    ["QUEUED", "Invite created, but the email wasn't sent"],
+    ["QUEUED", "Invite created. Its email may not have gone out yet"],
   ] as const)("says what happened to a %s email", async (status, title) => {
     await open();
     posted = { invite: { id: "invite-1" }, emailState: state(status) };

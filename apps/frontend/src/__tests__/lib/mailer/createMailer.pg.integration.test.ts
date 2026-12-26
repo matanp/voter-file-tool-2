@@ -12,6 +12,7 @@ import {
   type Prisma,
   type PrismaClient,
 } from "@prisma/client";
+import { inspect } from "node:util";
 import type * as AppMailerModule from "~/lib/appMailer";
 import { createMailer, type MailerConfig } from "~/lib/mailer/createMailer";
 
@@ -172,6 +173,17 @@ describePg("the mailer (PostgreSQL)", () => {
       expect((await find()).errorMessage).toBe(
         "validation_error (422): Bad link /auth/invite/:token",
       );
+    });
+
+    it("keeps the token out of the log when APP_URL is malformed", async () => {
+      await queue();
+
+      await makeMailer({ appUrl: "app.test:443" }).deliver(LOG);
+
+      const logged = inspect(jest.mocked(console.error).mock.calls);
+      expect(logged).toContain("attempt failed");
+      expect(logged).not.toContain(TOKEN);
+      expect(sendEmail).not.toHaveBeenCalled();
     });
 
     it("puts a queued subject on one line and the address in lowercase", async () => {
@@ -402,6 +414,21 @@ describePg("the mailer (PostgreSQL)", () => {
       });
     });
 
+    it("doesn't claim nothing was sent when a resent invite closes before its send", async () => {
+      await queue({ sendNumber: 2 });
+      await prisma.invite.update({
+        where: { id: INVITE },
+        data: { usedAt: new Date() },
+      });
+
+      await makeMailer().sweep(soon());
+
+      expect(await find()).toMatchObject({
+        status: EmailStatus.SKIPPED,
+        errorMessage: "UNCONFIRMED: TARGET_CLOSED",
+      });
+    });
+
     it("starts no email it may not have time to finish", async () => {
       await queue();
 
@@ -457,19 +484,44 @@ describePg("the mailer (PostgreSQL)", () => {
       expect((await find()).status).toBe(EmailStatus.SENT);
     });
 
+    it("ignore a failure that arrives after another attempt took over", async () => {
+      await queue();
+      const mailer = makeMailer();
+      const first = heldAnswer();
+      const second = heldAnswer();
+      const firstDone = mailer.deliver(LOG);
+      await first.hasStarted;
+      await update({ leaseUntil: new Date(0) });
+      const secondDone = mailer.deliver(LOG);
+      await second.hasStarted;
+
+      first.answer(refused("validation_error", 422));
+      await firstDone;
+
+      expect(await find()).toMatchObject({
+        status: EmailStatus.SENDING,
+        attempts: 2,
+        errorMessage: null,
+      });
+      second.answer(accepted());
+      expect((await secondDone).status).toBe(EmailStatus.SENT);
+      expect(keys()).toEqual([`${LOG}:1`, `${LOG}:1`]);
+    });
+
     it("fail an email whose third sender crashed", async () => {
       await queue({
         status: EmailStatus.SENDING,
         attempts: 3,
         firstAttemptAt: new Date(Date.now() - HOUR_MS),
         leaseUntil: new Date(Date.now() - 1000),
+        errorMessage: "earlier error",
       });
 
       await makeMailer().sweep(soon());
 
       expect(await find()).toMatchObject({
         status: EmailStatus.FAILED,
-        errorMessage: "No answer from the email provider",
+        errorMessage: expect.stringContaining("may have been sent") as string,
       });
       expect(sendEmail).not.toHaveBeenCalled();
     });

@@ -54,20 +54,26 @@ type Outcome =
   | { kind: "failed"; message: string; retry: boolean };
 
 /**
- * A timeout and a dropped connection have no status code. The email may have gone
- * out, so the retry has to use the same idempotency key.
+ * A timeout and a dropped connection have no status code, and neither does an error
+ * that isn't in Resend's format, whatever the SDK's types say. The email may have
+ * gone out, so the retry has to use the same idempotency key.
  */
+const hasNoStatus = (statusCode: SendError["statusCode"] | undefined) =>
+  statusCode === null || statusCode === undefined;
+
 function isRetryable({ name, statusCode }: SendError): boolean {
   return (
-    statusCode === null ||
-    statusCode >= 500 ||
+    hasNoStatus(statusCode) ||
+    Number(statusCode) >= 500 ||
     name === "rate_limit_exceeded" ||
     name === "concurrent_idempotent_requests"
   );
 }
 
 const describeError = ({ name, statusCode, message }: SendError) =>
-  statusCode === null ? message : `${name} (${statusCode}): ${message}`;
+  hasNoStatus(statusCode)
+    ? "The email service didn't answer, so the email may have been sent"
+    : `${name} (${statusCode}): ${message}`;
 
 export type Mailer = ReturnType<typeof createMailer>;
 
@@ -202,18 +208,24 @@ export function createMailer({
   }
 
   /**
-   * An earlier attempt whose answer was lost may have sent the email, so a retry
-   * that finds it no longer wanted can't say that nothing was sent.
+   * An earlier attempt whose answer was lost may have sent the email, so a retry or
+   * a resend that finds it no longer wanted can't say that nothing was sent.
    */
   const skippedReason = (row: ClaimedEmailLog, reason: string) =>
-    row.attempts > 1 ? `UNCONFIRMED: ${reason}` : reason;
+    row.attempts > 1 || row.sendNumber > 1 ? `UNCONFIRMED: ${reason}` : reason;
 
   async function sendAndRecord(row: ClaimedEmailLog): Promise<void> {
     let outcome: Outcome;
     try {
       outcome = await send(row);
     } catch (error) {
-      console.error(`Email ${row.id}: attempt failed`, error);
+      // The error can quote the invite link, which holds the token.
+      const detail =
+        error instanceof Error ? (error.stack ?? error.message) : String(error);
+      console.error(
+        `Email ${row.id}: attempt failed`,
+        scrubInviteTokens(detail),
+      );
       outcome = {
         kind: "failed",
         message: "The email couldn't be prepared or sent",

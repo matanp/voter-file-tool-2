@@ -82,7 +82,11 @@ export async function failSpentEmailLogs(
     SET "status" = 'FAILED',
         "leaseUntil" = NULL,
         "nextAttemptAt" = NULL,
-        "errorMessage" = COALESCE("errorMessage", 'No answer from the email provider'),
+        "errorMessage" = CASE
+          WHEN "status" = 'SENDING'
+            THEN 'The sender stopped before it had an answer, so the email may have been sent'
+          ELSE COALESCE("errorMessage", 'The email waited too long to be tried again')
+        END,
         "updatedAt" = ${NOW}
     WHERE ${DUE} AND NOT ${RETRIES_LEFT}`;
 }
