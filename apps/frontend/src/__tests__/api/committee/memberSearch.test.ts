@@ -23,7 +23,6 @@ import {
 import {
   jurisdictionRow,
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -44,7 +43,6 @@ function lastQuery(): Prisma.CommitteeMembershipFindManyArgs {
 
 function signIn(privilegeLevel: PrivilegeLevel) {
   mockAuthSession(createMockSession({ user: { privilegeLevel } }));
-  mockHasPrivilege(true);
 }
 
 const request = (q?: string) =>
@@ -84,17 +82,15 @@ describe("GET /api/committee/memberSearch auth", () => {
     },
     GET as (req: Parameters<typeof GET>[0]) => Promise<Response>,
     mockAuthSession,
-    mockHasPrivilege,
   );
   for (const { description, runTest } of suite) it(description, runTest);
 
-  it("does not query members for a ReadAccess caller", async () => {
+  it("does not query members for a RequestAccess caller", async () => {
     mockAuthSession(
       createMockSession({
-        user: { privilegeLevel: PrivilegeLevel.ReadAccess },
+        user: { privilegeLevel: PrivilegeLevel.RequestAccess },
       }),
     );
-    mockHasPrivilege(false);
     expect((await GET(request("smith"))).status).toBe(403);
     expect(prismaMock.committeeMembership.findMany).not.toHaveBeenCalled();
   });

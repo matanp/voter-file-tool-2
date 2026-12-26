@@ -30,7 +30,6 @@ import type { HubReport, ReportsHubData } from "~/lib/reportsHub";
 import {
   fetchJsonResponse,
   installFetchMock,
-  mockRealPrivilegeHierarchy,
   type FetchJsonResponse,
 } from "../../utils/mocks";
 
@@ -173,7 +172,6 @@ async function pick(button: string, item: RegExp) {
 beforeEach(() => {
   window.history.replaceState(null, "", "/reports");
   resetOpenedReports();
-  mockRealPrivilegeHierarchy();
 });
 
 describe("on /reports", () => {

@@ -13,8 +13,6 @@ import {
   electionOutcomeRows,
 } from "~/app/committees/workspace/tabs/history/historyModel";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import {
   committeeDetailResponseSchema,
   type CommitteeDetailResponse,
@@ -30,15 +28,6 @@ jest.mock("~/components/providers/GlobalContext", () => {
       setActingPrivilege: () => undefined,
     }),
   };
-});
-
-// jest.setup stubs hasPrivilegeFor; the gate under test needs the real one.
-beforeEach(() => {
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
 });
 
 // --- Fixtures ------------------------------------------------------------------

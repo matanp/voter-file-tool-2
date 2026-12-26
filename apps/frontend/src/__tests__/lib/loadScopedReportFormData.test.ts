@@ -1,6 +1,5 @@
 import { PrivilegeLevel } from "@prisma/client";
 import { loadScopedReportFormData } from "~/lib/loadScopedReportFormData";
-import { hasPrivilegeFor as realHasPrivilegeFor } from "~/lib/utils";
 import { DEFAULT_ACTIVE_TERM_ID } from "../utils/testUtils";
 import { prismaMock } from "../utils/mocks";
 
@@ -12,16 +11,6 @@ function getUserJurisdictionMock(): UserJurisdictionMock {
 }
 
 describe("loadScopedReportFormData", () => {
-  beforeEach(() => {
-    jest
-      .mocked(realHasPrivilegeFor)
-      .mockImplementation(
-        jest.requireActual<{ hasPrivilegeFor: typeof realHasPrivilegeFor }>(
-          "~/lib/utils",
-        ).hasPrivilegeFor,
-      );
-  });
-
   it("loads nothing below Leader", async () => {
     const user = { id: "user-1", privilegeLevel: PrivilegeLevel.ReadAccess };
 

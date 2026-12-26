@@ -10,7 +10,6 @@ import { HomeToday, jurisdictionLabel } from "~/components/home/HomeToday";
 import type { HomeSummary } from "~/components/home/loadHomeSummary";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import type { EdRollup } from "~/lib/validations/committee";
-import { mockRealPrivilegeHierarchy } from "../../utils/mocks";
 
 jest.mock("~/components/providers/GlobalContext", () => ({
   GlobalContext: React.createContext({
@@ -115,10 +114,6 @@ function renderHome(summary: HomeSummary, actingPrivilege: PrivilegeLevel) {
 }
 
 describe("HomeToday", () => {
-  beforeEach(() => {
-    mockRealPrivilegeHierarchy();
-  });
-
   it("shows a Leader their scope, their committees and their pending ED", () => {
     renderHome(leaderSummary, PrivilegeLevel.Leader);
 

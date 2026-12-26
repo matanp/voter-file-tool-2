@@ -1,16 +1,8 @@
 import { PrivilegeLevel } from "@prisma/client";
-
-/**
- * Tests use the real hasPrivilegeFor implementation (not the global mock).
- */
-const realHasPrivilegeFor =
-  jest.requireActual<{ hasPrivilegeFor: (userRole: PrivilegeLevel, requiredLevel: PrivilegeLevel) => boolean }>(
-    "~/lib/utils",
-  ).hasPrivilegeFor;
+import { hasPrivilegeFor } from "~/lib/utils";
 
 describe("hasPrivilegeFor", () => {
-  // Use real implementation (bypass global mock)
-  const check = realHasPrivilegeFor;
+  const check = hasPrivilegeFor;
 
   describe("privilege hierarchy: Developer > Admin > Leader > RequestAccess > ReadAccess", () => {
     it("grants Admin to Developer", () => {

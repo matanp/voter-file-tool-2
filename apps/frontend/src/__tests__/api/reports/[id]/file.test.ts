@@ -12,7 +12,7 @@ import {
   expectErrorResponse,
   type AuthTestConfig,
 } from "../../../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege } from "../../../utils/mocks";
+import { mockAuthSession } from "../../../utils/mocks";
 
 const mockFindReportFile = jest.fn();
 jest.mock("~/lib/reportsHub", () => ({
@@ -35,7 +35,6 @@ function get(query = "", context: unknown = { params: Promise.resolve({ id: "r1"
 function signIn() {
   const session = createMockSession();
   mockAuthSession(session);
-  mockHasPrivilege(true);
   return session;
 }
 
@@ -58,7 +57,6 @@ describe("GET /api/reports/[id]/file", () => {
       authConfig,
       (req) => GET(req, { params: Promise.resolve({ id: "r1" }) }),
       mockAuthSession,
-      mockHasPrivilege,
     )
       .filter(({ testCase }) => testCase.expectedStatus >= 400)
       .forEach(({ description, runTest }) => {

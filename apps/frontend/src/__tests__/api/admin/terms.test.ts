@@ -19,7 +19,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -83,7 +82,6 @@ describe("/api/admin/terms", () => {
         authConfig,
         GET,
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
       );
 
@@ -96,7 +94,6 @@ describe("/api/admin/terms", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       const terms = [createMockTerm()];
       committeeTermMock.findMany.mockResolvedValue(terms);
 
@@ -128,7 +125,6 @@ describe("/api/admin/terms", () => {
         authConfig,
         POST,
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
         201,
       );
@@ -142,7 +138,6 @@ describe("/api/admin/terms", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       committeeTermMock.findUnique.mockResolvedValue(null);
       committeeTermMock.create.mockResolvedValue(createMockTerm());
 
@@ -169,7 +164,6 @@ describe("/api/admin/terms", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       committeeTermMock.findUnique.mockResolvedValue(createMockTerm());
 
       const response = await POST(createMockRequest(validPayload));
@@ -184,7 +178,6 @@ describe("/api/admin/terms", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       committeeTermMock.findUnique.mockResolvedValue(null);
       committeeTermMock.create.mockRejectedValue(
         new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
@@ -205,7 +198,6 @@ describe("/api/admin/terms", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
 
       const response = await POST(
         createMockRequest({
@@ -225,7 +217,6 @@ describe("/api/admin/terms", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       committeeTermMock.findUnique.mockResolvedValue(null);
       committeeTermMock.create.mockResolvedValue(createMockTerm());
       getAuditLogMock(prismaMock).create.mockRejectedValue(
@@ -240,7 +231,6 @@ describe("/api/admin/terms", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
 
       const response = await POST(createMockRequest({ label: "" }));
       await expectErrorResponse(response, 422, "Invalid request data");
@@ -254,7 +244,6 @@ describe("/api/admin/terms/[id]", () => {
     mockAuthSession(
       createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
     );
-    mockHasPrivilege(true);
     getAuditLogMock(prismaMock).create.mockResolvedValue({});
   });
 
@@ -282,7 +271,6 @@ describe("/api/admin/terms/[id]", () => {
         authConfig,
         (req) => PATCH(req, routeContext(TERM_ID)),
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
       );
 
@@ -399,7 +387,6 @@ describe("/api/admin/terms/[id]", () => {
         authConfig,
         (req) => PUT(req, routeContext(TERM_ID)),
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
       );
 

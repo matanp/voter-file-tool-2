@@ -13,7 +13,7 @@ import {
   parseJsonResponse,
   type AuthTestConfig,
 } from "../../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege, prismaMock } from "../../utils/mocks";
+import { mockAuthSession, prismaMock } from "../../utils/mocks";
 
 type FetchLoadedResponse = {
   success: boolean;
@@ -44,7 +44,6 @@ describe("/api/committee/fetchLoaded", () => {
         authConfig,
         POST,
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
       );
 
@@ -57,7 +56,6 @@ describe("/api/committee/fetchLoaded", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       prismaMock.committeeUploadDiscrepancy.findMany.mockResolvedValue([]);
 
       const request = createMockRequest({});
@@ -92,7 +90,6 @@ describe("/api/committee/fetchLoaded", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       prismaMock.committeeUploadDiscrepancy.findMany.mockResolvedValue(
         mockDiscrepancies as never,
       );
@@ -143,7 +140,6 @@ describe("/api/committee/fetchLoaded", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       prismaMock.committeeUploadDiscrepancy.findMany.mockResolvedValue(
         mockDiscrepancies as never,
       );
@@ -182,7 +178,6 @@ describe("/api/committee/fetchLoaded", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       prismaMock.committeeUploadDiscrepancy.findMany.mockResolvedValue(
         mockDiscrepancies as never,
       );
@@ -202,7 +197,6 @@ describe("/api/committee/fetchLoaded", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       prismaMock.committeeUploadDiscrepancy.findMany.mockRejectedValue(
         new Error("Database error"),
       );

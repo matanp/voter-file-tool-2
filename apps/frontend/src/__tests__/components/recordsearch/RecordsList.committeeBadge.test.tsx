@@ -22,7 +22,6 @@ import { createMockVoterRecord } from "../../utils/testUtils";
 import {
   fetchJsonResponse,
   installFetchMock,
-  mockRealPrivilegeHierarchy,
 } from "../../utils/mocks";
 
 jest.mock("next/navigation", () => ({
@@ -96,7 +95,6 @@ async function searchActingAs(actingPrivilege: PrivilegeLevel) {
 beforeEach(() => {
   clearSavedRecordSearch();
   mockRealRole = PrivilegeLevel.Developer;
-  mockRealPrivilegeHierarchy();
   window.localStorage.clear();
 });
 

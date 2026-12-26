@@ -16,8 +16,6 @@ import { PrivilegeLevel } from "@prisma/client";
 import { CommitteeWorkspace } from "~/app/committees/workspace/CommitteeWorkspace";
 import { keepRowVisible } from "~/app/committees/workspace/useGridRefresh";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import { summarizeEdRollups } from "~/lib/summarizeEdRollups";
 import type {
   CommitteeDetailResponse,
@@ -275,11 +273,6 @@ async function waitForGrid() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,

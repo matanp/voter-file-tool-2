@@ -16,11 +16,7 @@ import {
   parseJsonResponse,
   type ErrorResponseBody,
 } from "../../utils/testUtils";
-import {
-  mockAuthSession,
-  mockRealPrivilegeHierarchy,
-  prismaMock,
-} from "../../utils/mocks";
+import { mockAuthSession, prismaMock } from "../../utils/mocks";
 
 const date = new Date(Date.UTC(2027, 5, 22));
 const routeContext = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -34,7 +30,6 @@ const signInAs = (privilegeLevel: PrivilegeLevel) =>
 describe("PATCH /api/admin/electionDates/[id]", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockRealPrivilegeHierarchy();
     signInAs(PrivilegeLevel.Admin);
     prismaMock.electionDate.findUnique.mockResolvedValue({
       id: 9,

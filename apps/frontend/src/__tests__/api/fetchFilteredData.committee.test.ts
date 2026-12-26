@@ -33,7 +33,6 @@ import {
 import {
   jurisdictionRow,
   mockAuthSession,
-  mockRealPrivilegeHierarchy,
   prismaMock,
 } from "../utils/mocks";
 
@@ -118,7 +117,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   // The real hierarchy: withPrivilege admits ReadAccess and up, and the
   // committee lookup runs only for Leader and up.
-  mockRealPrivilegeHierarchy();
   prismaMock.voterRecord.findMany.mockResolvedValue(RECORDS);
   prismaMock.voterRecord.count.mockResolvedValue(RECORDS.length);
   prismaMock.userJurisdiction.findMany.mockResolvedValue([]);

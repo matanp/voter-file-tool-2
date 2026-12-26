@@ -17,7 +17,6 @@ import {
 import {
   fetchJsonResponse,
   installFetchMock,
-  mockRealPrivilegeHierarchy,
 } from "../../utils/mocks";
 import { createMockVoterRecord } from "../../utils/testUtils";
 
@@ -88,7 +87,6 @@ const pick = async (label: string, option: RegExp) => {
 };
 
 it("sends full names and half addresses, and never prints null", async () => {
-  mockRealPrivilegeHierarchy();
   let sent: unknown;
   installFetchMock((input, init) => {
     if (String(input).includes("generateReport")) {
@@ -157,7 +155,6 @@ describe("how the form says its petition ended", () => {
 
   type Answer = ReturnType<typeof fetchJsonResponse>;
   async function generate(answer: Answer | Promise<Answer>) {
-    mockRealPrivilegeHierarchy();
     installFetchMock((input) =>
       Promise.resolve(
         String(input).includes("generateReport")

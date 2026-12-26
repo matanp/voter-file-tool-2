@@ -27,13 +27,11 @@ import type { CommitteeRef } from "~/lib/committees/committeeRef";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { toast } from "~/components/ui/use-toast";
 import type { EligibilityPreflightResponse } from "~/lib/eligibilityPreflight";
-import { hasPrivilegeFor } from "~/lib/utils";
 import {
   fetchJsonResponse,
   installFetchMock,
   type FetchMockImpl,
 } from "../../utils/mocks";
-import type * as UtilsModule from "~/lib/utils";
 import {
   MEMBER_EMAIL_MESSAGE,
   MEMBER_PHONE_MESSAGE,
@@ -272,11 +270,6 @@ const continueButton = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   resetExitInstructionsCache();
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
 });
 
 // --- Tests -------------------------------------------------------------------------

@@ -34,7 +34,6 @@ import {
 } from "~/lib/validations/committee";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -69,7 +68,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       setupHappyPath();
 
       const response = await POST(createMockRequest(mockCommitteeData));
@@ -113,7 +111,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       setupHappyPath();
 
       const response = await POST(createMockRequest(mockCommitteeData));
@@ -158,7 +155,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       setupHappyPath();
 
       const response = await POST(createMockRequest(mockCommitteeData));
@@ -187,7 +183,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       setupHappyPath();
       (prismaMock.voterRecord.findFirst as jest.Mock).mockResolvedValue({
         latestRecordEntryYear: 2024,
@@ -229,7 +224,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
@@ -264,7 +258,6 @@ describe("/api/committee/add", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
@@ -302,7 +295,6 @@ describe("/api/committee/add", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
@@ -338,7 +330,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
@@ -370,7 +361,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
@@ -403,7 +393,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig({ maxSeatsPerLted: 4 }),
       );
@@ -425,7 +414,6 @@ describe("/api/committee/add", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
 
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig({ maxSeatsPerLted: 2 }),
@@ -546,7 +534,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
@@ -568,7 +555,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
@@ -603,7 +589,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
@@ -632,7 +617,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
@@ -652,7 +636,6 @@ describe("/api/committee/add", () => {
       });
 
       mockAuthSession(mockSession);
-      mockHasPrivilege(true);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig(),
       );
@@ -673,7 +656,6 @@ describe("/api/committee/add", () => {
         mockAuthSession(
           createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
         );
-        mockHasPrivilege(true);
       };
 
       it("should save the meeting on the membership and in the audit metadata", async () => {
@@ -832,7 +814,6 @@ describe("/api/committee/add", () => {
         });
 
         mockAuthSession(mockSession);
-        mockHasPrivilege(true);
         setupHappyPath();
 
         await POST(createMockRequest(mockCommitteeData));
@@ -863,7 +844,6 @@ describe("/api/committee/add", () => {
         });
 
         mockAuthSession(mockSession);
-        mockHasPrivilege(true);
         prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
           createMockGovernanceConfig(),
         );
@@ -884,7 +864,6 @@ describe("/api/committee/add", () => {
         });
 
         mockAuthSession(mockSession);
-        mockHasPrivilege(true);
         setupHappyPath();
         getAuditLogMock(prismaMock).create.mockRejectedValue(
           new Error("Audit log write failed"),
@@ -907,7 +886,6 @@ describe("/api/committee/add", () => {
         mockAuthSession(
           createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
         );
-        mockHasPrivilege(true);
 
         const response = await POST(
           createMockRequest(createMockCommitteeData({ [field]: value }, false)),
@@ -940,7 +918,6 @@ describe("/api/committee/add", () => {
         });
 
         mockAuthSession(mockSession);
-        mockHasPrivilege(true);
 
         const response = await POST(createMockRequest(mockCommitteeData));
 
@@ -961,7 +938,6 @@ describe("/api/committee/add", () => {
         });
 
         mockAuthSession(mockSession);
-        mockHasPrivilege(true);
 
         const response = await POST(createMockRequest(mockCommitteeData));
 
@@ -996,7 +972,6 @@ describe("/api/committee/add", () => {
         authConfig,
         POST,
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
         200,
       );

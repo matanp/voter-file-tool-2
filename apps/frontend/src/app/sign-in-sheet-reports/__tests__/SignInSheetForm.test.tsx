@@ -3,7 +3,6 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import { mockJsonResponse } from "../../../__tests__/utils/testUtils";
-import { hasPrivilegeFor as realHasPrivilegeFor } from "~/lib/utils";
 
 // Mock GlobalContext module to avoid next-auth/react ESM import error
 let mockActingPrivilege: PrivilegeLevel = PrivilegeLevel.Admin;
@@ -62,21 +61,12 @@ const MOCK_COMMITTEE_LISTS = [
   },
 ];
 
-const mockedHasPrivilegeFor = jest.mocked(
-  realHasPrivilegeFor,
-) as jest.MockedFunction<typeof realHasPrivilegeFor>;
-
 describe("ScopedReportForm (signInSheet)", () => {
   const originalFetch = global.fetch;
 
   beforeEach(() => {
     jest.clearAllMocks();
     mockActingPrivilege = PrivilegeLevel.Admin;
-    // Use real implementation of hasPrivilegeFor
-    mockedHasPrivilegeFor.mockImplementation(
-      jest.requireActual<{ hasPrivilegeFor: typeof realHasPrivilegeFor }>("~/lib/utils")
-        .hasPrivilegeFor,
-    );
     global.fetch = jest.fn().mockResolvedValue(
       mockJsonResponse({ reportId: "report-123" }),
     ) as unknown as typeof fetch;

@@ -24,7 +24,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -41,7 +40,6 @@ const asAdmin = () => {
   mockAuthSession(
     createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
   );
-  mockHasPrivilege(true);
 };
 
 describe("POST /api/admin/officeNames/bulk", () => {
@@ -67,7 +65,6 @@ describe("POST /api/admin/officeNames/bulk", () => {
       authConfig,
       POST,
       mockAuthSession,
-      mockHasPrivilege,
       setupMocks,
       201,
     );

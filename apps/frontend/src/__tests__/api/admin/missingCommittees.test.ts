@@ -10,7 +10,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
   rawQueryMock,
 } from "../../utils/mocks";
@@ -22,14 +21,9 @@ describe("/api/admin/committees/missing authorization", () => {
     jest.clearAllMocks();
   });
 
-  // The shared generator also emits Developer, which only fails here because
-  // hasPrivilegeFor is mocked; Developer outranks Admin, so it is left out.
   const deniedCases = [
     createUnauthenticatedTestCase(),
-    ...createInsufficientPrivilegeTestCases(PrivilegeLevel.Admin).filter(
-      (testCase) =>
-        testCase.session?.user?.privilegeLevel !== PrivilegeLevel.Developer,
-    ),
+    ...createInsufficientPrivilegeTestCases(PrivilegeLevel.Admin),
   ];
 
   it.each(deniedCases)(
@@ -40,7 +34,6 @@ describe("/api/admin/committees/missing authorization", () => {
         GET,
         {} as NextRequest,
         mockAuthSession,
-        mockHasPrivilege,
       );
       expect(queryRawMock).not.toHaveBeenCalled();
     },
@@ -54,7 +47,6 @@ describe("/api/admin/committees/missing authorization", () => {
         POST,
         {} as NextRequest,
         mockAuthSession,
-        mockHasPrivilege,
       );
       expect(prismaMock.$transaction).not.toHaveBeenCalled();
       expect(prismaMock.committeeList.createMany).not.toHaveBeenCalled();
@@ -67,7 +59,6 @@ describe("missing-committee preview validation", () => {
     mockAuthSession(
       createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
     );
-    mockHasPrivilege(true);
   });
 
   it.each([{}, { termId: "" }, { termId: 42 }])(

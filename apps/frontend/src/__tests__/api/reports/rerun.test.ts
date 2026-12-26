@@ -7,8 +7,8 @@ import {
   mockJsonResponse,
 } from "../../utils/testUtils";
 import {
+  jurisdictionRow,
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -39,7 +39,6 @@ describe("POST /api/reports/[id]/rerun", () => {
     },
     (req) => POST(req, { params: Promise.resolve({ id: "r1" }) }),
     mockAuthSession,
-    mockHasPrivilege,
     () => {
       prismaMock.report.findFirst.mockResolvedValue({
         status: JobStatus.FAILED,
@@ -48,9 +47,13 @@ describe("POST /api/reports/[id]/rerun", () => {
           type: "vacancyReport",
           name: "R",
           format: "pdf",
-          scope: "countywide",
+          scope: "jurisdiction",
+          cityTown: "PENFIELD",
         },
       } as Partial<Report> as Report);
+      prismaMock.userJurisdiction.findMany.mockResolvedValue([
+        jurisdictionRow("PENFIELD", null),
+      ]);
       prismaMock.report.updateMany.mockResolvedValue({ count: 1 });
     },
   ).forEach(({ description, runTest }) => {

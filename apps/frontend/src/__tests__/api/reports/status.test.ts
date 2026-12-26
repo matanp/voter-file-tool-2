@@ -11,7 +11,7 @@ import {
   parseJsonResponse,
   type AuthTestConfig,
 } from "../../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege } from "../../utils/mocks";
+import { mockAuthSession } from "../../utils/mocks";
 
 const mockLoadReportJobsStatus = jest.fn();
 jest.mock("~/lib/reportsHub", () => ({
@@ -43,7 +43,6 @@ describe("GET /api/reports/status", () => {
       authConfig,
       GET,
       mockAuthSession,
-      mockHasPrivilege,
     ).forEach(({ description, runTest }) => {
       it(description, runTest);
     });
@@ -52,7 +51,6 @@ describe("GET /api/reports/status", () => {
   it("returns the session user's job status", async () => {
     const session = createMockSession();
     mockAuthSession(session);
-    mockHasPrivilege(true);
 
     const response = await get();
 
@@ -63,7 +61,6 @@ describe("GET /api/reports/status", () => {
 
   it("returns 500 when the status can't be loaded", async () => {
     mockAuthSession(createMockSession());
-    mockHasPrivilege(true);
     mockLoadReportJobsStatus.mockRejectedValue(new Error("db down"));
 
     await expectErrorResponse(await get(), 500, "Internal server error");

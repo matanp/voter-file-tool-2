@@ -13,7 +13,8 @@ import {
 } from "@prisma/client";
 import type { Session } from "next-auth";
 import type { z } from "zod";
-import { mockAuthSession, mockHasPrivilege, prismaMock } from "./mocks";
+import { hasPrivilegeFor } from "~/lib/utils";
+import { mockAuthSession, prismaMock } from "./mocks";
 import {
   committeeDataSchema,
   type CommitteeData,
@@ -347,14 +348,13 @@ export const getEligibilityFlagMock = (
 ): MockEligibilityFlagModel =>
   (mock as { eligibilityFlag: MockEligibilityFlagModel }).eligibilityFlag;
 
-/** Signs the current test in as an Admin whose privilege checks all pass. */
+/** Signs the current test in as an Admin. */
 export const authenticateAsAdmin = (userId = "test-user-id"): void => {
   mockAuthSession(
     createMockSession({
       user: { id: userId, privilegeLevel: PrivilegeLevel.Admin },
     }),
   );
-  mockHasPrivilege(true);
 };
 
 /** Wraps expect.objectContaining so the result is typed as unknown (avoids no-unsafe-assignment). */
@@ -954,7 +954,6 @@ export interface AuthTestConfig {
 export interface AuthTestCase {
   description: string;
   session: Session | null;
-  hasPrivilege: boolean;
   expectedStatus: number;
   expectedError: string;
 }
@@ -963,7 +962,6 @@ export interface AuthTestCase {
 export const createUnauthenticatedTestCase = (): AuthTestCase => ({
   description: "should return 401 when user is not authenticated",
   session: null,
-  hasPrivilege: false,
   expectedStatus: 401,
   expectedError: "Please log in",
 });
@@ -972,13 +970,12 @@ export const createInsufficientPrivilegeTestCases = (
   requiredPrivilege: PrivilegeLevel,
 ): AuthTestCase[] => {
   const insufficientLevels = Object.values(PrivilegeLevel).filter(
-    (level) => level !== requiredPrivilege && level !== PrivilegeLevel.Admin,
+    (level) => !hasPrivilegeFor(level, requiredPrivilege),
   );
 
   return insufficientLevels.map((privilegeLevel) => ({
     description: `should return 403 when user has ${privilegeLevel} privileges but needs ${requiredPrivilege}`,
     session: createMockSession({ user: { privilegeLevel } }),
-    hasPrivilege: false,
     expectedStatus: 403,
     expectedError: "User does not have sufficient privilege",
   }));
@@ -990,7 +987,6 @@ export const createAuthenticatedTestCase = (
 ): AuthTestCase => ({
   description: `should succeed when user has ${privilegeLevel} privileges`,
   session: createMockSession({ user: { privilegeLevel } }),
-  hasPrivilege: true,
   expectedStatus: successStatus,
   expectedError: "",
 });
@@ -1001,12 +997,10 @@ export const runAuthTest = async (
   handler: (request: NextRequest) => Promise<Response>,
   mockRequest: NextRequest,
   mockAuthSession: (session: Session | null) => void,
-  mockHasPrivilege: (granted: boolean) => void,
   setupMocks?: () => void,
 ): Promise<void> => {
   // Arrange
   mockAuthSession(testCase.session);
-  mockHasPrivilege(testCase.hasPrivilege);
 
   // Setup additional mocks for successful cases if provided
   if (
@@ -1037,7 +1031,6 @@ export const createAuthTestSuite = (
   config: AuthTestConfig,
   handler: (request: NextRequest) => Promise<Response>,
   mockAuthSession: (session: Session | null) => void,
-  mockHasPrivilege: (granted: boolean) => void,
   setupMocks?: () => void,
   successStatus = 200,
 ): Array<{
@@ -1068,7 +1061,6 @@ export const createAuthTestSuite = (
         handler,
         config.mockRequest(),
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
       ),
   }));

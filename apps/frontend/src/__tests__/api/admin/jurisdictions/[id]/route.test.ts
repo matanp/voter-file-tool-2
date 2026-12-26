@@ -12,7 +12,7 @@ import {
   getAuditLogMock,
   DEFAULT_ACTIVE_TERM_ID,
 } from "../../../../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege, prismaMock } from "../../../../utils/mocks";
+import { mockAuthSession, prismaMock } from "../../../../utils/mocks";
 
 const userJurisdictionMock = prismaMock.userJurisdiction as {
   findUnique: jest.Mock;
@@ -31,7 +31,6 @@ describe("DELETE /api/admin/jurisdictions/[id]", () => {
     mockAuthSession(
       createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
     );
-    mockHasPrivilege(true);
     userJurisdictionMock.findUnique.mockResolvedValue({
       id: JURISDICTION_ID,
       userId: "leader-1",

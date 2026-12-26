@@ -2,8 +2,6 @@ import type React from "react";
 import { PrivilegeLevel } from "@prisma/client";
 import CitySpellingsPage from "~/app/admin/city-spellings/page";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
-import type * as UtilsModule from "~/lib/utils";
-import { hasPrivilegeFor } from "~/lib/utils";
 import { mockAuthSession, prismaMock } from "../../../utils/mocks";
 import { createMockSession } from "../../../utils/testUtils";
 
@@ -14,11 +12,6 @@ jest.mock("~/app/admin/city-spellings/CitySpellings", () => ({
 describe("CitySpellingsPage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest
-      .mocked(hasPrivilegeFor)
-      .mockImplementation(
-        jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-      );
   });
 
   it.each([
