@@ -368,6 +368,17 @@ describe("opening a hit", () => {
     expect(pushed?.get("ld")).toBeNull();
   });
 
+  it("drops the Pending filter when it would hide the hit's committee", async () => {
+    serve();
+    renderWorkspace(PrivilegeLevel.Leader, "filter=pending");
+    await within(list()).findByText("No committees match");
+    await userEvent.type(searchBox(), "smi");
+    await userEvent.click(
+      await within(list()).findByRole("button", { name: /Jane Q Smith JR/ }),
+    );
+    expect(mockUrl.get().toString()).toBe("committee=1");
+  });
+
   async function openHit(query: string, name: RegExp) {
     serve();
     renderWorkspace(PrivilegeLevel.Leader, query);
@@ -422,6 +433,15 @@ describe("filtersToReveal", () => {
         onlyOpenSeats: true,
       }),
     ).toEqual({ resetLocal: true });
+  });
+
+  it("drops the Pending filter along with them", () => {
+    expect(
+      filtersToReveal(target, ROCHESTER_29, {
+        ...EMPTY_GRID_FILTERS,
+        onlyPending: true,
+      }),
+    ).toEqual({ filter: null, resetLocal: true });
   });
 
   it("drops town and LD when the town differs", () => {

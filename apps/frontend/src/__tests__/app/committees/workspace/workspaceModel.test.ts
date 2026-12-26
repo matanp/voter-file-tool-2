@@ -49,10 +49,10 @@ const SCOPE: RosterFilters = {
 };
 
 describe("parseWorkspaceUrlState", () => {
-  it("reads committee, tab, town, and ld", () => {
+  it("reads committee, tab, town, ld, and the Pending filter", () => {
     expect(
       parseWorkspaceUrlState(
-        new URLSearchParams("committee=12&tab=seats&town=GREECE&ld=3"),
+        new URLSearchParams("committee=12&tab=seats&town=GREECE&ld=3&filter=pending"),
       ),
     ).toEqual({
       committeeId: 12,
@@ -60,6 +60,7 @@ describe("parseWorkspaceUrlState", () => {
       tab: "seats",
       town: "GREECE",
       ld: 3,
+      onlyPending: true,
       view: "list",
       emptyArea: null,
     });
@@ -72,7 +73,7 @@ describe("parseWorkspaceUrlState", () => {
   });
 
   it.each([
-    ["committee=&ld=-1&tab=nope&town=&view=globe&emptyArea=x", "garbage"],
+    ["committee=&ld=-1&tab=nope&town=&filter=nope&view=globe&emptyArea=x", "garbage"],
     ["ld=0&emptyArea=1.5", "non-positive / fractional ids"],
     ["", "empty"],
   ])("treats invalid values as absent (%s: %s)", (query) => {
@@ -82,6 +83,7 @@ describe("parseWorkspaceUrlState", () => {
       tab: "roster",
       town: null,
       ld: null,
+      onlyPending: false,
       view: "list",
       emptyArea: null,
     });
@@ -108,6 +110,16 @@ describe("buildWorkspaceHref", () => {
     expect(
       buildWorkspaceHref("/committees", current, { committee: 7, ld: null }),
     ).toBe("/committees?town=GREECE&variant=x&committee=7");
+  });
+
+  it("turns the Pending filter on and off", () => {
+    const on = buildWorkspaceHref("/committees", current, { filter: "pending" });
+    expect(on).toBe("/committees?town=GREECE&ld=1&variant=x&filter=pending");
+    expect(
+      buildWorkspaceHref("/committees", new URLSearchParams(on.split("?")[1]), {
+        filter: null,
+      }),
+    ).toBe("/committees?town=GREECE&ld=1&variant=x");
   });
 
   it("returns the bare path when nothing remains", () => {

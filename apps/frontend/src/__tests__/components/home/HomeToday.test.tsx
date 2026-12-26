@@ -65,11 +65,7 @@ const leaderSummary: HomeSummary = {
       }),
       rollup({ committeeListId: 12, electionDistrict: 12, filled: 2 }),
     ],
-    mostPending: rollup({
-      committeeListId: 7,
-      electionDistrict: 7,
-      pendingCount: 1,
-    }),
+    onlyPendingCommitteeId: 7,
   },
   reports: [
     {
@@ -98,7 +94,7 @@ const adminSummary: HomeSummary = {
     jurisdictions: null,
     summary: { ...SUMMARY, pendingCount: 4 },
     top: [],
-    mostPending: null,
+    onlyPendingCommitteeId: null,
   },
   reports: [],
 };
@@ -145,6 +141,24 @@ describe("HomeToday", () => {
     ).toHaveAttribute("action", "/recordsearch");
   });
 
+  it("links to the pending list when several committees have pending items", () => {
+    renderHome(
+      {
+        ...leaderSummary,
+        committees: {
+          ...leaderSummary.committees!,
+          summary: { ...SUMMARY, pendingCount: 3 },
+          onlyPendingCommitteeId: null,
+        },
+      },
+      PrivilegeLevel.Leader,
+    );
+
+    expect(
+      screen.getByRole("link", { name: "3 waiting on an Admin" }),
+    ).toHaveAttribute("href", "/committees?tab=pending&filter=pending");
+  });
+
   it("mentions no Admin when a Leader has nothing pending", () => {
     renderHome(
       {
@@ -153,7 +167,7 @@ describe("HomeToday", () => {
           ...leaderSummary.committees!,
           summary: { ...SUMMARY, pendingCount: 0 },
           top: [rollup({ committeeListId: 7, electionDistrict: 7 })],
-          mostPending: null,
+          onlyPendingCommitteeId: null,
         },
       },
       PrivilegeLevel.Leader,
@@ -259,7 +273,7 @@ describe("HomeToday", () => {
         jurisdictions: [],
         summary: { ...SUMMARY, edCount: 0, vacant: 0, pendingCount: 0 },
         top: [],
-        mostPending: null,
+        onlyPendingCommitteeId: null,
       },
     };
     renderHome(summary, PrivilegeLevel.Leader);

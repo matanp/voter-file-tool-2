@@ -31,7 +31,7 @@ const rollup = (committeeListId: number, cityTown: string, legDistrict: number) 
     filled: 1,
     totalSeats: 4,
     unassignedCount: 0,
-    pendingCount: 0,
+    pendingCount: committeeListId === 3 ? 1 : 0,
     designationWeight: null,
     missingWeightSeatNumbers: [],
   }) satisfies EdRollup;
@@ -87,6 +87,9 @@ describe("loadWorkspaceSeed", () => {
     ["committee=3", 3, "the URL's committee"],
     ["town=ROCHESTER", 2, "the first committee in the URL's town"],
     ["town=ROCHESTER&ld=29", 3, "the first committee in the URL's LD"],
+    ["filter=pending", 3, "the first committee with pending items"],
+    ["filter=pending&committee=2", 2, "the URL's committee, though nothing in it is pending now"],
+    ["filter=nope", 1, "the first committee when the filter is unknown"],
     ["town=NOWHERE", 1, "the first committee when the town is out of scope"],
     ["town=GREECE&committee=3", 1, "a visible committee when the filters hide the URL's"],
   ])("for ?%s loads the detail of %i, %s", async (query, expected) => {
