@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ComboboxDropdown } from "~/components/ui/ComboBox";
@@ -272,10 +272,10 @@ describe("where the list goes", () => {
       toJSON: () => ({}),
     }) as DOMRect;
 
-  /** The field at `field`; the list parked far above the screen for `parkedFor` reads, then at `placed`. */
-  function mockLayout(field: Box, placed: Box, parkedFor = 0) {
-    let reads = 0;
-    return jest
+  /** The field at `field`; the list parked far above the screen while `layout.parked`, then at `placed`. */
+  function mockLayout(field: Box, placed: Box) {
+    const layout = { parked: false };
+    jest
       .spyOn(Element.prototype, "getBoundingClientRect")
       .mockImplementation(function (this: Element) {
         if (
@@ -287,11 +287,12 @@ describe("where the list goes", () => {
           this.getAttribute("role") === "listbox" &&
           this.hasAttribute("data-side")
         )
-          return reads++ < parkedFor
+          return layout.parked
             ? rect({ top: -900, bottom: -600 })
             : rect(placed);
         return rect({ top: 0, bottom: 0 });
       });
+    return layout;
   }
 
   afterEach(() => jest.restoreAllMocks());
@@ -309,13 +310,20 @@ describe("where the list goes", () => {
   }
 
   it("waits until the list is beside its field to draw it and take the focus, without scrolling", async () => {
-    mockLayout({ top: 100, bottom: 140 }, { top: 144, bottom: 400 }, 3);
+    const layout = mockLayout(
+      { top: 100, bottom: 140 },
+      { top: 144, bottom: 400 },
+    );
+    layout.parked = true;
     const focus = jest.spyOn(HTMLElement.prototype, "focus");
     const user = renderTowns();
     await user.click(trigger());
+    for (let frame = 0; frame < 3; frame++)
+      await act(() => new Promise((done) => requestAnimationFrame(done)));
     expect(screen.queryByPlaceholderText(/^Search/)).not.toBeInTheDocument();
     expect(trigger()).toHaveFocus();
 
+    layout.parked = false;
     await waitFor(() =>
       expect(screen.getByPlaceholderText(/^Search/)).toHaveFocus(),
     );
