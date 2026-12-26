@@ -7,6 +7,7 @@ import {
   resetOpenedReports,
   useOpenedReports,
 } from "~/components/reports/openedReports";
+import { useUnstartedReports } from "~/components/reports/unstartedReports";
 import {
   fetchJsonResponse,
   installFetchMock,
@@ -24,12 +25,16 @@ jest.mock("~/components/providers/GlobalContext", () => ({
   }),
 }));
 const mockQuery = [{ field: "lastName", values: ["SAMPLE"] }];
+const mockNoQuery: typeof mockQuery = [];
 jest.mock("~/contexts/VoterSearchContext", () => ({
-  useVoterSearch: () => ({
-    flattenedSearchQuery: mockQuery,
-    fieldsList: [],
-    clearSearchQuery: () => undefined,
-  }),
+  useVoterSearch: () => {
+    const [query, setQuery] = React.useState(mockQuery);
+    return {
+      flattenedSearchQuery: query,
+      fieldsList: [],
+      clearSearchQuery: () => setQuery(mockNoQuery),
+    };
+  },
 }));
 
 type TrackerProps = {
@@ -44,15 +49,28 @@ jest.mock("~/app/components/ReportStatusTracker", () => ({
   },
 }));
 
-async function generate(answer: FetchJsonResponse) {
+async function generate(
+  answer: FetchJsonResponse | Promise<FetchJsonResponse>,
+) {
   installFetchMock(async (input) =>
     String(input).includes("generateReport")
       ? answer
       : fetchJsonResponse({ data: [], totalRecords: 3 }),
   );
-  render(<VoterListReportForm />);
+  const view = render(<VoterListReportForm />);
   await userEvent.type(await screen.findByLabelText("Report Name"), "Test");
   await userEvent.click(screen.getByRole("button", { name: /^Generate/ }));
+  return view;
+}
+
+/** Sends the request and returns what refuses it. */
+async function generateThenRefuse() {
+  let answer: (response: FetchJsonResponse) => void = () => undefined;
+  const view = await generate(new Promise((resolve) => (answer = resolve)));
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const refuse = () =>
+    act(async () => answer(fetchJsonResponse({ error: "Admins only" }, 403)));
+  return { ...view, refuse };
 }
 
 beforeEach(() => {
@@ -64,6 +82,23 @@ it("shows in the form why the request was refused", async () => {
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   await generate(fetchJsonResponse({ error: "Admins only" }, 403));
   expect(await screen.findByRole("alert")).toHaveTextContent("Admins only");
+});
+
+it("still shows why when the search was cleared before the answer", async () => {
+  const { refuse } = await generateThenRefuse();
+  await userEvent.click(screen.getByRole("button", { name: /Clear Search/i }));
+  expect(screen.queryByLabelText("Report Name")).not.toBeInTheDocument();
+  await refuse();
+  expect(screen.getByRole("alert")).toHaveTextContent("Admins only");
+});
+
+it("leaves a request that fails after leaving the page to the top bar", async () => {
+  const { unmount, refuse } = await generateThenRefuse();
+  unmount();
+  await refuse();
+  expect(
+    renderHook(() => useUnstartedReports()).result.current.at(-1),
+  ).toMatchObject({ type: "VoterList", href: "/voter-list-reports" });
 });
 
 it("shows in the form why the job failed", async () => {

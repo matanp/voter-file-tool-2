@@ -34,6 +34,7 @@ import {
 import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
 import { formatLeaderAssignmentLabel } from "./leaderAssignmentLabel";
 import {
+  reportFailureTitle,
   startFailure,
   startFailureMessage,
   type StartFailure,
@@ -448,7 +449,7 @@ export function ScopedReportForm({
       <ActionDrawerBody className="space-y-6">
         {failure !== null && (
           <ActionDrawerAlert
-            title="Couldn't generate the report"
+            title={reportFailureTitle(failure)}
             alertRef={errors.alertRef}
           >
             {failure}

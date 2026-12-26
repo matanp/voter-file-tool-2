@@ -38,6 +38,7 @@ import { ReportStatusTracker } from "~/app/components/ReportStatusTracker";
 import { markReportOpened } from "~/components/reports/openedReports";
 import { usePageReportFailure } from "~/components/reports/usePageReportFailure";
 import { ReportFormFailure } from "~/components/reports/ReportFormFailure";
+import Link from "next/link";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { ZodError } from "zod";
 import { parseCalendarDate } from "~/lib/dateUtils";
@@ -394,6 +395,9 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
         }}
       />
 
+      {/* The search can be cleared, which hides the form, before the answer. */}
+      {failure && !canExport && <ReportFormFailure message={failure} />}
+
       {/* Search Results Preview */}
       {searchResults.length > 0 && (
         <Card>
@@ -521,12 +525,12 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
                       ) : (
                         <>
                           Find your report in the{" "}
-                          <a
+                          <Link
                             href="/reports"
                             className="text-blue-600 hover:text-blue-800 underline"
                           >
                             Reports page
-                          </a>
+                          </Link>
                         </>
                       )}
                     </p>

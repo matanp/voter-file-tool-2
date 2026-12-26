@@ -9,6 +9,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import type { ElectionDate, OfficeName, VoterRecord } from "@prisma/client";
 import { GeneratePetitionForm } from "~/app/petitions/GeneratePetitionForm";
+import { useUnstartedReports } from "~/components/reports/unstartedReports";
 import {
   resetOpenedReports,
   useOpenedReports,
@@ -154,7 +155,8 @@ describe("how the form says its petition ended", () => {
     resetOpenedReports();
   });
 
-  async function generate(answer: ReturnType<typeof fetchJsonResponse>) {
+  type Answer = ReturnType<typeof fetchJsonResponse>;
+  async function generate(answer: Answer | Promise<Answer>) {
     mockRealPrivilegeHierarchy();
     installFetchMock((input) =>
       Promise.resolve(
@@ -169,7 +171,7 @@ describe("how the form says its petition ended", () => {
             }),
       ),
     );
-    render(
+    const view = render(
       <GeneratePetitionForm
         parties={[]}
         officeNames={OFFICES}
@@ -184,7 +186,22 @@ describe("how the form says its petition ended", () => {
     await pick("Select Party", /Democratic/);
     await pick("Select Election Date", /2027/);
     await pressFirst("Generate Petition");
+    return view;
   }
+
+  it("leaves a request that fails after leaving the page to the top bar", async () => {
+    let answer: (response: Answer) => void = () => undefined;
+    const { unmount } = await generate(
+      new Promise<Answer>((resolve) => (answer = resolve)),
+    );
+    unmount();
+    await act(async () =>
+      answer(fetchJsonResponse({ error: "Admins only" }, 403)),
+    );
+    expect(
+      renderHook(() => useUnstartedReports()).result.current.at(-1),
+    ).toMatchObject({ type: "DesignatedPetition", href: "/petitions" });
+  });
 
   it("shows why the request was refused", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);

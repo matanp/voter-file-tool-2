@@ -14,10 +14,20 @@ export function startFailure(error: unknown): StartFailure {
   return error instanceof ApiError && error.status < 500 ? "refused" : "error";
 }
 
+const NO_ANSWER_MESSAGE =
+  "No answer from the server. The report may still have started, so check Reports before you try again.";
+
+/** The heading over a message from `startFailureMessage`, or a failed job's. */
+export function reportFailureTitle(message: string): string {
+  return message === NO_ANSWER_MESSAGE
+    ? "The report may not have started"
+    : "Couldn't generate the report";
+}
+
 /** What the form tells the user: the server's reason if it gave a readable one. */
 export function startFailureMessage(error: unknown, fallback?: string): string {
   if (isNoAnswer(error)) {
-    return "No answer from the server. The report may still have started, so check Reports before you try again.";
+    return NO_ANSWER_MESSAGE;
   }
   return readableErrorMessage(error, fallback);
 }
