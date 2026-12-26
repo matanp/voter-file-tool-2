@@ -146,15 +146,7 @@ export function formatCalendarDateWithWeekday(date: Date): string {
   });
 }
 
-/**
- * Half-open UTC-day range for matching an election date by day rather than by exact
- * instant.
- *
- * `where: { date: exactMidnight }` fails open: a stray non-midnight row would be missed by
- * the precheck, pass the case-sensitive `@unique` index (it is a different instant), and
- * land as a silent duplicate — two Nov 3 entries in the dropdown. Day-matching turns that
- * into an "already exists" skip.
- */
+/** The UTC day `date` falls on, as a half-open range. */
 export function utcDayRange(date: Date): { gte: Date; lt: Date } {
   const gte = new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),

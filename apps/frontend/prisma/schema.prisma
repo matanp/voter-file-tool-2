@@ -274,7 +274,7 @@ model VoterRecordArchive {
   mailingZipSuffix      String?
   party                 String?
   gender                String?
-  DOB                   DateTime?
+  DOB                   DateTime? @db.Date
   L_T                   String?
   electionDistrict      Int?
   countyLegDistrict     String?
@@ -283,8 +283,8 @@ model VoterRecordArchive {
   congressionalDistrict String?
   CC_WD_Village         String?
   townCode              String?
-  lastUpdate            DateTime?
-  originalRegDate       DateTime?
+  lastUpdate            DateTime? @db.Date
+  originalRegDate       DateTime? @db.Date
   statevid              String?
 
   @@unique([VRCNUM, recordEntryYear, recordEntryNumber])
@@ -324,7 +324,7 @@ model VoterRecord {
   mailingZipSuffix           String?
   party                      String?
   gender                     String?
-  DOB                        DateTime?
+  DOB                        DateTime? @db.Date
   L_T                        String?
   electionDistrict           Int?
   countyLegDistrict          String?
@@ -333,8 +333,8 @@ model VoterRecord {
   congressionalDistrict      String?
   CC_WD_Village              String?
   townCode                   String?
-  lastUpdate                 DateTime?
-  originalRegDate            DateTime?
+  lastUpdate                 DateTime? @db.Date
+  originalRegDate            DateTime? @db.Date
   statevid                   String?
   hasDiscrepancy             Boolean?
   addToCommitteeRequest      CommitteeRequest[]    @relation(name: "addToCommitteeRequest")
@@ -355,8 +355,8 @@ model VotingHistoryRecord {
 model CommitteeTerm {
   id        String   @id @default(cuid())
   label     String   @unique // e.g. "2024–2026"
-  startDate DateTime
-  endDate   DateTime
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
   isActive  Boolean  @default(false) // Only one term active at a time
   createdAt DateTime @default(now())
   boundaryFile String? // File name in public/boundaries. Null = no map for this term.
@@ -435,7 +435,7 @@ model Seat {
 // SRS 2.4 — Meeting record for bulk confirmation/rejection workflow
 model MeetingRecord {
   id          String        @id @default(cuid())
-  meetingDate DateTime
+  meetingDate DateTime @db.Date
   meetingType MeetingType   @default(EXECUTIVE_COMMITTEE)
   notes       String?
   createdById String
@@ -496,7 +496,7 @@ model CommitteeMembership {
   // they hold the *recorded* exit. Every write that leaves ACTIVE goes through
   // writeMembershipExit (src/app/api/lib/membershipExit.ts), which sets all four and clears
   // the report fields. See docs/adr/0002-exit-reports-on-the-membership-row.md.
-  resignationDateReceived DateTime?
+  resignationDateReceived DateTime? @db.Date
   resignationMethod       ResignationMethod?
 
   removalReason   RemovalReason?
@@ -537,7 +537,7 @@ model CommitteeMembership {
   replacedMember          CommitteeMembership? @relation("ReplacementOf")
 
   petitionVoteCount   Int?
-  petitionPrimaryDate DateTime?
+  petitionPrimaryDate DateTime? @db.Date
   // SRS 2.6 — ties candidate/outcome to a specific seat for petition workflow
   petitionSeatNumber  Int?
   eligibilityFlags    EligibilityFlag[]
@@ -647,7 +647,7 @@ model CommitteeUploadDiscrepancy {
 
 model ElectionDate {
   id        Int      @id @default(autoincrement())
-  date      DateTime @unique
+  date      DateTime @unique @db.Date
   /// Designating petitions offer only dates marked as a primary.
   isPrimary Boolean  @default(false)
 }

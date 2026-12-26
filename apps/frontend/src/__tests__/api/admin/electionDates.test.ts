@@ -215,15 +215,13 @@ describe("/api/admin/electionDates", () => {
       });
     });
 
-    it("should match an existing date by UTC day range, not exact instant", async () => {
+    it("should match an existing date by UTC day range", async () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      // A stray non-midnight row for the same calendar day. An equality precheck would
-      // miss it and land a silent duplicate; the day-range query reports it as existing.
       prismaMock.electionDate.findFirst.mockResolvedValue({
         id: 7,
-        date: new Date("2026-11-03T13:45:00.000Z"),
+        date: new Date("2026-11-03"),
       } as never);
 
       const request = createMockRequest({ date: "2026-11-03" });
