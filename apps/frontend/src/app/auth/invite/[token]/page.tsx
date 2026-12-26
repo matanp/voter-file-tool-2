@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { signIn, useSession } from "next-auth/react";
 import { formatInstantDateTime } from "~/lib/dateUtils";
 import { signOutEverywhere } from "~/lib/signOut";
+import { hasPrivilegeFor } from "~/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
@@ -37,6 +38,36 @@ type ApplyInviteResponse = {
   privilegeLevel: PrivilegeLevel;
 };
 
+type AppliedAccess = Pick<InviteData, "privilegeLevel" | "jurisdictions">;
+
+function AccessDetails({ privilegeLevel, jurisdictions }: AppliedAccess) {
+  return (
+    <>
+      <div className="flex items-center space-x-2">
+        <Shield className="h-5 w-5 text-muted-foreground" />
+        <span className="text-sm text-muted-foreground">Access Level:</span>
+        <StatusBadge tone="neutral">{privilegeLabel(privilegeLevel)}</StatusBadge>
+      </div>
+
+      {privilegeLevel === PrivilegeLevel.Leader && jurisdictions.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center space-x-2">
+            <MapPin className="h-5 w-5 text-muted-foreground" />
+            <span className="text-sm font-medium">Assigned scope</span>
+          </div>
+          <div className="flex flex-wrap gap-2 pl-7">
+            {jurisdictions.map((j) => (
+              <Badge key={j.id} variant="outline" hoverable={false}>
+                {jurisdictionLabel(j.cityTown, j.legDistrict)} — {j.term.label}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function InvitePage() {
   const params = useParams();
   const navigate = useProgressNavigate();
@@ -45,7 +76,7 @@ export default function InvitePage() {
   const [existingAccount, setExistingAccount] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [applySuccess, setApplySuccess] = useState(false);
+  const [applied, setApplied] = useState<AppliedAccess | null>(null);
   const applyAttemptedRef = useRef(false);
   const prevAuthStatusRef = useRef(status);
 
@@ -55,14 +86,12 @@ export default function InvitePage() {
     token ? `/api/auth/invite/${encodeURIComponent(token)}/apply` : "",
     "POST",
     {
-      onSuccess: () => {
-        void (async () => {
-          setApplySuccess(true);
-          await update();
-          window.setTimeout(() => {
-            navigate("/");
-          }, 1500);
-        })();
+      onSuccess: ({ privilegeLevel }) => {
+        setApplied({
+          privilegeLevel,
+          jurisdictions: invite?.jurisdictions ?? [],
+        });
+        void update();
       },
       onError: (err) => {
         setError(err.message);
@@ -79,7 +108,8 @@ export default function InvitePage() {
       return;
     }
 
-    if (status === "loading") {
+    // A used invite no longer loads, and `update()` changes `status` after applying.
+    if (status === "loading" || applied) {
       return;
     }
 
@@ -116,7 +146,7 @@ export default function InvitePage() {
     };
 
     void fetchInvite();
-  }, [token, status]);
+  }, [token, status, applied]);
 
   useEffect(() => {
     if (
@@ -137,7 +167,7 @@ export default function InvitePage() {
       return;
     }
 
-    if (applyAttemptedRef.current || applyLoading || applySuccess) {
+    if (applyAttemptedRef.current || applyLoading || applied) {
       return;
     }
 
@@ -149,7 +179,7 @@ export default function InvitePage() {
     invite,
     applyInvite,
     applyLoading,
-    applySuccess,
+    applied,
   ]);
 
   const handleSignIn = async () => {
@@ -182,8 +212,44 @@ export default function InvitePage() {
       !!sessionEmail &&
       !!invite &&
       authEmailsEqual(sessionEmail, invite.email) &&
-      !applySuccess &&
+      !applied &&
       !error);
+
+  if (applied) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle className="text-center">Access Updated</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <p className="text-center text-muted-foreground">
+              Your invite has been applied.
+            </p>
+            <div className="space-y-4">
+              <AccessDetails {...applied} />
+              {hasPrivilegeFor(
+                applied.privilegeLevel,
+                PrivilegeLevel.Admin,
+              ) && (
+                <div className="flex items-center space-x-2">
+                  <MapPin className="h-5 w-5 text-muted-foreground" />
+                  <span className="text-sm font-medium">Countywide</span>
+                </div>
+              )}
+            </div>
+            <Button
+              onClick={() => navigate("/")}
+              className="w-full"
+              size="lg"
+            >
+              Continue
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   if (status === "loading" || loading) {
     return (
@@ -196,23 +262,6 @@ export default function InvitePage() {
               : "Validating invite..."}
           </span>
         </div>
-      </div>
-    );
-  }
-
-  if (applySuccess) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle className="text-center">Access Updated</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-center text-muted-foreground">
-              Your invite has been applied. Redirecting…
-            </p>
-          </CardContent>
-        </Card>
       </div>
     );
   }
@@ -337,33 +386,10 @@ export default function InvitePage() {
               <span className="font-medium">{invite.email}</span>
             </div>
 
-            <div className="flex items-center space-x-2">
-              <Shield className="h-5 w-5 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">
-                Access Level:
-              </span>
-              <StatusBadge tone="neutral">
-                {privilegeLabel(invite.privilegeLevel)}
-              </StatusBadge>
-            </div>
-
-            {invite.privilegeLevel === PrivilegeLevel.Leader &&
-              invite.jurisdictions.length > 0 && (
-                <div className="space-y-2">
-                  <div className="flex items-center space-x-2">
-                    <MapPin className="h-5 w-5 text-muted-foreground" />
-                    <span className="text-sm font-medium">Assigned scope</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2 pl-7">
-                    {invite.jurisdictions.map((j) => (
-                      <Badge key={j.id} variant="outline" hoverable={false}>
-                        {jurisdictionLabel(j.cityTown, j.legDistrict)} —{" "}
-                        {j.term.label}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
+            <AccessDetails
+              privilegeLevel={invite.privilegeLevel}
+              jurisdictions={invite.jurisdictions}
+            />
 
             <div className="flex items-center space-x-2">
               <Calendar className="h-5 w-5 text-muted-foreground" />
