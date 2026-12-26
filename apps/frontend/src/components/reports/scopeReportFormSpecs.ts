@@ -2,9 +2,6 @@ import type { ScopeReportType } from "@voter-file-tool/shared-validators";
 
 export interface ScopeReportFormMessages {
   submitLabel: string;
-  toastStartedTitle: string;
-  toastStartedDescription: string;
-  successToast: string;
   errorFallback: string;
 }
 
@@ -14,46 +11,26 @@ export const SCOPE_REPORT_FORM_MESSAGES: Record<
 > = {
   committeeRoster: {
     submitLabel: "Generate Report",
-    toastStartedTitle: "Report queued",
-    toastStartedDescription: "Your committee roster report is being generated.",
-    successToast: "Committee roster report generated successfully!",
     errorFallback: "Failed to generate committee roster",
   },
   signInSheet: {
     submitLabel: "Generate PDF",
-    toastStartedTitle: "Report queued",
-    toastStartedDescription: "Your sign-in sheet is being generated.",
-    successToast: "Sign-in sheet generated successfully!",
     errorFallback: "Failed to generate sign-in sheet",
   },
   designationWeightSummary: {
     submitLabel: "Generate Report",
-    toastStartedTitle: "Report queued",
-    toastStartedDescription:
-      "Your designation weight summary is being generated.",
-    successToast: "Designation weight summary generated!",
     errorFallback: "Failed to generate designation weight summary",
   },
   vacancyReport: {
     submitLabel: "Generate Report",
-    toastStartedTitle: "Report queued",
-    toastStartedDescription: "Your vacancy report is being generated.",
-    successToast: "Vacancy report generated!",
     errorFallback: "Failed to generate vacancy report",
   },
   changesReport: {
     submitLabel: "Generate Report",
-    toastStartedTitle: "Report queued",
-    toastStartedDescription: "Your changes report is being generated.",
-    successToast: "Changes report generated!",
     errorFallback: "Failed to generate changes report",
   },
   petitionOutcomesReport: {
     submitLabel: "Generate Report",
-    toastStartedTitle: "Report queued",
-    toastStartedDescription:
-      "Your petition outcomes report is being generated.",
-    successToast: "Petition outcomes report generated!",
     errorFallback: "Failed to generate petition outcomes report",
   },
 };

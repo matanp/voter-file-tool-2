@@ -96,13 +96,13 @@ myNewReport: {
 
 Append the key to `SCOPE_REPORT_UI_ORDER`.
 
-**Copy/messaging** — [scopeReportFormSpecs.ts](../../apps/frontend/src/components/reports/scopeReportFormSpecs.ts): toast strings, error text, submit label.
+**Copy/messaging** — [scopeReportFormSpecs.ts](../../apps/frontend/src/components/reports/scopeReportFormSpecs.ts): error text, submit label.
 
 The form's choices come from `GET /api/reports/formOptions` (`withPrivilege` Leader), which calls [loadScopedReportFormData.ts](../../apps/frontend/src/lib/loadScopedReportFormData.ts) with the actual privilege. An Admin-only scoped report (e.g. `petitionOutcomesReport`) passes `PrivilegeLevel.Admin` to `reportDeepLinkPage` in its route and sets the type's `MIN_PRIVILEGE` entry in [reportJobs.ts](../../apps/frontend/src/app/api/lib/reportJobs.ts) to Admin; every other scoped type's entry is RequestAccess. Don't derive either from `minPrivilege`.
 
 ### 5. `ScopedReportForm` extras
 
-[ScopedReportForm.tsx](../../apps/frontend/src/components/reports/ScopedReportForm.tsx) owns shared scope/city/LD/format/submit UI. It is the body and footer of [GenerateReportDrawer.tsx](../../apps/frontend/src/components/reports/GenerateReportDrawer.tsx), which toasts, closes and follows the job; there is no page version. For report-specific fields:
+[ScopedReportForm.tsx](../../apps/frontend/src/components/reports/ScopedReportForm.tsx) owns shared scope/city/LD/format/submit UI. It is the body and footer of [GenerateReportDrawer.tsx](../../apps/frontend/src/components/reports/GenerateReportDrawer.tsx), which closes once the job starts; the top bar ([ReportStatusMenu.tsx](../../apps/frontend/src/components/reports/ReportStatusMenu.tsx)) then follows every report; there is no page version. For report-specific fields:
 
 - Add state + JSX block guarded by `type === "myNewReport"`
 - Extend `validate()` and `ERROR_FIELDS` for extra required fields, and spread `errors.fieldProps(...)` on the control
@@ -201,7 +201,7 @@ flowchart LR
 - Rerun: `generateReport` saves a scoped report's request in `Report.options`. "Try again" on a failed one posts to `/api/reports/[id]/rerun`, which checks the saved options against the current schema, checks access again and reuses the row. Other types' options aren't saved, because they can hold voters' names or searches. A schema change that old options fail turns their "Try again" into "Open form"
 - `jobId` is the report's id, plus a suffix on a rerun (`reportJobId.ts`). `reportComplete` ignores an answer from an earlier attempt
 - Filename: `generateReportFilename()` + `getFilenameReportType()`
-- Analytics: a new form requests its job with `useGenerateReport` (`~/hooks/useGenerateReport`), not `useApiMutation`, so the job records `report_requested`. Its status display uses `ReportStatusTracker` (the drawer mounts it for scoped reports), which records `report_completed` / `report_failed`. `useGenerateReport.test.ts` fails if any other code posts to `/api/generateReport`.
+- Analytics: a new form requests its job with `useGenerateReport` (`~/hooks/useGenerateReport`), not `useApiMutation`, so the job records `report_requested`. The top bar (`ReportStatusMenu`) then follows the job and records `report_completed` / `report_failed`. A form mounts `ReportStatusTracker` only to use its own finished file or to show why its job failed. `useGenerateReport.test.ts` fails if any other code posts to `/api/generateReport`.
 
 ---
 

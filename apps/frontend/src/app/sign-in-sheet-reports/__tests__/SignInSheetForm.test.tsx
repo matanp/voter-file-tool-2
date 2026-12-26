@@ -278,9 +278,7 @@ describe("ScopedReportForm (signInSheet)", () => {
     await user.click(screen.getByRole("button", { name: "Generate PDF" }));
 
     await waitFor(() => {
-      expect(mockOnQueued).toHaveBeenCalledWith(
-        expect.objectContaining({ type: "signInSheet", format: "pdf" }),
-      );
+      expect(mockOnQueued).toHaveBeenCalledWith("report-123");
     });
   });
 

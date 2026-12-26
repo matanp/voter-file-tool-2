@@ -16,7 +16,7 @@ import { useApiDelete } from "~/hooks/useApiMutation";
 import { useHasMounted } from "~/hooks/useHasMounted";
 import type { HubReport } from "~/lib/reportsHub";
 import { formatRecentInstant } from "~/lib/dateUtils";
-import { reportDisplayTitle } from "./ReportRow";
+import { reportDisplayTitle } from "./reportUtils";
 
 /**
  * Asks before deleting one of the user's reports. Stays open on failure so

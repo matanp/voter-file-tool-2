@@ -6,9 +6,11 @@ import Link from "next/link";
 import { Button } from "~/components/ui/button";
 import { Switch } from "~/components/ui/switch";
 import { Label } from "~/components/ui/label";
-import { useToast } from "~/components/ui/use-toast";
 import { ReportStatusTracker } from "~/app/components/ReportStatusTracker";
 import { Accordion } from "~/components/ui/accordion";
+import { markReportOpened } from "~/components/reports/openedReports";
+import { usePageReportFailure } from "~/components/reports/usePageReportFailure";
+import { ReportFormFailure } from "~/components/reports/ReportFormFailure";
 import type { XLSXConfigFormData } from "./types";
 import { DEFAULT_FORM_DATA } from "./types";
 import { useFormValidation } from "./hooks/useFormValidation";
@@ -20,11 +22,14 @@ import type { GenerateReportData } from "@voter-file-tool/shared-validators";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
 
 export const XLSXConfigForm: React.FC = () => {
-  const { toast } = useToast();
   const [formData, setFormData] =
     useState<XLSXConfigFormData>(DEFAULT_FORM_DATA);
   const [reportId, setReportId] = useState<string | null>(null);
   const [reportUrl, setReportUrl] = useState<string | null>(null);
+  const { failure, setFailure, onStartError } = usePageReportFailure({
+    type: "CommitteeReport",
+    href: "/committee-reports",
+  });
 
   // API mutation hook
   const generateReportMutation = useGenerateReport<
@@ -32,26 +37,8 @@ export const XLSXConfigForm: React.FC = () => {
   >({
     onSuccess: (data) => {
       setReportId(data.reportId);
-      toast({
-        title: "Report queued",
-        description:
-          "Your report is being generated. You'll be notified when it's ready.",
-        variant: "success",
-      });
     },
-    onError: (error) => {
-      const msg =
-        error instanceof Error
-          ? error.message
-          : typeof error === "string"
-            ? error
-            : "Unknown error";
-      toast({
-        title: "Couldn't generate the report",
-        description: msg,
-        variant: "destructive",
-      });
-    },
+    onError: onStartError,
   });
 
   const {
@@ -66,13 +53,10 @@ export const XLSXConfigForm: React.FC = () => {
 
   // Handle report completion
   const handleReportComplete = (url: string) => {
-    toast({
-      description: formData.autoDownload
-        ? "Document generated successfully! Download will start shortly."
-        : "Document generated successfully! You can download it from the reports page.",
-      duration: 5000,
-      variant: "success",
-    });
+    // Shown below or downloaded, so the top bar needn't offer it.
+    if (reportId && (formData.format === "pdf" || formData.autoDownload)) {
+      markReportOpened(reportId);
+    }
 
     // For PDF reports, show in iframe; for XLSX, respect auto-download setting
     if (formData.format === "pdf") {
@@ -93,12 +77,7 @@ export const XLSXConfigForm: React.FC = () => {
 
   // Handle report error
   const handleReportError = (errorMessage: string) => {
-    toast({
-      variant: "destructive",
-      title: "Couldn't generate the report",
-      description: errorMessage || "Failed to generate document",
-      duration: 5000,
-    });
+    setFailure(errorMessage);
     setReportId(null);
   };
 
@@ -107,6 +86,7 @@ export const XLSXConfigForm: React.FC = () => {
     clearErrors();
     setReportId(null);
     setReportUrl(null);
+    setFailure(null);
   };
 
   const handleFormDataChange = (updates: Partial<XLSXConfigFormData>) => {
@@ -125,6 +105,7 @@ export const XLSXConfigForm: React.FC = () => {
       return;
     }
 
+    setFailure(null);
     clearErrorTracking(); // Clear error tracking when report generation starts
 
     const reportPayload: GenerateReportData = {
@@ -149,7 +130,8 @@ export const XLSXConfigForm: React.FC = () => {
           : undefined,
     };
 
-    await generateReportMutation.mutate(reportPayload);
+    // `onError` has already shown a failure.
+    await generateReportMutation.mutate(reportPayload).catch(() => undefined);
   };
 
   return (
@@ -188,6 +170,7 @@ export const XLSXConfigForm: React.FC = () => {
           hasUserSubmitted={hasUserSubmitted}
           hadErrorsSinceLastSubmit={hadErrorsSinceLastSubmit}
         />
+        {failure && <ReportFormFailure message={failure} />}
 
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">

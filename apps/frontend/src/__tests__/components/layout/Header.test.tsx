@@ -67,6 +67,11 @@ function barNav() {
 
 const realFetch = global.fetch;
 const mockFetch = jest.fn();
+/** Leaves out the report status, which loads with the bar. */
+const adminRequests = () =>
+  mockFetch.mock.calls
+    .map(([url]) => url as string)
+    .filter((url) => url !== "/api/reports/status");
 
 describe("Header", () => {
   afterEach(() => {
@@ -133,19 +138,19 @@ describe("Header", () => {
       mockJsonResponse({ counts: { discrepancies: 5 }, lastImported: {} }),
     );
     renderHeader(PrivilegeLevel.Admin);
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(adminRequests()).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     expect(
       await screen.findByRole("link", { name: "Discrepancies 5 open" }),
     ).toBeInTheDocument();
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(adminRequests()).toHaveLength(1);
   });
 
   it("loads no Admin counts below Admin", () => {
     renderHeader(PrivilegeLevel.Leader);
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(adminRequests()).toHaveLength(0);
   });
 
   it("follows the acting privilege: acting as ReadAccess hides Admin navigation", () => {

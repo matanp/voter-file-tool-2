@@ -9,6 +9,7 @@ import {
   GENERATE_REPORT_ENDPOINT,
   useGenerateReport,
 } from "~/hooks/useGenerateReport";
+import { onReportJobsStatus } from "~/lib/reportJobsCheck";
 import { fetchJsonResponse, installFetchMock } from "../utils/mocks";
 
 const mockCapture = jest.fn<void, unknown[]>();
@@ -61,6 +62,39 @@ describe("useGenerateReport", () => {
 
     expect(mockCapture).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalled();
+  });
+});
+
+describe("looking for the report after a failed request", () => {
+  afterEach(() => jest.useRealTimers());
+
+  it.each([
+    ["for two minutes when there was no answer", new TypeError("offline"), 4],
+    ["once when the server refused", null, 1],
+  ])("checks %s", async (_, networkError, times) => {
+    jest.useFakeTimers();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const stop = onReportJobsStatus(() => undefined);
+    const fetchMock = installFetchMock((input) =>
+      String(input) !== GENERATE_REPORT_ENDPOINT
+        ? Promise.resolve(fetchJsonResponse({ recent: [] }))
+        : networkError
+          ? Promise.reject(networkError)
+          : Promise.resolve(fetchJsonResponse({ error: "Forbidden" }, 403)),
+    );
+    const { result } = renderHook(() => useGenerateReport<Payload>());
+    await act(async () => {
+      await result.current
+        .mutate({ type: "voterList", format: "xlsx" })
+        .catch(() => undefined);
+    });
+    await act(() => jest.advanceTimersByTimeAsync(300_000));
+    stop();
+
+    const checks = fetchMock.mock.calls.filter(
+      ([url]) => url === "/api/reports/status",
+    );
+    expect(checks).toHaveLength(times);
   });
 });
 
