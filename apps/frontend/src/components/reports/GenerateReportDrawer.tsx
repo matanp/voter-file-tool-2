@@ -81,9 +81,13 @@ export function GenerateReportDrawer({
     onQueued?.(reportId, wasOpen);
   };
 
-  const handleFailed = (from: ReportDrawerRequest, message: string) => {
+  const handleFailed = (
+    from: ReportDrawerRequest,
+    message: string,
+    mayHaveStarted: boolean,
+  ) => {
     if (openRequest.current === from) return; // The form shows it.
-    addUnstartedReport({ type: from.type, message });
+    addUnstartedReport({ type: from.type, message, mayHaveStarted });
   };
 
   return (
@@ -120,7 +124,9 @@ export function GenerateReportDrawer({
           request={current}
           formData={formData}
           onQueued={(reportId) => handleQueued(current, reportId)}
-          onFailed={(message) => handleFailed(current, message)}
+          onFailed={(message, mayHaveStarted) =>
+            handleFailed(current, message, mayHaveStarted)
+          }
           onClose={onClose}
         />
       )}
@@ -140,7 +146,7 @@ function DrawerContent({
   request: ReportDrawerRequest;
   formData: ReturnType<typeof useReportFormData>;
   onQueued: (reportId: string) => void;
-  onFailed: (message: string) => void;
+  onFailed: (message: string, mayHaveStarted: boolean) => void;
   onClose: () => void;
 }) {
   const retry = () => {

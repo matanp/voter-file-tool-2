@@ -24,7 +24,7 @@ export function useRerunReport(): (
 
 export function rerunFailureMessage(error: unknown): string {
   if (error instanceof RequestTimeoutError) {
-    return "The server took too long to answer. The report may still have started, so check for it under All before you try again.";
+    return "The server took too long to answer. The report may still have started, so check for it on the Reports page, under All, before you try again.";
   }
   return readableErrorMessage(error, "Try again in a moment.");
 }

@@ -82,7 +82,7 @@ export interface AnalyticsEvents {
   /** Recorded only in the tab that requested the report, by the top bar. */
   report_completed: ReportProps & RunTime;
   report_failed: ReportProps & RunTime;
-  /** A finished report was downloaded or opened from /reports. */
+  /** A finished report was downloaded or opened, from /reports or the top bar. */
   report_downloaded: {
     report_type: string;
     /** The file's extension, e.g. `pdf`, `xlsx`. */

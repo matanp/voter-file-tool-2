@@ -161,7 +161,7 @@ export async function loadReportJobsStatus(
 }
 
 /**
- * The user's job status, without loading any rows or files. Both the list
+ * The user's job status, loading only the running reports' rows. Both the list
  * (`loadReportsHub`) and the poll (`loadReportJobsStatus`) use this one
  * function, after `failLostReports`, so their signatures can't disagree.
  */

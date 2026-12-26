@@ -1,10 +1,12 @@
 import type { ScopeReportType } from "@voter-file-tool/shared-validators";
 import { createExternalStore, useExternalStore } from "~/lib/externalStore";
 
-/** A report whose request failed after its form was closed. */
+/** A report whose request failed, or got no answer, after its form was closed. */
 export type UnstartedReport = {
   key: number;
   type: ScopeReportType;
+  /** The request timed out, so the server may have started the job after all. */
+  mayHaveStarted: boolean;
   /** Why, as a sentence for the user. */
   message: string;
 };

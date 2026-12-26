@@ -1,8 +1,18 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ElectionDate, OfficeName, VoterRecord } from "@prisma/client";
 import { GeneratePetitionForm } from "~/app/petitions/GeneratePetitionForm";
+import {
+  resetOpenedReports,
+  useOpenedReports,
+} from "~/components/reports/openedReports";
 import {
   fetchJsonResponse,
   installFetchMock,
@@ -27,8 +37,16 @@ jest.mock("posthog-js", () => ({
   __esModule: true,
   default: { capture: jest.fn() },
 }));
+type TrackerProps = {
+  onComplete: (url: string) => void;
+  onError: (message: string) => void;
+};
+let mockTracker: TrackerProps | null = null;
 jest.mock("~/app/components/ReportStatusTracker", () => ({
-  ReportStatusTracker: () => null,
+  ReportStatusTracker: (props: TrackerProps) => {
+    mockTracker = props;
+    return null;
+  },
 }));
 
 const voter = (overrides: Partial<VoterRecord>) =>
@@ -127,5 +145,59 @@ it("sends full names and half addresses, and never prints null", async () => {
         { name: "Q SAMPLE JR", address: "TEST ST, ROCHESTER, NY 14604" },
       ],
     },
+  });
+});
+
+describe("how the form says its petition ended", () => {
+  beforeEach(() => {
+    mockTracker = null;
+    resetOpenedReports();
+  });
+
+  async function generate(answer: ReturnType<typeof fetchJsonResponse>) {
+    mockRealPrivilegeHierarchy();
+    installFetchMock((input) =>
+      Promise.resolve(
+        String(input).includes("generateReport")
+          ? answer
+          : fetchJsonResponse({
+              data: [
+                voter({ VRCNUM: "TEST000001" }),
+                voter({ VRCNUM: "TEST000002" }),
+              ],
+              totalRecords: 2,
+            }),
+      ),
+    );
+    render(
+      <GeneratePetitionForm
+        parties={[]}
+        officeNames={OFFICES}
+        electionDates={DATES}
+      />,
+    );
+    await pressFirst("Find Candidates");
+    await pressFirst("Add Candidate");
+    await pressFirst("Find Records");
+    await pressFirst("Add Vacancy Appointment");
+    await pick("Select Office", /Sheriff/);
+    await pick("Select Party", /Democratic/);
+    await pick("Select Election Date", /2027/);
+    await pressFirst("Generate Petition");
+  }
+
+  it("shows why the job failed", async () => {
+    await generate(fetchJsonResponse({ reportId: "p1" }));
+    await waitFor(() => expect(mockTracker).not.toBeNull());
+    act(() => mockTracker?.onError("Too many pages."));
+    expect(screen.getByRole("alert")).toHaveTextContent("Too many pages.");
+  });
+
+  it("counts a finished petition as opened, since the form shows it", async () => {
+    await generate(fetchJsonResponse({ reportId: "p1" }));
+    await waitFor(() => expect(mockTracker).not.toBeNull());
+    act(() => mockTracker?.onComplete("about:blank"));
+    const { result } = renderHook(() => useOpenedReports());
+    expect([...result.current]).toEqual(["p1"]);
   });
 });

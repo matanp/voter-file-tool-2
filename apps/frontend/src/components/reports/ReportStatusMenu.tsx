@@ -67,6 +67,12 @@ function unstartedName({ type }: Pick<UnstartedReport, "type">): string {
   return formatReportType(SCOPE_REPORT_REGISTRY[type].prismaReportType);
 }
 
+function unstartedState({
+  mayHaveStarted,
+}: Pick<UnstartedReport, "mayHaveStarted">): string {
+  return mayHaveStarted ? "may not have started" : "didn't start";
+}
+
 const isRunning = (report: RecentReport) => report.finishedAt === null;
 const isFailed = (report: RecentReport) => report.status === "FAILED";
 
@@ -115,7 +121,12 @@ function recordEnds(recent: readonly RecentReport[]): void {
  */
 function useRecentReports(onReportsPage: boolean) {
   const [recent, setRecent] = useState<readonly RecentReport[] | null>(null);
-  const [said, setSaid] = useState("");
+  // Numbered, so the same words twice are still a change to the live region.
+  const [said, setSaid] = useState({ turn: 0, text: "" });
+  const say = useCallback(
+    (text: string) => setSaid(({ turn }) => ({ turn: turn + 1, text })),
+    [],
+  );
   // A job was just started or changed, and no answer has included it yet.
   const [outdated, setOutdated] = useState(false);
   const last = useRef<readonly RecentReport[] | null>(null);
@@ -124,22 +135,24 @@ function useRecentReports(onReportsPage: boolean) {
     const stop = onReportJobsStatus((status) => {
       recordEnds(status.recent);
       const news = last.current ? newsSince(last.current, status.recent) : [];
-      if (news.length > 0) setSaid(news.map(announcement).join(" "));
+      if (news.length > 0) say(news.map(announcement).join(" "));
       last.current = status.recent;
       setRecent(status.recent);
       setOutdated(false);
-      // Its row says why, so it doesn't need the request's own error too.
-      const failedTypes = new Set(
-        news.filter(isFailed).map((r) => r.reportType),
-      );
-      keepUnstartedReports(
-        ({ type }) =>
-          !failedTypes.has(SCOPE_REPORT_REGISTRY[type].prismaReportType),
-      );
+      // The report's own row takes over: a failed one says why, and one whose
+      // request timed out can turn out to have started.
+      const typesOf = (reports: readonly RecentReport[]) =>
+        new Set(reports.map((r) => r.reportType));
+      const failedNow = typesOf(news.filter(isFailed));
+      const startedNow = typesOf([...news, ...status.recent.filter(isRunning)]);
+      keepUnstartedReports(({ type, mayHaveStarted }) => {
+        const { prismaReportType } = SCOPE_REPORT_REGISTRY[type];
+        return !(mayHaveStarted ? startedNow : failedNow).has(prismaReportType);
+      });
     });
     void checkReportJobs();
     return stop;
-  }, []);
+  }, [say]);
 
   useEffect(() => {
     const onMutation = (event: Event) => {
@@ -170,7 +183,7 @@ function useRecentReports(onReportsPage: boolean) {
   );
   useReportJobsOnReturn(!onReportsPage);
 
-  return { recent, said, say: setSaid };
+  return { recent, said, say };
 }
 
 /** Rendered for a signed-in user; key it by the user. */
@@ -189,12 +202,16 @@ export function ReportStatusMenu({ userId }: { userId: string }) {
     markSeen(onReportsPage ? recent : recent.filter((r) => opened.has(r.id)));
   }, [recent, opened, onReportsPage, markSeen]);
 
-  const lastUnstarted = unstarted.at(-1);
+  const announced = useRef(unstarted.at(-1)?.key ?? -1);
   useEffect(() => {
-    if (lastUnstarted) {
-      say(`${unstartedName(lastUnstarted)} didn't start.`);
-    }
-  }, [lastUnstarted, say]);
+    const added = unstarted.filter((r) => r.key > announced.current);
+    const last = added.at(-1);
+    if (!last) return;
+    announced.current = last.key;
+    say(
+      added.map((r) => `${unstartedName(r)} ${unstartedState(r)}.`).join(" "),
+    );
+  }, [unstarted, say]);
 
   const isNew = (report: RecentReport) =>
     !isRunning(report) &&
@@ -230,7 +247,7 @@ export function ReportStatusMenu({ userId }: { userId: string }) {
       {/* `aria-live`, not only a role: an open drawer hides the rest of the
           page from screen readers, except for elements with this attribute. */}
       <span role="status" aria-live="polite" className="sr-only">
-        {said}
+        <span key={said.turn}>{said.text}</span>
       </span>
       {(listed.length > 0 || unstarted.length > 0) && (
         <Popover open={open} onOpenChange={onOpenChange}>
@@ -253,7 +270,13 @@ export function ReportStatusMenu({ userId }: { userId: string }) {
                 <FileText className="h-4 w-4" aria-hidden />
               )}
               {counts.length > 0 ? (
-                <span>{counts.join(", ")}</span>
+                <span>
+                  {counts[0]}
+                  {/* The full nav leaves no room for both on a tablet. */}
+                  {counts.length > 1 && (
+                    <span className="md:max-lg:hidden">, {counts[1]}</span>
+                  )}
+                </span>
               ) : (
                 running > 0 && <span className="max-lg:hidden">Generating</span>
               )}
@@ -300,7 +323,7 @@ function ReportStatusList({
         Recent reports
       </h2>
       <ul className="max-h-[min(24rem,60vh)] overflow-y-auto">
-        {unstarted.map(({ key, type, message }) => (
+        {unstarted.map(({ key, type, message, mayHaveStarted }) => (
           <li key={key} className="border-b px-3 py-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <XCircle
@@ -309,7 +332,10 @@ function ReportStatusList({
               />
               <span className="min-w-0 flex-1 truncate">
                 {unstartedName({ type })}
-                <span className="sr-only"> didn&apos;t start</span>
+                <span className="sr-only">
+                  {" "}
+                  {unstartedState({ mayHaveStarted })}
+                </span>
               </span>
               <Button asChild variant="outline" size="sm" className={ACTION}>
                 <ProgressLink href={reportDrawerHref(type)} onClick={onLeave}>
@@ -322,8 +348,7 @@ function ReportStatusList({
         ))}
         {reports.map((report) => (
           <StatusRow
-            // A new run starts with a fresh row.
-            key={runKey(report)}
+            key={report.id}
             report={report}
             isNew={isNew(report)}
             onLeave={onLeave}
@@ -358,24 +383,29 @@ function StatusRow({
   onRerun: () => void;
 }) {
   const requestRerun = useRerunReport();
-  const [rerunning, setRerunning] = useState(false);
+  // The failed run that's being rerun, so a new run that fails isn't.
+  const [rerunOf, setRerunOf] = useState<string | null>(null);
   const [rerunError, setRerunError] = useState<string | null>(null);
+  const rerunning = rerunOf === runKey(report);
   const running = isRunning(report);
   const failed = isFailed(report);
+  useEffect(() => {
+    if (running) setRerunError(null);
+  }, [running]);
 
   const name = reportName(report);
   const { rerun } = report;
   const rerunReport = async () => {
     if (!rerun || rerunning) return;
-    setRerunning(true);
+    setRerunOf(runKey(report));
     setRerunError(null);
     try {
       await requestRerun(report.id, rerun);
       onRerun();
     } catch (err) {
       console.error("Couldn't run the report again", err);
-      setRerunError(rerunFailureMessage(err));
-      setRerunning(false);
+      setRerunError(`Couldn't run it again. ${rerunFailureMessage(err)}`);
+      setRerunOf(null);
       // It may have started anyway, or in another tab.
       void recheckReportJobs();
     }

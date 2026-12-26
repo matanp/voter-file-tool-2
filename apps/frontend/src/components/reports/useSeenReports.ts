@@ -17,6 +17,11 @@ export function runKey({ id, finishedAt }: RecentReport): string {
   return `${id} ${finishedAt}`;
 }
 
+/** The finish time in a `runKey`. */
+function finishOf(key: string): string {
+  return key.slice(key.indexOf(" ") + 1);
+}
+
 /** What this browser has stored for the user, or null if nothing usable. */
 function read(userId: string): Seen | null {
   try {
@@ -82,11 +87,18 @@ export function useSeenReports(
       const current = read(userId) ?? seen;
       const added = reports.filter((r) => !includes(current, r)).map(runKey);
       if (added.length === 0) return;
-      const keys = [...current.keys, ...added];
-      // Start over once there's nothing new left, so the keys don't pile up.
-      const next = recent.every((r) => includes({ ...current, keys }, r))
-        ? { before: newestFinish(recent), keys: [] }
-        : { before: current.before, keys };
+      let next = { before: current.before, keys: [...current.keys, ...added] };
+      // Once there's nothing new left, one time covers them all, so the keys
+      // don't pile up. Another window may have seen later ones than this list
+      // holds: those stay.
+      if (recent.every((r) => includes(next, r))) {
+        const newest = newestFinish(recent);
+        const before = newest > next.before ? newest : next.before;
+        next = {
+          before,
+          keys: next.keys.filter((key) => finishOf(key) > before),
+        };
+      }
       setSeen(next);
       write(userId, next);
     },

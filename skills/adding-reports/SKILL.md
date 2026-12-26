@@ -201,7 +201,7 @@ flowchart LR
 - Rerun: `generateReport` saves a scoped report's request in `Report.options`. "Try again" on a failed one posts to `/api/reports/[id]/rerun`, which checks the saved options against the current schema, checks access again and reuses the row. Other types' options aren't saved, because they can hold voters' names or searches. A schema change that old options fail turns their "Try again" into "Open form"
 - `jobId` is the report's id, plus a suffix on a rerun (`reportJobId.ts`). `reportComplete` ignores an answer from an earlier attempt
 - Filename: `generateReportFilename()` + `getFilenameReportType()`
-- Analytics: a new form requests its job with `useGenerateReport` (`~/hooks/useGenerateReport`), not `useApiMutation`, so the job records `report_requested`. Its status display uses `ReportStatusTracker` (the drawer mounts it for scoped reports), which records `report_completed` / `report_failed`. `useGenerateReport.test.ts` fails if any other code posts to `/api/generateReport`.
+- Analytics: a new form requests its job with `useGenerateReport` (`~/hooks/useGenerateReport`), not `useApiMutation`, so the job records `report_requested`. The top bar (`ReportStatusMenu`) then follows the job and records `report_completed` / `report_failed`. A form mounts `ReportStatusTracker` only to use its own finished file or to show why its job failed. `useGenerateReport.test.ts` fails if any other code posts to `/api/generateReport`.
 
 ---
 

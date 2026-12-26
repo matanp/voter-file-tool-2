@@ -195,7 +195,7 @@ describe("what a screen reader hears", () => {
   it("says when a report starts, is ready and fails, but not what was there at the start", async () => {
     recent = [ready({ id: "old", finishedAt: at(0) })];
     await renderMenu();
-    expect(spoken()).toBeEmptyDOMElement();
+    expect(spoken()).toHaveTextContent(/^$/);
 
     await moveTo([running(), ...recent]);
     expect(spoken()).toHaveTextContent("Generating Sign-In Sheet.");
@@ -208,11 +208,22 @@ describe("what a screen reader hears", () => {
     expect(spoken()).toHaveTextContent("My roster failed.");
   });
 
+  it("says it again for a second report with the same name", async () => {
+    recent = [running(), running({ id: "second" })];
+    await renderMenu();
+    await moveTo([running({ id: "second" }), ready()]);
+    const first = spoken().firstChild;
+    await moveTo([ready({ id: "second", finishedAt: at(2) }), ready()]);
+    expect(spoken()).toHaveTextContent("Sign-In Sheet is ready.");
+    // A live region speaks when its content changes.
+    expect(spoken().firstChild).not.toBe(first);
+  });
+
   it("doesn't announce an older report that moves up when another is deleted", async () => {
     recent = [ready({ finishedAt: at(5) })];
     await renderMenu();
     await moveTo([ready({ id: "older", title: "Older", finishedAt: at(1) })]);
-    expect(spoken()).toBeEmptyDOMElement();
+    expect(spoken()).toHaveTextContent(/^$/);
   });
 });
 
@@ -270,6 +281,22 @@ describe("when ready clears", () => {
       rerender(<ReportStatusMenu userId="u1" />);
       expect(button()).toHaveAccessibleName("Recent reports");
     }
+  });
+
+  it("keeps what another window has seen that this one's list doesn't hold", async () => {
+    recent = [running({ id: "a" })];
+    await renderMenu();
+    await moveTo([ready({ id: "a", finishedAt: at(1) })]);
+    const key = "report-status-seen:u1";
+    localStorage.setItem(
+      key,
+      JSON.stringify({ before: "", keys: [`b ${at(5)}`] }),
+    );
+    await userEvent.click(button()!);
+    ignoreNavigation();
+    await userEvent.click(screen.getByRole("link", { name: /^Open/ }));
+    await moveTo([ready({ id: "b", finishedAt: at(5) }), ...recent]);
+    expect(button()).toHaveAccessibleName("Recent reports");
   });
 
   it("clears a failed one once its row has been seen", async () => {
@@ -376,6 +403,23 @@ describe("Try again", () => {
     expect(tryAgain()).toHaveAttribute("aria-disabled", "false");
   });
 
+  it("keeps the reason and the focus when the refused rerun gets a new failure time", async () => {
+    await openFailed();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    rerunAnswer = () => {
+      recent = [failed({ requestedAt: at(4), finishedAt: at(5) })];
+      return fetchJsonResponse({ error: "Internal server error" }, 500);
+    };
+    await userEvent.click(tryAgain());
+    await flush();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Try again in a moment.",
+    );
+    expect(tryAgain()).toHaveFocus();
+    expect(tryAgain()).toHaveAttribute("aria-disabled", "false");
+  });
+
   it.each([
     ["a drawer report", "SignInSheet", "/reports?new=signInSheet"],
     ["a petition", "DesignatedPetition", "/petitions"],
@@ -391,10 +435,19 @@ describe("Try again", () => {
 });
 
 describe("a request that failed after its form was closed", () => {
+  const unstarted = (
+    type: "signInSheet" | "vacancyReport",
+    mayHaveStarted = false,
+  ) => addUnstartedReport({ type, message: "Sorry.", mayHaveStarted });
+
   it("is in the list with the reason, until the list has been seen", async () => {
     await renderMenu();
     act(() =>
-      addUnstartedReport({ type: "signInSheet", message: "No connection." }),
+      addUnstartedReport({
+        type: "signInSheet",
+        message: "No connection.",
+        mayHaveStarted: false,
+      }),
     );
     expect(spoken()).toHaveTextContent("Sign-In Sheet didn't start.");
     expect(button()).toHaveAccessibleName("Recent reports: 1 failed");
@@ -408,9 +461,45 @@ describe("a request that failed after its form was closed", () => {
 
   it("gives way to the report's own failed row", async () => {
     await renderMenu();
-    act(() => addUnstartedReport({ type: "signInSheet", message: "Sorry." }));
+    act(() => unstarted("signInSheet"));
     await moveTo([failed()]);
     expect(button()).toHaveAccessibleName("Recent reports: 1 failed");
+  });
+});
+
+describe("two requests that failed after their forms were closed", () => {
+  it("says the first one's news only once", async () => {
+    await renderMenu();
+    for (const type of ["vacancyReport", "signInSheet"] as const) {
+      act(() =>
+        addUnstartedReport({ type, message: "Sorry.", mayHaveStarted: false }),
+      );
+    }
+    await moveTo([failed()]);
+    expect(spoken()).toHaveTextContent(/^Sign-In Sheet failed\.$/);
+  });
+});
+
+describe("a request that timed out after its form was closed", () => {
+  const timeOut = () =>
+    act(() =>
+      addUnstartedReport({
+        type: "signInSheet",
+        message: "Sorry.",
+        mayHaveStarted: true,
+      }),
+    );
+
+  it.each([
+    ["is generating", running(), "Recent reports: 1 generating"],
+    ["is already done", ready(), "Recent reports: 1 ready"],
+  ])("gives way to the report when it %s", async (_, report, name) => {
+    await renderMenu();
+    timeOut();
+    expect(spoken()).toHaveTextContent("Sign-In Sheet may not have started.");
+    expect(button()).toHaveAccessibleName("Recent reports: 1 failed");
+    await moveTo([report]);
+    expect(button()).toHaveAccessibleName(name);
   });
 });
 

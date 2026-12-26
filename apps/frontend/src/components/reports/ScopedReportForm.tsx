@@ -59,7 +59,7 @@ interface ScopedReportFormProps {
   /** The server accepted the job. */
   onQueued: (reportId: string) => void;
   /** The form shows the failure itself; this is for when it's gone by then. */
-  onFailed?: (message: string) => void;
+  onFailed?: (message: string, mayHaveStarted: boolean) => void;
   onCancel: () => void;
 }
 
@@ -304,7 +304,7 @@ export function ScopedReportForm({
     onError: (error) => {
       const message = failureMessage(error, messages.errorFallback);
       setFailure(message);
-      onFailed?.(message);
+      onFailed?.(message, error instanceof RequestTimeoutError);
       errors.focusAlert();
     },
   });

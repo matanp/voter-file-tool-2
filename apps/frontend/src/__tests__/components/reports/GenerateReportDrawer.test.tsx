@@ -950,6 +950,7 @@ describe("on /reports", () => {
         expect.objectContaining({
           type: "committeeRoster",
           message: "Not your committee",
+          mayHaveStarted: false,
         }),
       ]),
     );
