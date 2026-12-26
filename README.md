@@ -55,6 +55,6 @@ Settings that are made in a dashboard rather than in this repo. Variable names a
 - **Cloudflare R2**: buckets and API tokens (`R2_*` in both apps).
 - **AWS Lightsail**: the Ubuntu server, its ports and static IP are in Terraform (`infrastructure/ubuntu-report-server`); see [UBUNTU_RUNBOOK.md](infrastructure/UBUNTU_RUNBOOK.md). The report-server's `.env` lives only on the server: edit it there, then `pm2 restart report-server`. The root `main.tf` describes the older server and can no longer be applied.
 - **Google Cloud**: OAuth client (`AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`) and its authorized redirect URIs, including each local port in use.
-- **Ably**, **Resend**, **PostHog**: API keys (`ABLY_API_KEY`, `RESEND_API_KEY`, `NEXT_PUBLIC_POSTHOG_KEY`); Resend sending domain.
+- **Ably**, **Resend**, **PostHog**: API keys (`ABLY_API_KEY`, `RESEND_API_KEY`, `NEXT_PUBLIC_POSTHOG_KEY`); Resend sending domain. `APP_URL` and `CRON_SECRET` in Vercel production are also needed to send email.
 - **Sentry**: org `matan-co`, project `voter-file-tool` (named in `apps/frontend/next.config.ts`); alerts and auth token.
 - **GitHub**: repo settings, secrets and branch protection (workflows are in `.github/workflows/`).

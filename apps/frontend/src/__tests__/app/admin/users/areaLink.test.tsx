@@ -80,7 +80,11 @@ beforeEach(() => {
                 createdAt: "2026-01-01T00:00:00.000Z",
               },
             }
-          : { success: true, invite: { id: "invite-1" } },
+          : {
+              success: true,
+              invite: { id: "invite-1" },
+              emailState: { status: "SENT", errorMessage: null },
+            },
       ),
     );
   });
