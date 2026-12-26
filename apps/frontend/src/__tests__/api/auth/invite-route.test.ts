@@ -98,6 +98,44 @@ describe("GET /api/auth/invite/[token]", () => {
     expect(body.invite.jurisdictions).toHaveLength(1);
   });
 
+  it("sends each area's term label and boundary file name", async () => {
+    const term = { label: "2024-2026", boundaryFile: "county.json" };
+    const area = {
+      id: "ij-1",
+      cityTown: "ROCHESTER",
+      legDistrict: 1,
+      termId: DEFAULT_ACTIVE_TERM_ID,
+      term,
+    };
+    inviteMock.findUnique.mockResolvedValue(invite({ jurisdictions: [area] }));
+    userMock.findUnique.mockResolvedValue(null);
+
+    const response = await getInvite(
+      createMockRequest(undefined, {}, { method: "GET" }),
+      context(),
+    );
+
+    const body = await parseJsonResponse<{
+      invite: { jurisdictions: unknown[] };
+    }>(response);
+    expect(body.invite.jurisdictions).toEqual([area]);
+    expect(inviteMock.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({
+          jurisdictions: expect.objectContaining({
+            select: {
+              id: true,
+              cityTown: true,
+              legDistrict: true,
+              termId: true,
+              term: { select: { label: true, boundaryFile: true } },
+            },
+          }),
+        }),
+      }),
+    );
+  });
+
   it("returns 404 when the token does not resolve to an invite", async () => {
     inviteMock.findUnique.mockResolvedValue(null);
 
