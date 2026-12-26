@@ -1,7 +1,10 @@
 // Voter record transformation and validation
 
 import type { Prisma, PrismaClient, VoterRecord } from '@prisma/client';
-import { searchableFieldEnum } from '@voter-file-tool/shared-validators';
+import {
+  calendarDateFromDb,
+  searchableFieldEnum,
+} from '@voter-file-tool/shared-validators';
 import type { VoterRecordArchiveStrings } from './types';
 
 /**
@@ -49,7 +52,7 @@ const VOTER_RECORD_UPDATE_FIELDS = {
     'latestRecordEntryYear',
     'latestRecordEntryNumber',
   ],
-  datetime: ['DOB', 'lastUpdate', 'originalRegDate'],
+  date: ['DOB', 'lastUpdate', 'originalRegDate'],
   boolean: ['hasDiscrepancy'],
 } as const;
 
@@ -58,7 +61,7 @@ const VOTER_RECORD_UPDATE_FIELDS = {
  */
 function formatSqlValue(
   value: unknown,
-  type: 'string' | 'integer' | 'datetime' | 'boolean',
+  type: 'string' | 'integer' | 'date' | 'boolean',
 ): string {
   if (value === null || value === undefined) {
     return 'NULL';
@@ -72,9 +75,9 @@ function formatSqlValue(
       return value === null || value === undefined
         ? 'NULL'
         : String(Number(value));
-    case 'datetime':
+    case 'date':
       if (value instanceof Date) {
-        return `'${value.toISOString()}'::timestamp`;
+        return `'${calendarDateFromDb(value)}'::date`;
       }
       return 'NULL';
     case 'boolean':
@@ -100,7 +103,7 @@ async function batchUpdateVoterRecords(
   const allFields = [
     ...VOTER_RECORD_UPDATE_FIELDS.string,
     ...VOTER_RECORD_UPDATE_FIELDS.integer,
-    ...VOTER_RECORD_UPDATE_FIELDS.datetime,
+    ...VOTER_RECORD_UPDATE_FIELDS.date,
     ...VOTER_RECORD_UPDATE_FIELDS.boolean,
   ];
 
@@ -114,8 +117,8 @@ async function batchUpdateVoterRecords(
     for (const field of VOTER_RECORD_UPDATE_FIELDS.integer) {
       values.push(formatSqlValue(update.data[field], 'integer'));
     }
-    for (const field of VOTER_RECORD_UPDATE_FIELDS.datetime) {
-      values.push(formatSqlValue(update.data[field], 'datetime'));
+    for (const field of VOTER_RECORD_UPDATE_FIELDS.date) {
+      values.push(formatSqlValue(update.data[field], 'date'));
     }
     for (const field of VOTER_RECORD_UPDATE_FIELDS.boolean) {
       values.push(formatSqlValue(update.data[field], 'boolean'));

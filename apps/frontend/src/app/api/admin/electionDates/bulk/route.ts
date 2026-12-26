@@ -62,9 +62,6 @@ async function bulkCreateElectionDatesHandler(
   }
 
   const { created } = await prisma.$transaction(async (tx) => {
-    // Match by UTC day, never by exact instant: a stray non-midnight row would be
-    // missed by an equality precheck, pass the `@unique` index (it is a different
-    // instant), and land as a silent duplicate — two Nov 3 entries in the dropdown.
     const existing = await tx.electionDate.findMany({
       where: {
         OR: candidates.map(({ date }) => ({
@@ -81,8 +78,7 @@ async function bulkCreateElectionDatesHandler(
     );
 
     // `skipDuplicates` keys off the DB unique index, so it is a backstop for the race
-    // between the precheck and the insert, not a replacement for the day-range
-    // precheck above.
+    // between the precheck and the insert.
     const createdRecords: ElectionDate[] =
       toCreate.length > 0
         ? await tx.electionDate.createManyAndReturn({

@@ -13,10 +13,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Start of the UTC day containing `iso`, or null if it does not parse.
- *
- * Voter-record date columns hold calendar dates stored at UTC midnight, or at
- * Pacific midnight (07:00/08:00Z) for rows imported from a Pacific machine.
- * Both fall inside the same UTC day, so a search matches the whole UTC day.
  */
 function utcDayStart(iso: string): Date | null {
   const t = new Date(iso).getTime();

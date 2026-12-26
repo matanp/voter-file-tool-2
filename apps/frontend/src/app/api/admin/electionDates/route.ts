@@ -39,9 +39,6 @@ async function postElectionDateHandler(
   const { date } = await readJson(req, createDateSchema);
   const electionDate = calendarDateToDb(date);
 
-  // Match by UTC day, never by exact instant: a stray non-midnight row would be missed
-  // by an equality check, pass the `@unique` index (it is a different instant), and
-  // land as a silent duplicate — two Nov 3 entries in the dropdown.
   const existingDate = await prisma.electionDate.findFirst({
     where: { date: utcDayRange(electionDate) },
   });

@@ -28,6 +28,6 @@ Instants, such as `createdAt`, stay `DateTime` and are shown in the App Time Zon
 - Changing a column to `date` drops the time from existing rows and keeps their UTC day.
 - Dates compare and sort with plain `<` and `>`.
 - The brand doesn't catch everything: `new Date(calendarDate)` still compiles and brings the bug back, so that needs a lint rule.
-- Every write must go through the conversion function, because the compiler doesn't catch a skipped one. An unconverted string fails when it runs. A `Date` with a time is silently saved as its UTC day: 8:30pm Eastern on November 3 becomes November 4.
+- Every write must go through the conversion function, because the compiler doesn't catch a skipped one. An unconverted `YYYY-MM-DD` string fails when it runs. A full ISO string or a `Date` with a time is silently saved as its UTC day: 8:30pm Eastern on November 3 becomes November 4.
 - Dates in existing audit log rows won't be rewritten, and older ones are full ISO strings. Code that reads dates from them must accept both formats permanently.
-- Moving to this takes several PRs, so until they have all merged some columns are still timestamps and some code still passes Calendar Dates as `Date`. The points above describe the finished state.
+- Moving to this takes several PRs, so until they have all merged some code still passes Calendar Dates as `Date`. The points above describe the finished state.

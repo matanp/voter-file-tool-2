@@ -224,6 +224,8 @@ cd apps/frontend
 pnpm db_migrate
 ```
 
+Then restart `pnpm dev` if it was running.
+
 #### Reset database (testing/debugging):
 ```bash
 pnpm db:setup -- --fresh
