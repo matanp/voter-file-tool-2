@@ -125,6 +125,7 @@ spawn() {
   perl -MPOSIX=setsid -e 'setsid() != -1 or die "setsid: $!\n"; exec { $ARGV[0] } @ARGV or die "$ARGV[0]: $!\n"' \
     "$@" </dev/null >"$log" 2>&1 8>&- 9>&- &
   SPAWNED=$!
+  disown "$SPAWNED"   # or Bash reports its end on our output
 }
 
 # start_service NAME SETUP COMMAND...
@@ -185,7 +186,7 @@ ensure_postgres() {
   local i state ports
   need docker
   docker info >/dev/null 2>&1 || die "Docker isn't running. Start it, then try again."
-  state=$(docker container inspect -f '{{.State.Running}}' "$LOCAL_PG_CONTAINER" 2>/dev/null || echo missing)
+  state=$(docker container inspect -f '{{.State.Running}}' "$LOCAL_PG_CONTAINER" 2>/dev/null) || state=missing
   if [[ $state == missing ]]; then
     [[ $LOCAL_PG_CONTAINER == "$DEFAULT_PG_CONTAINER" ]] ||
       die "The database container $LOCAL_PG_CONTAINER doesn't exist (LOCAL_PG_CONTAINER)."
