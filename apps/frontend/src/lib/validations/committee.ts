@@ -868,7 +868,9 @@ export const seatRosterRowSchema = z.object({
     .object({
       VRCNUM: z.string(),
       firstName: z.string(),
+      middleInitial: z.string().nullable(),
       lastName: z.string(),
+      suffixName: z.string().nullable(),
       membershipType: z.nativeEnum(MembershipType).nullable(),
       /**
        * Present while a Leader's Exit Report on this member awaits Admin
@@ -1001,7 +1003,9 @@ export type DesignationWeightSummary = z.infer<
 const detailVoterSchema = z.object({
   voterRecordId: z.string(),
   firstName: z.string(),
+  middleInitial: z.string().nullable(),
   lastName: z.string(),
+  suffixName: z.string().nullable(),
 });
 
 /**
@@ -1128,7 +1132,9 @@ export const petitionOutcomeContextSchema = z.object({
     .object({
       VRCNUM: z.string(),
       firstName: z.string().nullable(),
+      middleInitial: z.string().nullable(),
       lastName: z.string().nullable(),
+      suffixName: z.string().nullable(),
     })
     .nullable(),
   seatNumber: z.number().int().nullable(),
@@ -1357,9 +1363,9 @@ export const MEMBER_SEARCH_MAX_LENGTH = 60;
 export const MEMBER_SEARCH_LIMIT = 25;
 
 /**
- * Splits a name query into words; each word must match the first or the last
- * name. "jane doe", "doe jane" and "doe, jane" all find Jane Doe. Only the
- * first four words count, which bounds the size of the database filter.
+ * Splits a name query into words; each word must match a part of the name (see
+ * `memberNameWhere`). "jane doe", "doe jane" and "doe, jane" all find Jane Doe.
+ * Only the first four words count, which bounds the size of the database filter.
  */
 export function memberSearchTerms(q: string): string[] {
   return q
@@ -1400,7 +1406,9 @@ export const memberSearchHitSchema = z.object({
   membershipId: z.string(),
   committeeListId: z.number().int(),
   firstName: z.string().nullable(),
+  middleInitial: z.string().nullable(),
   lastName: z.string().nullable(),
+  suffixName: z.string().nullable(),
   status: memberSearchStatusSchema,
   cityTown: z.string(),
   legDistrict: z.number().int(),

@@ -119,6 +119,12 @@ for (const path of docPaths) {
   if (/<\/(content|invoke)>/.test(source)) {
     errors.push(`Leaked tool/XML closing tag in ${path}`);
   }
+  // An unquoted `: ` or trailing `:` in a frontmatter value is invalid YAML, so the skill may not load.
+  // Text after ` #` is a comment. Continuation lines aren't checked.
+  const frontmatter = source.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+  if (/^[\w-]+: +(?!["'|>[{#\s])(?:(?! #).)*:(?: |$)/m.test(frontmatter)) {
+    errors.push(`Unquoted ":" in frontmatter of ${path}`);
+  }
   if (/SCAN_PROFILE=/.test(source)) {
     warnings.push(`Stale env-var workflow mention in ${path}`);
   }
@@ -127,6 +133,8 @@ for (const path of docPaths) {
 for (const script of [
   "scripts/review/freeze-basis.sh",
   "scripts/review/lib.sh",
+  "scripts/review/perf-app.sh",
+  "scripts/review/perf-report-server.sh",
   "scripts/review/run-scans.sh",
   "scripts/review/scope-gate.sh",
   "scripts/review/test-coverage-map.sh",

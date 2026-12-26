@@ -93,7 +93,9 @@ type Occupant = NonNullable<SeatRosterRow["occupant"]>;
 const person = (VRCNUM: string, firstName: string, lastName: string): Occupant => ({
   VRCNUM,
   firstName,
+  middleInitial: null,
   lastName,
+  suffixName: null,
   membershipType: "APPOINTED",
 });
 
@@ -132,7 +134,9 @@ const ROLLUPS: EdRollup[] = [
 const JANE = {
   VRCNUM: "V-JANE",
   firstName: "Jane",
+  middleInitial: null,
   lastName: "Doe",
+  suffixName: null,
   city: "GREECE",
   electionDistrict: 2,
 };

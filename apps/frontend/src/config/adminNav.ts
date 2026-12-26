@@ -1,16 +1,27 @@
-/** Nav items that show a live count after their label. */
-export type AdminNavCountKey = "pendingReview";
+import type { ReviewQueueCounts } from "~/app/api/lib/reviewQueueCounts";
 
-/** Live counts shown after a nav item's label, keyed by the item's `countKey`. */
-export type AdminNavCounts = Partial<Record<AdminNavCountKey, number>>;
+export type AdminNavCountKey = keyof ReviewQueueCounts;
+
+/** The data loads whose last date the Admin nav shows. */
+export type AdminImportKey = "voterImport" | "ltedCrosswalk" | "weightedTable";
+
+/** What the Admin nav shows beside its items, as GET /api/admin/nav-status returns it. */
+export type AdminNavStatus = {
+  /** Open items per review queue; empty when there is no active term. */
+  counts: Partial<ReviewQueueCounts>;
+  /** ISO time each kind of data was last loaded; a missing key means never recorded. */
+  lastImported: Partial<Record<AdminImportKey, string>>;
+};
 
 export interface AdminNavItem {
   id: string;
   label: string;
   href: string;
   enabled: boolean;
-  /** Set when the sidebar appends a live count to this item's label. */
+  /** Set when the nav shows a live count beside this item. */
   countKey?: AdminNavCountKey;
+  /** Set when the nav shows the date this data was last loaded. */
+  importKey?: AdminImportKey;
   /** False for a page too costly to load ahead of a click, on every Admin visit. */
   prefetch?: false;
 }
@@ -69,18 +80,21 @@ export const adminSidebarGroups: AdminNavGroup[] = [
         label: "LTED Crosswalk",
         href: "/admin/lted-crosswalk",
         enabled: true,
+        importKey: "ltedCrosswalk",
       },
       {
         id: "voter-import",
         label: "Voter Import",
         href: "/admin/voter-import",
         enabled: true,
+        importKey: "voterImport",
       },
       {
         id: "weighted-table",
         label: "Weighted Table",
         href: "/admin/weighted-table",
         enabled: true,
+        importKey: "weightedTable",
       },
     ],
   },
@@ -93,12 +107,14 @@ export const adminSidebarGroups: AdminNavGroup[] = [
         label: "Discrepancies",
         href: "/admin/discrepancies",
         enabled: true,
+        countKey: "discrepancies",
       },
       {
         id: "eligibility-flags",
         label: "Eligibility Flags",
         href: "/admin/eligibility-flags",
         enabled: true,
+        countKey: "eligibilityFlags",
       },
       {
         // Submissions and Exit Reports awaiting a decision. Lives outside /admin.

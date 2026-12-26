@@ -98,7 +98,7 @@ ensure_manifest() {
   fi
 }
 
-# Run rg against manifest paths, optionally filtered by substring; write to outfile.
+# Run rg against manifest paths, optionally filtered by substring (several: one per line); write to outfile.
 scan_manifest() {
   local pattern="$1"
   local sub="${2:-}"
@@ -116,27 +116,27 @@ scan_manifest() {
     if [[ -n "$outfile" ]]; then
       {
         echo "# pattern: $pattern"
-        [[ -n "$sub" ]] && echo "# filter: $sub"
+        [[ -n "$sub" ]] && echo "# filter: ${sub//$'\n'/ or }"
       } >"$outfile"
     fi
     return 0
   fi
 
   if result="$(
-    printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 rg -n "$pattern" 2>/dev/null
+    printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 rg -n ${SCAN_RG_FLAGS:-} "$pattern" 2>/dev/null
   )"; then
     :
   else
     # Fallback when xargs/rg batching fails in sandboxed shells.
     result="$(
-      rg -n "$pattern" $(printf '%s\n' "$files" | tr '\n' ' ') 2>/dev/null || true
+      rg -n ${SCAN_RG_FLAGS:-} "$pattern" $(printf '%s\n' "$files" | tr '\n' ' ') 2>/dev/null || true
     )"
   fi
 
   if [[ -n "$outfile" ]]; then
     {
       echo "# pattern: $pattern"
-      [[ -n "$sub" ]] && echo "# filter: $sub"
+      [[ -n "$sub" ]] && echo "# filter: ${sub//$'\n'/ or }"
       echo "$result"
     } >"$outfile"
   else

@@ -34,6 +34,7 @@ import type { MeetingOptions } from "../../meetings/useMeetingOptions";
 import { TAB_LINK_CLASS, type TabLink } from "../../tabLink";
 import { PendingExitReportItem } from "./PendingExitReportItem";
 import { ApiError, readableErrorMessage } from "~/lib/apiError";
+import type { VoterNameParts } from "@voter-file-tool/shared-validators";
 
 export type PendingDecision = "accept" | "reject";
 
@@ -62,10 +63,7 @@ export type PendingSubmissionItemProps = {
 };
 
 /** A pending item names a voter with no name "Unnamed voter". */
-export function personName(p: {
-  firstName: string | null;
-  lastName: string | null;
-}): string {
+export function personName(p: VoterNameParts): string {
   return sharedPersonName(p, "Unnamed voter");
 }
 

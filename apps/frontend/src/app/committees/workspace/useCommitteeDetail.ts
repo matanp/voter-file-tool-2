@@ -29,7 +29,12 @@ export type CommitteeDetailState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "ready"; detail: CommitteeDetailResponse; refreshing: boolean }
-  | { status: "error"; error: string };
+  | {
+      status: "error";
+      error: string;
+      /** The endpoint answered 403 or 404: no such committee in the term, or not the caller's to see. */
+      unavailable: boolean;
+    };
 
 /** The seeded response while the hook is `loading` from it, else null. */
 export type PendingSeed = SeededDetail["response"] | null;
@@ -46,12 +51,14 @@ type Result = {
   generation: number;
 } & (
   | { ok: true; detail: CommitteeDetailResponse }
-  | { ok: false; error: string }
+  | { ok: false; error: string; unavailable: boolean }
 );
 
 export function committeeDetailUrl(committeeId: number): string {
   return `/api/committee/${committeeId}/detail`;
 }
+
+class CommitteeUnavailableError extends Error {}
 
 export async function fetchCommitteeDetail(
   committeeId: number,
@@ -70,7 +77,9 @@ export async function fetchCommitteeDetail(
     } catch {
       // keep the status message
     }
-    throw new Error(message);
+    throw response.status === 403 || response.status === 404
+      ? new CommitteeUnavailableError(message)
+      : new Error(message);
   }
   return committeeDetailResponseSchema.parse(await response.json());
 }
@@ -112,6 +121,7 @@ export function useCommitteeDetail(
           ...tag,
           ok: false,
           error: err instanceof Error ? err.message : "Failed to load committee",
+          unavailable: err instanceof CommitteeUnavailableError,
         });
       },
     );
@@ -140,5 +150,7 @@ function deriveState(
   if (result.ok) {
     return { status: "ready", detail: result.detail, refreshing: !current };
   }
-  return current ? { status: "error", error: result.error } : { status: "loading" };
+  return current
+    ? { status: "error", error: result.error, unavailable: result.unavailable }
+    : { status: "loading" };
 }

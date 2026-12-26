@@ -264,6 +264,7 @@ export function AuditTrailClient() {
               items={userItems}
               initialValue={userId}
               displayLabel="All users"
+              clearLabel="Clear user"
               onSelect={(v) => setFilter("userId", v)}
             />
           </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { signIn, useSession } from "next-auth/react";
 import { formatInstantDateTime } from "~/lib/dateUtils";
 import { signOutEverywhere } from "~/lib/signOut";
@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { PrivilegeLevel, type Invite } from "@prisma/client";
 import { authEmailsEqual } from "@voter-file-tool/shared-validators";
+import { useProgressNavigate } from "~/components/ui/route-progress";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import {
   privilegeLabel,
@@ -38,7 +39,7 @@ type ApplyInviteResponse = {
 
 export default function InvitePage() {
   const params = useParams();
-  const router = useRouter();
+  const navigate = useProgressNavigate();
   const { data: session, status, update } = useSession();
   const [invite, setInvite] = useState<InviteData | null>(null);
   const [existingAccount, setExistingAccount] = useState(false);
@@ -59,7 +60,7 @@ export default function InvitePage() {
           setApplySuccess(true);
           await update();
           window.setTimeout(() => {
-            router.push("/");
+            navigate("/");
           }, 1500);
         })();
       },
@@ -243,7 +244,7 @@ export default function InvitePage() {
             <div className="mt-4 text-center">
               <Button
                 variant="outline"
-                onClick={() => router.push("/?skipInviteClaim=1")}
+                onClick={() => navigate("/?skipInviteClaim=1")}
               >
                 Go Home
               </Button>
@@ -268,7 +269,7 @@ export default function InvitePage() {
             <div className="mt-4 text-center">
               <Button
                 variant="outline"
-                onClick={() => router.push("/?skipInviteClaim=1")}
+                onClick={() => navigate("/?skipInviteClaim=1")}
               >
                 Go Home
               </Button>
@@ -305,7 +306,7 @@ export default function InvitePage() {
             <div className="text-center">
               <Button
                 variant="outline"
-                onClick={() => router.push("/?skipInviteClaim=1")}
+                onClick={() => navigate("/?skipInviteClaim=1")}
               >
                 Go Home
               </Button>
@@ -392,7 +393,7 @@ export default function InvitePage() {
             </Button>
             <Button
               variant="outline"
-              onClick={() => router.push("/?skipInviteClaim=1")}
+              onClick={() => navigate("/?skipInviteClaim=1")}
               className="w-full"
             >
               Not now

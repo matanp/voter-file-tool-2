@@ -32,6 +32,50 @@ describe("findDiscrepancies", () => {
     expect(findDiscrepancies(MATCHING_CLAIM, VOTER)).toEqual({});
   });
 
+  it("matches a half address, which the roster writes as 1/2 and the voter file as -1", () => {
+    expect(
+      findDiscrepancies(
+        { ...MATCHING_CLAIM, address1: "123 1/2 MAIN ST" },
+        createMockVoterRecord({ ...VOTER, halfAddress: "-1" }),
+      ),
+    ).toEqual({});
+  });
+
+  it("matches on the street alone when the voter has no house number", () => {
+    expect(
+      findDiscrepancies(
+        { ...MATCHING_CLAIM, address1: "MAIN ST" },
+        createMockVoterRecord({ ...VOTER, houseNum: null }),
+      ),
+    ).toEqual({});
+  });
+
+  it.each(["123 MAIN ST LOT 5", "123 MAIN ST APT LOT 5"])(
+    "matches a stored LOT 5 apartment written as %p",
+    (address1) => {
+      expect(
+        findDiscrepancies(
+          { ...MATCHING_CLAIM, address1 },
+          createMockVoterRecord({ ...VOTER, apartment: "LOT 5" }),
+        ),
+      ).toEqual({});
+    },
+  );
+
+  it("still reports a different apartment", () => {
+    expect(
+      findDiscrepancies(
+        { ...MATCHING_CLAIM, address1: "123 MAIN ST APT LOT 6" },
+        createMockVoterRecord({ ...VOTER, apartment: "LOT 5" }),
+      ),
+    ).toEqual({
+      "res address1": {
+        incoming: "123 MAIN ST APT LOT 6",
+        existing: "123 MAIN ST LOT 5",
+      },
+    });
+  });
+
   it("stores each disagreeing field under its existing discrepancy key", () => {
     const discrepancies = findDiscrepancies(
       {

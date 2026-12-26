@@ -159,6 +159,17 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const modeToggleRef = useRef<HTMLButtonElement>(null);
+  const focusBuilderOnOpen = useRef(false);
+
+  useEffect(() => {
+    if (!isSimple && focusBuilderOnOpen.current) {
+      focusBuilderOnOpen.current = false;
+      formRef.current
+        ?.querySelector<HTMLButtonElement>("fieldset button")
+        ?.focus();
+    }
+  }, [isSimple]);
+
   // The Search button, when it was clicked with the editor open. Focusing it at once would add
   // typed text as a chip before the submit handler sees it.
   const focusOnSearch = useRef<HTMLElement | null>(null);
@@ -325,8 +336,9 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   const handleModeChange = useCallback(
     (next: SearchMode) => {
       commitThen(() => {
-        // The closing editor may still have the focus.
-        modeToggleRef.current?.focus();
+        focusBuilderOnOpen.current = next === "advanced";
+        // The closing editor may still have the focus when returning to simple search.
+        if (next === "simple") modeToggleRef.current?.focus();
         applyModeChangeRef.current(next, searchRowsRef.current);
       });
     },

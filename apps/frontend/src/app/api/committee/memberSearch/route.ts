@@ -1,9 +1,8 @@
 /**
  * Committee member name search — GET /api/committee/memberSearch?q=
  *
- * Finds committee members by first and/or last name across every committee
- * the caller can see in the active term, for the committees workspace
- * (leader feedback 2026-11-11, ticket 07).
+ * Finds committee members by name across every committee the caller can see in
+ * the active term, for the committees workspace.
  *
  * - Leader and up (`withPrivilege`), the same as the roster APIs.
  * - Scope comes from the real session role: Admin and Developer see every
@@ -11,7 +10,8 @@
  *   LD covers the whole town), and a Leader with none gets no hits.
  * - ACTIVE members, plus SUBMITTED and CONFIRMED as "pending". Exited,
  *   rejected and petition-outcome rows never appear.
- * - Case-insensitive; every word of `q` must match the first or last name.
+ * - Case-insensitive; every word of `q` must match a part of the name (see
+ *   `memberNameWhere`).
  *   At most `MEMBER_SEARCH_LIMIT` hits, with `truncated` when there were more.
  */
 
@@ -34,6 +34,7 @@ import {
   type MemberSearchHit,
   type MemberSearchResponse,
 } from "~/lib/validations/committee";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 /**
  * ACTIVE, plus the two not-yet-active states the search labels "pending"
@@ -83,7 +84,7 @@ async function searchMembers(req: NextRequest, session: PrivilegedSession) {
     select: {
       id: true,
       status: true,
-      voterRecord: { select: { firstName: true, lastName: true } },
+      voterRecord: { select: VOTER_NAME_SELECT },
       committeeList: {
         select: {
           id: true,
@@ -106,7 +107,9 @@ async function searchMembers(req: NextRequest, session: PrivilegedSession) {
       membershipId: m.id,
       committeeListId: m.committeeList.id,
       firstName: m.voterRecord.firstName,
+      middleInitial: m.voterRecord.middleInitial,
       lastName: m.voterRecord.lastName,
+      suffixName: m.voterRecord.suffixName,
       status: m.status === MembershipStatus.ACTIVE ? "active" : "pending",
       cityTown: m.committeeList.cityTown,
       legDistrict: m.committeeList.legDistrict,

@@ -5,7 +5,8 @@ import type {
   Prisma,
   VoterRecord,
 } from "@prisma/client";
-import { getName } from "~/lib/voterRecordFormatters";
+import { formatVoterName } from "@voter-file-tool/shared-validators";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 /** Point-in-time who/where snapshot for CommitteeMembership audit events. */
 export type AuditMembershipSubject = {
@@ -24,7 +25,7 @@ export type AuditMembershipSubject = {
 
 type VoterNameFields = Pick<
   VoterRecord,
-  "VRCNUM" | "firstName" | "middleInitial" | "lastName"
+  keyof typeof VOTER_NAME_SELECT
 >;
 
 type CommitteeLocationFields = Pick<
@@ -43,7 +44,7 @@ export function buildMembershipAuditSubject(params: {
   membershipType?: CommitteeMembership["membershipType"];
 }): AuditMembershipSubject {
   const { voterRecord, committee, term, seatNumber, membershipType } = params;
-  const memberName = getName(voterRecord);
+  const memberName = formatVoterName(voterRecord);
 
   return {
     memberName: memberName || voterRecord.VRCNUM,
@@ -74,12 +75,7 @@ export async function fetchMembershipAuditSubject(
   const [voterRecord, committee] = await Promise.all([
     client.voterRecord.findUnique({
       where: { VRCNUM: voterRecordId },
-      select: {
-        VRCNUM: true,
-        firstName: true,
-        middleInitial: true,
-        lastName: true,
-      },
+      select: VOTER_NAME_SELECT,
     }),
     client.committeeList.findUnique({
       where: { id: committeeListId },

@@ -25,6 +25,7 @@ import {
   buildMembershipAuditSubject,
   mergeAuditMetadata,
 } from "~/lib/auditMembershipSubject";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 type Outcome = RecordPetitionOutcomeData["candidates"][number]["outcome"];
 type CanonicalPetitionStatus = "ACTIVE" | "PETITIONED_LOST" | "PETITIONED_TIE";
@@ -127,12 +128,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
       }),
       prisma.voterRecord.findMany({
         where: { VRCNUM: { in: candidates.map((c) => c.voterRecordId) } },
-        select: {
-          VRCNUM: true,
-          firstName: true,
-          middleInitial: true,
-          lastName: true,
-        },
+        select: VOTER_NAME_SELECT,
       }),
     ]);
 

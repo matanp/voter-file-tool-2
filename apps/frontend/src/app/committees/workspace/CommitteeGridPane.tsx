@@ -29,6 +29,8 @@ export type CommitteeGridPaneProps = {
   onRetry: () => void;
   /** Member name search (Leader and up). Hits replace the grid while it holds a query. */
   memberSearch?: MemberSearchControl;
+  /** Shown at the top of the pane. */
+  notice?: React.ReactNode;
   /** Shown above the filters. */
   viewSwitch?: React.ReactNode;
   /** Shown in place of the committee rows. */
@@ -43,6 +45,7 @@ export function CommitteeGridPane({
   status,
   onRetry,
   memberSearch,
+  notice,
   viewSwitch,
   replaceRows,
 }: CommitteeGridPaneProps) {
@@ -53,6 +56,7 @@ export function CommitteeGridPane({
     memberSearch !== undefined && memberSearch.query.trim() !== "";
   return (
     <>
+      {notice}
       {viewSwitch}
       <CommitteeFilters
         {...filters}

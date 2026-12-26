@@ -25,6 +25,7 @@ import {
   buildMembershipAuditSubject,
   mergeAuditMetadata,
 } from "~/lib/auditMembershipSubject";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 type RouteContext = { params?: Promise<{ id: string }> };
 
@@ -105,12 +106,7 @@ async function reviewEligibilityFlagHandler(
             committeeListId: true,
             termId: true,
             voterRecord: {
-              select: {
-                VRCNUM: true,
-                firstName: true,
-                middleInitial: true,
-                lastName: true,
-              },
+              select: VOTER_NAME_SELECT,
             },
             committeeList: {
               select: {

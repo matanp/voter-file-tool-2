@@ -80,10 +80,17 @@ const config = {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        "route-progress": {
+          from: { transform: "scaleX(0)" },
+          "20%": { transform: "scaleX(0.5)" },
+          to: { transform: "scaleX(0.95)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        // The 100ms delay keeps the bar from flashing on a page that opens at once.
+        "route-progress": "route-progress 5s ease-out 100ms both",
       },
       fontFamily: {
         sans: ["var(--font-sans)", ...fontFamily.sans],

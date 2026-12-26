@@ -23,6 +23,8 @@ All vectors share this workflow. Pick an **axis overlay** skill for rubric, lane
 | Accessibility & mobile operability | [whole-app-accessibility-review](../whole-app-accessibility-review/SKILL.md) | [ACCESSIBILITY_MOBILE](../../docs/review/WHOLE_APP_ACCESSIBILITY_MOBILE_REVIEW_METHODOLOGY.md) |
 | Dev experience & local reproducibility | [whole-app-dev-experience-review](../whole-app-dev-experience-review/SKILL.md) | [DEV_EXPERIENCE_REPRODUCIBILITY](../../docs/review/WHOLE_APP_DEV_EXPERIENCE_REPRODUCIBILITY_REVIEW_METHODOLOGY.md) |
 | Design & UI consistency | [whole-app-design-ui-review](../whole-app-design-ui-review/SKILL.md) | [DESIGN_UI](../../docs/review/WHOLE_APP_DESIGN_UI_REVIEW_METHODOLOGY.md) |
+| Performance & scale | [whole-app-performance-review](../whole-app-performance-review/SKILL.md) | [PERFORMANCE](../../docs/review/WHOLE_APP_PERFORMANCE_REVIEW_METHODOLOGY.md) |
+| Report server performance | [whole-app-report-server-performance-review](../whole-app-report-server-performance-review/SKILL.md) | [REPORT_SERVER_PERFORMANCE](../../docs/review/WHOLE_APP_REPORT_SERVER_PERFORMANCE_REVIEW_METHODOLOGY.md) |
 
 ## Quick start
 
@@ -30,7 +32,7 @@ Pass the **vector name** to the tooling — it resolves the prefix, scan profile
 methodology doc from the registry (`scripts/review/vectors.conf`). No env vars to export.
 
 ```bash
-# Vector names: architecture · trust · domain-invariants · contracts · validation · pii · async-reliability · migration · operations · data-lifecycle · frontend-state · accessibility · dev-experience
+# Vector names: architecture · trust · domain-invariants · contracts · validation · pii · async-reliability · migration · operations · data-lifecycle · frontend-state · accessibility · dev-experience · design-ui · performance · report-server-performance
 MODEL_SLUG=<your-model-slug> pnpm review:freeze trust
 pnpm review:scans trust      # writes scans into the frozen run directory
 # validation vector also: pnpm review:test-map

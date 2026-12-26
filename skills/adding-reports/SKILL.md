@@ -98,7 +98,7 @@ Append the key to `SCOPE_REPORT_UI_ORDER`.
 
 **Copy/messaging** — [scopeReportFormSpecs.ts](../../apps/frontend/src/components/reports/scopeReportFormSpecs.ts): toast strings, error text, submit label.
 
-The form's choices come from `GET /api/reports/formOptions` (`withPrivilege` Leader), which calls [loadScopedReportFormData.ts](../../apps/frontend/src/lib/loadScopedReportFormData.ts) with the actual privilege. An Admin-only scoped report (e.g. `petitionOutcomesReport`) passes `PrivilegeLevel.Admin` to `reportDeepLinkPage` in its route and sets the type's `MIN_PRIVILEGE` entry in `generateReport` to Admin; every other scoped type's entry is RequestAccess. Don't derive either from `minPrivilege`.
+The form's choices come from `GET /api/reports/formOptions` (`withPrivilege` Leader), which calls [loadScopedReportFormData.ts](../../apps/frontend/src/lib/loadScopedReportFormData.ts) with the actual privilege. An Admin-only scoped report (e.g. `petitionOutcomesReport`) passes `PrivilegeLevel.Admin` to `reportDeepLinkPage` in its route and sets the type's `MIN_PRIVILEGE` entry in [reportJobs.ts](../../apps/frontend/src/app/api/lib/reportJobs.ts) to Admin; every other scoped type's entry is RequestAccess. Don't derive either from `minPrivilege`.
 
 ### 5. `ScopedReportForm` extras
 
@@ -107,6 +107,7 @@ The form's choices come from `GET /api/reports/formOptions` (`withPrivilege` Lea
 - Add state + JSX block guarded by `type === "myNewReport"`
 - Extend `validate()` and `ERROR_FIELDS` for extra required fields, and spread `errors.fieldProps(...)` on the control
 - Extend `buildPayload()` switch with typed `ScopedReportData` branch
+- Start the state from `saved` (an earlier report's options), so a failed row's "Edit options" fills it in. `ScopedReportForm.test.tsx` submits every type's saved options and expects them back
 
 Format control: driven by `SCOPE_REPORT_REGISTRY[type].format` (select or hidden fixed PDF).
 
@@ -124,7 +125,7 @@ It checks the actual privilege (Leader by default), then redirects to `/reports?
 
 ### 7. New report menu entry
 
-[NewReportMenu.tsx](../../apps/frontend/src/components/reports/NewReportMenu.tsx) lists `SCOPE_REPORT_UI_ORDER` on `/reports` and, for Admins, in the committees workspace, so the UI registry is enough. Leaders get only `MEETING_MATERIALS` in the workspace; add a type there if they print it for a meeting. [reportTypeLinks.ts](../../apps/frontend/src/components/reports/reportTypeLinks.ts) maps each Prisma `ReportType` to its form, for a failed row's "Try again".
+[NewReportMenu.tsx](../../apps/frontend/src/components/reports/NewReportMenu.tsx) lists `SCOPE_REPORT_UI_ORDER` on `/reports` and, for Admins, in the committees workspace, so the UI registry is enough. Leaders get only `MEETING_MATERIALS` in the workspace; add a type there if they print it for a meeting. [reportTypeLinks.ts](../../apps/frontend/src/components/reports/reportTypeLinks.ts) maps each Prisma `ReportType` to its form, for a failed row's "Open form".
 
 To open the drawer from another place, use `useReportDrawer` + `GenerateReportDrawer`, and pass the place's town and LD as `scope`. It's only a default: the server checks the submitted scope.
 
@@ -181,7 +182,7 @@ Use when the report does **not** use jurisdiction scope (search-based, file uplo
 
 Key files same as scoped for schema/mapping/API, but **no** `scopeReportRegistry` / `SCOPE_REPORT_UI` entry.
 
-API route: [apps/frontend/src/app/api/generateReport/route.ts](../../apps/frontend/src/app/api/generateReport/route.ts) — wrap with `withPrivilege`, validate via `generateReportSchema`, and add the type to `MIN_PRIVILEGE` (a missing entry doesn't compile).
+API route: [apps/frontend/src/app/api/generateReport/route.ts](../../apps/frontend/src/app/api/generateReport/route.ts) — wrap with `withPrivilege`, validate via `generateReportSchema`, and add the type to `MIN_PRIVILEGE` in [reportJobs.ts](../../apps/frontend/src/app/api/lib/reportJobs.ts) (a missing entry doesn't compile).
 
 ---
 
@@ -197,6 +198,8 @@ flowchart LR
 
 - Request body: `generateReportSchema`
 - Worker payload: `enrichedReportDataSchema` (+ `reportAuthor`, `jobId`)
+- Rerun: `generateReport` saves a scoped report's request in `Report.options`. "Try again" on a failed one posts to `/api/reports/[id]/rerun`, which checks the saved options against the current schema, checks access again and reuses the row. Other types' options aren't saved, because they can hold voters' names or searches. A schema change that old options fail turns their "Try again" into "Open form"
+- `jobId` is the report's id, plus a suffix on a rerun (`reportJobId.ts`). `reportComplete` ignores an answer from an earlier attempt
 - Filename: `generateReportFilename()` + `getFilenameReportType()`
 - Analytics: a new form requests its job with `useGenerateReport` (`~/hooks/useGenerateReport`), not `useApiMutation`, so the job records `report_requested`. Its status display uses `ReportStatusTracker` (the drawer mounts it for scoped reports), which records `report_completed` / `report_failed`. `useGenerateReport.test.ts` fails if any other code posts to `/api/generateReport`.
 

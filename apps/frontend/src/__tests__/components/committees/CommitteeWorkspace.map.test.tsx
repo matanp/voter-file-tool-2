@@ -249,7 +249,9 @@ const HIT = {
   legDistrict: 29,
   electionDistrict: 6,
   firstName: "Robin",
+  middleInitial: null,
   lastName: "Madeup",
+  suffixName: null,
   status: "active",
 };
 const PENDING_HIT = {
@@ -422,9 +424,16 @@ describe("what is open on the map", () => {
     expect(requests).toEqual([COVERAGE_PATH, boundaryPath]);
   });
 
-  it("clears a committee that isn't in the user's scope", async () => {
+  it("says a linked committee wasn't found, above the towns, until one is opened", async () => {
     await renderWorkspace("view=map&committee=999");
-    await waitFor(() => expect(params()).toBe("view=map"));
+    expect(screen.getByRole("heading", { name: "Committee not found" })).toBeVisible();
+    expect(table()).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Map ED 6" }));
+    await openHeading("Rochester · ED 6");
+    expect(
+      screen.queryByRole("heading", { name: "Committee not found" }),
+    ).not.toBeInTheDocument();
   });
 
   it("clears the chosen empty area on a zoom", async () => {

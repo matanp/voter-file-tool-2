@@ -1,7 +1,11 @@
 "use client";
 import { PrivilegeLevel } from "@prisma/client";
 import { useContext, useState, type ReactNode } from "react";
-import Link from "next/link";
+import { ProgressLink } from "~/components/ui/route-progress";
+import {
+  AdminNavItemStatus,
+  useAdminNavStatus,
+} from "~/components/admin/AdminNavItemStatus";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Menu } from "lucide-react";
@@ -101,7 +105,7 @@ const MainNav: React.FC<{
     {items.map((item) => {
       const active = item === activeItem;
       const link = (
-        <Link
+        <ProgressLink
           key={item.href}
           href={item.href}
           aria-current={active ? "page" : undefined}
@@ -120,7 +124,7 @@ const MainNav: React.FC<{
           }
         >
           {item.label}
-        </Link>
+        </ProgressLink>
       );
       return variant === "bar" ? (
         link
@@ -133,39 +137,47 @@ const MainNav: React.FC<{
   </nav>
 );
 
-/** The Admin section links, for the phone menu (the Admin sidebar is desktop-only). */
+/**
+ * The Admin section links, for the phone menu (the Admin sidebar is desktop-only).
+ * It mounts each time the menu opens, which is when the counts load.
+ */
 const AdminMenuLinks: React.FC<{ activeHref: string | undefined }> = ({
   activeHref,
-}) => (
-  <nav aria-label="Admin" className="border-t p-2">
-    {adminSidebarGroups.map((group) => (
-      <div key={group.id} className="pb-1">
-        <p className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {group.label}
-        </p>
-        {group.items
-          .filter((item) => item.enabled)
-          .map((item) => {
-            const active = item.href === activeHref;
-            return (
-              <SheetClose asChild key={item.id}>
-                <Link
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    MENU_ROW_STYLE,
-                    active ? "bg-muted text-foreground" : MENU_ROW_INACTIVE,
-                  )}
-                >
-                  {item.label}
-                </Link>
-              </SheetClose>
-            );
-          })}
-      </div>
-    ))}
-  </nav>
-);
+}) => {
+  const status = useAdminNavStatus();
+  return (
+    <nav aria-label="Admin" className="border-t p-2">
+      {adminSidebarGroups.map((group) => (
+        <div key={group.id} className="pb-1">
+          <p className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {group.label}
+          </p>
+          {group.items
+            .filter((item) => item.enabled)
+            .map((item) => {
+              const active = item.href === activeHref;
+              return (
+                <SheetClose asChild key={item.id}>
+                  <ProgressLink
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      MENU_ROW_STYLE,
+                      "justify-between gap-2",
+                      active ? "bg-muted text-foreground" : MENU_ROW_INACTIVE,
+                    )}
+                  >
+                    {item.label}
+                    <AdminNavItemStatus item={item} status={status} />
+                  </ProgressLink>
+                </SheetClose>
+              );
+            })}
+        </div>
+      ))}
+    </nav>
+  );
+};
 
 function initials(name: string | null | undefined): string {
   const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
@@ -208,7 +220,7 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
   return (
     <div className="h-[var(--app-bar-height)] border-b bg-white">
       <div className="flex h-full items-center gap-6 px-4">
-        <Link
+        <ProgressLink
           href="/"
           className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground"
         >
@@ -219,7 +231,7 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
             OS
           </span>
           {PRODUCT_NAME}
-        </Link>
+        </ProgressLink>
 
         <MainNav
           items={navItems}

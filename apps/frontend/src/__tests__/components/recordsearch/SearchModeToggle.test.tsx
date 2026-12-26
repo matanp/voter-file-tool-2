@@ -105,6 +105,14 @@ describe("Record search simple/advanced toggle", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("focuses Add filter when opening advanced search without criteria", async () => {
+    const { user } = renderWithMode("simple");
+
+    await user.click(screen.getByRole("button", { name: "Advanced search →" }));
+
+    expect(screen.getByRole("button", { name: "Add filter" })).toHaveFocus();
+  });
+
   it("moves the typed name into the builder's Name row and back", async () => {
     const { user } = renderWithMode("simple");
 
@@ -115,6 +123,8 @@ describe("Record search simple/advanced toggle", () => {
     expect(
       filterChips().map((chip) => chip.getAttribute("aria-label")),
     ).toEqual(["Edit filter Name: First name: John, Last name: Smith"]);
+
+    expect(filterChips()[0]).toHaveFocus();
 
     await user.click(screen.getByRole("button", { name: "← Simple search" }));
     expect(screen.getByLabelText("First name")).toHaveValue("John");

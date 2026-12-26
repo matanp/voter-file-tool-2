@@ -122,6 +122,7 @@ const NEW_JOB: HubReport = {
   importStats: null,
   lost: false,
   refusal: null,
+  options: null,
 };
 
 /** Every request the drawer and the hub make; each test overrides what it needs. */
@@ -200,6 +201,47 @@ describe("on /reports", () => {
     expect(
       await within(dialog).findByRole("button", { name: /^Generate/ }),
     ).toBeEnabled();
+  });
+
+  it("Edit options opens the form filled in with what the report was made with", async () => {
+    const { sent } = serve();
+    const failed: HubReport = {
+      ...NEW_JOB,
+      id: "failed",
+      status: "FAILED",
+      options: {
+        type: "committeeRoster",
+        name: "LD 18 roster",
+        format: "xlsx",
+        scope: "jurisdiction",
+        cityTown: "ROCHESTER",
+        legDistrict: 18,
+        includeFields: ["email"],
+        xlsxConfig: {
+          includeCompoundFields: {
+            name: true,
+            address: false,
+            mailingAddress: true,
+          },
+        },
+      },
+    };
+    renderAs(
+      PrivilegeLevel.Admin,
+      <Hub initial={hubData({ pinned: [failed] })} />,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Edit options/ }),
+    );
+    const dialog = await screen.findByRole("dialog");
+
+    expect(await within(dialog).findByLabelText("Report Name")).toHaveValue(
+      "LD 18 roster",
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Generate Report" }),
+    );
+    await waitFor(() => expect(sent).toEqual([failed.options]));
   });
 
   it("on submit closes, toasts, and shows the job at the top of the list", async () => {

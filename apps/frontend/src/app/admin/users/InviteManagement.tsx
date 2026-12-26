@@ -93,6 +93,8 @@ interface InviteManagementProps {
   onInviteStarted?: () => void;
   /** Puts the list first and limits it to this area's open Leader invites. */
   openInvitesFor?: AreaLink | null;
+  /** Puts the list above the form. */
+  listFirst?: boolean;
   /** Says beside the form what was just saved, for a page with no `SavedPanel`. */
   showSavedNote?: boolean;
   onSaved?: (grant: SavedGrant) => void;
@@ -138,6 +140,7 @@ export function InviteManagement({
   startInvite = false,
   onInviteStarted,
   openInvitesFor = null,
+  listFirst = openInvitesFor !== null,
   showSavedNote = false,
   onSaved,
   onRemoved,
@@ -717,7 +720,7 @@ export function InviteManagement({
 
   return (
     <div className="space-y-6">
-      {openInvitesFor && inviteList}
+      {listFirst && inviteList}
 
       {/* Create Invite Form */}
       <Card>
@@ -838,6 +841,7 @@ export function InviteManagement({
                           setBuilderCity(v);
                           setBuilderLeg("");
                         }}
+                        clearLabel="Clear city or town"
                         ariaLabel="City or town"
                       />
                     </div>
@@ -999,7 +1003,7 @@ export function InviteManagement({
         </CardContent>
       </Card>
 
-      {!openInvitesFor && inviteList}
+      {!listFirst && inviteList}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import prisma from "~/lib/prisma";
 import { isLostReport } from "~/lib/lostReports";
 import { refusalMetadata } from "~/lib/reportRefusal";
 import * as Ably from "ably";
+import { parseReportJobId } from "~/lib/reportJobId";
 import { reportStatusChannel } from "~/lib/reportStatusChannel";
 import { withBackendCheck } from "~/app/api/lib/withPrivilege";
 import { HttpError, routeLabel } from "~/app/api/lib/routeErrors";
@@ -53,9 +54,16 @@ async function reportCompleteHandler(
     metadata,
   }: ReportCompleteWebhookPayload = parsed.data;
 
+  const { id: reportId, attempt } = parseReportJobId(jobId);
+
   const existingReport = await prisma.report.findUnique({
-    where: { id: jobId },
-    select: { status: true, metadata: true, generatedById: true },
+    where: { id: reportId },
+    select: {
+      status: true,
+      metadata: true,
+      generatedById: true,
+      attempt: true,
+    },
   });
 
   if (!existingReport) {
@@ -65,56 +73,54 @@ async function reportCompleteHandler(
     return NextResponse.json(errorResponse, { status: 404 });
   }
 
+  const skipped = (reason: string) => {
+    console.warn(`Report ${reportId}: skipping its job's answer, ${reason}`);
+    const response: ReportCompleteResponse = { received: true, skipped: true };
+    return NextResponse.json(response, { status: 200 });
+  };
+  const RERUN = "because the report has been run again since";
+
+  if (existingReport.attempt !== attempt) return skipped(RERUN);
+
   // Only process updates if the report is in PROCESSING status
   // This prevents regressing terminal statuses and makes the endpoint idempotent.
   // The one exception: a job that was only slow, not lost, still counts when it succeeds.
   const lateSuccess = success && isLostReport(existingReport);
   if (existingReport.status !== JobStatus.PROCESSING && !lateSuccess) {
-    console.warn(
-      `Report ${jobId} is not in PROCESSING status (current: ${existingReport.status}), skipping update`,
-    );
-    const response: ReportCompleteResponse = {
-      received: true,
-      skipped: true,
-    };
-    return NextResponse.json(response, { status: 200 });
+    return skipped(`because its status is ${existingReport.status}`);
   }
+
+  let data: Prisma.ReportUpdateManyMutationInput;
   if (success) {
     // Data-driven approach: If the report-server provides a URL, the job generated a file.
     // If no URL is provided, the job completed without generating a downloadable file (e.g., voter imports).
     // This makes the code maintainable - no need to hardcode which report types produce files.
-
-    await prisma.report.update({
-      where: {
-        id: jobId,
-      },
-      data: {
-        status: JobStatus.COMPLETED,
-        completedAt: new Date(),
-        // Only set fileKey if URL is provided
-        ...(url ? { fileKey: url } : {}),
-        // Metadata if provided (e.g., voter import statistics). Otherwise cleared, so a
-        // finished report doesn't keep the reason `failLostReports` failed it.
-        metadata: metadata
-          ? (metadata as Prisma.InputJsonValue)
-          : Prisma.DbNull,
-      },
-    });
+    data = {
+      status: JobStatus.COMPLETED,
+      completedAt: new Date(),
+      // Only set fileKey if URL is provided
+      ...(url ? { fileKey: url } : {}),
+      // Metadata if provided (e.g., voter import statistics). Otherwise cleared, so a
+      // finished report doesn't keep the reason `failLostReports` failed it.
+      metadata: metadata ? (metadata as Prisma.InputJsonValue) : Prisma.DbNull,
+    };
   } else {
     console.error("Job failed:", error);
-
-    await prisma.report.update({
-      where: {
-        id: jobId,
-      },
-      data: {
-        status: JobStatus.FAILED,
-        completedAt: new Date(),
-        // Never `error`: it can quote voter data.
-        ...(refusal ? { metadata: refusalMetadata(refusal) } : {}),
-      },
-    });
+    data = {
+      status: JobStatus.FAILED,
+      completedAt: new Date(),
+      // Never `error`: it can quote voter data.
+      ...(refusal ? { metadata: refusalMetadata(refusal) } : {}),
+    };
   }
+
+  // The attempt is checked again in the write itself: a lost report can be
+  // rerun between the read above and here.
+  const { count } = await prisma.report.updateMany({
+    where: { id: reportId, attempt },
+    data,
+  });
+  if (count === 0) return skipped(RERUN);
 
   // The report is saved. Telling a watching browser is best effort: without
   // Ably it polls the report's status instead, so a missing key or a failed
@@ -123,15 +129,15 @@ async function reportCompleteHandler(
   if (ablyKey) {
     try {
       const ablyMessage = {
-        jobId,
+        jobId: reportId,
         status: success ? JobStatus.COMPLETED : JobStatus.FAILED,
       };
       await new Ably.Rest(ablyKey).channels
-        .get(reportStatusChannel(existingReport.generatedById, jobId))
+        .get(reportStatusChannel(existingReport.generatedById, reportId))
         .publish("report", ablyMessage);
     } catch (publishError) {
       console.error(
-        `Report ${jobId} saved, but the Ably status publish failed:`,
+        `Report ${reportId} saved, but the Ably status publish failed:`,
         publishError,
       );
     }

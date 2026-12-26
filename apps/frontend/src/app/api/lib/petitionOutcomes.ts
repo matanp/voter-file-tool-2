@@ -42,7 +42,9 @@ export type PetitionOutcomeRow = {
   voterRecord: {
     VRCNUM: string;
     firstName: string | null;
+    middleInitial: string | null;
     lastName: string | null;
+    suffixName: string | null;
   } | null;
   seatNumber: number | null;
   petitionSeatNumber: number | null;
@@ -66,7 +68,9 @@ export function toPetitionOutcomeContext(
       ? {
           VRCNUM: m.voterRecord.VRCNUM,
           firstName: m.voterRecord.firstName,
+          middleInitial: m.voterRecord.middleInitial,
           lastName: m.voterRecord.lastName,
+          suffixName: m.voterRecord.suffixName,
         }
       : null,
     seatNumber: m.seatNumber,

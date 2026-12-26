@@ -33,7 +33,7 @@ import {
 import { z } from "zod";
 import prisma from "~/lib/prisma";
 import { letterOnRow, type LetterColumns } from "~/lib/resignationLetter";
-import { getName } from "~/lib/voterRecordFormatters";
+import { formatVoterName } from "@voter-file-tool/shared-validators";
 import {
   type HistoryEvent,
   type HistorySource,
@@ -163,6 +163,7 @@ export type HistoryMembershipRow = LetterColumns & {
     firstName: string | null;
     middleInitial: string | null;
     lastName: string | null;
+    suffixName: string | null;
   };
   /** With the letter columns, for the Admin's "View letter" on a resignation. */
   status: MembershipStatus;
@@ -195,7 +196,7 @@ const submissionMetadataSchema = z
 
 function memberDisplayName(row: HistoryMembershipRow | undefined): string {
   if (!row) return "";
-  return getName(row.voterRecord) || row.voterRecordId;
+  return formatVoterName(row.voterRecord) || row.voterRecordId;
 }
 
 /** Omits `key` unless the reader is Admin; Admin-only fields are absent, not null. */

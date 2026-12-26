@@ -1,10 +1,17 @@
-import Link from "next/link";
-import { ChevronRight, Clock, Download, KeyRound } from "lucide-react";
+import { Clock, Download, KeyRound } from "lucide-react";
 import { JobStatus } from "@prisma/client";
 
 import { cn } from "~/lib/utils";
 import { StatusBadge } from "~/components/ui/status-badge";
 import { StatusPanel } from "~/components/ui/status-panel";
+import { ProgressLink as Link } from "~/components/ui/route-progress";
+import {
+  EmptyNote,
+  LINK_ROW,
+  RowChevron,
+  RowList,
+  Section,
+} from "~/components/ui/section-list";
 import { ProgressDots, Ratio } from "~/components/ui/progress-dots";
 import { buildWorkspaceHref } from "~/app/committees/workspace/workspaceUrlState";
 import {
@@ -25,12 +32,6 @@ import type {
   HomeSummary,
 } from "./loadHomeSummary";
 
-const ROW = "flex min-h-10 items-center gap-3 px-3 py-2 text-sm";
-const LINK_ROW = cn(
-  ROW,
-  "hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-);
-
 function workspaceHref(patch: Parameters<typeof buildWorkspaceHref>[2]) {
   return buildWorkspaceHref("/committees", new URLSearchParams(), patch);
 }
@@ -49,73 +50,12 @@ export function jurisdictionLabel(jurisdictions: Jurisdiction[]): string {
     .join(", ");
 }
 
-function Section({
-  id,
-  title,
-  link,
-  children,
-}: {
-  id: string;
-  title: string;
-  /** `srLabel` finishes the link's name for screen readers, e.g. "View all" + "committees". */
-  link?: { href: string; label: string; srLabel?: string };
-  children: React.ReactNode;
-}) {
-  return (
-    <section aria-labelledby={id} className="mt-6">
-      <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <h2 id={id} className="text-sm font-semibold text-foreground">
-          {title}
-        </h2>
-        {link && (
-          <Link
-            href={link.href}
-            className="inline-flex items-center gap-0.5 rounded text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {link.label}
-            {link.srLabel && <span className="sr-only"> {link.srLabel}</span>}
-            <ChevronRight className="h-3 w-3" aria-hidden />
-          </Link>
-        )}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** A one-line note in the same frame as a row list, for an empty list. */
-function EmptyNote({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="rounded-md border bg-white px-3 py-3 text-sm text-muted-foreground">
-      {children}
-    </p>
-  );
-}
-
 /** A section-sized status panel in the same frame as a row list. */
 function PanelSection(props: React.ComponentProps<typeof StatusPanel>) {
   return (
     <section className="mt-6 rounded-md border bg-white">
       <StatusPanel size="section" headingLevel="h2" {...props} />
     </section>
-  );
-}
-
-/** The trailing arrow on a row that opens another page. */
-function RowChevron() {
-  return (
-    <ChevronRight
-      className="h-4 w-4 shrink-0 text-muted-foreground"
-      aria-hidden
-    />
-  );
-}
-
-function RowList({ children }: { children: React.ReactNode }) {
-  return (
-    <ul className="divide-y overflow-hidden rounded-md border bg-white">
-      {children}
-    </ul>
   );
 }
 

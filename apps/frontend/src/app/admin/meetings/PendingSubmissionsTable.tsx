@@ -54,9 +54,7 @@ type DecisionPayload = {
 
 /** The candidate's full name, or their VRCNUM when the record has none. */
 function candidateName({ voterRecord: v }: MeetingSubmission): string {
-  return (
-    [personName(v), v.suffixName?.trim()].filter(Boolean).join(" ") || v.VRCNUM
-  );
+  return personName(v, v.VRCNUM);
 }
 
 function committeeLabel({ committeeList: c }: MeetingSubmission): string {

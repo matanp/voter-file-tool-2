@@ -3,7 +3,8 @@
  *
  *   /committees?committee=123&tab=roster&town=WHEATLAND&ld=3&view=map
  *
- * Pure helpers only: parsing tolerates junk (an invalid value reads as absent),
+ * Pure helpers only: parsing tolerates junk (an invalid value reads as absent,
+ * though an invalid committee is flagged, so another isn't opened in its place),
  * and `buildWorkspaceHref` applies a patch on top of the current params so
  * unrelated params survive every write.
  */
@@ -17,6 +18,8 @@ export type WorkspaceView = "list" | "map";
 export type WorkspaceUrlState = {
   /** `committeeListId`, or null when absent or not a positive integer. */
   committeeId: number | null;
+  /** The URL names a committee, but not by anything that could be an id. */
+  committeeUnreadable: boolean;
   tab: WorkspaceTab;
   town: string | null;
   ld: number | null;
@@ -57,8 +60,11 @@ export function parseWorkspaceUrlState(
 ): WorkspaceUrlState {
   const tab = params?.get("tab") ?? null;
   const town = params?.get("town")?.trim() ?? "";
+  const committee = params?.get("committee")?.trim() ?? "";
+  const committeeId = positiveInt(committee);
   return {
-    committeeId: positiveInt(params?.get("committee") ?? null),
+    committeeId,
+    committeeUnreadable: committee !== "" && committeeId === null,
     tab: isWorkspaceTab(tab) ? tab : DEFAULT_WORKSPACE_TAB,
     town: town === "" ? null : town,
     ld: positiveInt(params?.get("ld") ?? null),

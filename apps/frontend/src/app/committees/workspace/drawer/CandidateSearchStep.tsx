@@ -11,6 +11,7 @@
  * be selected only to add directly (Admin), not to submit again.
  */
 import React, { useId, useState } from "react";
+import { formatVoterStreetAddress } from "@voter-file-tool/shared-validators";
 
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -41,8 +42,7 @@ export const EMPTY_CANDIDATE_SEARCH: CandidateSearchState = {
 };
 
 export function candidateAddress(c: CandidateRecord): string {
-  const street = [c.houseNum, c.street].filter((p) => p != null && p !== "").join(" ");
-  return [street, c.apartment, c.city].filter((p) => p && String(p).trim()).join(", ");
+  return [formatVoterStreetAddress(c), c.city?.trim()].filter(Boolean).join(", ");
 }
 
 export type CandidateSearchStepProps = {

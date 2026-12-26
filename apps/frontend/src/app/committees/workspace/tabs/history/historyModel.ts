@@ -26,6 +26,7 @@ import type {
   HistoryEvent,
   PetitionOutcomeContext,
 } from "~/lib/validations/committee";
+import { personName } from "~/lib/personName";
 
 export type HistoryEventView = {
   /** One short verb phrase, e.g. "Resigned" or "Election result: won seat 2". */
@@ -290,8 +291,7 @@ export function electionOutcomeRows(
   return context
     .map((row) => {
       const candidate = row.voter
-        ? [row.voter.firstName, row.voter.lastName].filter(Boolean).join(" ") ||
-          row.voterRecordId
+        ? personName(row.voter, row.voterRecordId)
         : row.voterRecordId;
       const outcome =
         OUTCOME_STATUS_LABELS[row.status] ??

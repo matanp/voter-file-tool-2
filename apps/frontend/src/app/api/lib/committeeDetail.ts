@@ -53,6 +53,7 @@ import {
   type CommitteeDetailResponse,
   type PendingMembership,
 } from "~/lib/validations/committee";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 /** The parts of `submissionMetadata` the pending lists (here and Meetings) read. */
 export const pendingSubmissionMetadataSchema = z
@@ -135,7 +136,9 @@ export async function loadCommitteeDetail({
           select: {
             VRCNUM: true,
             firstName: true,
+            middleInitial: true,
             lastName: true,
+            suffixName: true,
             email: true,
             telephone: true,
           },
@@ -166,7 +169,7 @@ export async function loadCommitteeDetail({
         resignationLetterContentType: true,
         resignationLetterFileName: true,
         voterRecord: {
-          select: { firstName: true, middleInitial: true, lastName: true },
+          select: VOTER_NAME_SELECT,
         },
       },
     }),
@@ -229,14 +232,18 @@ export async function loadCommitteeDetail({
       membershipId: m.id,
       voterRecordId: m.voterRecord.VRCNUM,
       firstName: m.voterRecord.firstName ?? "",
+      middleInitial: m.voterRecord.middleInitial,
       lastName: m.voterRecord.lastName ?? "",
+      suffixName: m.voterRecord.suffixName,
       submittedAt: m.submittedAt.toISOString(),
       isOwnSubmission: m.submittedById === userId,
       replacementFor: outgoing
         ? {
             voterRecordId: outgoing.voterRecordId,
             firstName: outgoing.firstName,
+            middleInitial: outgoing.middleInitial,
             lastName: outgoing.lastName,
+            suffixName: outgoing.suffixName,
           }
         : null,
       replacementExitReport: outgoing,

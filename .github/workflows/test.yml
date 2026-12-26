@@ -5,7 +5,37 @@ on:
     branches: [develop, main]
 
 jobs:
+  # `test` and `build` are required checks. A job skipped by its `if` satisfies
+  # them; a `paths-ignore` on the workflow would leave them pending and block
+  # the merge.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      docs_only: ${{ steps.check.outputs.docs_only }}
+    steps:
+      - name: Check whether the PR changes only Markdown
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # A renamed file counts under both names, so code renamed to .md still runs CI.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if [ -z "$files" ] || grep -qv '\.md$' <<< "$files"; then
+            docs_only=false
+          else
+            docs_only=true
+          fi
+          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    # `!cancelled()` runs this job even if `changes` fails.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     env:
       SKIP_ENV_VALIDATION: '1'
@@ -81,6 +111,9 @@ jobs:
         run: pnpm --filter @voter-file-tool/voter-import-processor test:pg
 
   build:
+    needs: changes
+    # `!cancelled()` runs this job even if `changes` fails.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     env:
       SKIP_ENV_VALIDATION: '1'

@@ -15,7 +15,10 @@ import {
   type PrismaClient,
 } from "@prisma/client";
 import type { GET as ListFlags } from "~/app/api/admin/eligibility-flags/route";
-import type { EligibilityFlagsResponse } from "~/app/admin/eligibility-flags/eligibilityFlagModel";
+import {
+  flagMemberName,
+  type EligibilityFlagsResponse,
+} from "~/app/admin/eligibility-flags/eligibilityFlagModel";
 import { createMockRequest, createMockSession } from "../../utils/testUtils";
 
 const mockAuth = jest.fn();
@@ -43,6 +46,7 @@ describePg("Eligibility flag list (PostgreSQL)", () => {
     reason: EligibilityFlagReason,
     details?: Prisma.InputJsonValue,
     status: EligibilityFlagStatus = "PENDING",
+    nameParts: { middleInitial?: string; suffixName?: string } = {},
   ) => {
     const voterRecordId = `PGF_${id}`;
     const committeeListId = committeeIds[committee]!;
@@ -53,6 +57,7 @@ describePg("Eligibility flag list (PostgreSQL)", () => {
         latestRecordEntryNumber: 1,
         firstName,
         lastName,
+        ...nameParts,
       },
     });
     const membership = await prisma.committeeMembership.create({
@@ -147,10 +152,15 @@ describePg("Eligibility flag list (PostgreSQL)", () => {
     });
     await seedFlag("noDetails", ["Nora", "Null"], "a10", ad);
     await seedFlag("noKey", ["Kay", "Less"], "a9", ad, { note: "old" });
-    await seedFlag("party", ["Janet", "Dole"], "a9", "PARTY_MISMATCH", {
-      expectedPartyCode: "DEM",
-      voterPartyCode: "REP",
-    });
+    await seedFlag(
+      "party",
+      ["Janet", "Dole"],
+      "a9",
+      "PARTY_MISMATCH",
+      { expectedPartyCode: "DEM", voterPartyCode: "REP" },
+      "PENDING",
+      { middleInitial: "Q", suffixName: "JR" },
+    );
     await seedFlag(
       "dismissed",
       ["Dana", "Done"],
@@ -217,6 +227,11 @@ describePg("Eligibility flag list (PostgreSQL)", () => {
         })
       ).ids,
     ).toEqual([]);
+  });
+
+  it("returns the member's whole name, and finds them by it", async () => {
+    const { flags } = await list({ q: "Janet Q Dole JR" });
+    expect(flags.map(flagMemberName)).toEqual(["Janet Q Dole JR"]);
   });
 
   it("searches names in any order and voter IDs, literally", async () => {

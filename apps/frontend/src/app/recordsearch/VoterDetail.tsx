@@ -18,7 +18,7 @@ import type {
   RecordSearchHomeCommittee,
   RecordSearchResult,
 } from "~/lib/recordSearch";
-import { fullName } from "~/lib/voterSummary";
+import { personName } from "~/lib/personName";
 import { CommitteeMembershipBadge } from "./CommitteeMembershipBadge";
 import {
   VOTER_COMMITTEE_STATUS_ID,
@@ -212,7 +212,7 @@ export function VoterDetailSheet({
           <>
             <SheetHeader className="border-b px-4 py-3 pr-12 text-left">
               <SheetTitle className="break-words text-base">
-                {fullName(record)}
+                {personName(record)}
               </SheetTitle>
               <SheetDescription className="sr-only">
                 Voter details

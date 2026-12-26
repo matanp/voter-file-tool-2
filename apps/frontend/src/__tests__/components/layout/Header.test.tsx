@@ -9,7 +9,10 @@ import "@testing-library/jest-dom";
 import { PrivilegeLevel } from "@prisma/client";
 import Header from "~/app/components/header";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { createMockSession } from "~/__tests__/utils/testUtils";
+import {
+  createMockSession,
+  mockJsonResponse,
+} from "~/__tests__/utils/testUtils";
 import { mockRealPrivilegeHierarchy } from "~/__tests__/utils/mocks";
 
 let mockPathname = "/recordsearch";
@@ -63,8 +66,17 @@ function barNav() {
   return screen.getByRole("navigation", { name: "Main" });
 }
 
+const realFetch = global.fetch;
+const mockFetch = jest.fn();
+
 describe("Header", () => {
+  afterEach(() => {
+    global.fetch = realFetch;
+  });
   beforeEach(() => {
+    mockFetch.mockReset();
+    mockFetch.mockImplementation(() => new Promise(() => undefined));
+    global.fetch = mockFetch;
     mockRealPrivilegeHierarchy();
     mockPathname = "/recordsearch";
   });
@@ -116,6 +128,26 @@ describe("Header", () => {
     expect(
       within(menu).getByRole("navigation", { name: "Main" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the Admin counts in the phone menu, loaded when it opens", async () => {
+    mockFetch.mockResolvedValue(
+      mockJsonResponse({ counts: { discrepancies: 5 }, lastImported: {} }),
+    );
+    renderHeader(PrivilegeLevel.Admin);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(
+      await screen.findByRole("link", { name: "Discrepancies 5 open" }),
+    ).toBeInTheDocument();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads no Admin counts below Admin", () => {
+    renderHeader(PrivilegeLevel.Leader);
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it("follows the acting privilege: acting as ReadAccess hides Admin navigation", () => {

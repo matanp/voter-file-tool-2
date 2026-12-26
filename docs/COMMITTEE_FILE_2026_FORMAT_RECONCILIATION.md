@@ -35,15 +35,15 @@ nameprefix  firstname  middlename  lastname  namesuffix  ...
 
 Sample row:
 ```
-8046793  BASIL C BARRETT   1 BRIMFIELD CIR    FAIRPORT  NY  14450  ...
+4100011  AVERY C LINDHOLM   1 BRIARWOOD CIR    FAIRPORT  NY  14450  ...
 Democratic  M  7/1/2026  6/30/2028  ELECTED  PERINTON/058/014-CC-Democratic
-PRIMARY ELECTION 2026  BASIL  C  BARRETT ...
+PRIMARY ELECTION 2026  AVERY  C  LINDHOLM ...
 ```
 
 ### Gotcha: `voter` / `id` header naming is misleading
 
-- `voter` (1st column) holds the **numeric VRCNUM-like ID** (e.g. `8046793`).
-- `id` (2nd column) holds the **person's full name** (e.g. `BASIL C BARRETT`).
+- `voter` (1st column) holds the **numeric VRCNUM-like ID** (e.g. `4100011`).
+- `id` (2nd column) holds the **person's full name** (e.g. `AVERY C LINDHOLM`).
 
 Confirmed consistent across multiple sample sections of the file (not just the
 first few rows). Old loader code reads `row["voter id"]` (a single xlsx
@@ -88,10 +88,10 @@ All five `incomingField` names (`name`, `res address1`, `res city`,
 `res state`, `res zip`) match the new file's headers verbatim.
 
 - `name` vs. `getName()` (`"FIRSTNAME MIDDLEINITIAL LASTNAME"`): sample
-  `"BASIL C BARRETT "` → normalized via `.split(" ").filter(Boolean).join(" ")`
-  → `"BASIL C BARRETT"`. Matches.
+  `"AVERY C LINDHOLM "` → normalized via `.split(" ").filter(Boolean).join(" ")`
+  → `"AVERY C LINDHOLM"`. Matches.
 - `res address1` vs. `getAddress()` (`"{houseNum} {street}{ APT n}"`): sample
-  `"1 BRIMFIELD CIR"`. Matches.
+  `"1 BRIARWOOD CIR"`. Matches.
 - `res city` / `res state` / `res zip` — plain string compares against
   `city` / `state` / `zipCode`. Sample `FAIRPORT` / `NY` / `14450`. Matches
   (5-digit zip, no leading-zero concern for Monroe County towns).

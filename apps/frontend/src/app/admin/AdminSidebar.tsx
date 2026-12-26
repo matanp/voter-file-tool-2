@@ -1,105 +1,49 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, use, useEffect } from "react";
-import { Badge } from "~/components/ui/badge";
+import { useEffect } from "react";
 import {
-  adminSidebarConfig,
-  adminSidebarGroups,
-  type AdminNavCountKey,
-  type AdminNavCounts,
-  type AdminNavItem,
-} from "~/config/adminNav";
+  AdminNavItemStatus,
+  useAdminNavStatus,
+} from "~/components/admin/AdminNavItemStatus";
+import { ProgressLink } from "~/components/ui/route-progress";
+import { StatusBadge } from "~/components/ui/status-badge";
+import { adminSidebarConfig, adminSidebarGroups } from "~/config/adminNav";
 import { cn } from "~/lib/utils";
 
-function isActive(item: AdminNavItem, pathname: string | null): boolean {
-  if (!pathname) return false;
-  return pathname.startsWith(item.href);
-}
+const ROW =
+  "flex h-8 items-center justify-between gap-2 rounded-r-md border-l-2 px-2.5 text-sm font-medium";
 
-/** " (N)" after an item's label once its count arrives; nothing if it has none. */
-function NavItemCount({
-  countsPromise,
-  countKey,
+function SidebarLink({
+  href,
+  active,
+  children,
 }: {
-  countsPromise: Promise<AdminNavCounts>;
-  countKey: AdminNavCountKey;
+  href: string;
+  active: boolean;
+  children: React.ReactNode;
 }) {
-  const count = use(countsPromise)[countKey];
-  return count === undefined ? null : <> ({count})</>;
-}
-
-function SidebarNav({
-  countsPromise,
-}: {
-  countsPromise?: Promise<AdminNavCounts>;
-}) {
-  const pathname = usePathname();
-
   return (
-    <nav className="flex flex-col gap-4">
-      {adminSidebarGroups.map((group, groupIndex) => (
-        <div key={group.id} className={cn(groupIndex > 0 && "pt-4 border-t")}>
-          <h3 className="px-3 mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {group.label}
-          </h3>
-          <div className="flex flex-col gap-1">
-            {group.items.map((item) =>
-              item.enabled ? (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  className={cn(
-                    "px-3 py-2 rounded-md text-sm font-medium transition-colors",
-                    isActive(item, pathname)
-                      ? "bg-primary text-primary-foreground"
-                      : "hover:bg-muted",
-                  )}
-                >
-                  {item.label}
-                  {countsPromise && item.countKey && (
-                    <Suspense fallback={null}>
-                      <NavItemCount
-                        countsPromise={countsPromise}
-                        countKey={item.countKey}
-                      />
-                    </Suspense>
-                  )}
-                </Link>
-              ) : (
-                <span
-                  key={item.id}
-                  className="px-3 py-2 rounded-md text-sm font-medium text-muted-foreground cursor-not-allowed flex items-center gap-2"
-                >
-                  {item.label}
-                  <Badge
-                    variant="outline"
-                    hoverable={false}
-                    className="text-[10px] px-1.5 py-0"
-                  >
-                    Coming soon
-                  </Badge>
-                </span>
-              ),
-            )}
-          </div>
-        </div>
-      ))}
-    </nav>
+    <ProgressLink
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        ROW,
+        "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        active
+          ? "border-primary bg-primary/10 text-foreground"
+          : "border-transparent hover:bg-muted",
+      )}
+    >
+      {children}
+    </ProgressLink>
   );
 }
 
-/**
- * `countsPromise` resolves after the page renders, so the sidebar shows bare
- * labels first and fills in counts without holding up the layout.
- */
-export function AdminSidebar({
-  countsPromise,
-}: {
-  countsPromise?: Promise<AdminNavCounts>;
-}) {
+export function AdminSidebar() {
   const router = useRouter();
+  const pathname = usePathname() ?? "";
+  const status = useAdminNavStatus();
 
   // Eager prefetch admin routes when sidebar mounts so navigation feels instant.
   // Only /admin routes: router.prefetch() is a full prefetch that Next reuses for
@@ -119,9 +63,45 @@ export function AdminSidebar({
 
   // Desktop only. On phones, the app bar's menu lists the Admin sections.
   return (
-    <aside className="hidden md:flex w-64 flex-col border-r bg-muted/30 p-4 overflow-y-auto">
-      <h2 className="text-lg font-semibold mb-4">Admin</h2>
-      <SidebarNav countsPromise={countsPromise} />
+    <aside className="hidden w-64 shrink-0 border-r bg-muted/30 md:block">
+      <nav
+        aria-label="Admin"
+        className="sticky top-0 max-h-dvh space-y-2 overflow-y-auto p-3"
+      >
+        <SidebarLink href="/admin" active={pathname === "/admin"}>
+          Admin home
+        </SidebarLink>
+        {adminSidebarGroups.map((group) => (
+          <div key={group.id}>
+            <h3 className="px-3 text-[11px] font-semibold uppercase leading-5 tracking-wide text-muted-foreground">
+              {group.label}
+            </h3>
+            {group.items.map((item) =>
+              item.enabled ? (
+                <SidebarLink
+                  key={item.id}
+                  href={item.href}
+                  active={pathname.startsWith(item.href)}
+                >
+                  <span className="truncate">{item.label}</span>
+                  <AdminNavItemStatus item={item} status={status} />
+                </SidebarLink>
+              ) : (
+                <span
+                  key={item.id}
+                  className={cn(
+                    ROW,
+                    "cursor-not-allowed border-transparent text-muted-foreground",
+                  )}
+                >
+                  {item.label}
+                  <StatusBadge>Coming soon</StatusBadge>
+                </span>
+              ),
+            )}
+          </div>
+        ))}
+      </nav>
     </aside>
   );
 }

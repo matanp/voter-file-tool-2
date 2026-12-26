@@ -30,6 +30,7 @@ import {
   mergeAuditMetadata,
 } from "~/lib/auditMembershipSubject";
 import { HttpError, prismaErrorCode, readJson } from "~/app/api/lib/routeErrors";
+import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 function ineligible(reasons: IneligibilityReason[]): HttpError {
   return new HttpError(422, "INELIGIBLE", { reasons });
@@ -105,12 +106,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
 
   const voterRecord = await prisma.voterRecord.findUnique({
     where: { VRCNUM: memberId },
-    select: {
-      VRCNUM: true,
-      firstName: true,
-      middleInitial: true,
-      lastName: true,
-    },
+    select: VOTER_NAME_SELECT,
   });
 
   const outcome = await prisma

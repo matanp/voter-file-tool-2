@@ -68,6 +68,12 @@ scan_def() {
     frontend-state)     printf '%s\t%s' 'isLoading|isSubmitting|isPending|useOptimistic|startTransition|window\.confirm|AlertDialog|disabled=\{|minPrivilege|hasPrivilegeFor' '' ;;
     accessibility)      printf '%s\t%s' 'aria-[a-z]+=|role=|DialogDescription|DialogTitle|VisuallyHidden|htmlFor=|alt=|flex-wrap|w-max|overflow-x-auto' '' ;;
     dev-experience)     printf '%s\t%s' 'DATABASE_URL|\.env\.(local|example)|docker[- ]compose|compose\.yaml|setup-dev-db|db:seed|seed-lted-crosswalk|testcontainers|TEST_DATABASE_URL|beforeAll\(|afterAll\(|process\.env\.[A-Z_]+ \?\?|require.*localhost' '' ;;
+    query-shape)        printf '%s\t%s' '\.(findMany|count|groupBy|aggregate)\(|\$(queryRaw|executeRaw)|\b(include|skip|take):' '' ;;
+    loop-io)            printf '%s\t%s' 'Promise\.all|for await|\.(map|forEach|reduce)\(async|(for|while) \([^\n]*\bawait\b|((for|while) \([^\n]*|\bdo )\{\n([^\n]*\n){0,10}?[^\n]*\bawait\b' '' ;;
+    client-data)        printf '%s\t%s' 'useApi(Query|Mutation|Post|Patch|Put|Delete)\b|\bfetch\(|refetch|setInterval|useDebounce|useEffect\(|router\.(refresh|push|replace)\(|useSearchParams\(|createContext|useContext\(' 'apps/frontend/src' ;;
+    client-render)      printf '%s\t%s' 'dynamic\(|force-dynamic|revalidate|unstable_cache|\bcache\(|<Suspense|\bmemo\(|useMemo\(|useCallback\(|useDeferredValue|useTransition|[vV]irtualiz|\.map\(\([^)]*\) => \($' '' ;;
+    heavy-work)         printf '%s\t%s' 'puppeteer|newPage|setContent|waitUntil|XLSX\.(read|write|utils\.[a-z]+_to_)|createReadStream|readFile|csv-parse|arrayBuffer\(|Buffer\.(from|concat)|BATCH|batchSize|chunkSize|CHUNK|maxDuration|[cC]oncurren|[sS]emaphore|[a-z]Queue\b' '' ;;
+    blocking-work)      printf '%s\t%s' 'renderToStaticMarkup|gunzipSync|gzipSync|JSON\.(parse|stringify)|XLSX\.|csv-parse|\bparse\(|PDFDocument\.(load|create)|\.(save|sort|localeCompare|toString)\(|Object\.(entries|fromEntries)|\.\.\.[a-zA-Z]+[,)\]]' '' ;;
     *) return 1 ;;
   esac
 }
@@ -91,7 +97,16 @@ profile_scans() {
     accessibility-mobile)   echo "accessibility client-api-ui labels upload" ;;
     dev-experience-reproducibility) echo "dev-experience operations migration-data shared-helpers" ;;
     design-ui)                    echo "frontend-state client-api-ui messages-envelopes labels accessibility" ;;
+    performance-scale)            echo "client-data client-render query-shape loop-io heavy-work api-routes" ;;
+    report-server-performance)    echo "query-shape loop-io heavy-work blocking-work async-jobs" ;;
     *) return 1 ;;
+  esac
+}
+
+# Path substrings, one per line, that limit a profile's scans which have no filter of their own. Empty = whole manifest.
+profile_scope() {
+  case "$1" in
+    report-server-performance) printf '%s\n' 'apps/report-server/src/' 'packages/' ;;
   esac
 }
 
@@ -121,12 +136,16 @@ run_scan() {
   fi
   pattern="${def%%$'\t'*}"
   sub="${def#*$'\t'}"
+  [[ -n "$sub" ]] || sub="$(profile_scope "$SCAN_PROFILE")"
+  # loop-io spans lines: a loop counts if there is an await within ~10 lines of its header, even one after a short loop ends.
+  local SCAN_RG_FLAGS=""
+  [[ "$name" == "loop-io" ]] && SCAN_RG_FLAGS="-U"
   scan_manifest "$pattern" "$sub" "$REVIEW_DIR/scan-$name.txt"
 }
 
 if ! scans="$(profile_scans "$SCAN_PROFILE")"; then
   echo "Unknown SCAN_PROFILE: $SCAN_PROFILE" >&2
-  echo "Valid: architecture, trust, domain-invariants, contracts, validation-testability, pii-data, async-reliability, migration-data-evolution, operations-readiness, data-lifecycle-retention, frontend-state-interaction, accessibility-mobile, dev-experience-reproducibility" >&2
+  echo "Valid: architecture, trust, domain-invariants, contracts, validation-testability, pii-data, async-reliability, migration-data-evolution, operations-readiness, data-lifecycle-retention, frontend-state-interaction, accessibility-mobile, dev-experience-reproducibility, design-ui, performance-scale, report-server-performance" >&2
   exit 1
 fi
 

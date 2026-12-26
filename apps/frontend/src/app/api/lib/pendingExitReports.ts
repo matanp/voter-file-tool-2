@@ -95,7 +95,9 @@ export function toPendingExitReport(
     membershipId: m.id,
     voterRecordId: m.voterRecord.VRCNUM,
     firstName: m.voterRecord.firstName ?? "",
+    middleInitial: m.voterRecord.middleInitial,
     lastName: m.voterRecord.lastName ?? "",
+    suffixName: m.voterRecord.suffixName,
     seatNumber: m.seatNumber,
     kind: m.exitReportedKind,
     reportedAt: m.exitReportedAt.toISOString(),
@@ -108,7 +110,9 @@ export function toPendingExitReport(
           membershipId: candidate.id,
           voterRecordId: candidate.voterRecord.VRCNUM,
           firstName: candidate.voterRecord.firstName ?? "",
+          middleInitial: candidate.voterRecord.middleInitial,
           lastName: candidate.voterRecord.lastName ?? "",
+          suffixName: candidate.voterRecord.suffixName,
         }
       : null,
     ...(viewer.isAdmin

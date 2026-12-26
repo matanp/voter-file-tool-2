@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { ScopeReportType } from "@voter-file-tool/shared-validators";
+import type {
+  ScopedReportData,
+  ScopeReportType,
+} from "@voter-file-tool/shared-validators";
 import type { ReportScopeDefault } from "./ScopedReportForm";
 import { NEW_REPORT_PARAM, parseNewReportParam } from "./reportDrawerUrl";
 
@@ -8,6 +11,8 @@ import { NEW_REPORT_PARAM, parseNewReportParam } from "./reportDrawerUrl";
 export type ReportDrawerRequest = {
   type: ScopeReportType;
   scope: ReportScopeDefault | null;
+  /** Fills in the form with an earlier report's options. Wins over `scope`. */
+  options: ScopedReportData | null;
   /** Where focus goes when the drawer closes. */
   returnFocusTo: HTMLElement | null;
 };
@@ -27,7 +32,13 @@ export function useReportDrawer(): ReportDrawerState {
   const [request, setRequest] = useState<ReportDrawerRequest | null>(null);
   const open = useCallback<ReportDrawerState["open"]>(
     (type, options) =>
-      setRequest({ type, scope: null, returnFocusTo: null, ...options }),
+      setRequest({
+        type,
+        scope: null,
+        options: null,
+        returnFocusTo: null,
+        ...options,
+      }),
     [],
   );
   const close = useCallback(() => setRequest(null), []);

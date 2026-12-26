@@ -17,7 +17,7 @@ import { VoterCard } from "./VoterCard";
 import { EllipsisVertical } from "~/components/icons/ellipsisVertical";
 import { fields, type FieldName } from "./fieldsConfig";
 import { formatCalendarDateNumeric } from "~/lib/dateUtils";
-import { fullName } from "~/lib/voterSummary";
+import { personName } from "~/lib/personName";
 import { currentPage, track } from "~/lib/analytics";
 
 interface VoterRecordTableProps {
@@ -35,7 +35,7 @@ function detailsLabel(record: VoterRecord, text: string): string {
   const born = record.DOB
     ? `, born ${formatCalendarDateNumeric(record.DOB)}`
     : "";
-  return `${text} for ${fullName(record)}${born}`;
+  return `${text} for ${personName(record)}${born}`;
 }
 
 /**
@@ -82,7 +82,7 @@ export const VoterRecordTable: React.FC<VoterRecordTableProps> = ({
             return (
               <TableRow key={record.VRCNUM}>
                 <TableCell className="font-medium">
-                  {`${record.firstName} ${record.lastName}`}
+                  {personName(record)}
                 </TableCell>
                 {fieldsList.map((fieldName: FieldName) => {
                   const field = fields.find(
@@ -125,7 +125,7 @@ export const VoterRecordTable: React.FC<VoterRecordTableProps> = ({
                       )}
                     </PopoverTrigger>
                     <PopoverContent
-                      aria-label={`Details for ${fullName(record)}`}
+                      aria-label={`Details for ${personName(record)}`}
                       className="mr-2 max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-1rem)] overflow-y-auto p-0 shadow-lg"
                     >
                       <VoterCard record={record} />

@@ -127,11 +127,12 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
       } else {
         return (
           <ComboboxDropdown
-            key={`${field.name}-${String(field.value)}`}
+            key={field.name}
             items={dropdownItems}
             initialValue={typeof field.value === "string" ? field.value : ""}
             displayLabel={displayLabel}
             onSelect={onValueChange}
+            clearLabel={`Clear ${fieldLabel}`}
             ariaLabel={`Select ${fieldLabel}`}
           />
         );
@@ -206,7 +207,6 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
       } else {
         return (
           <CityTownSearch
-            key={`city-town-${String(field.value)}`}
             cities={dropdownList.city}
             initialCity={typeof field.value === "string" ? field.value : ""}
             onChange={handleCityTownChange}

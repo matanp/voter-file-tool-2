@@ -17,6 +17,7 @@ import {
   SHOW_MEMBERSHIP_TYPE,
   seatPetitionDisplay,
 } from "./workspace/tabs/roster/seatPetitionDisplay";
+import { personName } from "~/lib/personName";
 
 /**
  * Renders a rollup's designation weight. Incomplete is not zero: any
@@ -186,7 +187,7 @@ function SeatRow({
   tabLink,
 }: SeatRowProps) {
   const name = row.occupant
-    ? `${row.occupant.firstName} ${row.occupant.lastName}`.trim()
+    ? personName(row.occupant)
     : null;
   // Every petitioned/appointed display goes through this one helper
   // (leader-petition-visibility group C is unresolved).

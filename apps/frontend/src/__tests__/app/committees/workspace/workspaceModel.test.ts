@@ -56,6 +56,7 @@ describe("parseWorkspaceUrlState", () => {
       ),
     ).toEqual({
       committeeId: 12,
+      committeeUnreadable: false,
       tab: "seats",
       town: "GREECE",
       ld: 3,
@@ -71,12 +72,13 @@ describe("parseWorkspaceUrlState", () => {
   });
 
   it.each([
-    ["committee=abc&ld=-1&tab=nope&town=&view=globe&emptyArea=x", "garbage"],
-    ["committee=1.5&ld=0", "non-positive / fractional ids"],
+    ["committee=&ld=-1&tab=nope&town=&view=globe&emptyArea=x", "garbage"],
+    ["ld=0&emptyArea=1.5", "non-positive / fractional ids"],
     ["", "empty"],
   ])("treats invalid values as absent (%s: %s)", (query) => {
     expect(parseWorkspaceUrlState(new URLSearchParams(query))).toEqual({
       committeeId: null,
+      committeeUnreadable: false,
       tab: "roster",
       town: null,
       ld: null,
@@ -88,6 +90,15 @@ describe("parseWorkspaceUrlState", () => {
   it("tolerates null params", () => {
     expect(parseWorkspaceUrlState(null).tab).toBe("roster");
   });
+
+  it.each(["abc", "0", "-5", "1.5", "12x"])(
+    "flags a committee that can't be an id (%s)",
+    (committee) => {
+      expect(
+        parseWorkspaceUrlState(new URLSearchParams({ committee })),
+      ).toMatchObject({ committeeId: null, committeeUnreadable: true });
+    },
+  );
 });
 
 describe("buildWorkspaceHref", () => {

@@ -1,7 +1,8 @@
 "use client";
 import React, { useContext } from "react";
 import { flushSync } from "react-dom";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useProgressNavigate } from "~/components/ui/route-progress";
 import { useSession } from "next-auth/react";
 import { PrivilegeLevel, type DropdownLists } from "@prisma/client";
 import { AlertTriangle, SearchX } from "lucide-react";
@@ -41,7 +42,7 @@ import { searchCriteria } from "~/lib/searchCriteria";
 import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 import { useSearchModePreference } from "~/lib/useSearchModePreference";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
-import { fullName } from "~/lib/voterSummary";
+import { personName } from "~/lib/personName";
 import type { SearchField } from "~/types/searchFields";
 import { useVoterCommitteeAction } from "./useVoterCommitteeAction";
 import { VoterDetail, VoterDetailSheet } from "./VoterDetail";
@@ -141,7 +142,7 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
   restored,
   onAccessLost,
 }) => {
-  const router = useRouter();
+  const navigate = useProgressNavigate();
   const { toast } = useToast();
   const { status, data: session } = useSession();
   const { actingPrivilege } = useContext(GlobalContext);
@@ -497,7 +498,7 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
               variant="outline"
               size="sm"
               // The voter list report page reads the search from context.
-              onClick={() => router.push("/voter-list-reports")}
+              onClick={() => navigate("/voter-list-reports")}
               disabled={tooManyToExport}
               aria-describedby={tooManyToExport ? EXPORT_LIMIT_ID : undefined}
             >
@@ -637,7 +638,7 @@ const RecordSearchPage: React.FC<RecordSearchPageProps> = ({
                 <div
                   ref={detailRef}
                   role="group"
-                  aria-label={`Details for ${fullName(selected)}`}
+                  aria-label={`Details for ${personName(selected)}`}
                   tabIndex={-1}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") focusVoterRow(selected.VRCNUM);

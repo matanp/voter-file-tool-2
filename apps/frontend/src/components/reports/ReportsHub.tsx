@@ -10,7 +10,10 @@ import {
 } from "react";
 import { useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
-import type { ScopeReportType } from "@voter-file-tool/shared-validators";
+import type {
+  ScopedReportData,
+  ScopeReportType,
+} from "@voter-file-tool/shared-validators";
 import {
   AlertCircle,
   ChevronLeft,
@@ -24,7 +27,10 @@ import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
 import { StatusPanel } from "~/components/ui/status-panel";
 import { toast } from "~/components/ui/use-toast";
 import { GlobalContext } from "~/components/providers/GlobalContext";
+import { useApiMutation } from "~/hooks/useApiMutation";
 import { useReportJobsPoll } from "~/hooks/useReportJobsPoll";
+import { trackReportRequested } from "~/lib/analytics";
+import { readableErrorMessage, RequestTimeoutError } from "~/lib/apiError";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
 import {
   reportsHubQuerySchema,
@@ -90,7 +96,8 @@ function hubUrl(filter: ReportsHubFilter, page: number): string {
  * Keeps the view in the URL for reload and back, without a server round trip.
  * With a null `state`, Next's router follows the new URL, which also cancels a
  * link click that's still loading. With the current `history.state`, it doesn't
- * notice: use that when the user didn't ask for the change.
+ * notice: use that when the user didn't ask for the change. `useSearchParams`
+ * then keeps the old URL, so Back to it changes nothing there.
  */
 function replaceUrl(
   filter: ReportsHubFilter,
@@ -106,6 +113,18 @@ function replaceUrl(
 
 function sameView(a: ReportsHubQuery, b: ReportsHubQuery): boolean {
   return a.filter === b.filter && a.page === b.page;
+}
+
+/** One run of a report: a rerun keeps the id but not the time. */
+function runKey(report: HubReport): string {
+  return `${report.id} ${report.requestedAt}`;
+}
+
+function rerunFailureMessage(error: unknown): string {
+  if (error instanceof RequestTimeoutError) {
+    return "The server took too long to answer. The report may still have started, so check for it under All before you try again.";
+  }
+  return readableErrorMessage(error, "Try again in a moment.");
 }
 
 /**
@@ -195,6 +214,14 @@ export function ReportsHub({
     userWaiting.current = false;
   }, [initial]);
 
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const load = useCallback(
     async (next: ReportsHubQuery, background = false) => {
       const seq = ++requestSeq.current;
@@ -220,8 +247,13 @@ export function ReportsHub({
         setPage(body.page);
         setError(false);
         // The list shrank, so the server sent its last page instead. Leave the
-        // URL alone if it changed meanwhile: Back may be leaving this page.
-        if (body.page !== next.page && window.location.href === startUrl) {
+        // URL alone if it changed meanwhile, as Back may be leaving this page,
+        // or if this page is gone.
+        if (
+          mounted.current &&
+          body.page !== next.page &&
+          window.location.href === startUrl
+        ) {
           replaceUrl(next.filter, body.page, window.history.state);
         }
       } catch (err) {
@@ -248,8 +280,7 @@ export function ReportsHub({
   // Back and Forward change the URL, but the router restores an older `initial`
   // or keeps the one it has. The URL wins.
   const searchParams = useSearchParams();
-  useEffect(() => {
-    // `searchParams` says when to look; it can lag behind quick chip clicks.
+  const followUrl = useCallback(() => {
     const url = reportsHubQuerySchema.parse(
       Object.fromEntries(new URLSearchParams(window.location.search)),
     );
@@ -260,24 +291,39 @@ export function ReportsHub({
     setFilter(url.filter);
     setPage(url.page);
     void load(url);
-  }, [initial, requested, searchParams, load]);
+  }, [initial, requested, load]);
+  // `searchParams` says when to look; it can lag behind quick chip clicks.
+  useEffect(followUrl, [followUrl, searchParams]);
+  // It can also miss a Back: see `replaceUrl`.
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname === "/reports") followUrl();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [followUrl]);
 
   const reload = useCallback(
     (background = true) => load(current.current, background),
     [load],
   );
 
-  const navigate = (nextFilter: ReportsHubFilter, nextPage: number) => {
+  const navigate = (
+    nextFilter: ReportsHubFilter,
+    nextPage: number,
+    historyState: unknown = null,
+  ) => {
     setFilter(nextFilter);
     setPage(nextPage);
-    replaceUrl(nextFilter, nextPage);
-    void load({ filter: nextFilter, page: nextPage });
+    replaceUrl(nextFilter, nextPage, historyState);
+    const loaded = load({ filter: nextFilter, page: nextPage });
     // Paging from the bottom of a long list: start the new page at its top.
     if (nextPage !== page && sectionRef.current) {
       if (sectionRef.current.getBoundingClientRect().top < 0) {
         sectionRef.current.scrollIntoView({ block: "start" });
       }
     }
+    return loaded;
   };
 
   useEffect(() => {
@@ -294,22 +340,75 @@ export function ReportsHub({
   const drawer = useReportDrawerWithUrl();
   // The header's New report, or FirstReport's while the list is empty.
   const newReportRef = useRef<HTMLButtonElement>(null);
-  const showNewJob = (reportId: string, drawerWasOpen: boolean) => {
+  /** Settles once the list has been asked for again, whether or not that worked. */
+  const showNewJob = async (
+    reportId: string,
+    userWaited: boolean,
+    historyState: unknown = null,
+  ) => {
     // A quick job can finish before the list ever shows it generating.
     awaitReports([reportId]);
     const shown = current.current;
     const pinsJobs = shown.filter === "all" || shown.filter === "mine";
     // Running jobs are pinned on the first page of All and Mine; go there,
-    // unless the user had moved on from the drawer.
-    if (!drawerWasOpen || (pinsJobs && shown.page === 1)) void reload();
-    else navigate(pinsJobs ? shown.filter : "all", 1);
+    // unless the user had moved on while the job was starting.
+    const loaded =
+      !userWaited || (pinsJobs && shown.page === 1)
+        ? reload()
+        : navigate(pinsJobs ? shown.filter : "all", 1, historyState);
     // Both start their request at once.
     queuedSeq.current = requestSeq.current;
+    await loaded;
   };
   const openDrawer = (
     type: ScopeReportType,
     trigger: HTMLButtonElement | null,
-  ) => drawer.open(type, { returnFocusTo: trigger });
+    options: ScopedReportData | null = null,
+  ) => drawer.open(type, { returnFocusTo: trigger, options });
+
+  /** Runs with a rerun on its way, until the list request that follows it ends. */
+  const [rerunning, setRerunning] = useState<ReadonlySet<string>>(new Set());
+  const { mutate: requestRerun } = useApiMutation<{ reportId: string }>(
+    "/api/reports",
+  );
+  const rerun = async (
+    report: HubReport,
+    options: ScopedReportData,
+    trigger: HTMLButtonElement,
+  ) => {
+    const key = runKey(report);
+    const clickedOn = current.current;
+    const notRerunning = () =>
+      setRerunning((prev) => new Set([...prev].filter((k) => k !== key)));
+    setRerunning((prev) => new Set([...prev, key]));
+    try {
+      await requestRerun(undefined, `/api/reports/${report.id}/rerun`);
+    } catch (err) {
+      console.error("Couldn't run the report again", err);
+      toast({
+        title: "Couldn't run the report again",
+        description: rerunFailureMessage(err),
+        variant: "destructive",
+      });
+      if (!mounted.current) return;
+      notRerunning();
+      // It may have started anyway, or in another tab.
+      void reload();
+      return;
+    }
+    trackReportRequested(report.id, options);
+    // Gone with the page: a late answer mustn't change the next one's URL.
+    if (!mounted.current) return;
+    // The button goes away once the row is generating.
+    if (document.activeElement === trigger) newReportRef.current?.focus();
+    // The router's own state, so a link clicked meanwhile keeps loading.
+    await showNewJob(
+      report.id,
+      sameView(clickedOn, current.current),
+      window.history.state,
+    );
+    notRerunning();
+  };
 
   const togglePublic = async (report: HubReport) => {
     try {
@@ -402,7 +501,8 @@ export function ReportsHub({
     onRenameCancel: () => setRenaming(null),
     onDelete: (report, trigger) => setDialog({ open: true, report, trigger }),
     onTogglePublic: (report) => void togglePublic(report),
-    onTryAgain: openDrawer,
+    onRerun: (report, options, trigger) => void rerun(report, options, trigger),
+    onOpenForm: openDrawer,
     onOpened: (report) => stopAwaiting(report.id),
   };
   const closeDialog = (open: boolean) => {
@@ -418,6 +518,7 @@ export function ReportsHub({
       key={report.id}
       report={edits.apply(report)}
       justFinished={isJustFinished(report)}
+      rerunning={rerunning.has(runKey(report))}
       canTogglePublic={canTogglePublic}
       renameValue={renaming?.reportId === report.id ? renaming.value : null}
       takeRenameFocus={takeRenameFocus}
@@ -505,7 +606,7 @@ export function ReportsHub({
                   key={key}
                   pressed={filter === key}
                   onPressedChange={() => {
-                    if (filter !== key) navigate(key, 1);
+                    if (filter !== key) void navigate(key, 1);
                   }}
                   count={
                     key === "failed" && counts.failed > 0
@@ -553,7 +654,7 @@ export function ReportsHub({
                 <Button
                   variant="outline"
                   onClick={() => {
-                    navigate("all", 1);
+                    void navigate("all", 1);
                     // This button goes away; "All" is the first chip.
                     sectionRef.current
                       ?.querySelector<HTMLElement>("[aria-pressed]")
@@ -582,7 +683,7 @@ export function ReportsHub({
                   <button
                     type="button"
                     className="text-danger-fg underline-offset-2 hover:underline"
-                    onClick={() => navigate("failed", 1)}
+                    onClick={() => void navigate("failed", 1)}
                   >
                     {hiddenFailed} more failed{" "}
                     {hiddenFailed === 1 ? "report" : "reports"}
@@ -611,7 +712,7 @@ export function ReportsHub({
               size="sm"
               className="h-8"
               disabled={data.page <= 1 || loading}
-              onClick={() => navigate(filter, data.page - 1)}
+              onClick={() => void navigate(filter, data.page - 1)}
             >
               <ChevronLeft className="mr-1 h-4 w-4" aria-hidden />
               Newer
@@ -621,7 +722,7 @@ export function ReportsHub({
               size="sm"
               className="h-8"
               disabled={data.page >= data.totalPages || loading}
-              onClick={() => navigate(filter, data.page + 1)}
+              onClick={() => void navigate(filter, data.page + 1)}
             >
               Older
               <ChevronRight className="ml-1 h-4 w-4" aria-hidden />
@@ -633,7 +734,7 @@ export function ReportsHub({
       <GenerateReportDrawer
         request={drawer.request}
         onClose={drawer.close}
-        onQueued={showNewJob}
+        onQueued={(id, wasOpen) => void showNewJob(id, wasOpen)}
         onSettled={() => void reload()}
         onOpened={stopAwaiting}
         fallbackFocus={() => newReportRef.current}
