@@ -4,11 +4,8 @@ import * as React from "react";
 import { CaretSortIcon, CheckIcon } from "@radix-ui/react-icons";
 
 import { cn, reconcileInitialValues } from "~/lib/utils";
+import { searchLabels } from "~/lib/labelSearch";
 import { Button } from "~/components/ui/button";
-import {
-  SEARCH_DROPDOWN_WIDTH,
-  SEARCH_POPOVER_WIDTH,
-} from "~/lib/constants/sizing";
 import {
   Command,
   CommandEmpty,
@@ -22,6 +19,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "~/components/ui/popover";
+import { CONTROL_CLASS } from "./controlStyles";
+import { MatchedText } from "./MatchedText";
+import { whenPlaced } from "./whenPlaced";
 
 export interface ComboboxItem {
   value: string;
@@ -33,7 +33,6 @@ interface BaseComboboxProps {
   displayLabel: string;
   placeholder?: string;
   buttonClassName?: string;
-  popoverClassName?: string;
   onItemSelect: (value: string) => void;
   /** Keep the list open after a pick, for choosing several. */
   staysOpen?: boolean;
@@ -54,29 +53,44 @@ interface BaseComboboxProps {
   disabled?: boolean;
 }
 
-/** Browsers show a run of spaces as one, so people type one. */
-const searchable = (text: string) => text.toLowerCase().replace(/\s+/g, " ");
+/** The search box's height with its bottom border, in px: `h-9` plus 1. */
+const SEARCH_BOX_H = 37;
+/** Room kept between the list and the window's edge, in px. */
+const EDGE = 12;
+const MAX_LIST_H = 300;
+const MIN_LIST_H = 80;
 
-/** The items with a word that starts with the search; labels that start with it come first. */
-function matchingItems(items: ComboboxItem[], search: string): ComboboxItem[] {
-  const query = searchable(search).trimStart();
-  if (!query) return items;
+interface Placement {
+  side: "top" | "bottom";
+  /** The list's height in px, without the search box. */
+  listHeight: number;
+}
 
-  const startsLabel: ComboboxItem[] = [];
-  const startsWord: ComboboxItem[] = [];
-  for (const item of items) {
-    const label = searchable(item.label);
-    let at = label.indexOf(query);
-    if (at === 0) {
-      startsLabel.push(item);
-      continue;
-    }
-    while (at > 0 && /[\p{L}\p{N}]/u.test(label.charAt(at - 1))) {
-      at = label.indexOf(query, at + 1);
-    }
-    if (at > 0) startsWord.push(item);
-  }
-  return [...startsLabel, ...startsWord];
+/**
+ * Where the list goes, chosen once as it opens: below the field if it fits or
+ * has more room there, otherwise above. It keeps that side and height while
+ * the results change, so a list above the field doesn't jump below it.
+ */
+function placeList(trigger: HTMLElement, itemCount: number): Placement {
+  const box = trigger.getBoundingClientRect();
+  const below = window.innerHeight - box.bottom - EDGE - SEARCH_BOX_H;
+  const above = box.top - EDGE - SEARCH_BOX_H;
+  // Rows are taller below md (`max-md:py-2.5`), and the group adds 8px.
+  const row = window.innerWidth < 768 ? 40 : 32;
+  const wanted = Math.min(MAX_LIST_H, Math.max(itemCount, 1) * row + 8);
+  const side = below >= wanted || below >= above ? "bottom" : "top";
+  return {
+    side,
+    listHeight: Math.max(
+      MIN_LIST_H,
+      Math.min(wanted, side === "bottom" ? below : above),
+    ),
+  };
+}
+
+function setRef<T>(ref: React.Ref<T> | undefined, value: T | null) {
+  if (typeof ref === "function") ref(value);
+  else if (ref) (ref as React.MutableRefObject<T | null>).current = value;
 }
 
 /**
@@ -88,7 +102,6 @@ export function BaseCombobox({
   displayLabel,
   placeholder,
   buttonClassName,
-  popoverClassName,
   onItemSelect,
   staysOpen = false,
   onOpenChange,
@@ -103,16 +116,35 @@ export function BaseCombobox({
   disabled,
 }: BaseComboboxProps) {
   const [open, setOpen] = React.useState(defaultOpen);
+  const [placement, setPlacement] = React.useState<Placement>({
+    side: "bottom",
+    listHeight: MAX_LIST_H,
+  });
+  // The list and the search box wait for the popover's position; see `whenPlaced`.
+  const [placed, setPlaced] = React.useState(false);
 
   const [search, setSearch] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement>(null);
-  const visibleItems = React.useMemo(
-    () => matchingItems(items, search),
+  const buttonRef = React.useRef<HTMLButtonElement | null>(null);
+  const matches = React.useMemo(
+    () => searchLabels(items, search, (item) => item.label),
     [items, search],
   );
 
+  React.useLayoutEffect(() => {
+    if (!open || !buttonRef.current) return;
+    setPlacement(placeList(buttonRef.current, items.length));
+    // Only on opening: the list holds its place while the results change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  React.useEffect(() => {
+    if (placed) inputRef.current?.focus({ preventScroll: true });
+  }, [placed]);
+
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) setSearch("");
+    else setPlaced(false);
     setOpen(nextOpen);
     onOpenChange?.(nextOpen);
   };
@@ -134,7 +166,11 @@ export function BaseCombobox({
     <Popover open={open} onOpenChange={handleOpenChange} modal={modal}>
       <PopoverTrigger asChild>
         <Button
-          ref={triggerRef}
+          ref={(el) => {
+            buttonRef.current = el;
+            setRef(triggerRef, el);
+          }}
+          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
@@ -144,11 +180,7 @@ export function BaseCombobox({
           aria-describedby={ariaDescribedBy}
           id={id}
           disabled={disabled}
-          className={cn(
-            SEARCH_DROPDOWN_WIDTH,
-            "justify-between",
-            buttonClassName,
-          )}
+          className={cn(CONTROL_CLASS, "justify-between", buttonClassName)}
         >
           {children}
           <CaretSortIcon
@@ -158,47 +190,74 @@ export function BaseCombobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className={cn(SEARCH_POPOVER_WIDTH, "p-0", popoverClassName)}
+        side={placement.side}
+        align="start"
+        // The list keeps the side it opened on; `placeList` makes it fit there.
+        avoidCollisions={false}
+        onOpenAutoFocus={(event) =>
+          whenPlaced(event, buttonRef.current, () => setPlaced(true))
+        }
+        onCloseAutoFocus={(event) => {
+          // Back to the field, without panning a pinch-zoomed page to it, and
+          // only if the focus didn't go somewhere else.
+          event.preventDefault();
+          if (document.activeElement === document.body)
+            buttonRef.current?.focus({ preventScroll: true });
+        }}
+        className="w-[max(var(--radix-popover-trigger-width),12rem)] p-0"
         role="listbox"
         id={listboxId}
         aria-label={`${displayLabel} options`}
       >
-        {/* cmdk's own filter reorders the DOM by score and doesn't restore it when the search is cleared. */}
-        <Command shouldFilter={false}>
-          <CommandInput
-            ref={inputRef}
-            value={search}
-            onValueChange={setSearch}
-            placeholder={placeholder ?? `Search ${displayLabel}`}
-            className="h-9"
-            aria-label={`Search ${displayLabel}`}
-          />
-          <CommandList>
-            <CommandEmpty>No options found</CommandEmpty>
-            <CommandGroup>
-              {visibleItems.map((item) => (
-                <CommandItem
-                  key={item.value}
-                  value={item.value}
-                  onSelect={() => handlePick(item.value)}
-                  // A click would take the focus, and the next search with it, out of the input.
-                  onMouseDown={(event) => event.preventDefault()}
-                  role="option"
-                  aria-selected={isItemSelected(item.value)}
-                >
-                  {item.label}
-                  <CheckIcon
-                    className={cn(
-                      "ml-auto h-4 w-4",
-                      isItemSelected(item.value) ? "opacity-100" : "opacity-0",
-                    )}
-                    aria-hidden="true"
-                  />
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
+        {!placed ? (
+          // Holds the list's size, so Radix places the popover where the list will be.
+          <div style={{ height: placement.listHeight + SEARCH_BOX_H }} />
+        ) : (
+          // cmdk's own filter reorders the DOM by score and doesn't restore it when the search is cleared.
+          <Command shouldFilter={false}>
+            <CommandInput
+              ref={inputRef}
+              value={search}
+              onValueChange={setSearch}
+              placeholder={placeholder ?? `Search ${displayLabel}`}
+              className="h-9 text-base md:text-sm"
+              aria-label={`Search ${displayLabel}`}
+            />
+            <CommandList
+              className="max-h-none"
+              style={{ height: placement.listHeight }}
+            >
+              <CommandEmpty>No options found</CommandEmpty>
+              <CommandGroup>
+                {matches.map(({ item, ranges }) => (
+                  <CommandItem
+                    key={item.value}
+                    value={item.value}
+                    onSelect={() => handlePick(item.value)}
+                    // A click would take the focus, and the next search with it, out of the input.
+                    onMouseDown={(event) => event.preventDefault()}
+                    role="option"
+                    aria-selected={isItemSelected(item.value)}
+                    className="max-md:py-2.5"
+                  >
+                    <span className="min-w-0 break-words">
+                      <MatchedText text={item.label} ranges={ranges} />
+                    </span>
+                    <CheckIcon
+                      className={cn(
+                        "ml-auto h-4 w-4 shrink-0",
+                        isItemSelected(item.value)
+                          ? "opacity-100"
+                          : "opacity-0",
+                      )}
+                      aria-hidden="true"
+                    />
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        )}
       </PopoverContent>
     </Popover>
   );

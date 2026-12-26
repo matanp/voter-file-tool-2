@@ -276,7 +276,8 @@ export const ElectionDates = ({
       ) : (
         <div className="space-y-2">
           <DatePicker
-            onChange={(date) => setNewDate(date)}
+            initialValue={newDate ?? undefined}
+            onChange={(date) => setNewDate(date ?? null)}
             ariaLabel="Select election date"
             latestYear={new Date().getFullYear() + ELECTION_YEARS_AHEAD}
           />

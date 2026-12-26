@@ -31,13 +31,19 @@ it("shows the chosen date of birth after editing another field and switching mod
 
   const dobEditor = await addFilter(user, "Date of Birth");
   await user.click(
-    within(dobEditor).getByRole("button", { name: /^Select date of birth: / }),
+    within(dobEditor).getByRole("button", {
+      name: "Select date of birth: open calendar",
+    }),
   );
-  await user.click(screen.getAllByRole("gridcell", { name: "15" })[0]!);
-  const chosen = within(filterEditor()).getByRole("button", {
-    name: /^Select date of birth: /,
-  }).textContent;
-  expect(chosen).toMatch(/15th/);
+  await user.click(
+    (await screen.findAllByRole("gridcell", { name: "15" }))[0]!,
+  );
+  const chosen = (
+    within(filterEditor()).getByRole("textbox", {
+      name: "Select date of birth",
+    }) as HTMLInputElement
+  ).value;
+  expect(chosen).toMatch(/^\d\d\/15\/\d{4}$/);
   await user.click(screen.getByRole("button", { name: "Done" }));
   await waitFor(noEditor);
 
@@ -58,8 +64,8 @@ it("shows the chosen date of birth after editing another field and switching mod
     screen.getByRole("button", { name: /^Edit filter Date of Birth/ }),
   );
   expect(
-    within(filterEditor()).getByRole("button", {
-      name: /^Select date of birth: /,
+    within(filterEditor()).getByRole("textbox", {
+      name: "Select date of birth",
     }),
-  ).toHaveTextContent(chosen);
+  ).toHaveValue(chosen);
 });

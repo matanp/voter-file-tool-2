@@ -15,8 +15,19 @@ const towns = [
 
 const optionNames = () =>
   screen.queryAllByRole("option").map((option) => option.textContent);
+/** By text: a label with bold parts gets spaces around them in jsdom's accessible name. */
+const option = (name: string) =>
+  screen.getAllByRole("option").find((o) => o.textContent === name)!;
 const trigger = () => screen.getByRole("combobox", { name: "Town" });
 const clearButton = () => screen.queryByRole("button", { name: "Clear town" });
+
+/** Opens the list and waits for the search box, which takes the focus once the list is in place. */
+async function openList(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(trigger());
+  await waitFor(() =>
+    expect(screen.getByPlaceholderText(/^Search/)).toHaveFocus(),
+  );
+}
 
 describe("ComboboxDropdown", () => {
   function setup(props: { initialValue?: string; clearLabel?: string } = {}) {
@@ -35,20 +46,33 @@ describe("ComboboxDropdown", () => {
 
   it("matches the start of any word, labels that start with the search first", async () => {
     const { user } = setup();
-    await user.click(trigger());
+    await openList(user);
     await user.keyboard("roch");
     expect(optionNames()).toEqual(["ROCHESTER", "EAST ROCHESTER"]);
+  });
+
+  it("shows the matched parts of each label in bold", async () => {
+    const { user } = setup();
+    await openList(user);
+    await user.keyboard("roc ea");
+    expect(
+      [...option("EAST ROCHESTER").querySelectorAll("b")].map(
+        (b) => b.textContent,
+      ),
+    ).toEqual(["EA", "ROC"]);
   });
 
   it.each([
     ["west hen", ["WEST  HENRIETTA (W HENRIETTA)"]],
     ["w hen", ["WEST  HENRIETTA (W HENRIETTA)"]],
     ["(w", ["WEST  HENRIETTA (W HENRIETTA)"]],
+    ["e roc", ["EAST ROCHESTER"]],
+    ["henrietta west", ["WEST  HENRIETTA (W HENRIETTA)"]],
     ["ochester", []],
     [" ", towns.map((town) => town.label)],
   ])("searching %j lists %j", async (search, expected) => {
     const { user } = setup();
-    await user.click(trigger());
+    await openList(user);
     await user.keyboard(search);
     expect(optionNames()).toEqual(expected);
     expect(screen.queryAllByText("No options found")).toHaveLength(
@@ -58,25 +82,25 @@ describe("ComboboxDropdown", () => {
 
   it("goes back to the original order when the search is cleared", async () => {
     const { user } = setup();
-    await user.click(trigger());
+    await openList(user);
     await user.keyboard("roch{Backspace>4/}");
     expect(optionNames()).toEqual(towns.map((town) => town.label));
   });
 
   it("picks the first match with Enter, and closes", async () => {
     const { onSelect, user } = setup();
-    await user.click(trigger());
+    await openList(user);
     await user.keyboard("roch{Enter}");
     expect(onSelect).toHaveBeenCalledWith("ROCHESTER");
     await waitFor(() => expect(optionNames()).toEqual([]));
 
-    await user.click(trigger());
+    await openList(user);
     expect(optionNames()).toHaveLength(towns.length);
   });
 
   it("keeps the chosen item when it is picked again, and closes", async () => {
     const { onSelect, user } = setup({ initialValue: "GREECE" });
-    await user.click(trigger());
+    await openList(user);
     await user.click(screen.getByRole("option", { name: "GREECE" }));
     await waitFor(() => expect(optionNames()).toEqual([]));
     expect(trigger()).toHaveTextContent("GREECE");
@@ -86,7 +110,7 @@ describe("ComboboxDropdown", () => {
   it("clears with a Clear button that shows only beside a value", async () => {
     const { onSelect, user } = setup({ clearLabel: "Clear town" });
     expect(clearButton()).not.toBeInTheDocument();
-    await user.click(trigger());
+    await openList(user);
     await user.click(screen.getByRole("option", { name: "GREECE" }));
 
     const clear = screen.getByRole("button", { name: "Clear town" });
@@ -103,9 +127,9 @@ describe("ComboboxDropdown", () => {
     expect(screen.getByTitle("EAST ROCHESTER")).toHaveClass("truncate");
   });
 
-  it("doesn't cut the value where there is no Clear button", () => {
+  it("cuts a long value short without a Clear button too", () => {
     setup({ initialValue: "EAST ROCHESTER" });
-    expect(screen.getByText("EAST ROCHESTER")).not.toHaveClass("truncate");
+    expect(screen.getByTitle("EAST ROCHESTER")).toHaveClass("truncate");
   });
 
   it("has no Clear where the field can't be empty", () => {
@@ -139,7 +163,7 @@ describe("MultiSelectCombobox", () => {
 
   it("takes three towns in one opening by mouse", async () => {
     const { onSelect, user } = setup();
-    await user.click(trigger());
+    await openList(user);
     for (const name of ["GREECE", "BRIGHTON", "ROCHESTER"]) {
       await user.click(screen.getByRole("option", { name }));
     }
@@ -156,7 +180,7 @@ describe("MultiSelectCombobox", () => {
 
   it("takes three towns in one opening by keyboard, each search replacing the last", async () => {
     const { onSelect, user } = setup();
-    await user.click(trigger());
+    await openList(user);
     await user.keyboard("gre{Enter}bri{Enter}roch{ArrowDown}{Enter}");
     expect(onSelect).toHaveBeenLastCalledWith([
       "GREECE",
@@ -167,16 +191,16 @@ describe("MultiSelectCombobox", () => {
 
   it("keeps the focus in the search box after a click, so the next search can be typed", async () => {
     const { user } = setup();
-    await user.click(trigger());
+    await openList(user);
     await user.keyboard("gre");
-    await user.click(screen.getByRole("option", { name: "GREECE" }));
+    await user.click(option("GREECE"));
     await user.keyboard("bri");
     expect(optionNames()).toEqual(["BRIGHTON"]);
   });
 
   it("still removes a chosen town when it is picked again", async () => {
     const { onSelect, user } = setup();
-    await user.click(trigger());
+    await openList(user);
     await user.click(screen.getByRole("option", { name: "GREECE" }));
     await user.click(screen.getByRole("option", { name: "GREECE" }));
     expect(onSelect).toHaveBeenLastCalledWith([]);
@@ -187,10 +211,10 @@ describe("MultiSelectCombobox", () => {
 
   it("adds the badges only once the list closes, so the list doesn't move between picks", async () => {
     const { user } = setup();
-    await user.click(trigger());
+    await openList(user);
     await user.click(screen.getByRole("option", { name: "GREECE" }));
     await user.click(screen.getByRole("option", { name: "BRIGHTON" }));
-    expect(trigger()).toHaveTextContent("GREECE, BRIGHTON");
+    expect(trigger()).toHaveTextContent("2 chosen");
     expect(badge("GREECE")).not.toBeInTheDocument();
 
     await user.keyboard("{Escape}");
@@ -200,7 +224,7 @@ describe("MultiSelectCombobox", () => {
 
   it("holds the badges back when the list starts open too", async () => {
     const { user } = setup({ defaultOpen: true });
-    await user.click(screen.getByRole("option", { name: "GREECE" }));
+    await user.click(await screen.findByRole("option", { name: "GREECE" }));
     expect(badge("GREECE")).not.toBeInTheDocument();
 
     await user.keyboard("{Escape}");
@@ -209,11 +233,11 @@ describe("MultiSelectCombobox", () => {
 
   it("keeps the badges it opened with until the list closes", async () => {
     const { user } = setup();
-    await user.click(trigger());
+    await openList(user);
     await user.keyboard("gre{Enter}{Escape}");
     expect(badge("GREECE")).toBeInTheDocument();
 
-    await user.click(trigger());
+    await openList(user);
     await user.click(screen.getByRole("option", { name: "GREECE" }));
     expect(badge("GREECE")).toBeInTheDocument();
     await user.keyboard("{Escape}");
@@ -222,7 +246,7 @@ describe("MultiSelectCombobox", () => {
 
   it("waits for the mouse button before showing badges, so what it's on doesn't move", async () => {
     const { user } = setup();
-    await user.click(trigger());
+    await openList(user);
     await user.click(screen.getByRole("option", { name: "GREECE" }));
 
     await user.pointer({ keys: "[MouseLeft>]", target: document.body });

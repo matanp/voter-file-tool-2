@@ -5,13 +5,20 @@ import "@testing-library/jest-dom";
 import { DatePicker, type DatePickerProps } from "~/components/ui/datePicker";
 
 const setup = (props: Partial<DatePickerProps> = {}) => {
-  const onChange = jest.fn<void, [Date]>();
+  const onChange = jest.fn<void, [Date | undefined]>();
   render(<DatePicker onChange={onChange} {...props} />);
   return { user: userEvent.setup(), onChange };
 };
 
-const open = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole("button", { name: /^Select date/ }));
+/** Opens the calendar and waits for it to take the focus, which it does once it is in place. */
+const open = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole("button", { name: /open calendar$/ }));
+  await waitFor(() =>
+    expect(document.activeElement).toHaveAttribute("role", "gridcell"),
+  );
+};
+
+const field = () => screen.getByRole("textbox");
 
 const pick = async (
   user: ReturnType<typeof userEvent.setup>,
@@ -23,7 +30,7 @@ const pick = async (
   await user.click(await screen.findByRole("option", { name: option }));
 };
 
-const lastChosen = (onChange: jest.Mock<void, [Date]>) =>
+const lastChosen = (onChange: jest.Mock<void, [Date | undefined]>) =>
   onChange.mock.calls.at(-1)?.[0];
 
 describe("DatePicker", () => {
@@ -65,7 +72,8 @@ describe("DatePicker", () => {
     const { user, onChange } = setup({ initialValue: new Date(2025, 4, 15) });
     await open(user);
     await user.click(screen.getByRole("gridcell", { name: "15" }));
-    expect(lastChosen(onChange)).toEqual(new Date(2025, 4, 15));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(field()).toHaveValue("05/15/2025");
     expect(screen.queryByRole("grid")).not.toBeInTheDocument();
   });
 
@@ -89,18 +97,18 @@ describe("DatePicker", () => {
   it.each([
     ["the chosen day", new Date(2007, 11, 31), "31"],
     ["today when no day is chosen", undefined, String(new Date().getDate())],
-  ])("scrolls %s into view when it opens", async (_, initialValue, day) => {
-    const scrolled: (string | null)[] = [];
-    const spy = jest
-      .spyOn(Element.prototype, "scrollIntoView")
-      .mockImplementation(function (this: Element) {
-        scrolled.push(this.textContent);
-      });
-    const { user } = setup({ initialValue });
-    await open(user);
-    await waitFor(() => expect(scrolled).toContain(day));
-    spy.mockRestore();
-  });
+  ])(
+    "focuses %s when it opens, without scrollIntoView",
+    async (_, initialValue, day) => {
+      const spy = jest.spyOn(Element.prototype, "scrollIntoView");
+      const { user } = setup({ initialValue });
+      await open(user);
+      expect(document.activeElement).toHaveTextContent(day);
+      // scrollIntoView would pan a pinch-zoomed page.
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    },
+  );
 
   it.each([
     ["Month", "February"],
@@ -123,17 +131,89 @@ describe("DatePicker", () => {
     },
   );
 
-  it("names the trigger with its label and the chosen date", async () => {
-    const { user } = setup({ ariaLabel: "Select date of birth" });
-    const trigger = screen.getByRole("button", {
-      name: "Select date of birth: Pick a date",
-    });
-    await open(user);
-    await pick(user, "Month", "December");
-    await pick(user, "Year", "1960");
-    expect(trigger).toHaveAccessibleName(
-      "Select date of birth: December 1st, 1960",
+  it("names the field and its calendar button with its label", () => {
+    setup({ ariaLabel: "Select date of birth" });
+    expect(field()).toHaveAccessibleName("Select date of birth");
+    expect(
+      screen.getByRole("button", {
+        name: "Select date of birth: open calendar",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["11032026", "11/03/2026"],
+    ["11/3/2026", "11/03/2026"],
+    ["1/9/2026", "01/09/2026"],
+    ["2/28/2026", "02/28/2026"],
+  ])("formats %j as it is typed, into %j", async (typed, shown) => {
+    const { user, onChange } = setup();
+    await user.type(field(), typed);
+    expect(field()).toHaveValue(shown);
+    const [m, d, y] = shown.split("/").map(Number);
+    expect(lastChosen(onChange)).toEqual(new Date(y, m - 1, d));
+  });
+
+  it("shows the day of the week under a whole date", async () => {
+    const { user } = setup();
+    await user.type(field(), "11032026");
+    expect(screen.getByText("Tuesday, November 3, 2026")).toBeInTheDocument();
+  });
+
+  it("gives a two-digit year its century when the field is left, and not before", async () => {
+    const { user, onChange } = setup();
+    await user.type(field(), "11/3/26");
+    expect(onChange).not.toHaveBeenCalled();
+    await user.tab();
+    expect(field()).toHaveValue("11/03/2026");
+    expect(onChange.mock.calls).toEqual([[new Date(2026, 10, 3)]]);
+  });
+
+  it.each([
+    ["half typed", "11/03/202", "Enter the date as MM/DD/YYYY."],
+    ["impossible", "02/30/2026", "Enter the date as MM/DD/YYYY."],
+    ["out of range", "01/01/1800", /^Enter a date from \d{4} to \d{4}\.$/],
+  ])(
+    "never reports a %s date, and says so when the field is left",
+    async (_, typed, message) => {
+      const { user, onChange } = setup();
+      await user.type(field(), typed);
+      await user.tab();
+      expect(onChange).not.toHaveBeenCalled();
+      expect(field()).toHaveAttribute("aria-invalid", "true");
+      expect(field()).toHaveAccessibleDescription(message);
+    },
+  );
+
+  it("reports no date once a whole one is edited into a half one", async () => {
+    const { user, onChange } = setup({ initialValue: new Date(2026, 10, 3) });
+    await user.click(field());
+    await user.keyboard("{Backspace}");
+    expect(field()).toHaveValue("11/03/202");
+    expect(onChange.mock.calls).toEqual([[undefined]]);
+  });
+
+  it("reports an emptied field as no date", async () => {
+    const { user, onChange } = setup({ initialValue: new Date(2026, 10, 3) });
+    await user.clear(field());
+    expect(onChange.mock.calls).toEqual([[undefined]]);
+  });
+
+  it("takes a new date from its caller, but keeps half-typed text when the caller echoes no date", async () => {
+    function Echo({ value }: { value?: Date }) {
+      const [date, setDate] = React.useState(value);
+      return <DatePicker initialValue={date} onChange={setDate} />;
+    }
+    const { rerender } = render(<Echo value={new Date(2026, 10, 3)} />);
+    const user = userEvent.setup();
+    await user.click(field());
+    await user.keyboard("{Backspace}");
+    expect(field()).toHaveValue("11/03/202");
+
+    rerender(
+      <DatePicker initialValue={new Date(2025, 0, 2)} onChange={jest.fn()} />,
     );
+    expect(field()).toHaveValue("01/02/2025");
   });
 
   const yearsOffered = async (user: ReturnType<typeof userEvent.setup>) => {

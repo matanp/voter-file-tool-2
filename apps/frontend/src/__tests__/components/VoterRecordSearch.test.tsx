@@ -436,9 +436,13 @@ describe("VoterRecordSearch criteria builder", () => {
       const { user } = renderSearch();
       const editor = await addFilter(user, "Date of Birth");
       await user.click(
-        within(editor).getByRole("button", { name: /^Select date of birth: / }),
+        within(editor).getByRole("button", {
+          name: "Select date of birth: open calendar",
+        }),
       );
-      await user.click(screen.getAllByRole("gridcell", { name: "15" })[0]!);
+      await user.click(
+        (await screen.findAllByRole("gridcell", { name: "15" }))[0]!,
+      );
       await user.click(screen.getByRole("button", { name: "Done" }));
       await waitFor(noEditor);
       await addFirstNameFilter(user, "John");
@@ -448,10 +452,10 @@ describe("VoterRecordSearch criteria builder", () => {
       );
 
       expect(
-        within(filterEditor()).getByRole("button", {
-          name: /^Select date of birth: /,
-        }),
-      ).toHaveTextContent(/15/);
+        within(filterEditor()).getByRole<HTMLInputElement>("textbox", {
+          name: "Select date of birth",
+        }).value,
+      ).toMatch(/^\d\d\/15\/\d{4}$/);
     });
 
     it("shows a date of birth filter with a mode but no date as blank", async () => {
