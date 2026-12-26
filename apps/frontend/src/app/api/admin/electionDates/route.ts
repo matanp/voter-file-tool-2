@@ -9,9 +9,9 @@ import {
 import { PrivilegeLevel } from "@prisma/client";
 import type { Session } from "next-auth";
 import { logAuditEvent } from "~/lib/auditLog";
+import { calendarDateToDb } from "@voter-file-tool/shared-validators";
 import {
-  INVALID_DATE_MESSAGE,
-  parseCalendarDate,
+  electionDateInputSchema,
   utcDayRange,
 } from "~/lib/electionConfigParsing";
 import {
@@ -30,31 +30,14 @@ async function getElectionDatesHandler(_req: NextRequest, _session: Session) {
   return NextResponse.json(dates);
 }
 
-/**
- * Strict calendar-date input: `YYYY-MM-DD` or `M/D/YYYY` only.
- *
- * This deliberately narrows what the route used to accept (anything `Date.parse`
- * swallowed, including full ISO instants). Two definitions of "a valid election date" in
- * one tree is exactly the duplication the shared parser exists to stop.
- */
-const createDateSchema = z.object({
-  date: z.string().refine((val) => parseCalendarDate(val) !== null, {
-    message: INVALID_DATE_MESSAGE,
-  }),
-});
+const createDateSchema = z.object({ date: electionDateInputSchema });
 
 async function postElectionDateHandler(
   req: NextRequest,
   session: PrivilegedSession,
 ) {
-  const parsed = await readJson(req, createDateSchema);
-
-  // The schema already rejected anything the strict parser cannot read; it returns a
-  // UTC-midnight Date, so no further normalization is needed.
-  const electionDate = parseCalendarDate(parsed.date);
-  if (electionDate === null) {
-    throw new HttpError(422, INVALID_DATE_MESSAGE);
-  }
+  const { date } = await readJson(req, createDateSchema);
+  const electionDate = calendarDateToDb(date);
 
   // Match by UTC day, never by exact instant: a stray non-midnight row would be missed
   // by an equality check, pass the `@unique` index (it is a different instant), and

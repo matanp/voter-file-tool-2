@@ -10,6 +10,7 @@ import type {
   RemovalReason,
   ResignationMethod,
 } from "@prisma/client";
+import { calendarDateToDb } from "@voter-file-tool/shared-validators";
 import { blankToNull } from "~/lib/blankToNull";
 import type { ExitReportFields } from "~/lib/validations/committee";
 import type { ExitReportInput } from "~/app/api/lib/membershipExit";
@@ -31,7 +32,7 @@ export function toExitReportInput(
     reportedById,
     resignationDateReceived:
       isResignation && fields.resignationDateReceived
-        ? new Date(fields.resignationDateReceived)
+        ? calendarDateToDb(fields.resignationDateReceived)
         : null,
     resignationMethod: isResignation ? (fields.resignationMethod ?? null) : null,
     removalReason: isResignation ? null : (fields.removalReason ?? null),

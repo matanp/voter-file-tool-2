@@ -5,17 +5,35 @@
  * They resolve `YYYY-MM-DD` as UTC but `M/D/YYYY` as local, which produces off-by-one-day
  * election dates. Calendar dates here are parsed by hand from an explicit allowlist and
  * built with `Date.UTC`.
- *
- * This module is deliberately app-local (not `packages/shared-validators`): the
- * `date-handling` effort will rewrite it against whatever calendar-date representation its
- * ticket 04 picks, and that is a rewrite rather than a relocation.
  */
+
+import {
+  adminDateSchema,
+  parseCalendarDateInput,
+} from "@voter-file-tool/shared-validators";
+import { z } from "zod";
 
 /** Maximum lines accepted in one bulk paste. Enforced client-side and again server-side. */
 export const MAX_BULK_ROWS = 50;
 
 /** User-facing message for a line that is not an accepted calendar-date format. */
 export const INVALID_DATE_MESSAGE = "use 2026-11-03 or 11/3/2026";
+
+/**
+ * An election date as typed, `YYYY-MM-DD` or `M/D/YYYY`. The bulk preview and both routes share it,
+ * because one date a route refuses fails the whole paste.
+ */
+export const electionDateInputSchema = z
+  .string()
+  .transform((text, ctx): string => {
+    const day = parseCalendarDateInput(text);
+    if (day === null) {
+      ctx.addIssue({ code: "custom", message: INVALID_DATE_MESSAGE });
+      return z.NEVER;
+    }
+    return day;
+  })
+  .pipe(adminDateSchema);
 
 /**
  * Splits pasted text into candidate lines.
