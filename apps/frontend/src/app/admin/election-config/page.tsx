@@ -12,7 +12,11 @@ const ElectionConfigPage = async () => {
     return <AdminPageAccessDenied />;
   }
 
-  const electionDates = await prisma.electionDate.findMany();
+  // Postgres returns rows in no set order, and an updated row tends to move to
+  // the end, so ticking "Primary" would reshuffle the list on the next load.
+  const electionDates = await prisma.electionDate.findMany({
+    orderBy: { date: "asc" },
+  });
   const officeNames = await prisma.officeName.findMany();
 
   return (
