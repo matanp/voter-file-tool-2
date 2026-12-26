@@ -13,7 +13,7 @@ development, use `pnpm dev` (see [docs/LOCAL_DEVELOPMENT.md](../../docs/LOCAL_DE
 Each has `--help`. They run on Linux (including WSL2) and macOS, and need:
 
 - Docker, Node.js 22.12 or later, and pnpm
-- rclone 1.70 or later. Ubuntu 24.04's own package is older, so use [rclone's installer](https://rclone.org/install/)
+- rclone 1.76 or later. Ubuntu 24.04's own package is older, so use [rclone's installer](https://rclone.org/install/)
 - on Linux, the system libraries Chrome uses to make PDFs. `infrastructure/scripts/01-install-dependencies.sh` lists them
   for Ubuntu 24.04, under "Puppeteer/Chrome". Install only those: the rest of that script sets up a server
 - `apps/frontend/.env`, filled in
