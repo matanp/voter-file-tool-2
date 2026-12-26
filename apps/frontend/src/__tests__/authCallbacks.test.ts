@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { PrivilegeLevel } from "@prisma/client";
-import type { PrivilegedUser, User } from "@prisma/client";
+import type { Invite, PrivilegedUser, User } from "@prisma/client";
 import { prismaMock } from "./utils/mocks";
 
 // jest.setup mocks ~/auth for every test; this one needs the real module so
@@ -147,6 +147,13 @@ describe("the signIn callback in ~/auth, for an existing user", () => {
         prismaMock.user.update.mockRejectedValue(failure());
       },
     ],
+    [
+      "there is no grant and the invite read throws",
+      () => {
+        prismaMock.privilegedUser.findUnique.mockResolvedValue(null);
+        prismaMock.invite.findFirst.mockRejectedValue(failure());
+      },
+    ],
   ])("refuses the sign-in when %s", async (_name, arrange) => {
     arrange();
 
@@ -212,8 +219,22 @@ describe("the signIn callback in ~/auth, for an existing user", () => {
     expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 
-  it("signs in as ReadAccess when there is no grant", async () => {
+  it("refuses someone with no grant and no valid invite, and lowers their User row", async () => {
     prismaMock.privilegedUser.findUnique.mockResolvedValue(null);
+    prismaMock.invite.findFirst.mockResolvedValue(null);
+
+    expect(await signIn({ id: "user-1", email: EMAIL })).toBe(
+      `/auth/access-denied?email=${encodeURIComponent(EMAIL)}`,
+    );
+    expect(prismaMock.user.update).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: { privilegeLevel: PrivilegeLevel.ReadAccess },
+    });
+  });
+
+  it("signs in as ReadAccess with no grant but a valid invite, to redeem it", async () => {
+    prismaMock.privilegedUser.findUnique.mockResolvedValue(null);
+    prismaMock.invite.findFirst.mockResolvedValue({ id: "invite-1" } as Invite);
     const user: SignInUser = { id: "user-1", email: EMAIL };
 
     expect(await signIn(user)).toBe(true);

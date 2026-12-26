@@ -1,9 +1,9 @@
 /**
- * SRS 3.1 — Admin users page: list Leader+ users and manage jurisdiction assignments.
+ * SRS 3.1 — Admin users page: list every account, manage jurisdiction assignments and revoke access.
  */
 
 import React from "react";
-import { PrivilegeLevel } from "@prisma/client";
+import type { PrivilegeLevel } from "@prisma/client";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
@@ -18,6 +18,8 @@ export type UserWithJurisdictions = {
   name: string | null;
   email: string;
   privilegeLevel: PrivilegeLevel;
+  /** False when they hold no grant and aren't signed in anywhere. */
+  hasAccess: boolean;
   jurisdictions: Array<{
     id: string;
     cityTown: string;
@@ -49,10 +51,21 @@ export default async function AdminUsersPage({
     return <AdminPageAccessDenied />;
   }
 
-  return <AdminUsersContent params={await searchParams} />;
+  return (
+    <AdminUsersContent
+      params={await searchParams}
+      currentUserId={access.userId}
+    />
+  );
 }
 
-async function AdminUsersContent({ params }: { params: SearchParams }) {
+async function AdminUsersContent({
+  params,
+  currentUserId,
+}: {
+  params: SearchParams;
+  currentUserId: string;
+}) {
   let activeTermId: string | null = null;
   try {
     activeTermId = await getActiveTermId();
@@ -60,7 +73,6 @@ async function AdminUsersContent({ params }: { params: SearchParams }) {
     // No active term
   }
 
-  let users: UserWithJurisdictions[] = [];
   let jurisdictionMeta: JurisdictionMeta | null = null;
 
   // Terms are listed for display labels; Leader invite scope is pinned to the active term.
@@ -71,39 +83,54 @@ async function AdminUsersContent({ params }: { params: SearchParams }) {
     })
   ).map((t) => ({ id: t.id, label: t.label, isActive: t.isActive }));
 
+  const [fetchedUsers, grants] = await Promise.all([
+    prisma.user.findMany({
+      orderBy: [{ privilegeLevel: "asc" }, { email: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        privilegeLevel: true,
+        sessions: {
+          where: { expires: { gt: new Date() } },
+          select: { userId: true },
+          take: 1,
+        },
+        jurisdictions: {
+          select: {
+            id: true,
+            cityTown: true,
+            legDistrict: true,
+            createdAt: true,
+            termId: true,
+          },
+        },
+      },
+    }),
+    prisma.privilegedUser.findMany({ select: { email: true } }),
+  ]);
+  const grantedEmails = new Set(grants.map((grant) => grant.email));
+  const users: UserWithJurisdictions[] = fetchedUsers.map((u) => ({
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    privilegeLevel: u.privilegeLevel,
+    hasAccess: grantedEmails.has(u.email) || u.sessions.length > 0,
+    jurisdictions: u.jurisdictions
+      .filter((j) => j.termId === activeTermId)
+      .map((j) => ({
+        id: j.id,
+        cityTown: j.cityTown,
+        legDistrict: j.legDistrict,
+        createdAt: j.createdAt.toISOString(),
+      })),
+  }));
+
   if (activeTermId != null) {
-    const [fetchedUsers, committeeLists] = await Promise.all([
-      prisma.user.findMany({
-        where: {
-          privilegeLevel: {
-            in: [
-              PrivilegeLevel.Leader,
-              PrivilegeLevel.Admin,
-              PrivilegeLevel.Developer,
-            ],
-          },
-        },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          privilegeLevel: true,
-          jurisdictions: {
-            where: { termId: activeTermId },
-            select: {
-              id: true,
-              cityTown: true,
-              legDistrict: true,
-              createdAt: true,
-            },
-          },
-        },
-      }),
-      prisma.committeeList.findMany({
-        where: { termId: activeTermId },
-        select: { cityTown: true, legDistrict: true },
-      }),
-    ]);
+    const committeeLists = await prisma.committeeList.findMany({
+      where: { termId: activeTermId },
+      select: { cityTown: true, legDistrict: true },
+    });
 
     const cityTowns = [...new Set(committeeLists.map((c) => c.cityTown))].sort();
     const legDistrictsByCity: Record<string, number[]> = {};
@@ -118,19 +145,6 @@ async function AdminUsersContent({ params }: { params: SearchParams }) {
     for (const arr of Object.values(legDistrictsByCity)) {
       arr.sort((a, b) => a - b);
     }
-
-    users = fetchedUsers.map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      privilegeLevel: u.privilegeLevel,
-      jurisdictions: u.jurisdictions.map((j) => ({
-        id: j.id,
-        cityTown: j.cityTown,
-        legDistrict: j.legDistrict,
-        createdAt: j.createdAt.toISOString(),
-      })),
-    }));
 
     jurisdictionMeta = {
       cityTowns,
@@ -152,8 +166,8 @@ async function AdminUsersContent({ params }: { params: SearchParams }) {
       <div>
         <h1 className="primary-header">User Management</h1>
         <p className="text-muted-foreground">
-          View Leader accounts and assign jurisdictions, or create and manage
-          pending signup invites.
+          See who has access, assign jurisdictions to Leaders and revoke access,
+          or create and manage pending signup invites.
         </p>
       </div>
       <UsersManagementClient
@@ -161,6 +175,7 @@ async function AdminUsersContent({ params }: { params: SearchParams }) {
         key={JSON.stringify([areaLink, startOnInvites])}
         areaLink={areaLink}
         startOnInvites={startOnInvites}
+        currentUserId={currentUserId}
         activeTermId={activeTermId}
         users={users}
         jurisdictionMeta={jurisdictionMeta}

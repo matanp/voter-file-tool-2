@@ -87,12 +87,12 @@ async function createInviteHandler(req: NextRequest, session: Session) {
     }
   }
 
-  // Check if user already exists
-  const existingUser = await prisma.user.findUnique({
+  // An account whose access was revoked has no grant, and can be invited back.
+  const existingGrant = await prisma.privilegedUser.findUnique({
     where: { email },
   });
 
-  if (existingUser) {
+  if (existingGrant) {
     return NextResponse.json(
       { error: "User with this email already exists" },
       { status: 400 },

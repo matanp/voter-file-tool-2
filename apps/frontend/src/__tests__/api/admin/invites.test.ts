@@ -18,7 +18,9 @@ const inviteMock = prismaMock.invite as unknown as {
   updateMany: jest.Mock;
   create: jest.Mock;
 };
-const userMock = prismaMock.user as unknown as { findUnique: jest.Mock };
+const grantMock = prismaMock.privilegedUser as unknown as {
+  findUnique: jest.Mock;
+};
 
 const ADMIN_ID = "admin-1";
 const INVITEE = "invitee@example.com";
@@ -50,7 +52,7 @@ function body(overrides: Record<string, unknown> = {}) {
 describe("POST /api/admin/invites", () => {
   beforeEach(() => {
     mockAuthSession(adminSession());
-    userMock.findUnique.mockResolvedValue(null);
+    grantMock.findUnique.mockResolvedValue(null);
     inviteMock.updateMany.mockResolvedValue({ count: 0 });
     inviteMock.findFirst.mockResolvedValue(null);
     inviteMock.create.mockResolvedValue({
@@ -156,8 +158,12 @@ describe("POST /api/admin/invites", () => {
     expect(inviteMock.create).not.toHaveBeenCalled();
   });
 
-  it("rejects when a user already exists for the email", async () => {
-    userMock.findUnique.mockResolvedValue({ id: "existing", email: INVITEE });
+  it("rejects when the email already has a grant", async () => {
+    grantMock.findUnique.mockResolvedValue({
+      id: 1,
+      email: INVITEE,
+      privilegeLevel: PrivilegeLevel.Leader,
+    });
 
     const response = await POST(createMockRequest(body()));
 

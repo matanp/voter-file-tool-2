@@ -15,6 +15,7 @@ import {
   unusedInviteWhere,
 } from "~/lib/invites/validity";
 import prisma from "~/lib/prisma";
+import { setPrivilegeGrant } from "~/lib/privilegeGrant";
 
 export class InviteGrantError extends Error {
   constructor(message: string) {
@@ -272,15 +273,12 @@ async function grantInvite(
     );
   }
 
-  await client.user.update({
-    where: { id: userId },
-    data: { privilegeLevel: invite.privilegeLevel },
-  });
-
-  await client.privilegedUser.upsert({
-    where: { email },
-    create: { email, privilegeLevel: invite.privilegeLevel },
-    update: { privilegeLevel: invite.privilegeLevel },
+  await setPrivilegeGrant(client, {
+    // Any Admin can send an invite, so one can't lower another Admin.
+    authority: PrivilegeLevel.Admin,
+    userId,
+    email,
+    privilegeLevel: invite.privilegeLevel,
   });
 
   const created: AppliedJurisdiction[] = [];

@@ -28,6 +28,10 @@ function withoutEmail(error: unknown, email: string): Error {
   return copy;
 }
 
+function accessDeniedUrl(email: string): string {
+  return `/auth/access-denied?email=${encodeURIComponent(email)}`;
+}
+
 /**
  * The email this browser is already signed in with while a sign-in runs. Null
  * when signed out, and also when the session can't be read.
@@ -39,6 +43,8 @@ async function liveSessionEmail(): Promise<string | null> {
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter,
+  // Seconds. A visit more than `updateAge` after the last extension restarts the 7 days.
+  session: { maxAge: 7 * 24 * 60 * 60, updateAge: 60 * 60 },
   callbacks: {
     session({ session, user }) {
       return toAppSession({ user, expires: session.expires });
@@ -75,7 +81,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         // Only allow new user creation if they have a valid invite
         if (!validInvite) {
-          return `/auth/access-denied?email=${encodeURIComponent(user.email)}`;
+          return accessDeniedUrl(user.email);
         }
 
         return true;
@@ -105,6 +111,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             where: { id: existingUser.id },
             data: { privilegeLevel: PrivilegeLevel.ReadAccess },
           });
+        }
+
+        if (!privileged && !(await findValidUnusedInvite(user.email))) {
+          return accessDeniedUrl(user.email);
         }
 
         user.privilegeLevel =

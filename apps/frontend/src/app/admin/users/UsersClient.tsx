@@ -1,14 +1,21 @@
 "use client";
 
 /**
- * SRS 3.1 — Admin users client: table of Leader+ users with jurisdiction management.
+ * SRS 3.1 — Admin users client: every account, with jurisdiction management and revoking access.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { PrivilegeLevel } from "@prisma/client";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
 import { Label } from "~/components/ui/label";
+import { GlobalContext } from "~/components/providers/GlobalContext";
 import { ComboboxDropdown } from "~/components/ui/ComboBox";
 import {
   Dialog,
@@ -20,11 +27,14 @@ import {
 import { useToast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { formatInstantDateNumeric } from "~/lib/dateUtils";
+import { privilegeLabel } from "~/lib/invites/display";
+import { hasPrivilegeFor } from "~/lib/utils";
 import type { UserWithJurisdictions, JurisdictionMeta } from "./page";
 import { readableErrorMessage } from "~/lib/apiError";
 import { areaDistrictChoice, coversArea, type AreaLink } from "./areaLink";
 import type { SavedGrant } from "./AreaLinkPanel";
 import { CommitteesAreaLink, SavedNote } from "./CommitteesAreaLink";
+import { RevokeAccessDialog } from "./RevokeAccessDialog";
 import {
   DISTRICT_NEEDED_MESSAGE,
   districtItems,
@@ -35,8 +45,10 @@ type JurisdictionRow = UserWithJurisdictions["jurisdictions"][number];
 
 interface UsersClientProps {
   users: UserWithJurisdictions[];
-  activeTermId: string;
-  jurisdictionMeta: JurisdictionMeta;
+  currentUserId: string;
+  /** Null, like `jurisdictionMeta`, when no term is active: jurisdictions can't be managed then. */
+  activeTermId: string | null;
+  jurisdictionMeta: JurisdictionMeta | null;
   /** Fills in the form each time a Leader is opened. */
   prefillArea?: AreaLink | null;
   /** Says beside the form what was just saved, for a page with no `SavedPanel`. */
@@ -46,8 +58,9 @@ interface UsersClientProps {
   onFocused?: () => void;
   onSaved?: (grant: SavedGrant) => void;
   onRemoved?: (jurisdictionId: string) => void;
-  /** Called after any assignment is added or removed. */
+  /** Called after any assignment is added or removed, or access is revoked. */
   onChanged?: () => void;
+  onReviewInvites?: () => void;
 }
 
 type AssignJurisdictionPayload = {
@@ -68,24 +81,11 @@ type AssignJurisdictionResponse = {
   };
 };
 
-/** Maps a PrivilegeLevel to a human-readable label. */
-function roleLabel(privilegeLevel: PrivilegeLevel): string {
-  switch (privilegeLevel) {
-    case PrivilegeLevel.Developer:
-      return "Developer";
-    case PrivilegeLevel.Admin:
-      return "Admin";
-    case PrivilegeLevel.Leader:
-      return "Leader";
-    default:
-      return privilegeLevel;
-  }
-}
-
 export function UsersClient({
   users: initialUsers,
+  currentUserId,
   activeTermId,
-  jurisdictionMeta: { cityTowns, legDistrictsByCity },
+  jurisdictionMeta,
   prefillArea = null,
   showSavedNote = false,
   focusLeaders = false,
@@ -93,7 +93,10 @@ export function UsersClient({
   onSaved,
   onRemoved,
   onChanged,
+  onReviewInvites,
 }: UsersClientProps) {
+  const { cityTowns = [], legDistrictsByCity = {} } = jurisdictionMeta ?? {};
+  const { actingPrivilege } = useContext(GlobalContext);
   const { toast } = useToast();
   const [users, setUsers] = useState<UserWithJurisdictions[]>(initialUsers);
   const [lastInitialUsers, setLastInitialUsers] = useState(initialUsers);
@@ -110,6 +113,7 @@ export function UsersClient({
     userId: string;
     jurisdiction: JurisdictionRow;
   } | null>(null);
+  const [revoking, setRevoking] = useState<UserWithJurisdictions | null>(null);
   // The row being deleted. The dialog can be closed, or opened for another row, before the reply.
   const removing = useRef<typeof removeConfirm>(null);
 
@@ -243,7 +247,7 @@ export function UsersClient({
 
   const handleAddJurisdiction = useCallback(
     (userId: string) => {
-      if (!addCity.trim()) return;
+      if (!addCity.trim() || activeTermId === null) return;
       const legDistrict = parseDistrictChoice(addLegDistrict);
       if (legDistrict === undefined) return;
       void assignMutation.mutate({
@@ -297,13 +301,18 @@ export function UsersClient({
               <th className="text-left p-3 font-medium">Email</th>
               <th className="text-left p-3 font-medium">Role</th>
               <th className="text-left p-3 font-medium">Jurisdictions</th>
-              <th className="text-left p-3 font-medium w-24">Actions</th>
+              <th className="text-left p-3 font-medium">Actions</th>
             </tr>
           </thead>
           <tbody>
             {users.map((user) => {
               const isExpanded = expandedUserId === user.id;
               const isLeader = user.privilegeLevel === PrivilegeLevel.Leader;
+              const canManage = isLeader && activeTermId !== null;
+              const canRevoke = user.hasAccess && user.id !== currentUserId;
+              const needsDeveloper =
+                hasPrivilegeFor(user.privilegeLevel, PrivilegeLevel.Admin) &&
+                actingPrivilege !== PrivilegeLevel.Developer;
               const jurisdictionCount = user.jurisdictions.length;
               return (
                 <React.Fragment key={user.id}>
@@ -313,37 +322,58 @@ export function UsersClient({
                   >
                     <td className="p-3">{user.name ?? "—"}</td>
                     <td className="p-3">{user.email}</td>
-                    <td className="p-3">{roleLabel(user.privilegeLevel)}</td>
                     <td className="p-3">
-                      {isLeader ? jurisdictionCount : "—"}
+                      {user.hasAccess
+                        ? privilegeLabel(user.privilegeLevel)
+                        : "No access"}
                     </td>
                     <td className="p-3">
-                      {isLeader && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            if (isExpanded) {
-                              setExpandedUserId(null);
-                              setAddForUserId(null);
-                              setAddCity("");
-                              setAddLegDistrict("");
-                            } else {
-                              setExpandedUserId(user.id);
-                              setAddForUserId(user.id);
-                              setAddCity(prefillArea?.cityTown ?? "");
-                              setAddLegDistrict(
-                                areaDistrictChoice(prefillArea),
-                              );
-                            }
-                          }}
-                        >
-                          {isExpanded ? "Hide" : "Manage"}
-                        </Button>
-                      )}
+                      {canManage ? jurisdictionCount : "—"}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canManage && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              if (isExpanded) {
+                                setExpandedUserId(null);
+                                setAddForUserId(null);
+                                setAddCity("");
+                                setAddLegDistrict("");
+                              } else {
+                                setExpandedUserId(user.id);
+                                setAddForUserId(user.id);
+                                setAddCity(prefillArea?.cityTown ?? "");
+                                setAddLegDistrict(
+                                  areaDistrictChoice(prefillArea),
+                                );
+                              }
+                            }}
+                          >
+                            {isExpanded ? "Hide" : "Manage"}
+                          </Button>
+                        )}
+                        {canRevoke &&
+                          (needsDeveloper ? (
+                            <span className="text-xs text-muted-foreground">
+                              Only a Developer can revoke this
+                            </span>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Revoke access for ${user.name ?? user.email}`}
+                              onClick={() => setRevoking(user)}
+                            >
+                              Revoke access
+                            </Button>
+                          ))}
+                      </div>
                     </td>
                   </tr>
-                  {isExpanded && isLeader && (
+                  {isExpanded && canManage && (
                     <tr className="border-t bg-muted/20">
                       <td colSpan={5} className="p-4">
                         <Card>
@@ -508,6 +538,32 @@ export function UsersClient({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {revoking && (
+        <RevokeAccessDialog
+          user={revoking}
+          onClose={() => setRevoking(null)}
+          onRevoked={() => {
+            setUsers((prev) =>
+              prev.map((u) =>
+                u.id === revoking.id
+                  ? {
+                      ...u,
+                      privilegeLevel: PrivilegeLevel.ReadAccess,
+                      hasAccess: false,
+                      jurisdictions: [],
+                    }
+                  : u,
+              ),
+            );
+            onChanged?.();
+          }}
+          onReviewInvites={() => {
+            setRevoking(null);
+            onReviewInvites?.();
+          }}
+        />
+      )}
     </div>
   );
 }

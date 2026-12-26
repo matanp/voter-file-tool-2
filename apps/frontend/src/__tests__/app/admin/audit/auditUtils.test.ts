@@ -105,6 +105,7 @@ describe("auditUtils entity type labels", () => {
     "CommitteeUploadDiscrepancy",
     "MeetingRecord",
     "CommitteeGovernanceConfig",
+    "User",
     "UserJurisdiction",
     "EligibilityFlag",
     "LtedDistrictCrosswalk",
@@ -124,6 +125,21 @@ describe("auditUtils entity type labels", () => {
 
   it("formatEntityTypeLabel falls back to raw value for unknown types", () => {
     expect(formatEntityTypeLabel("FutureRecordType")).toBe("FutureRecordType");
+  });
+
+  it("buildSummary says whose access was revoked", () => {
+    const entry = {
+      action: AuditAction.PRIVILEGE_CHANGED,
+      entityType: "User",
+      entityId: "user-1",
+      metadata: { email: "lee@example.test" },
+    };
+    expect(buildSummary({ ...entry, afterValue: { privilegeLevel: null } })).toBe(
+      "Access revoked for lee@example.test",
+    );
+    expect(
+      buildSummary({ ...entry, afterValue: { privilegeLevel: "Leader" } }),
+    ).toBe("Access changed for lee@example.test");
   });
 
   it("buildSummary describes bulk election-config adds from metadata counts", () => {

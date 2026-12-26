@@ -95,6 +95,7 @@ enum AuditAction {
   SEAT_PETITIONED_BACKFILLED
   VALUE_ALIAS_CREATED
   VALUE_ALIAS_DELETED
+  PRIVILEGE_CHANGED
 }
 
 enum DiscrepancyResolution {
