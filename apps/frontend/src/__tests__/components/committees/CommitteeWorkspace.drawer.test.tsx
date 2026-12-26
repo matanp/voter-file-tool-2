@@ -21,8 +21,6 @@ import {
 } from "~/app/committees/workspace/CommitteeWorkspace";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { toast } from "~/components/ui/use-toast";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import { summarizeEdRollups } from "~/lib/summarizeEdRollups";
 import { fetchJsonResponse, installFetchMock } from "../../utils/mocks";
 import type {
@@ -415,11 +413,6 @@ async function addJane() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,

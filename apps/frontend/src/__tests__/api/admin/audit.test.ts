@@ -11,7 +11,7 @@ import {
   getAuditLogMock,
   getMockCallArgs,
 } from "../../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege, prismaMock } from "../../utils/mocks";
+import { mockAuthSession, prismaMock } from "../../utils/mocks";
 
 const mockUser = { id: "user-1", name: "Admin User", email: "admin@test.org" };
 const mockAuditEntry = {
@@ -42,7 +42,6 @@ describe("/api/admin/audit", () => {
     mockAuthSession(
       createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
     );
-    mockHasPrivilege(true);
   });
 
   describe("GET /api/admin/audit (list)", () => {
@@ -127,7 +126,9 @@ describe("/api/admin/audit", () => {
     });
 
     it("returns 403 when user is not Admin", async () => {
-      mockHasPrivilege(false);
+      mockAuthSession(
+        createMockSession({ user: { privilegeLevel: PrivilegeLevel.Leader } }),
+      );
 
       const res = await listAudit(createListRequest());
 
@@ -241,7 +242,9 @@ describe("/api/admin/audit", () => {
     });
 
     it("returns 403 when user is not Admin", async () => {
-      mockHasPrivilege(false);
+      mockAuthSession(
+        createMockSession({ user: { privilegeLevel: PrivilegeLevel.Leader } }),
+      );
 
       const res = await exportAudit(
         createListRequest({ format: "csv" }),

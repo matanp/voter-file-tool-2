@@ -8,7 +8,7 @@ import SignInSheetReportsPage from "~/app/sign-in-sheet-reports/page";
 import VacancyReportsPage from "~/app/vacancy-reports/page";
 import WeightSummaryReportsPage from "~/app/weight-summary-reports/page";
 import { createMockSession } from "../../utils/testUtils";
-import { mockAuthSession, mockRealPrivilegeHierarchy } from "../../utils/mocks";
+import { mockAuthSession } from "../../utils/mocks";
 
 jest.mock("next/navigation", () => ({
   redirect: jest.fn((url: string) => {
@@ -21,7 +21,6 @@ const signInAs = (privilegeLevel: PrivilegeLevel) =>
 
 beforeEach(() => {
   jest.mocked(redirect).mockClear();
-  mockRealPrivilegeHierarchy();
 });
 
 const LEADER_PAGES = [

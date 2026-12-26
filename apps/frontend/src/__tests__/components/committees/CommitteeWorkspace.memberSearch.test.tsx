@@ -15,8 +15,6 @@ import {
   filtersToReveal,
 } from "~/app/committees/workspace/gridModel";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import {
   fetchJsonResponse as jsonResponse,
   installFetchMock,
@@ -193,11 +191,6 @@ async function waitForGrid() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,

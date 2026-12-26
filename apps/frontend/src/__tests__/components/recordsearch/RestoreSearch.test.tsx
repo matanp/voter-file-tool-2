@@ -30,7 +30,6 @@ import { createMockVoterRecord } from "../../utils/testUtils";
 import {
   fetchJsonResponse,
   installFetchMock,
-  mockRealPrivilegeHierarchy,
 } from "../../utils/mocks";
 
 const mockCapture = jest.fn<void, unknown[]>();
@@ -227,7 +226,6 @@ beforeEach(() => {
   mockPathname = "/recordsearch";
   mockUser = { id: "u1", privilegeLevel: "Admin" };
   mockDesktop = true;
-  mockRealPrivilegeHierarchy();
   window.localStorage.clear();
   window.history.replaceState(null, "", "/recordsearch");
   requests = [];

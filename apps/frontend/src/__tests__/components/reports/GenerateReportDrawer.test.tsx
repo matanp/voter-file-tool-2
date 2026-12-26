@@ -29,7 +29,6 @@ import type { HubReport, ReportsHubData } from "~/lib/reportsHub";
 import {
   fetchJsonResponse,
   installFetchMock,
-  mockRealPrivilegeHierarchy,
   type FetchJsonResponse,
 } from "../../utils/mocks";
 
@@ -187,7 +186,6 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/reports");
   mockTrackers.clear();
   openedReports.clear();
-  mockRealPrivilegeHierarchy();
 });
 
 describe("on /reports", () => {

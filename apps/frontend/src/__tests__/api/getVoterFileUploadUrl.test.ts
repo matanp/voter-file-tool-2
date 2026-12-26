@@ -14,7 +14,7 @@ import {
   type ErrorResponseBody,
   type AuthTestConfig,
 } from "../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege } from "../utils/mocks";
+import { mockAuthSession } from "../utils/mocks";
 
 type VoterFileUploadSuccessResponse = { uploadUrl: string; fileKey: string };
 
@@ -55,7 +55,6 @@ describe("/api/getVoterFileUploadUrl", () => {
         authConfig,
         POST,
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
       );
 
@@ -68,7 +67,6 @@ describe("/api/getVoterFileUploadUrl", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
 
       const request = createMockRequest({
         fileName: "voters.txt",
@@ -87,7 +85,6 @@ describe("/api/getVoterFileUploadUrl", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
 
       const request = createMockRequest({
         fileName: "voters.csv",
@@ -107,7 +104,6 @@ describe("/api/getVoterFileUploadUrl", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
 
       const request = createMockRequest({
         fileName: "voters.txt",
@@ -125,7 +121,6 @@ describe("/api/getVoterFileUploadUrl", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
 
       const request = createMockRequest({
         fileName: "voters.txt",
@@ -145,7 +140,6 @@ describe("/api/getVoterFileUploadUrl", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       mockGetPresignedUploadUrl.mockResolvedValue(
         "https://presigned.example/upload",
       );
@@ -169,7 +163,6 @@ describe("/api/getVoterFileUploadUrl", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       mockGetPresignedUploadUrl.mockRejectedValue(new Error("S3 error"));
 
       const request = createMockRequest({

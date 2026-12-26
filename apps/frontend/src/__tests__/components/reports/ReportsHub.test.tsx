@@ -14,7 +14,6 @@ import { ReportsHub } from "~/components/reports/ReportsHub";
 import { NewReportMenu } from "~/components/reports/NewReportMenu";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { toast } from "~/components/ui/use-toast";
-import { hasPrivilegeFor } from "~/lib/utils";
 import type { HubReport, ReportsHubData } from "~/lib/reportsHub";
 import type { ReportsHubQuery } from "~/lib/validations/reports";
 
@@ -44,14 +43,6 @@ jest.mock("posthog-js", () => ({
   __esModule: true,
   default: { capture: (...args: unknown[]) => mockCapture(...args) },
 }));
-
-const PRIVILEGE_ORDER = [
-  PrivilegeLevel.Developer,
-  PrivilegeLevel.Admin,
-  PrivilegeLevel.Leader,
-  PrivilegeLevel.RequestAccess,
-  PrivilegeLevel.ReadAccess,
-];
 
 function report(overrides: Partial<HubReport>): HubReport {
   return {
@@ -116,12 +107,6 @@ beforeEach(() => {
   mockLaggingSearch = null;
   mockCapture.mockReset();
   jest.mocked(toast).mockReset();
-  jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
-    const userIdx = PRIVILEGE_ORDER.indexOf(user);
-    const requiredIdx = PRIVILEGE_ORDER.indexOf(required);
-    if (userIdx === -1 || requiredIdx === -1) return false;
-    return userIdx <= requiredIdx;
-  });
   global.fetch = jest.fn(() => new Promise<Response>(() => undefined));
 });
 
@@ -1571,7 +1556,6 @@ describe("ReportsHub hydration", () => {
     document.body.appendChild(container);
 
     jest.restoreAllMocks();
-    jest.mocked(hasPrivilegeFor).mockReturnValue(false);
     useDefaultTimeZone("America/Los_Angeles");
     const recoverableErrors: unknown[] = [];
     const root = await act(async () =>

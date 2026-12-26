@@ -18,7 +18,6 @@ import { createMockVoterRecord } from "../../utils/testUtils";
 import {
   fetchJsonResponse,
   installFetchMock,
-  mockRealPrivilegeHierarchy,
   type FetchMockImpl,
 } from "../../utils/mocks";
 
@@ -104,7 +103,6 @@ async function search(response: FetchMockImpl) {
 beforeEach(() => {
   clearSavedRecordSearch();
   mockCapture.mockClear();
-  mockRealPrivilegeHierarchy();
   window.localStorage.clear();
 });
 

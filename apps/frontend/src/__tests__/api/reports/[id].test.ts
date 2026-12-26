@@ -19,7 +19,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -55,7 +54,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
     };
 
     describe("Authentication tests", () => {
@@ -67,7 +65,6 @@ describe("/api/reports/[id]", () => {
         },
         (req) => GET(req, routeContext),
         mockAuthSession,
-        mockHasPrivilege,
         () => {
           prismaMock.report.findFirst.mockResolvedValue(
             selectedRow<StatusRow>({
@@ -192,7 +189,6 @@ describe("/api/reports/[id]", () => {
         authConfig,
         (req) => PATCH(req, routeContext),
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
         200,
       );
@@ -208,7 +204,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
 
       const response = await PATCH(
         createPatchRequest({ title: "New Title" }),
@@ -224,7 +219,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
@@ -256,7 +250,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
@@ -281,7 +274,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
@@ -302,7 +294,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
@@ -327,7 +318,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue(null);
 
       const response = await PATCH(
@@ -345,10 +335,9 @@ describe("/api/reports/[id]", () => {
     it("should return 403 when non-admin tries to set public", async () => {
       mockAuthSession(
         createMockSession({
-          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
+          user: { id: USER_ID, privilegeLevel: PrivilegeLevel.Leader },
         }),
       );
-      mockHasPrivilege(false);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
@@ -375,7 +364,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
 
       const response = await PATCH(createPatchRequest({ title }), routeContext);
 
@@ -389,7 +377,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
@@ -415,7 +402,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
@@ -439,7 +425,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
@@ -481,7 +466,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
@@ -523,7 +507,6 @@ describe("/api/reports/[id]", () => {
         authConfig,
         (req) => DELETE(req, routeContext),
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
       );
 
@@ -538,7 +521,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
 
       const response = await DELETE(
         new NextRequest("http://localhost:3000/api/reports/1"),
@@ -554,7 +536,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue(null);
 
       const response = await DELETE(
@@ -575,7 +556,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,
@@ -604,7 +584,6 @@ describe("/api/reports/[id]", () => {
           user: { id: USER_ID, privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.findFirst.mockResolvedValue({
         id: REPORT_ID,
         generatedById: USER_ID,

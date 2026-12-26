@@ -15,8 +15,6 @@ import {
 import {
   jurisdictionRow,
   mockAuthSession,
-  mockHasPrivilege,
-  mockRealPrivilegeHierarchy,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -40,14 +38,12 @@ describe("GET /api/reports/formOptions", () => {
       authConfig,
       GET,
       mockAuthSession,
-      mockHasPrivilege,
     ).forEach(({ description, runTest }) => {
       it(description, runTest);
     });
   });
 
   it("gives a Leader only their own assignments, whatever the query says", async () => {
-    mockRealPrivilegeHierarchy();
     const session = createMockSession({
       user: { privilegeLevel: PrivilegeLevel.Leader },
     });
@@ -76,7 +72,6 @@ describe("GET /api/reports/formOptions", () => {
     mockAuthSession(
       createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
     );
-    mockHasPrivilege(true);
     prismaMock.committeeList.findMany.mockRejectedValue(new Error("db down"));
 
     await expectErrorResponse(

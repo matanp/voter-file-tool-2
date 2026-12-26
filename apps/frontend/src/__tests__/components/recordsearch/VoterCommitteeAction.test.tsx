@@ -22,7 +22,6 @@ import { createMockVoterRecord } from "../../utils/testUtils";
 import {
   fetchJsonResponse,
   installFetchMock,
-  mockRealPrivilegeHierarchy,
 } from "../../utils/mocks";
 
 jest.mock("next/navigation", () => ({
@@ -206,7 +205,6 @@ beforeEach(() => {
   clearSavedRecordSearch();
   mockDesktop = true;
   jest.mocked(toast).mockClear();
-  mockRealPrivilegeHierarchy();
   window.localStorage.clear();
 });
 

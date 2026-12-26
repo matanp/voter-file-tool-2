@@ -7,8 +7,10 @@ import type { PrismaClient } from "@prisma/client";
 import type * as PrismaClientModule from "@prisma/client";
 import type { Session } from "next-auth";
 import { auth } from "~/auth";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
+import {
+  guardTransactions,
+  takeEscapedWrites,
+} from "~/__tests__/utils/transactionGuard";
 
 // Mock Next.js modules
 jest.mock("next/server", () => ({
@@ -176,7 +178,7 @@ const prismaMock = mockDeep<PrismaClient>();
 
 jest.mock("~/lib/prisma", () => ({
   __esModule: true,
-  default: prismaMock,
+  default: guardTransactions(prismaMock),
 }));
 
 // Mock @prisma/client to provide error classes and pre-migration enum stubs
@@ -251,16 +253,6 @@ jest.mock("@prisma/client", () => {
   };
 });
 
-// Mock utility functions
-jest.mock("~/lib/utils", () => {
-  const actual: typeof UtilsModule =
-    jest.requireActual("~/lib/utils");
-  return {
-    ...actual,
-    hasPrivilegeFor: jest.fn(),
-  };
-});
-
 // Mock ResizeObserver for components that use it
 class MockResizeObserver {
   observe = jest.fn();
@@ -286,8 +278,6 @@ const mockedAuth = jest.mocked(auth) as unknown as jest.MockedFunction<
   () => Promise<Session | null>
 >;
 globalThis.mockAuth = mockedAuth;
-const mockedHasPrivilegeFor = jest.mocked(hasPrivilegeFor);
-globalThis.mockHasPrivilegeFor = mockedHasPrivilegeFor;
 
 // Default active term for committee tests (SRS §5.1)
 const DEFAULT_ACTIVE_TERM = {
@@ -303,7 +293,6 @@ const DEFAULT_ACTIVE_TERM = {
 beforeEach(() => {
   mockReset(prismaMock);
   mockedAuth.mockReset();
-  mockedHasPrivilegeFor.mockReset();
   // Mock active term for routes that call getActiveTermId()
   (prismaMock.committeeTerm as { findFirst: jest.Mock }).findFirst =
     jest.fn().mockResolvedValue(DEFAULT_ACTIVE_TERM);
@@ -423,6 +412,11 @@ beforeEach(() => {
       return arg;
     },
   );
+});
+
+// Routes turn a thrown error into a 500, so the guard's own throw can go unnoticed.
+afterEach(() => {
+  expect(takeEscapedWrites()).toEqual([]);
 });
 
 // Radix Select uses pointer capture and scrollIntoView, which jsdom lacks.

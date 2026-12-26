@@ -19,7 +19,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -34,7 +33,6 @@ function adminWithReportedMember() {
   mockAuthSession(
     createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
   );
-  mockHasPrivilege(true);
   prismaMock.committeeList.findUnique.mockResolvedValue(createMockCommittee());
   prismaMock.voterRecord.findUnique.mockResolvedValue(createMockVoterRecord());
   const reported = {

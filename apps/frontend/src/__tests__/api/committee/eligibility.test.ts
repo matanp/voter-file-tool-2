@@ -13,7 +13,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -25,7 +24,6 @@ describe("/api/committee/eligibility", () => {
         user: { privilegeLevel: PrivilegeLevel.RequestAccess },
       }),
     );
-    mockHasPrivilege(true);
     (
       prismaMock as { committeeList: { findUnique: jest.Mock } }
     ).committeeList.findUnique.mockResolvedValue({

@@ -12,7 +12,7 @@ import {
   parseJsonResponse,
   type AuthTestConfig,
 } from "../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege } from "../utils/mocks";
+import { mockAuthSession } from "../utils/mocks";
 
 const mockLoadReportsHub = jest.fn();
 jest.mock("~/lib/reportsHub", () => ({
@@ -42,7 +42,6 @@ describe("GET /api/reports", () => {
       authConfig,
       GET,
       mockAuthSession,
-      mockHasPrivilege,
     ).forEach(({ description, runTest }) => {
       it(description, runTest);
     });
@@ -51,7 +50,6 @@ describe("GET /api/reports", () => {
   it("returns the list for the session user, with the filter and page asked for", async () => {
     const session = createMockSession();
     mockAuthSession(session);
-    mockHasPrivilege(true);
 
     const response = await get("?filter=failed&page=2");
 
@@ -66,7 +64,6 @@ describe("GET /api/reports", () => {
   it("falls back to All and page 1 for a bad query", async () => {
     const session = createMockSession();
     mockAuthSession(session);
-    mockHasPrivilege(true);
 
     const response = await get("?filter=everyone&page=abc");
 
@@ -79,7 +76,6 @@ describe("GET /api/reports", () => {
 
   it("returns 500 when the list can't be loaded", async () => {
     mockAuthSession(createMockSession());
-    mockHasPrivilege(true);
     mockLoadReportsHub.mockRejectedValue(
       new Error("Database connection failed"),
     );

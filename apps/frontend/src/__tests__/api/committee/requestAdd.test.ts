@@ -38,7 +38,6 @@ import { deleteObject } from "~/lib/s3Utils";
 import { INCOMPLETE_REPORT_NEEDS_UPDATE_MESSAGE } from "~/app/api/lib/replacementExitReport";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -103,7 +102,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupHappyPath();
 
       const response = await POST(createMockRequest(mockRequestData));
@@ -139,7 +137,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupHappyPath();
 
       const response = await POST(createMockRequest(mockRequestData));
@@ -166,7 +163,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupHappyPath();
       prismaMock.voterRecord.findFirst.mockResolvedValue(
         createMockVoterRecord({
@@ -209,7 +205,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupHappyPath();
 
       const response = await POST(createMockRequest(mockRequestData));
@@ -236,7 +231,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupHappyPath();
 
       const response = await POST(createMockRequest(mockRequestData));
@@ -256,7 +250,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupHappyPath();
 
       const response = await POST(createMockRequest(mockRequestData));
@@ -281,7 +274,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
 
       const response = await POST(createMockRequest(mockRequestData));
 
@@ -294,7 +286,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubCommitteeLookups();
       stubMembershipRows(prismaMock, [
@@ -322,7 +313,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       prismaMock.committeeList.findUnique.mockImplementation(
         (args: { where: { id?: number } }) => {
@@ -361,7 +351,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       // No eligibility mocks: reaching validateEligibility would not return 409.
       prismaMock.committeeList.findUnique.mockResolvedValue(createMockCommittee());
       prismaMock.committeeMembership.findUnique.mockResolvedValue(
@@ -379,7 +368,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubCommitteeLookups();
       prismaMock.committeeMembership.findUnique.mockResolvedValue(
@@ -403,7 +391,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubCommitteeLookups();
       prismaMock.committeeMembership.findUnique.mockResolvedValue(
@@ -443,7 +430,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubCommitteeLookups();
       prismaMock.committeeMembership.findUnique.mockResolvedValue(
@@ -486,7 +472,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubCommitteeLookups();
       prismaMock.committeeMembership.findUnique.mockResolvedValue(
@@ -524,7 +509,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubCommitteeLookups();
       prismaMock.committeeMembership.findUnique.mockResolvedValue(
@@ -548,7 +532,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupHappyPath();
       prismaMock.committeeMembership.create.mockRejectedValue(
         new Prisma.PrismaClientKnownRequestError("Unique constraint", {
@@ -568,7 +551,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       prismaMock.committeeList.findUnique.mockResolvedValue(createMockCommittee());
       prismaMock.committeeMembership.findUnique.mockResolvedValue(
@@ -599,7 +581,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubCommitteeLookups();
       prismaMock.committeeMembership.findFirst.mockResolvedValue(
@@ -619,7 +600,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
 
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig({
@@ -648,7 +628,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       prismaMock.committeeList.findUnique.mockResolvedValue(null);
 
       const response = await POST(createMockRequest(mockRequestData));
@@ -666,7 +645,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       prismaMock.committeeList.findUnique.mockRejectedValue(
         new Error("Database error"),
       );
@@ -681,7 +659,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupHappyPath();
       prismaMock.committeeMembership.create.mockRejectedValue(
         new Error("FK constraint violation"),
@@ -697,7 +674,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupHappyPath();
       getAuditLogMock(prismaMock).create.mockRejectedValue(
         new Error("Audit log write failed"),
@@ -724,7 +700,6 @@ describe("/api/committee/requestAdd", () => {
         authConfig,
         POST,
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
         201,
       );
@@ -755,7 +730,6 @@ describe("/api/committee/requestAdd", () => {
         mockAuthSession(
           createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
         );
-        mockHasPrivilege(true);
 
         const response = await POST(createMockRequest(mockRequestData));
 
@@ -767,7 +741,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Leader } }),
       );
-      mockHasPrivilege(true);
 
       const response = await POST(
         createMockRequest(createMockRequestData({ phone: "abc" })),
@@ -789,7 +762,6 @@ describe("/api/committee/requestAdd", () => {
         mockAuthSession(
           createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
         );
-        mockHasPrivilege(true);
 
         const response = await POST(createMockRequest(mockRequestData));
 
@@ -805,7 +777,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
 
       const response = await POST(createMockRequest(mockRequestData));
 
@@ -854,7 +825,6 @@ describe("/api/committee/requestAdd", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.RequestAccess } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       setupMembershipAuditSubjectMocks(prismaMock);
       stubCommitteeLookups();

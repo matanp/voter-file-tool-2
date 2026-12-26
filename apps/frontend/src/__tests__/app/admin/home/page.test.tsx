@@ -6,7 +6,6 @@ import { loadAdminHome } from "~/app/admin/loadAdminHome";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import {
   mockAuthSession,
-  mockRealPrivilegeHierarchy,
 } from "../../../utils/mocks";
 import { createMockSession } from "../../../utils/testUtils";
 
@@ -24,7 +23,6 @@ async function renderAs(privilegeLevel: PrivilegeLevel | null) {
 describe("AdminPage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockRealPrivilegeHierarchy();
   });
 
   it.each([

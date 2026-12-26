@@ -16,8 +16,6 @@ import type * as HeaderModule from "~/app/committees/workspace/CommitteeWorkspac
 import type { CommitteeMapProps } from "~/app/committees/workspace/map/CommitteeMap";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import type { AreaCoverage } from "~/lib/committees/leaderCoverage";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import { summarizeEdRollups } from "~/lib/summarizeEdRollups";
 import type { EdRollup } from "~/lib/validations/committee";
 import { fetchJsonResponse, installFetchMock } from "../../utils/mocks";
@@ -275,11 +273,6 @@ function setViewport(desktop: boolean) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
   setViewport(true);
   requests = [];
   boundaryName = `workspace-${++fileNumber}.json`;

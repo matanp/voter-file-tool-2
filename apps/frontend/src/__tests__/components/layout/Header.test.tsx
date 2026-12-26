@@ -13,7 +13,6 @@ import {
   createMockSession,
   mockJsonResponse,
 } from "~/__tests__/utils/testUtils";
-import { mockRealPrivilegeHierarchy } from "~/__tests__/utils/mocks";
 
 let mockPathname = "/recordsearch";
 jest.mock("next/navigation", () => ({
@@ -77,7 +76,6 @@ describe("Header", () => {
     mockFetch.mockReset();
     mockFetch.mockImplementation(() => new Promise(() => undefined));
     global.fetch = mockFetch;
-    mockRealPrivilegeHierarchy();
     mockPathname = "/recordsearch";
   });
 

@@ -5,7 +5,7 @@ import { PrivilegeLevel } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { POST } from "~/app/api/generateRealtimeToken/route";
 import { createMockSession, parseJsonResponse } from "../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege } from "../utils/mocks";
+import { mockAuthSession } from "../utils/mocks";
 
 const mockCreateTokenRequest = jest.fn<Promise<unknown>, unknown[]>();
 jest.mock("ably", () => ({
@@ -25,7 +25,6 @@ describe("/api/generateRealtimeToken", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockAuthSession(createMockSession());
-    mockHasPrivilege(true);
     mockCreateTokenRequest.mockResolvedValue({ keyName: "k" });
   });
 

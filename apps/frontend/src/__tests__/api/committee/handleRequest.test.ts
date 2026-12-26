@@ -30,7 +30,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
   rawQueryMock,
 } from "../../utils/mocks";
@@ -58,7 +57,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubMembershipRows(prismaMock, [
         createMockMembership({ status: "SUBMITTED" }),
@@ -102,7 +100,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupMembershipAuditSubjectMocks(prismaMock);
       stubMembershipRows(prismaMock, [
         createMockMembership({
@@ -139,7 +136,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupMembershipAuditSubjectMocks(prismaMock);
       stubMembershipRows(prismaMock, [
         createMockMembership({ status: "SUBMITTED" }),
@@ -192,7 +188,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubMembershipRows(prismaMock, [
         submittedMembership,
@@ -256,7 +251,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubMembershipRows(prismaMock, [
         submittedMembership,
@@ -305,7 +299,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       // The paired report was rejected or rewritten after the pairing was read.
       stubMembershipRows(prismaMock, [
@@ -368,7 +361,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubActiveMemberCount(prismaMock, 4, "membership-target-id-002");
       stubMembershipRows(prismaMock, [
@@ -418,7 +410,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubActiveMemberCount(prismaMock, 4, "membership-target-id-002");
       const queryRaw = rawQueryMock("$queryRaw").mockResolvedValue([]);
@@ -446,7 +437,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       getMembershipMock(prismaMock).findUnique.mockResolvedValue(null);
 
       const response = await POST(createMockRequest(mockRequestData));
@@ -466,7 +456,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       stubMembershipRows(prismaMock, [
         createMockMembership({ status: "ACTIVE" }),
       ]);
@@ -488,7 +477,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubMembershipRows(prismaMock, [
         createMockMembership({ status: "SUBMITTED" }),
@@ -512,7 +500,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubMembershipRows(prismaMock, [
         createMockMembership({ status: "SUBMITTED" }),
@@ -545,7 +532,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       stubMembershipRows(prismaMock, [
         createMockMembership({ status: "SUBMITTED" }),
@@ -568,7 +554,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       setupEligibilityPass(prismaMock);
       prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
         createMockGovernanceConfig({ maxSeatsPerLted: 2 }),
@@ -713,7 +698,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       getMembershipMock(prismaMock).findUnique.mockRejectedValue(
         new Error("Database error"),
       );
@@ -730,7 +714,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
 
       const response = await POST(createMockRequest(mockRequestData));
 
@@ -742,7 +725,6 @@ describe("/api/committee/handleRequest", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      mockHasPrivilege(true);
       stubMembershipRows(prismaMock, [
         createMockMembership({ status: "SUBMITTED" }),
       ]);
@@ -762,7 +744,6 @@ describe("/api/committee/handleRequest", () => {
         mockAuthSession(
           createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
         );
-        mockHasPrivilege(true);
         setupEligibilityPass(prismaMock);
         stubMembershipRows(prismaMock, [
           createMockMembership({ status: "SUBMITTED" }),
@@ -799,7 +780,6 @@ describe("/api/committee/handleRequest", () => {
         mockAuthSession(
           createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
         );
-        mockHasPrivilege(true);
         setupMembershipAuditSubjectMocks(prismaMock);
         stubMembershipRows(prismaMock, [
           createMockMembership({ status: "SUBMITTED" }),
@@ -826,7 +806,6 @@ describe("/api/committee/handleRequest", () => {
         mockAuthSession(
           createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
         );
-        mockHasPrivilege(true);
         setupEligibilityPass(prismaMock);
         stubMembershipRows(prismaMock, [
           createMockMembership({ status: "SUBMITTED" }),
@@ -867,7 +846,6 @@ describe("/api/committee/handleRequest", () => {
         mockAuthSession(
           createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
         );
-        mockHasPrivilege(true);
 
         const response = await POST(createMockRequest(mockRequestData));
 
@@ -899,7 +877,6 @@ describe("/api/committee/handleRequest", () => {
         authConfig,
         POST,
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
         200,
       );

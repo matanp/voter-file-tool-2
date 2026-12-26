@@ -14,8 +14,6 @@ import {
   MEETINGS_URL,
 } from "~/app/committees/workspace/meetings/useMeetingOptions";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import type {
   CommitteeDetailResponse,
   PendingExitReport,
@@ -217,9 +215,6 @@ const item = (name: string) => screen.getByRole("listitem", { name: new RegExp(n
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor);
 });
 
 // --- Admin -----------------------------------------------------------------------

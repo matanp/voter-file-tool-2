@@ -4,7 +4,6 @@ import { GET } from "~/app/api/admin/leader-coverage/route";
 import { createMockSession, expectErrorResponse } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockRealPrivilegeHierarchy,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -19,7 +18,6 @@ function expectNothingRead() {
 describe("GET /api/admin/leader-coverage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockRealPrivilegeHierarchy();
   });
 
   it("refuses a signed-out request and reads nothing", async () => {
