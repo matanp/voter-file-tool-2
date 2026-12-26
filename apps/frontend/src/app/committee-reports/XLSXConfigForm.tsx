@@ -129,7 +129,8 @@ export const XLSXConfigForm: React.FC = () => {
           : undefined,
     };
 
-    await generateReportMutation.mutate(reportPayload);
+    // `onError` has already shown a failure.
+    await generateReportMutation.mutate(reportPayload).catch(() => undefined);
   };
 
   return (

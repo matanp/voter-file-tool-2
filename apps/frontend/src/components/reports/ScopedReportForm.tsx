@@ -34,7 +34,7 @@ import {
 import { SCOPE_REPORT_UI } from "./scopeReportUiRegistry";
 import { formatLeaderAssignmentLabel } from "./leaderAssignmentLabel";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
-import { readableErrorMessage, RequestTimeoutError } from "~/lib/apiError";
+import { isNoAnswer, readableErrorMessage } from "~/lib/apiError";
 
 /** Where the drawer was opened from; `legDistrict: null` is the whole town. */
 export type ReportScopeDefault = {
@@ -59,7 +59,7 @@ interface ScopedReportFormProps {
   /** The server accepted the job. */
   onQueued: (reportId: string) => void;
   /** The form shows the failure itself; this is for when it's gone by then. */
-  onFailed?: (message: string, mayHaveStarted: boolean) => void;
+  onFailed?: (message: string, noAnswer: boolean) => void;
   onCancel: () => void;
 }
 
@@ -186,8 +186,8 @@ function savedRosterFields(
 
 /** What to tell the user: the server's reason if it gave a readable one. */
 function failureMessage(error: unknown, fallback: string): string {
-  if (error instanceof RequestTimeoutError) {
-    return "The server took too long to answer. The report may still have started, so check Reports before you try again.";
+  if (isNoAnswer(error)) {
+    return "No answer from the server. The report may still have started, so check Reports before you try again.";
   }
   return readableErrorMessage(error, `${fallback}. Try again in a moment.`);
 }
@@ -304,7 +304,7 @@ export function ScopedReportForm({
     onError: (error) => {
       const message = failureMessage(error, messages.errorFallback);
       setFailure(message);
-      onFailed?.(message, error instanceof RequestTimeoutError);
+      onFailed?.(message, isNoAnswer(error));
       errors.focusAlert();
     },
   });

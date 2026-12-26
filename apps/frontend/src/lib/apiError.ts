@@ -39,6 +39,18 @@ export class NetworkError extends Error {
 }
 
 /**
+ * True when the request ended without an answer from our API, so the server may
+ * still have done what it asked. Vercel answers 504 for a function it cut off.
+ */
+export function isNoAnswer(error: unknown): boolean {
+  return (
+    error instanceof RequestTimeoutError ||
+    error instanceof NetworkError ||
+    (error instanceof ApiError && error.status === 504)
+  );
+}
+
+/**
  * `fetch`, but a request that can't reach the server rejects with a
  * NetworkError. fetch itself rejects with a TypeError, which looks the same as
  * a bug in our own code.
@@ -138,7 +150,9 @@ export function readableErrorMessage(
   // Only the reply's own text: a status line ("Not Found") isn't for people.
   const message = (error.body?.error ?? error.body?.message ?? "").trim();
   if (message === "" || isCode(message) || message === "Invalid request data") {
-    return error.status === 403 ? "You don't have permission to do that." : fallback;
+    return error.status === 403
+      ? "You don't have permission to do that."
+      : fallback;
   }
   return message;
 }

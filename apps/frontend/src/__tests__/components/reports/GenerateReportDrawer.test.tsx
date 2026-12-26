@@ -950,9 +950,31 @@ describe("on /reports", () => {
         expect.objectContaining({
           type: "committeeRoster",
           message: "Not your committee",
-          mayHaveStarted: false,
+          noAnswer: false,
         }),
       ]),
+    );
+  });
+
+  it("tells the top bar when no answer came after the drawer was closed", async () => {
+    let drop: (error: Error) => void = () => undefined;
+    serve({
+      generate: () => new Promise<FetchJsonResponse>((_, r) => (drop = r)),
+    });
+    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
+    const dialog = await pick("New report", /^Committee Roster/);
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: "Generate Report" }),
+    );
+    await userEvent.keyboard("{Escape}");
+    act(() => drop(new TypeError("Failed to fetch")));
+
+    const { result } = renderHook(() => useUnstartedReports());
+    await waitFor(() =>
+      expect(result.current.at(-1)).toMatchObject({
+        type: "committeeRoster",
+        noAnswer: true,
+      }),
     );
   });
 

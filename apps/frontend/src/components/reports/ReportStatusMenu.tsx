@@ -4,10 +4,22 @@
  * all of the user's report jobs, whichever page they started on, says when one
  * is ready or has failed, and records how each one ended.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { usePathname } from "next/navigation";
 import { SCOPE_REPORT_REGISTRY } from "@voter-file-tool/shared-validators";
-import { CheckCircle2, FileText, Loader2, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  CircleHelp,
+  FileText,
+  Loader2,
+  XCircle,
+} from "lucide-react";
 import { Button } from "~/components/ui/button";
 import {
   Popover,
@@ -27,10 +39,12 @@ import {
   useReportJobsTimer,
 } from "~/hooks/useReportJobsPoll";
 import { track, trackReportStatus } from "~/lib/analytics";
+import { isNoAnswer } from "~/lib/apiError";
 import type { RecentReport } from "~/lib/recentReports";
 import {
   checkReportJobs,
   onReportJobsStatus,
+  recheckAfterFailedStart,
   recheckReportJobs,
 } from "~/lib/reportJobsCheck";
 import { cn } from "~/lib/utils";
@@ -67,10 +81,10 @@ function unstartedName({ type }: Pick<UnstartedReport, "type">): string {
   return formatReportType(SCOPE_REPORT_REGISTRY[type].prismaReportType);
 }
 
-function unstartedState({
-  mayHaveStarted,
-}: Pick<UnstartedReport, "mayHaveStarted">): string {
-  return mayHaveStarted ? "may not have started" : "didn't start";
+function unstartedAnnouncement(report: UnstartedReport): string {
+  return report.noAnswer
+    ? `No answer from the server about ${unstartedName(report)}.`
+    : `${unstartedName(report)} didn't start.`;
 }
 
 const isRunning = (report: RecentReport) => report.finishedAt === null;
@@ -139,16 +153,14 @@ function useRecentReports(onReportsPage: boolean) {
       last.current = status.recent;
       setRecent(status.recent);
       setOutdated(false);
-      // The report's own row takes over: a failed one says why, and one whose
-      // request timed out can turn out to have started.
-      const typesOf = (reports: readonly RecentReport[]) =>
-        new Set(reports.map((r) => r.reportType));
-      const failedNow = typesOf(news.filter(isFailed));
-      const startedNow = typesOf([...news, ...status.recent.filter(isRunning)]);
-      keepUnstartedReports(({ type, mayHaveStarted }) => {
-        const { prismaReportType } = SCOPE_REPORT_REGISTRY[type];
-        return !(mayHaveStarted ? startedNow : failedNow).has(prismaReportType);
-      });
+      // A failed report's own row says why, so it takes over. One with no
+      // answer stays: nothing says which report, if any, came of it.
+      const failedNow = new Set(news.filter(isFailed).map((r) => r.reportType));
+      keepUnstartedReports(
+        ({ type, noAnswer }) =>
+          noAnswer ||
+          !failedNow.has(SCOPE_REPORT_REGISTRY[type].prismaReportType),
+      );
     });
     void checkReportJobs();
     return stop;
@@ -208,9 +220,7 @@ export function ReportStatusMenu({ userId }: { userId: string }) {
     const last = added.at(-1);
     if (!last) return;
     announced.current = last.key;
-    say(
-      added.map((r) => `${unstartedName(r)} ${unstartedState(r)}.`).join(" "),
-    );
+    say(added.map(unstartedAnnouncement).join(" "));
   }, [unstarted, say]);
 
   const isNew = (report: RecentReport) =>
@@ -219,7 +229,8 @@ export function ReportStatusMenu({ userId }: { userId: string }) {
     !opened.has(report.id) &&
     !isSeen(report);
   const fresh = reports.filter(isNew);
-  const failed = fresh.filter(isFailed).length + unstarted.length;
+  const unsure = unstarted.filter((r) => r.noAnswer).length;
+  const failed = fresh.filter(isFailed).length + unstarted.length - unsure;
   const ready = fresh.length - fresh.filter(isFailed).length;
   const running = reports.filter(isRunning).length;
   const listed = reports.filter(
@@ -236,6 +247,7 @@ export function ReportStatusMenu({ userId }: { userId: string }) {
 
   const counts = [
     failed > 0 && `${failed} failed`,
+    unsure > 0 && `${unsure} to check`,
     ready > 0 && `${ready} ready`,
   ].filter(Boolean);
   const label = [running > 0 && `${running} generating`, ...counts]
@@ -260,7 +272,9 @@ export function ReportStatusMenu({ userId }: { userId: string }) {
                 "flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 text-xs font-semibold tabular-nums transition-colors group-hover:bg-slate-100 group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2",
                 failed > 0
                   ? "border-danger-solid/30 bg-danger-bg text-danger-fg"
-                  : ready > 0 &&
+                  : unsure > 0
+                    ? "border-warning-solid/30 bg-warning-bg text-warning-fg"
+                    : ready > 0 &&
                       "border-success-solid/30 bg-success-bg text-success-fg",
               )}
             >
@@ -272,9 +286,15 @@ export function ReportStatusMenu({ userId }: { userId: string }) {
               {counts.length > 0 ? (
                 <span>
                   {counts[0]}
-                  {/* The full nav leaves no room for both on a tablet. */}
+                  {/* Room for one only on the narrowest phones, and beside the
+                      full nav on a tablet. */}
                   {counts.length > 1 && (
-                    <span className="md:max-lg:hidden">, {counts[1]}</span>
+                    <span className="max-[359px]:hidden md:max-lg:hidden">
+                      , {counts[1]}
+                    </span>
+                  )}
+                  {counts.length > 2 && (
+                    <span className="max-lg:hidden">, {counts[2]}</span>
                   )}
                 </span>
               ) : (
@@ -323,19 +343,25 @@ function ReportStatusList({
         Recent reports
       </h2>
       <ul className="max-h-[min(24rem,60vh)] overflow-y-auto">
-        {unstarted.map(({ key, type, message, mayHaveStarted }) => (
+        {unstarted.map(({ key, type, message, noAnswer }) => (
           <li key={key} className="border-b px-3 py-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
-              <XCircle
-                className="h-4 w-4 shrink-0 text-danger-solid"
-                aria-hidden
-              />
+              {noAnswer ? (
+                <CircleHelp
+                  className="h-4 w-4 shrink-0 text-warning-solid"
+                  aria-hidden
+                />
+              ) : (
+                <XCircle
+                  className="h-4 w-4 shrink-0 text-danger-solid"
+                  aria-hidden
+                />
+              )}
               <span className="min-w-0 flex-1 truncate">
                 {unstartedName({ type })}
-                <span className="sr-only">
-                  {" "}
-                  {unstartedState({ mayHaveStarted })}
-                </span>
+                {!noAnswer && (
+                  <span className="sr-only"> didn&apos;t start</span>
+                )}
               </span>
               <Button asChild variant="outline" size="sm" className={ACTION}>
                 <ProgressLink href={reportDrawerHref(type)} onClick={onLeave}>
@@ -343,7 +369,11 @@ function ReportStatusList({
                 </ProgressLink>
               </Button>
             </div>
-            <p className={REASON}>{message}</p>
+            <p className={REASON}>
+              {noAnswer
+                ? "No answer from the server. Check here before you try again."
+                : message}
+            </p>
           </li>
         ))}
         {reports.map((report) => (
@@ -352,7 +382,7 @@ function ReportStatusList({
             report={report}
             isNew={isNew(report)}
             onLeave={onLeave}
-            onRerun={focusHeading}
+            onFocusLost={focusHeading}
           />
         ))}
       </ul>
@@ -374,18 +404,22 @@ function StatusRow({
   report,
   isNew,
   onLeave,
-  onRerun,
+  onFocusLost,
 }: {
   report: RecentReport;
   isNew: boolean;
   onLeave: () => void;
-  /** Try again worked, so its button is about to go. */
-  onRerun: () => void;
+  /** Try again went away while it had the keyboard's focus. */
+  onFocusLost: () => void;
 }) {
   const requestRerun = useRerunReport();
   // The failed run that's being rerun, so a new run that fails isn't.
   const [rerunOf, setRerunOf] = useState<string | null>(null);
-  const [rerunError, setRerunError] = useState<string | null>(null);
+  const [rerunError, setRerunError] = useState<{
+    text: string;
+    /** The run it's about, or null to show it for any run. */
+    run: string | null;
+  } | null>(null);
   const rerunning = rerunOf === runKey(report);
   const running = isRunning(report);
   const failed = isFailed(report);
@@ -395,25 +429,50 @@ function StatusRow({
 
   const name = reportName(report);
   const { rerun } = report;
+  const canRerun = failed && rerun !== null && !hasOpenableFile(report);
+  const couldRerun = useRef(canRerun);
+  useLayoutEffect(() => {
+    // Removing the focused element leaves the focus on the page's body.
+    if (
+      couldRerun.current &&
+      !canRerun &&
+      document.activeElement === document.body
+    ) {
+      onFocusLost();
+    }
+    couldRerun.current = canRerun;
+  }, [canRerun, onFocusLost]);
+
   const rerunReport = async () => {
     if (!rerun || rerunning) return;
-    setRerunOf(runKey(report));
+    const run = runKey(report);
+    setRerunOf(run);
     setRerunError(null);
     try {
       await requestRerun(report.id, rerun);
-      onRerun();
     } catch (err) {
       console.error("Couldn't run the report again", err);
-      setRerunError(`Couldn't run it again. ${rerunFailureMessage(err)}`);
+      // A refused start saves a new failure time, which must not hide this. With
+      // no answer, a new run means it did start, and has its own reason.
+      setRerunError({
+        text: isNoAnswer(err)
+          ? rerunFailureMessage(err)
+          : `Couldn't run it again. ${rerunFailureMessage(err)}`,
+        run: isNoAnswer(err) ? run : null,
+      });
       setRerunOf(null);
       // It may have started anyway, or in another tab.
-      void recheckReportJobs();
+      recheckAfterFailedStart(err);
     }
   };
 
   const Icon = running ? Loader2 : failed ? XCircle : CheckCircle2;
+  const shownError =
+    rerunError && (rerunError.run === null || rerunError.run === runKey(report))
+      ? rerunError.text
+      : null;
   const reason =
-    rerunError ??
+    shownError ??
     report.refusal ??
     (report.lost ? lostReportMessage(report.reportType) : null);
 
@@ -442,7 +501,7 @@ function StatusRow({
         </span>
         {hasOpenableFile(report) ? (
           <OpenFile report={report} name={name} />
-        ) : failed && rerun ? (
+        ) : canRerun ? (
           <Button
             variant="outline"
             size="sm"
@@ -459,7 +518,7 @@ function StatusRow({
         )}
       </div>
       {failed && reason && (
-        <p role={rerunError ? "alert" : undefined} className={REASON}>
+        <p role={shownError ? "alert" : undefined} className={REASON}>
           {reason}
         </p>
       )}

@@ -420,6 +420,65 @@ describe("Try again", () => {
     expect(tryAgain()).toHaveAttribute("aria-disabled", "false");
   });
 
+  const noAnswer = (next: RecentReport) => () => {
+    recent = [next];
+    return Promise.reject(new TypeError("Failed to fetch"));
+  };
+
+  it("moves the focus to the heading when a rerun without an answer did start", async () => {
+    await openFailed();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    rerunAnswer = noAnswer(running({ requestedAt: at(4) }));
+    tryAgain().focus();
+    await userEvent.keyboard("{Enter}");
+    await flush();
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Recent reports" }),
+    ).toHaveFocus();
+  });
+
+  it("shows the new run's own reason when a rerun without an answer did run and failed", async () => {
+    await openFailed();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    rerunAnswer = noAnswer(
+      failed({
+        requestedAt: at(4),
+        finishedAt: at(5),
+        refusal: "Too many pages.",
+      }),
+    );
+    await userEvent.click(tryAgain());
+    await flush();
+
+    expect(screen.getByText("Too many pages.")).toBeInTheDocument();
+    expect(screen.queryByText(/No answer/)).not.toBeInTheDocument();
+  });
+
+  it("says a rerun got no answer while nothing new is known", async () => {
+    await openFailed();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    rerunAnswer = noAnswer(failed());
+    await userEvent.click(tryAgain());
+    await flush();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^No answer from the server\. The report may still have started/,
+    );
+  });
+
+  it("forgets why a rerun was refused once the report runs", async () => {
+    await openFailed();
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    rerunAnswer = () => fetchJsonResponse({ error: "Not yours" }, 403);
+    await userEvent.click(tryAgain());
+    await flush();
+    expect(screen.getByRole("alert")).toHaveTextContent("Not yours");
+    await moveTo([running({ requestedAt: at(4) })]);
+    await moveTo([failed({ requestedAt: at(4), finishedAt: at(5) })]);
+    expect(screen.queryByText(/Not yours/)).not.toBeInTheDocument();
+  });
+
   it.each([
     ["a drawer report", "SignInSheet", "/reports?new=signInSheet"],
     ["a petition", "DesignatedPetition", "/petitions"],
@@ -435,10 +494,8 @@ describe("Try again", () => {
 });
 
 describe("a request that failed after its form was closed", () => {
-  const unstarted = (
-    type: "signInSheet" | "vacancyReport",
-    mayHaveStarted = false,
-  ) => addUnstartedReport({ type, message: "Sorry.", mayHaveStarted });
+  const unstarted = (type: "signInSheet" | "vacancyReport", noAnswer = false) =>
+    addUnstartedReport({ type, message: "Sorry.", noAnswer });
 
   it("is in the list with the reason, until the list has been seen", async () => {
     await renderMenu();
@@ -446,7 +503,7 @@ describe("a request that failed after its form was closed", () => {
       addUnstartedReport({
         type: "signInSheet",
         message: "No connection.",
-        mayHaveStarted: false,
+        noAnswer: false,
       }),
     );
     expect(spoken()).toHaveTextContent("Sign-In Sheet didn't start.");
@@ -472,7 +529,7 @@ describe("two requests that failed after their forms were closed", () => {
     await renderMenu();
     for (const type of ["vacancyReport", "signInSheet"] as const) {
       act(() =>
-        addUnstartedReport({ type, message: "Sorry.", mayHaveStarted: false }),
+        addUnstartedReport({ type, message: "Sorry.", noAnswer: false }),
       );
     }
     await moveTo([failed()]);
@@ -480,26 +537,42 @@ describe("two requests that failed after their forms were closed", () => {
   });
 });
 
-describe("a request that timed out after its form was closed", () => {
-  const timeOut = () =>
+describe("a request that got no answer after its form was closed", () => {
+  const noAnswer = () =>
     act(() =>
       addUnstartedReport({
         type: "signInSheet",
         message: "Sorry.",
-        mayHaveStarted: true,
+        noAnswer: true,
       }),
     );
 
-  it.each([
-    ["is generating", running(), "Recent reports: 1 generating"],
-    ["is already done", ready(), "Recent reports: 1 ready"],
-  ])("gives way to the report when it %s", async (_, report, name) => {
+  it("asks the user to check, and isn't counted as failed", async () => {
     await renderMenu();
-    timeOut();
-    expect(spoken()).toHaveTextContent("Sign-In Sheet may not have started.");
-    expect(button()).toHaveAccessibleName("Recent reports: 1 failed");
-    await moveTo([report]);
-    expect(button()).toHaveAccessibleName(name);
+    noAnswer();
+    expect(spoken()).toHaveTextContent(
+      "No answer from the server about Sign-In Sheet.",
+    );
+    expect(button()).toHaveAccessibleName("Recent reports: 1 to check");
+    await userEvent.click(button()!);
+    expect(
+      screen.getByText(
+        "No answer from the server. Check here before you try again.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(button()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["starts", [running({ id: "other" })], "1 generating, 1 to check"],
+    ["is ready", [ready({ id: "other" })], "1 to check, 1 ready"],
+    ["fails", [failed({ id: "other" })], "1 failed, 1 to check"],
+  ])("stays when a report of its type %s", async (_, next, label) => {
+    await renderMenu();
+    noAnswer();
+    await moveTo(next);
+    expect(button()).toHaveAccessibleName(`Recent reports: ${label}`);
   });
 });
 

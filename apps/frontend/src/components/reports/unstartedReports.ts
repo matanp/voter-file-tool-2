@@ -5,8 +5,8 @@ import { createExternalStore, useExternalStore } from "~/lib/externalStore";
 export type UnstartedReport = {
   key: number;
   type: ScopeReportType;
-  /** The request timed out, so the server may have started the job after all. */
-  mayHaveStarted: boolean;
+  /** Nothing came back, so the server may have started the job after all. */
+  noAnswer: boolean;
   /** Why, as a sentence for the user. */
   message: string;
 };

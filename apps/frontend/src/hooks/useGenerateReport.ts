@@ -4,7 +4,7 @@ import {
   type ApiMutationResult,
 } from "~/hooks/useApiMutation";
 import { trackReportRequested } from "~/lib/analytics";
-import { recheckReportJobs } from "~/lib/reportJobsCheck";
+import { recheckAfterFailedStart } from "~/lib/reportJobsCheck";
 
 /** The endpoint every report job is requested through. */
 export const GENERATE_REPORT_ENDPOINT = "/api/generateReport";
@@ -29,7 +29,7 @@ export function useGenerateReport<
     },
     onError: (error) => {
       // It may have started anyway, or been saved as failed.
-      void recheckReportJobs();
+      recheckAfterFailedStart(error);
       options?.onError?.(error);
     },
   });

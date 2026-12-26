@@ -1,4 +1,8 @@
+import { isNoAnswer } from "~/lib/apiError";
 import type { ReportJobsStatus } from "~/lib/recentReports";
+
+/** When to look again for a job whose request got no answer. */
+const LATE_CHECKS_MS = [30_000, 60_000, 120_000];
 
 type Listener = (status: ReportJobsStatus) => void;
 
@@ -40,4 +44,16 @@ export async function checkReportJobs(): Promise<void> {
 export function recheckReportJobs(): Promise<void> {
   lastHeard = lastSent + 1;
   return checkReportJobs();
+}
+
+/**
+ * For when the request to start a job failed. With no answer, the server may
+ * still be working on it, so its report can turn up later.
+ */
+export function recheckAfterFailedStart(error: unknown): void {
+  void recheckReportJobs();
+  if (!isNoAnswer(error)) return;
+  for (const ms of LATE_CHECKS_MS) {
+    setTimeout(() => void recheckReportJobs(), ms);
+  }
 }

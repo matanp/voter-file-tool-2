@@ -151,7 +151,8 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
     setReportUrl(null);
     setGenerationError(null);
     setReportId("");
-    void generateReportMutation.mutate(formData);
+    // `onError` has already shown a failure.
+    void generateReportMutation.mutate(formData).catch(() => undefined);
   };
 
   useEffect(() => {

@@ -186,6 +186,12 @@ describe("how the form says its petition ended", () => {
     await pressFirst("Generate Petition");
   }
 
+  it("shows why the request was refused", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    await generate(fetchJsonResponse({ error: "Admins only" }, 403));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Admins only");
+  });
+
   it("shows why the job failed", async () => {
     await generate(fetchJsonResponse({ reportId: "p1" }));
     await waitFor(() => expect(mockTracker).not.toBeNull());
