@@ -1,6 +1,7 @@
 import { JobStatus, ReportType, type Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import prisma from "~/lib/prisma";
+import { reportJobId } from "~/lib/reportJobId";
 
 const MINUTE_MS = 60 * 1000;
 
@@ -70,7 +71,7 @@ export async function failLostReports(userId: string): Promise<void> {
           },
         ],
       },
-      select: { id: true, ReportType: true, requestedAt: true },
+      select: { id: true, attempt: true, ReportType: true, requestedAt: true },
     });
     if (lost.length === 0) return;
     try {
@@ -87,13 +88,19 @@ export async function failLostReports(userId: string): Promise<void> {
 }
 
 async function failLostReport(
-  report: { id: string; ReportType: ReportType; requestedAt: Date },
+  report: {
+    id: string;
+    attempt: number;
+    ReportType: ReportType;
+    requestedAt: Date;
+  },
   now: number,
 ): Promise<void> {
   // The status is checked again in the write itself, so a report that finished
   // since it was read stays finished, and only one of two readers gets a count.
+  // The attempt keeps a rerun started since then from being failed instead.
   const { count } = await prisma.report.updateMany({
-    where: { ...UNFINISHED, id: report.id },
+    where: { ...UNFINISHED, id: report.id, attempt: report.attempt },
     data: {
       status: JobStatus.FAILED,
       completedAt: new Date(now),
@@ -105,8 +112,8 @@ async function failLostReport(
   // No title or name: they can hold a person's name.
   Sentry.captureMessage("Report job lost", {
     level: "error",
-    // One issue per report, so a "new issue" alert fires for each.
-    fingerprint: ["report-job-lost", report.id],
+    // One issue per run of a report, so a "new issue" alert fires for each.
+    fingerprint: ["report-job-lost", reportJobId(report)],
     tags: { report_type: report.ReportType },
     extra: {
       reportId: report.id,

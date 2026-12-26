@@ -41,10 +41,7 @@ export type ReportForm =
   | { kind: "drawer"; type: ScopeReportType }
   | { kind: "page"; href: string };
 
-/**
- * Where to start a report of this type again. A report doesn't store the
- * options it was made with, so "Try again" opens the form, not a re-run.
- */
+/** The form "Open form" leads to, on a failed report that can't be rerun. */
 const REPORT_FORMS: Partial<Record<ReportType, ReportForm>> = {
   ...Object.fromEntries(
     SCOPE_REPORT_UI_ORDER.map((type): [ReportType, ReportForm] => [

@@ -323,6 +323,7 @@ function DrawerContent({
         leaderAssignments={state.data.leaderAssignments}
         userPrivilegeLevel={state.data.privilegeLevel}
         initialScope={request.scope}
+        initialOptions={request.options}
         onQueued={onQueued}
         onFailed={onFailed}
         onCancel={onClose}

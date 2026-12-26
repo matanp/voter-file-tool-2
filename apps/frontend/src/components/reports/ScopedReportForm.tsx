@@ -61,6 +61,8 @@ interface ScopedReportFormProps {
    * the user can change it, and the server checks whatever is submitted.
    */
   initialScope?: ReportScopeDefault | null;
+  /** An earlier report's options to start on, in place of every default. */
+  initialOptions?: ScopedReportData | null;
   onQueued: (report: QueuedReport) => void;
   /** The form shows the failure itself; this is for when it's gone by then. */
   onFailed?: (message: string) => void;
@@ -166,6 +168,28 @@ function leaderAssignmentDefault(
   return Math.max(assignments.findIndex(inTown), 0);
 }
 
+/** The scope an earlier report covered, or null if it was countywide. */
+function savedScope(options: ScopedReportData): ReportScopeDefault | null {
+  return options.scope === "jurisdiction" && options.cityTown
+    ? {
+        cityTown: options.cityTown,
+        legDistrict: options.legDistrict ?? null,
+      }
+    : null;
+}
+
+function savedRosterFields(
+  options: Extract<ScopedReportData, { type: "committeeRoster" }>,
+): RosterFields {
+  const compound = options.xlsxConfig?.includeCompoundFields;
+  return {
+    address: compound?.address ?? true,
+    mailingAddress: compound?.mailingAddress ?? false,
+    telephone: options.includeFields.includes("telephone"),
+    email: options.includeFields.includes("email"),
+  };
+}
+
 /** What to tell the user: the server's reason if it gave a readable one. */
 function failureMessage(error: unknown, fallback: string): string {
   if (error instanceof RequestTimeoutError) {
@@ -187,7 +211,8 @@ export function ScopedReportForm({
   committeeLists,
   leaderAssignments,
   userPrivilegeLevel,
-  initialScope,
+  initialScope: placeScope,
+  initialOptions: saved,
   onQueued,
   onFailed,
   onCancel,
@@ -202,19 +227,27 @@ export function ScopedReportForm({
   const isAdmin = hasPrivilegeFor(effectivePrivilege, PrivilegeLevel.Admin);
   const isLeaderOnly = !isAdmin;
 
-  const defaultRange = last30DaysIsoRange();
+  const initialScope = saved ? savedScope(saved) : placeScope;
+  const defaultRange =
+    saved?.type === "changesReport"
+      ? { from: saved.dateFrom, to: saved.dateTo }
+      : last30DaysIsoRange();
 
-  const [name, setName] = useState(() =>
-    defaultScopedReportName(ui.defaultNamePrefix),
+  const [name, setName] = useState(
+    () => saved?.name ?? defaultScopedReportName(ui.defaultNamePrefix),
   );
-  const [format, setFormat] = useState<ReportFormat>(() =>
-    getDefaultFormat(type),
+  const [format, setFormat] = useState<ReportFormat>(
+    () => saved?.format ?? getDefaultFormat(type),
   );
   const [adminDefault] = useState(() =>
     isLeaderOnly ? null : adminScopeDefault(initialScope, committeeLists),
   );
   const [scope, setScope] = useState<Scope>(
-    isLeaderOnly || adminDefault ? "jurisdiction" : "countywide",
+    // A saved town that's no longer a choice leaves the town to pick, rather
+    // than widening the report to the whole county.
+    isLeaderOnly || adminDefault !== null || saved?.scope === "jurisdiction"
+      ? "jurisdiction"
+      : "countywide",
   );
   const [cityTown, setCityTown] = useState(adminDefault?.cityTown ?? "");
   const [legDistrict, setLegDistrict] = useState<number | undefined>(
@@ -223,12 +256,32 @@ export function ScopedReportForm({
   const [assignmentIndex, setAssignmentIndex] = useState(() =>
     leaderAssignmentDefault(initialScope, leaderAssignments),
   );
-  const [meetingDate, setMeetingDate] = useState("");
-  const [meetingName, setMeetingName] = useState("");
-  const [vacancyFilter, setVacancyFilter] =
-    useState<VacancyFilter>("vacantOnly");
+  // A town that's gone has to be picked, but these would change the scope unseen.
+  const [savedScopeGone] = useState(() => {
+    if (!saved) return false;
+    const { cityTown: town, legDistrict: ld = null } = saved;
+    if (!isLeaderOnly) {
+      return adminDefault !== null && (adminDefault.legDistrict ?? null) !== ld;
+    }
+    const assignment = leaderAssignments[assignmentIndex];
+    return (
+      assignment !== undefined &&
+      (assignment.cityTown !== town || assignment.legDistrict !== ld)
+    );
+  });
+  const [meetingDate, setMeetingDate] = useState(
+    saved?.type === "signInSheet" ? (saved.meetingDate ?? "") : "",
+  );
+  const [meetingName, setMeetingName] = useState(
+    saved?.type === "signInSheet" ? (saved.meetingName ?? "") : "",
+  );
+  const [vacancyFilter, setVacancyFilter] = useState<VacancyFilter>(
+    saved?.type === "vacancyReport" ? saved.vacancyFilter : "vacantOnly",
+  );
   const [rosterFields, setRosterFields] = useState<RosterFields>(() =>
-    defaultRosterFields(getDefaultFormat(type)),
+    saved?.type === "committeeRoster"
+      ? savedRosterFields(saved)
+      : defaultRosterFields(getDefaultFormat(type)),
   );
   const [dateFrom, setDateFrom] = useState(defaultRange.from);
   const [dateTo, setDateTo] = useState(defaultRange.to);
@@ -446,6 +499,13 @@ export function ScopedReportForm({
               ))}
             </select>
           </div>
+        )}
+
+        {savedScopeGone && (
+          <p className="text-sm text-warning-fg">
+            The area this report covered isn&apos;t one of your choices now.
+            Check the area below before you generate it.
+          </p>
         )}
 
         {!isLeaderOnly && (

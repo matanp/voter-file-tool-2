@@ -1,8 +1,10 @@
 import { JobStatus, ReportType, type Prisma } from "@prisma/client";
 import prisma from "~/lib/prisma";
+import { savedReportOptions } from "~/lib/reportOptions";
 import { reportRefusal } from "~/lib/reportRefusal";
 import { failLostReports, isLostReport } from "~/lib/lostReports";
 import { formatReportType } from "~/components/reports/reportUtils";
+import type { ScopedReportData } from "@voter-file-tool/shared-validators";
 import {
   isVoterImportMetadata,
   type VoterImportMetadata,
@@ -42,6 +44,11 @@ export type HubReport = {
   lost: boolean;
   /** Why the report server refused the job, as a sentence for the user. */
   refusal: string | null;
+  /**
+   * What the user's own failed report was made with, for Try again and Edit
+   * options. Null when it can't be rerun, and on every other report.
+   */
+  options: ScopedReportData | null;
 };
 
 export type ReportsHubData = {
@@ -247,6 +254,10 @@ function toHubReport(report: ReportWithAuthor, userId: string): HubReport {
       : null,
     lost: isLostReport(report),
     refusal: reportRefusal(report),
+    options:
+      mine && report.status === JobStatus.FAILED
+        ? savedReportOptions(report.options)
+        : null,
   };
 }
 

@@ -238,6 +238,46 @@ describePg("lost reports (PostgreSQL)", () => {
     expect(Sentry.captureMessage).not.toHaveBeenCalled();
   });
 
+  it("sends its own event when a rerun is lost too", async () => {
+    await makeReport("old", 61);
+    await lost.failLostReports(ME);
+    await prisma.report.update({
+      where: { id: "old" },
+      data: { status: JobStatus.PROCESSING, attempt: 2 },
+    });
+    await lost.failLostReports(ME);
+
+    const fingerprints = jest
+      .mocked(Sentry.captureMessage)
+      .mock.calls.map(([, context]) => context);
+    expect(fingerprints).toEqual([
+      expect.objectContaining({ fingerprint: ["report-job-lost", "old"] }),
+      expect.objectContaining({ fingerprint: ["report-job-lost", "oldr2"] }),
+    ]);
+  });
+
+  it("leaves a rerun alone when it starts just as the check runs", async () => {
+    await makeReport("old", 61);
+    const findMany = prisma.report.findMany.bind(prisma.report);
+    const spy = jest.spyOn(prisma.report, "findMany").mockImplementationOnce(((
+      args: Prisma.ReportFindManyArgs,
+    ) =>
+      findMany(args).then(async (rows) => {
+        await prisma.report.update({
+          where: { id: "old" },
+          data: { attempt: 2, requestedAt: new Date() },
+        });
+        return rows;
+      })) as never);
+
+    await lost.failLostReports(ME);
+
+    expect(spy).toHaveBeenCalled();
+    expect(await statusOf("old")).toBe("PROCESSING");
+    expect(Sentry.captureMessage).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it("completes a report whose success arrives after it was failed as lost", async () => {
     // The callback schema wants a cuid.
     const id = "cjld2cjxh0000qzrmn831i7rn";
