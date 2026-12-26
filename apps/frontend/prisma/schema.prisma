@@ -830,3 +830,42 @@ model StatewideVoterImport {
   loadedAt     DateTime         @default(now())
   voters       StatewideVoter[]
 }
+
+enum EmailStatus {
+  QUEUED     // waiting for a first try, or for an automatic retry
+  SENDING    // a process holds the lease
+  SENT       // the provider accepted it, which doesn't mean it arrived
+  FAILED     // no more automatic retries: someone has to act
+  SKIPPED    // deliberately not sent; errorMessage says why
+  // Only the provider's later notices can show these three.
+  DELIVERED
+  BOUNCED
+  COMPLAINED
+}
+
+/// One email, and the queue it is sent from. Never holds the body or the template's props: an invite's carry its token.
+model EmailLog {
+  id                String      @id @default(cuid())
+  toAddress         String      // lowercase, trimmed
+  templateId        String      // a key of `templates` in src/lib/mailer/templates
+  subject           String
+  // No foreign key: the record outlives what the email was about.
+  targetType        String?     // e.g. "Invite"
+  targetId          String?
+  status            EmailStatus @default(QUEUED)
+  /// Goes up when an Admin resends. Part of the provider's idempotency key, so a resend isn't dropped as a duplicate.
+  sendNumber        Int         @default(1)
+  /// The next four count from the start of the current `sendNumber`.
+  attempts          Int         @default(0)
+  firstAttemptAt    DateTime?
+  nextAttemptAt     DateTime?   // null = due now
+  leaseUntil        DateTime?   // set while SENDING; past it, another process may take over
+  providerMessageId String?     @unique
+  errorMessage      String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@unique([templateId, targetType, targetId])
+  @@index([toAddress, status])
+  @@index([targetType, targetId, createdAt])
+}

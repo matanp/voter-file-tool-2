@@ -13,6 +13,9 @@ const config = {
   modulePathIgnorePatterns: ["<rootDir>/\\.next[^/]*/"],
   maxWorkers: 1,
   moduleNameMapper: {
+    // Its CommonJS build has an `import()`, which Jest can't run. Jest transforms this one.
+    "^@react-email/render$":
+      "<rootDir>/node_modules/@react-email/render/dist/node/index.mjs",
     "^~/(.*)$": "<rootDir>/src/$1",
     "^@/(.*)$": "<rootDir>/src/$1",
   },
@@ -24,6 +27,6 @@ const config = {
 module.exports = async () => ({
   ...(await createJestConfig(config)()),
   transformIgnorePatterns: [
-    "/node_modules/(?!.*(next-auth|@auth|jose|oauth4webapi|preact))",
+    "/node_modules/(?!.*(next-auth|@auth|jose|oauth4webapi|preact|@react-email))",
   ],
 });

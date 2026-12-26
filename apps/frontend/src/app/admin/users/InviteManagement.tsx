@@ -31,6 +31,12 @@ import {
   jurisdictionLabel,
   type SerializedInviteJurisdiction,
 } from "~/lib/invites/display";
+import {
+  emailResentToast,
+  inviteCreatedToast,
+  inviteEmailDisplay,
+} from "~/lib/invites/emailDisplay";
+import type { EmailState } from "~/lib/mailer/emailStates";
 import type { JurisdictionMeta, TermOption } from "./page";
 import { readableErrorMessage } from "~/lib/apiError";
 import { areaName, coversArea, type AreaLink } from "./areaLink";
@@ -57,7 +63,12 @@ type SerializedInvite = Omit<Invite, "expiresAt" | "createdAt" | "usedAt"> & {
   usedAt: string | null;
   token: string;
   jurisdictions: SerializedInviteJurisdiction[];
+  /** Null for an invite made before invites were emailed. */
+  emailState: EmailState | null;
 };
+
+/** Longer than the server waits for the email provider. */
+const EMAIL_REQUEST_TIMEOUT_MS = 30_000;
 
 // Email validation only — the full payload (incl. jurisdictions) is validated server-side.
 const emailSchema = z.object({
@@ -129,6 +140,43 @@ function isOpenLeaderInviteFor(
       invite.jurisdictions.filter((j) => j.termId === termId),
       area,
     )
+  );
+}
+
+function InviteEmailRow({
+  state,
+  open,
+  resending,
+  disabled,
+  onResend,
+}: {
+  state: EmailState;
+  /** The invite can still be used, so what to do about its email matters. */
+  open: boolean;
+  resending: boolean;
+  disabled: boolean;
+  onResend: () => void;
+}) {
+  const { label, tone, detail } = inviteEmailDisplay(state);
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <StatusBadge tone={tone}>{label}</StatusBadge>
+      {open && detail && (
+        <span className="min-w-0 break-words text-muted-foreground">
+          {detail}
+        </span>
+      )}
+      {open && state.status === "FAILED" && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          onClick={onResend}
+        >
+          {resending ? "Resending…" : "Resend"}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -297,13 +345,14 @@ export function InviteManagement({
 
   // API mutation hooks
   const createInviteMutation = useApiMutation<
-    { invite: { id: string } },
+    { invite: { id: string }; emailState: EmailState },
     CreateInviteData
   >("/api/admin/invites", "POST", {
+    timeout: EMAIL_REQUEST_TIMEOUT_MS,
     onSuccess: (data, payload) => {
       toast({
-        title: "Invite created",
-        variant: "success",
+        ...inviteCreatedToast(data.emailState.status),
+        variant: data.emailState.status === "SENT" ? "success" : "default",
       });
       const jurisdictions = (payload?.jurisdictions ?? []).map((j) => ({
         cityTown: j.cityTown,
@@ -346,6 +395,40 @@ export function InviteManagement({
     if (document.activeElement === focusedAtJump.current) focusEmail();
     focusedAtJump.current = null;
   }, [saving, loading]);
+
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const resendMutation = useApiMutation<{ emailState: EmailState }>(
+    "/api/admin/invites",
+    "POST",
+    {
+      timeout: EMAIL_REQUEST_TIMEOUT_MS,
+      onSuccess: ({ emailState }) => {
+        toast(emailResentToast(emailState));
+      },
+      onError: (error) => {
+        toast({
+          title: "Couldn't resend the email",
+          description: readableErrorMessage(error),
+          variant: "destructive",
+        });
+      },
+    },
+  );
+  const resendEmail = async (inviteId: string) => {
+    setResendingId(inviteId);
+    try {
+      await resendMutation.mutate(
+        undefined,
+        `/api/admin/invites/${inviteId}/resend`,
+      );
+    } catch {
+      // onError has shown it.
+    } finally {
+      setResendingId(null);
+      // After a refusal too: it means the list is out of date.
+      void fetchInvites();
+    }
+  };
 
   const deleteInviteMutation = useApiDelete<{ success: boolean }>(
     "/api/admin/invites",
@@ -582,8 +665,9 @@ export function InviteManagement({
           {loading || loadFailed ? "Invites" : `Invites (${shownInvites.length})`}
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          You can send invitees the invite URL, or they can login directly
-          with a matching email address.
+          Each new invite is emailed to the invitee. You can also copy its link
+          and send it yourself, or they can sign in directly with a matching
+          email address.
         </p>
         {openInvitesFor && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -664,6 +748,18 @@ export function InviteManagement({
                     />
                   </div>
                 </div>
+
+                {invite.emailState && (
+                  <InviteEmailRow
+                    state={invite.emailState}
+                    open={
+                      !invite.usedAt && new Date(invite.expiresAt) > new Date()
+                    }
+                    resending={resendingId === invite.id}
+                    disabled={resendMutation.loading}
+                    onResend={() => void resendEmail(invite.id)}
+                  />
+                )}
 
                 {invite.jurisdictions.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2 text-sm">
