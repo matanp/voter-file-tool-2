@@ -32,12 +32,11 @@ if [ -f /etc/nginx/sites-available/report-server ]; then
   fi
 fi
 
-# Remove default nginx site to prevent conflicts
-sudo rm -f /etc/nginx/sites-enabled/default
-
 # Install nginx (certbot is optional, only needed for Let's Encrypt)
 sudo apt-get update -y
 sudo apt-get install -y nginx
+# Installing nginx enables its default site, which would answer every request that doesn't name our domain.
+sudo rm -f /etc/nginx/sites-enabled/default
 
 # Install certbot only if needed (can be installed later)
 sudo apt-get install -y certbot python3-certbot-nginx || echo "⚠️  certbot installation failed (optional, only needed for Let's Encrypt)"
@@ -64,6 +63,11 @@ if [ -f /etc/nginx/sites-available/report-server.disabled ]; then
     echo "   ⚠️  HTTP-only config not found, restoring original config"
     sudo mv /etc/nginx/sites-available/report-server.backup.ssl /etc/nginx/sites-available/report-server || true
   fi
+fi
+
+# A server set up without a certificate has no site config yet. enable-https.sh replaces this one later.
+if [ ! -f /etc/nginx/sites-available/report-server ]; then
+  sudo cp /opt/voter-file-tool/infrastructure/configs/nginx-report-server-http-only.conf /etc/nginx/sites-available/report-server
 fi
 
 # Ensure symlink exists if config is valid (handles case where Terraform created config but didn't symlink it)

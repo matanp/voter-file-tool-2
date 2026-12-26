@@ -15,15 +15,16 @@ module.exports = {
       autorestart: true,
       watch: false,
       // Memory limits for the 1 GB box. The numbers come from 20,000-row (MAX_RECORDS_FOR_EXPORT)
-      // voter-list xlsx exports with every field filled, under node 22 on Linux. That export
-      // needs ~300 MB of heap and peaks at ~520-585 MiB RSS in a synthetic test (ticket 11 in
-      // .scratch/report-server-provisioning).
+      // voter-list xlsx exports with every field filled, under node 22 and 24 on Linux. That export
+      // needs ~300 MB of heap. With 1 GB of RAM it peaks at ~560-620 MiB RSS on made-up rows
+      // (infrastructure/scripts/check-largest-export.cjs), and at ~735-950 MiB when Prisma reads them from a database.
+      // With more RAM, node 24 also allows itself more young-generation memory.
       // The heap cap is the real-time guard: past it node aborts, and autorestart brings it back,
       // instead of node growing until the box swaps itself unresponsive. 256 MB fails that export.
       node_args: ['--max-old-space-size=384'],
       // PM2 checks RSS every 30 s. That catches growth outside the JS heap (Buffers, native
-      // memory) that the heap cap can't see. It sits ~20% above the export's RSS peak, so a
-      // legitimate export isn't restarted mid-job. Chrome's processes aren't counted.
+      // memory) that the heap cap can't see. The largest export can
+      // pass it for a moment, and is restarted mid-job if a check lands then. Chrome's processes aren't counted.
       max_memory_restart: '700M',
       env: {
         NODE_ENV: 'production',

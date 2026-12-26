@@ -47,10 +47,15 @@ run_pm2() {
 run_pm2 "pm2 delete report-server || true"
 
 # Start the application with pm2 using ecosystem config
-run_pm2 "pm2 start ecosystem.config.js"
+if [ -s "$PROJECT_DIR/apps/report-server/.env" ]; then
+  run_pm2 "pm2 start ecosystem.config.js"
 
-# Save pm2 process list
-run_pm2 "pm2 save"
+  # Save pm2 process list
+  run_pm2 "pm2 save"
+else
+  # The Ubuntu server gets its secrets over SSH, after setup.
+  SETUP_WARNINGS+=("report-server not started: apps/report-server/.env is empty. Fill it, then run scripts/deploy-lightsail.sh")
+fi
 
 # Start nginx (may fail if SSL certificates don't exist yet)
 sudo systemctl enable nginx

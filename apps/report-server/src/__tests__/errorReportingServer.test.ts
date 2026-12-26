@@ -274,6 +274,22 @@ describe('the server', () => {
     ]);
   });
 
+  // finish-jobs.sh relies on this order to know when a restart loses nothing.
+  it('logs that the queue is empty at the start and once every queued job is done', async () => {
+    const { output, postJob } = await start();
+    const queueLines = () =>
+      output().match(/^(Queued \w+ job|Job queue is empty|Server is running on)/gm);
+    await waitFor(() => queueLines()?.length === 2, 'the first empty queue');
+    const jobs = [voterList, absentee, voterList, absentee];
+    await Promise.all(jobs.map(postJob));
+    await waitFor(() => callbacks.length === jobs.length, 'the callbacks');
+    await waitFor(() => queueLines()?.at(-1) === 'Job queue is empty', 'the queue to empty');
+    expect(queueLines()?.slice(0, 2)).toEqual(['Server is running on', 'Job queue is empty']);
+    expect(queueLines()?.filter((line) => line.startsWith('Queued'))).toHaveLength(jobs.length);
+    const lastEmpty = output().lastIndexOf('Job queue is empty');
+    expect(output().lastIndexOf('\ndone')).toBeLessThan(lastEmpty);
+  });
+
   it('refuses signed jobs when it has no secret', async () => {
     const { output, postJob } = await start({ START_JOB_SECRET: '' });
     expect(output()).toContain('START_JOB_SECRET is not set');

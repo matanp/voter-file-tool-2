@@ -1,5 +1,7 @@
 # SSL Configuration Options
 
+The Ubuntu server starts on HTTP and moves to HTTPS with `infrastructure/scripts/enable-https.sh`; see [UBUNTU_RUNBOOK.md](UBUNTU_RUNBOOK.md). The variables below belong to the older server's `main.tf`.
+
 The report-server supports three SSL/HTTPS configurations:
 
 ## 1. HTTP Only (No SSL) - Default for IP addresses
