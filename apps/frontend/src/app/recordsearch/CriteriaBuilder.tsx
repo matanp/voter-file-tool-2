@@ -30,6 +30,12 @@ import type { SearchField, SearchFieldValue } from "~/types/searchFields";
 
 const EDITOR_ID = "search-filter-editor";
 
+/** The open editor's field with text that can't be read, such as 2/30/1990. */
+export const unreadableEditorField = () =>
+  document.querySelector<HTMLElement>(
+    `#${EDITOR_ID} input[aria-invalid="true"]`,
+  );
+
 /** The id of a filter's chip, which the editor is anchored to and hands focus back to. */
 export const filterChipId = (rowId: string) => `search-filter-${rowId}`;
 

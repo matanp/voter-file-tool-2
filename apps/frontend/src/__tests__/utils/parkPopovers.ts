@@ -1,0 +1,20 @@
+import { act } from "@testing-library/react";
+
+/** Holds Radix popovers far above the screen, where they mount, until `layout.parked` is false. */
+export function parkPopovers() {
+  const layout = { parked: true };
+  jest
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      return this.hasAttribute("data-side") && layout.parked
+        ? new DOMRect(0, -900, 200, 300)
+        : new DOMRect(0, 0, 200, 0);
+    });
+  return layout;
+}
+
+export const frames = (count: number) =>
+  act(async () => {
+    for (let i = 0; i < count; i++)
+      await new Promise((done) => requestAnimationFrame(done));
+  });

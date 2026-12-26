@@ -160,11 +160,6 @@ export const DatePicker: React.FC<DatePickerProps> = ({
 
   const typed = parseTypedDate(text, left, lastDay);
   const date = typed && inRange(typed) ? typed : undefined;
-  /** What leaving the field would read its text as. */
-  const finishedDate = () => {
-    const d = parseTypedDate(text, true, lastDay);
-    return d && inRange(d) ? d : undefined;
-  };
 
   // The value last sent to onChange or received in initialValue.
   const reported = React.useRef<Date | undefined>(initialValue);
@@ -229,7 +224,10 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           className={cn(CONTROL_CLASS, "pr-11 placeholder:text-slate-500")}
-          {...(!date && finishedDate() ? { [READ_ON_BLUR_ATTR]: "" } : {})}
+          // Leaving the field reads a two-digit year, or shows that the text is no date.
+          {...(text.trim() && !left && !date
+            ? { [READ_ON_BLUR_ATTR]: "" }
+            : {})}
           onChange={(event) => {
             const { value: next, selectionStart } = event.target;
             const { inputType } = event.nativeEvent as Partial<InputEvent>;
@@ -246,8 +244,8 @@ export const DatePicker: React.FC<DatePickerProps> = ({
             );
           }}
           onBlur={() => {
-            const d = finishedDate();
-            if (d) write(format(d, SHOWN), true);
+            const d = parseTypedDate(text, true, lastDay);
+            if (d && inRange(d)) write(format(d, SHOWN), true);
             else setLeft(true);
           }}
         />
@@ -284,6 +282,13 @@ export const DatePicker: React.FC<DatePickerProps> = ({
             collisionPadding={8}
             aria-label={ariaLabel}
             onOpenAutoFocus={(event) => event.preventDefault()}
+            onCloseAutoFocus={(event) => {
+              // Radix would return the focus to where it was on opening, which
+              // after a quick reopen is the page itself.
+              event.preventDefault();
+              if (document.activeElement === document.body)
+                buttonRef.current?.focus({ preventScroll: true });
+            }}
           >
             <CaptionContext.Provider value={caption}>
               <Calendar

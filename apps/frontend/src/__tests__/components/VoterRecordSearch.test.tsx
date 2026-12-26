@@ -26,6 +26,7 @@ import {
   renderWithVoterSearchProvider,
   cleanupMocks,
 } from "~/__tests__/utils/searchTestUtils";
+import { frames, parkPopovers } from "~/__tests__/utils/parkPopovers";
 import { firstCallArg } from "~/__tests__/utils/testUtils";
 
 let mockDesktop = true;
@@ -200,6 +201,29 @@ describe("VoterRecordSearch criteria builder", () => {
       await waitFor(noEditor);
       expect(filterChips()).toHaveLength(0);
       expect(add).toHaveFocus();
+    });
+
+    it("waits until the field list is beside Add filter to draw it and take the focus, without scrolling", async () => {
+      const layout = parkPopovers();
+      const { user } = renderSearch();
+      const focus = jest.spyOn(HTMLElement.prototype, "focus");
+      try {
+        const add = button("Add filter");
+        await user.click(add);
+        await screen.findByRole("dialog", { name: "Add filter" });
+        await frames(3);
+        expect(screen.queryByRole("option")).not.toBeInTheDocument();
+        expect(add).toHaveFocus();
+
+        layout.parked = false;
+        const input = await screen.findByPlaceholderText("Find a field");
+        await waitFor(() => expect(input).toHaveFocus());
+        expect(focus.mock.calls[focus.mock.contexts.indexOf(input)]).toEqual([
+          { preventScroll: true },
+        ]);
+      } finally {
+        jest.restoreAllMocks();
+      }
     });
 
     it("closes the field list on a second click of Add filter", async () => {
@@ -956,6 +980,46 @@ describe("VoterRecordSearch criteria builder", () => {
           }),
         ]);
       });
+
+      it("is in the search when Search is tapped, which blurs and clicks at once", async () => {
+        const { handleSubmit, submittedRows } = await typeDate();
+        tap(searchButton());
+        await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+        expect(submittedRows()).toEqual([
+          expect.objectContaining({
+            value: expect.objectContaining({
+              singleDate: new Date(1980, 0, 5),
+            }) as unknown,
+          }),
+        ]);
+      });
+
+      it.each([
+        ["Enter", (user: User) => user.keyboard("{Enter}")],
+        ["Search", (user: User) => user.click(searchButton())],
+      ])(
+        "holds the search back when %s finds a date it can't read, and shows why",
+        async (_, search) => {
+          const { user, handleSubmit } = renderSearch();
+          await addFirstNameFilter(user, "John");
+          const editor = await addFilter(user, "Date of Birth");
+          const date = within(editor).getByRole("textbox", {
+            name: "Select date of birth",
+          });
+          await user.type(date, "2/30/1980");
+          await search(user);
+
+          await waitFor(() =>
+            expect(date).toHaveAccessibleDescription(
+              "Enter the date as MM/DD/YYYY.",
+            ),
+          );
+          await waitFor(() => expect(date).toHaveFocus());
+          await act(() => new Promise((done) => setTimeout(done, 150)));
+          expect(handleSubmit).not.toHaveBeenCalled();
+          expect(filterEditor()).toBeInTheDocument();
+        },
+      );
 
       it.each([
         ["Escape", (user: User) => user.keyboard("{Escape}")],

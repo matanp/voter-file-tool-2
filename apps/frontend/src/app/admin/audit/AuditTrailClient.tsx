@@ -258,7 +258,7 @@ export function AuditTrailClient() {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex w-full flex-col gap-1 sm:w-52">
+          <div className="flex w-full flex-col gap-1 sm:w-64">
             <Label className="text-xs">User</Label>
             <ComboboxDropdown
               items={userItems}

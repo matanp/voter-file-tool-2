@@ -10,7 +10,11 @@ import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
 import { restoreEmptySubFields } from "~/lib/savedRecordSearch";
 import { searchCriteria } from "~/lib/searchCriteria";
 import { useIsDesktop } from "~/hooks/useIsDesktop";
-import { ADDING_FILTER, CriteriaBuilder } from "./CriteriaBuilder";
+import {
+  ADDING_FILTER,
+  CriteriaBuilder,
+  unreadableEditorField,
+} from "./CriteriaBuilder";
 import { SEARCH_CONFIG } from "~/lib/searchConfiguration";
 import { useSearchState } from "~/lib/useSearchState";
 import {
@@ -23,7 +27,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
   focusedInputWithPendingText,
-  keepPendingChipFocus,
+  keepPendingTextFocus,
 } from "~/lib/pendingChip";
 import {
   mergeQuickNameIntoRows,
@@ -263,6 +267,13 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // advanced, but never filter a simple search.
   const submitRows = useCallback(
     async (filteredRows: SearchField[]) => {
+      // Searching without what was typed would look like it was included.
+      const unreadable = unreadableEditorField();
+      if (unreadable) {
+        focusOnSearch.current = null;
+        unreadable.focus();
+        return;
+      }
       focusOnSearch.current?.focus();
       focusOnSearch.current = null;
       setEditingId(null);
@@ -388,7 +399,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
             : null;
           handleFormSubmit(event);
         }}
-        onMouseDown={keepPendingChipFocus}
+        onMouseDown={keepPendingTextFocus}
         // Both modes fit on one line from sm up: the inputs or chips, Search, then the mode link.
         className={
           isSimple

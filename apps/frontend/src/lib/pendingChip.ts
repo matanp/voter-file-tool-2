@@ -1,7 +1,7 @@
 /** Marks multi-value inputs whose typed text becomes a chip when they lose focus. */
 export const ADDS_CHIP_ON_BLUR_ATTR = "data-adds-chip-on-blur";
 
-/** Marks an input while its text has a value that is read only once it loses focus, such as a two-digit year. */
+/** Marks an input while its text still has to be read, or refused, when it loses focus: a two-digit year, or half a date. */
 export const READ_ON_BLUR_ATTR = "data-read-on-blur";
 
 /**
@@ -31,15 +31,24 @@ export function focusedInputWithPendingText(): HTMLInputElement | null {
 /**
  * For `onMouseDown` on controls near such an input: keeps focus in it, so its chip isn't added
  * mid-click, which could move the control out from under the pointer or arrive after the click
- * was handled. The click handler blurs the input instead. Not for a date read on blur, which moves
- * nothing and has to reach the form before a click on a control that replaces the field.
+ * was handled. The click handler blurs the input instead. Inside the filter editor a date read on
+ * blur is left alone: it moves nothing, and has to be read before a checkbox there replaces its field.
  */
 export function keepPendingChipFocus(event: React.MouseEvent) {
-  if (
-    event.target instanceof Element &&
-    event.target.closest("button") &&
-    focusedInputWithPendingChip()
-  ) {
+  if (isOnButton(event) && focusedInputWithPendingChip()) {
     event.preventDefault();
   }
 }
+
+/**
+ * The same for the search form's own buttons, whose click handlers wait for a date too. A tap blurs
+ * and clicks at once, before the date has reached the rows.
+ */
+export function keepPendingTextFocus(event: React.MouseEvent) {
+  if (isOnButton(event) && focusedInputWithPendingText()) {
+    event.preventDefault();
+  }
+}
+
+const isOnButton = (event: React.MouseEvent) =>
+  event.target instanceof Element && event.target.closest("button") !== null;

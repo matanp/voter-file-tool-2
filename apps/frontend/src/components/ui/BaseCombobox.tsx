@@ -4,6 +4,7 @@ import * as React from "react";
 import { CaretSortIcon, CheckIcon } from "@radix-ui/react-icons";
 
 import { cn, reconcileInitialValues } from "~/lib/utils";
+import { MIN_KEYBOARD_PX } from "~/hooks/useAboveKeyboard";
 import { searchLabels } from "~/lib/labelSearch";
 import { Button } from "~/components/ui/button";
 import {
@@ -54,10 +55,11 @@ interface BaseComboboxProps {
 
 /** The search box's height with its bottom border, in px: `h-9` plus 1. */
 const SEARCH_BOX_H = 37;
-/** Room kept between the list and the window's edge, in px. */
+/** Room kept between the list and the edge of the visible window, in px. */
 const EDGE = 12;
 const MAX_LIST_H = 300;
 const MIN_LIST_H = 80;
+const KEYBOARD_SETTLE_MS = 300;
 /** The list is as wide as its field, but no narrower than this, in px. Matches `min-w-56`. */
 const MIN_LIST_W = 224;
 
@@ -70,14 +72,34 @@ interface Placement {
 }
 
 /**
- * Where the list goes, chosen once as it opens: below the field if it fits or
+ * How much of the window an on-screen keyboard covers, in px, or 0. Pinch zoom
+ * also shrinks the visual viewport; times the scale, only a keyboard does.
+ */
+function keyboardHeight(): number {
+  const viewport = window.visualViewport;
+  if (!viewport) return 0;
+  const covered = window.innerHeight - viewport.height * viewport.scale;
+  return covered < MIN_KEYBOARD_PX ? 0 : Math.round(covered);
+}
+
+/**
+ * Where the list goes, chosen as it opens and again when a keyboard opens or
+ * closes: below the field if it fits or
  * has more room there, otherwise above. It keeps that side and height while
  * the results change, so a list above the field doesn't jump below it.
  */
 function placeList(trigger: HTMLElement, itemCount: number): Placement {
   const box = trigger.getBoundingClientRect();
-  const below = window.innerHeight - box.bottom - EDGE - SEARCH_BOX_H;
-  const above = box.top - EDGE - SEARCH_BOX_H;
+  const viewport = window.visualViewport;
+  const seen =
+    viewport && keyboardHeight() > 0
+      ? {
+          top: viewport.offsetTop,
+          bottom: viewport.offsetTop + viewport.height,
+        }
+      : { top: 0, bottom: window.innerHeight };
+  const below = seen.bottom - box.bottom - EDGE - SEARCH_BOX_H;
+  const above = box.top - seen.top - EDGE - SEARCH_BOX_H;
   // Rows are taller below md (`max-md:py-2.5`), and the group adds 8px.
   const row = window.innerWidth < 768 ? 40 : 32;
   const wanted = Math.min(MAX_LIST_H, Math.max(itemCount, 1) * row + 8);
@@ -147,6 +169,33 @@ export function BaseCombobox({
     // list holds its place while the results change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, hasItems]);
+
+  const itemCount = React.useRef(items.length);
+  itemCount.current = items.length;
+  React.useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!open || !viewport) return;
+    let keyboard = keyboardHeight();
+    let settled: number | undefined;
+    const place = () => {
+      if (buttonRef.current)
+        setPlacement(placeList(buttonRef.current, itemCount.current));
+    };
+    const onResize = () => {
+      const now = keyboardHeight();
+      if (now === keyboard) return;
+      keyboard = now;
+      place();
+      // The browser may scroll the search box into view once the keyboard is up.
+      window.clearTimeout(settled);
+      settled = window.setTimeout(place, KEYBOARD_SETTLE_MS);
+    };
+    viewport.addEventListener("resize", onResize);
+    return () => {
+      window.clearTimeout(settled);
+      viewport.removeEventListener("resize", onResize);
+    };
+  }, [open]);
 
   React.useEffect(() => {
     if (placed) inputRef.current?.focus({ preventScroll: true });
@@ -219,7 +268,8 @@ export function BaseCombobox({
         id={listboxId}
         aria-label={`${displayLabel} options`}
       >
-        {!placed ? (
+        {/* While it closes, the list stays drawn for the fade. */}
+        {!placed && open ? (
           // Holds the list's size, so Radix places the popover where the list will be.
           <div style={{ height: placement.listHeight + SEARCH_BOX_H }} />
         ) : (

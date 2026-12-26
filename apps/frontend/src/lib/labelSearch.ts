@@ -3,7 +3,8 @@
  * - each typed word starts a different word of the label, in any order, and
  *   labels that start with a typed word come first;
  * - each typed number starts a different number of the label, whole numbers
- *   first, so "5" lists ED 5 before ED 50;
+ *   first, so "5" lists ED 5 before ED 50. A district's leading zeros may be
+ *   left out: "4" finds "04";
  * - "ld" or "ed" (or "l" or "e") just before a number says which number it is;
  *   bare numbers prefer the label's own order (LD, then ED);
  * - in a list of bare numbers, such as districts, "ld" and "ed" are ignored;
@@ -73,6 +74,13 @@ function matchTokens(
   label: Token[],
   raw: string,
 ): Match | null {
+  /** How many leading zeros of a district number the typed one leaves out. */
+  const zerosSkipped = (q: Token, l: Token) =>
+    l.isNumber && (isBareNumber || l.unit) && !q.text.startsWith("0")
+      ? /^0*(?=\d)/.exec(l.text)![0].length
+      : 0;
+  const startsWith = (l: Token, q: Token) =>
+    l.text.startsWith(q.text, zerosSkipped(q, l));
   const isBareNumber = label.length > 0 && label.every((l) => l.isNumber);
   const typed = query.filter(
     (t) => !t.isUnit && !(isBareNumber && UNIT_STARTS.has(t.text)),
@@ -81,7 +89,7 @@ function matchTokens(
   // search through pairings, which grows fast with repeated letters.
   const fits = (q: Token, l: Token) =>
     l.isNumber === q.isNumber &&
-    (l.isUnit ? l.text === q.text : l.text.startsWith(q.text));
+    (l.isUnit ? l.text === q.text : startsWith(l, q));
   if (!typed.every((q) => label.some((l) => fits(q, l)))) return null;
   let best: { cost: number; used: number[] } | null = null;
   const used: number[] = [];
@@ -105,10 +113,10 @@ function matchTokens(
         // A typed "ld" with no number yet, on its way to "ld 17", matches the label's own "LD", last.
         if (l.text !== q.text) return;
         add = 1000;
-      } else if (!l.text.startsWith(q.text)) return;
+      } else if (!startsWith(l, q)) return;
       if (q.isNumber) {
         if (q.unit && !isBareNumber && q.unit !== l.unit) return;
-        if (l.text !== q.text) add += 100;
+        if (l.text.slice(zerosSkipped(q, l)) !== q.text) add += 100;
         const earlier = used.filter((_, n) => typed[n]!.isNumber);
         if (earlier.length) {
           if (earlier[earlier.length - 1]! > at) add += 1;
@@ -127,7 +135,12 @@ function matchTokens(
     const l = label[at]!;
     // Step over apostrophes, which people leave out when they type.
     let end = l.start;
-    for (let left = typed[n]!.text.length; left > 0 && end < l.end; end++)
+    const q = typed[n]!;
+    for (
+      let left = q.text.length + zerosSkipped(q, l);
+      left > 0 && end < l.end;
+      end++
+    )
       if (!APOSTROPHE.test(raw[end]!)) left--;
     return [l.unit ? label[at - 1]!.start : l.start, end];
   });

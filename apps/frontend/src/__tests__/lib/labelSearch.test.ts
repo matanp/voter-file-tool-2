@@ -86,6 +86,18 @@ describe("searchLabels", () => {
     expect(bold("17", "ld 17")).toEqual(["17"]);
   });
 
+  it("finds a district by its number with or without leading zeros", () => {
+    const padded = ["40", "04", "004", "14", "00"];
+    expect(find(padded, "4")).toEqual(["04", "004", "40"]);
+    expect(find(padded, "ld 4")).toEqual(["04", "004", "40"]);
+    expect(find(padded, "04")).toEqual(["04"]);
+    expect(find(padded, "0")).toEqual(["04", "004", "00"]);
+    expect(find(["ROCHESTER LD 04 ED 012"], "roc 4 12")).toHaveLength(1);
+    expect(bold("04", "4")).toEqual(["04"]);
+    // Not in a voter count, where it is no number of its own.
+    expect(find(["GREECE (1,004)"], "4")).toEqual([]);
+  });
+
   it("bolds the matched part of each word, and the LD or ED with its number", () => {
     expect(bold("EAST ROCHESTER", "roc e")).toEqual(["E", "ROC"]);
     expect(bold("ROCHESTER LD 17 ED 5", "l17 e5")).toEqual(["LD 17", "ED 5"]);

@@ -2,6 +2,7 @@ import React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import { frames, parkPopovers } from "~/__tests__/utils/parkPopovers";
 import { DatePicker, type DatePickerProps } from "~/components/ui/datePicker";
 
 const setup = (props: Partial<DatePickerProps> = {}) => {
@@ -242,6 +243,28 @@ describe("DatePicker", () => {
     await user.tab();
     expect(field()).toHaveValue("01/01/1945");
     expect(lastChosen(onChange)).toEqual(new Date(1945, 0, 1));
+  });
+
+  it("waits until the calendar is beside its field to take the focus, without scrolling", async () => {
+    const layout = parkPopovers();
+    const { user } = setup({ initialValue: new Date(2025, 4, 15) });
+    const focus = jest.spyOn(HTMLElement.prototype, "focus");
+    try {
+      const button = screen.getByRole("button", { name: /open calendar$/ });
+      await user.click(button);
+      await frames(3);
+      expect(screen.getByRole("grid")).toBeInTheDocument();
+      expect(button).toHaveFocus();
+
+      layout.parked = false;
+      const day = screen.getByRole("gridcell", { name: "15" });
+      await waitFor(() => expect(day).toHaveFocus());
+      expect(focus.mock.calls[focus.mock.contexts.indexOf(day)]).toEqual([
+        { preventScroll: true },
+      ]);
+    } finally {
+      jest.restoreAllMocks();
+    }
   });
 
   it("has the line under the field from the start, so filling it in moves nothing", async () => {

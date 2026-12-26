@@ -352,12 +352,53 @@ describe("where the list goes", () => {
     await user.click(trigger());
     expect(trigger()).toHaveAttribute("aria-expanded", "false");
     expect(document.querySelector("[data-side]")).toBeInTheDocument();
+    // The list fades out, not an empty box.
+    expect(document.querySelectorAll("[cmdk-item]")).toHaveLength(towns.length);
     await user.click(trigger());
 
     await waitFor(() =>
       expect(screen.getByPlaceholderText(/^Search/)).toHaveFocus(),
     );
     expect(optionNames()).toHaveLength(towns.length);
+  });
+
+  it("moves out from under a keyboard that opens, and back when it closes", async () => {
+    mockLayout({ top: 400, bottom: 440 }, { top: 444, bottom: 700 });
+    const original = Object.getOwnPropertyDescriptor(window, "visualViewport");
+    const viewport = Object.assign(new EventTarget(), {
+      height: window.innerHeight,
+      offsetTop: 0,
+      scale: 1,
+    });
+    Object.defineProperty(window, "visualViewport", {
+      configurable: true,
+      value: viewport,
+    });
+    try {
+      const user = renderTowns();
+      await openList(user);
+      const side = () =>
+        screen.getByRole("listbox", { name: "Select town options" }).dataset
+          .side;
+      const resize = (to: Partial<typeof viewport>) =>
+        act(() => {
+          Object.assign(viewport, to);
+          viewport.dispatchEvent(new Event("resize"));
+        });
+      expect(side()).toBe("bottom");
+
+      // Pinch zoom shrinks the visual viewport too, and covers nothing.
+      resize({ height: window.innerHeight / 2, scale: 2 });
+      expect(side()).toBe("bottom");
+
+      resize({ height: window.innerHeight - 300, scale: 1 });
+      await waitFor(() => expect(side()).toBe("top"));
+      resize({ height: window.innerHeight });
+      await waitFor(() => expect(side()).toBe("bottom"));
+    } finally {
+      if (original) Object.defineProperty(window, "visualViewport", original);
+      else Reflect.deleteProperty(window, "visualViewport");
+    }
   });
 
   it("makes room for items that load while the list is open", async () => {
