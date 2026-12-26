@@ -468,18 +468,60 @@ describe("CommitteeWorkspace filtering", () => {
     expect(queryRow(ROCHESTER_28)).not.toBeInTheDocument();
   });
 
-  it("applies local quick filters without touching the URL", async () => {
-    serveRoster(pagesOf(ALL, 500));
+  it("applies the local quick filters without touching the URL", async () => {
+    serveRoster(pagesOf([PENFIELD_2, GREECE_1], 500));
     renderWorkspace();
+    await waitForGrid();
+
+    await userEvent.click(screen.getByRole("button", { name: "Open seats" }));
+
+    expect(queryRow(GREECE_1)).toBeInTheDocument();
+    expect(queryRow(PENFIELD_2)).not.toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
+    // Desktop fallback follows the visible rows.
+    expect(selectedRowIds()).toEqual([1]);
+  });
+
+  it("opens with the Pending filter from the URL, and takes it out when switched off", async () => {
+    serveRoster(pagesOf(ALL, 500));
+    renderWorkspace({ query: "filter=pending" });
+    await waitForGrid();
+
+    const chip = screen.getByRole("button", { name: "Pending" });
+    expect(chip).toHaveAttribute("aria-pressed", "true");
+    expect(queryRow(GREECE_2)).toBeInTheDocument();
+    expect(queryRow(GREECE_1)).not.toBeInTheDocument();
+    expect(selectedRowIds()).toEqual([2]);
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    await userEvent.click(chip);
+    expect(chip).toHaveAttribute("aria-pressed", "false");
+    expect(mockUrl.get().toString()).toBe("");
+    expect(queryRow(GREECE_1)).toBeInTheDocument();
+  });
+
+  it("replaces the URL when the Pending filter is switched on, keeping the other params", async () => {
+    serveRoster(pagesOf(ALL, 500));
+    renderWorkspace({ query: "town=GREECE" });
     await waitForGrid();
 
     await userEvent.click(screen.getByRole("button", { name: "Pending" }));
 
-    expect(queryRow(GREECE_2)).toBeInTheDocument();
+    expect(mockUrl.get().toString()).toBe("town=GREECE&filter=pending");
+    expect(mockPush).not.toHaveBeenCalled();
     expect(queryRow(GREECE_1)).not.toBeInTheDocument();
-    expect(mockReplace).not.toHaveBeenCalled();
-    // Desktop fallback follows the visible rows.
-    expect(selectedRowIds()).toEqual([2]);
+  });
+
+  it("ignores an unknown filter", async () => {
+    serveRoster(pagesOf(ALL, 500));
+    renderWorkspace({ query: "filter=nope" });
+    await waitForGrid();
+
+    expect(screen.getByRole("button", { name: "Pending" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(queryRow(GREECE_1)).toBeInTheDocument();
   });
 
   it("filters by ED number from the search box", async () => {
@@ -547,14 +589,14 @@ describe("CommitteeWorkspace invalid-selection recovery", () => {
     expect(selectedRowIds()).toEqual([2]);
   });
 
-  it("clears the selection when a local quick filter hides it", async () => {
+  it("clears the selection when the Pending filter hides it", async () => {
     serveRoster(pagesOf(ALL, 500));
     renderWorkspace({ query: "committee=1" });
     await waitForGrid();
 
     await userEvent.click(screen.getByRole("button", { name: "Pending" }));
 
-    await waitFor(() => expect(lastWrite(mockReplace)?.has("committee")).toBe(false));
+    await waitFor(() => expect(mockUrl.get().toString()).toBe("filter=pending"));
     expect(selectedRowIds()).toEqual([2]);
   });
 

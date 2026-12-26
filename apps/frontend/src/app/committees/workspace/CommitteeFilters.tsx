@@ -22,12 +22,13 @@ export type CommitteeFiltersProps = {
   value: CommitteeGridFilters;
   onTownChange: (town: string | null) => void;
   onLegDistrictChange: (ld: number | null) => void;
-  /** Local (non-URL) filters: search text and quick toggles. */
+  onOnlyPendingChange: (on: boolean) => void;
+  /** Local (non-URL) filters: search text and the other quick toggles. */
   onLocalChange: (
     patch: Partial<
       Pick<
         CommitteeGridFilters,
-        "query" | "onlyOpenSeats" | "onlyPending" | "onlyMissingWeight"
+        "query" | "onlyOpenSeats" | "onlyMissingWeight"
       >
     >,
   ) => void;
@@ -58,6 +59,7 @@ export function CommitteeFilters({
   value,
   onTownChange,
   onLegDistrictChange,
+  onOnlyPendingChange,
   onLocalChange,
   collapseButton,
   memberSearch,
@@ -145,7 +147,11 @@ export function CommitteeFilters({
           <FilterChip
             key={key}
             pressed={value[key]}
-            onPressedChange={(on) => onLocalChange({ [key]: on })}
+            onPressedChange={(on) =>
+              key === "onlyPending"
+                ? onOnlyPendingChange(on)
+                : onLocalChange({ [key]: on })
+            }
           >
             {label}
           </FilterChip>

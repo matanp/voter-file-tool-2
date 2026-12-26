@@ -4,7 +4,7 @@
  * Owns only: filters, the selected committee id, the selected tab, the open
  * action (the action drawer, plan §8), and loading/error coordination.
  *
- * URL is the source of truth for `committee`, `tab`, `town`, `ld`, and `view`:
+ * URL is the source of truth for `committee`, `tab`, `town`, `ld`, `filter`, and `view`:
  * - committee selection pushes a history entry (back/forward moves between
  *   committees); filter and tab changes replace it. Both go through
  *   `window.history`, which Next syncs with `useSearchParams`, not the router:
@@ -168,7 +168,7 @@ function scrollListTo(row: HTMLElement) {
 
 type LocalFilters = Pick<
   CommitteeGridFilters,
-  "query" | "onlyOpenSeats" | "onlyPending" | "onlyMissingWeight"
+  "query" | "onlyOpenSeats" | "onlyMissingWeight"
 >;
 
 export function CommitteeWorkspace({
@@ -229,7 +229,13 @@ export function CommitteeWorkspace({
   // Cross-pane refresh after a detail mutation (see useGridRefresh).
   const { grid, refresh: refreshGrid, keepSelectedVisible } = useGridRefresh(
     rawGrid,
-    JSON.stringify([url.committeeId, url.town, url.ld, localFilters]),
+    JSON.stringify([
+      url.committeeId,
+      url.town,
+      url.ld,
+      url.onlyPending,
+      localFilters,
+    ]),
   );
   const scope = grid.scopeFilters;
 
@@ -250,6 +256,11 @@ export function CommitteeWorkspace({
   const { town, ld } = scope
     ? scopedUrlFilters(url, scope)
     : { town: url.town, ld: url.ld };
+  const { onlyPending } = url;
+  const filters = useMemo<CommitteeGridFilters>(
+    () => ({ ...localFilters, onlyPending, town, ld }),
+    [localFilters, onlyPending, town, ld],
+  );
   const townTableView = useTownTableView({ town, ld });
   // The map unmounts on the List and during a member search, so this lives here.
   const [markCoverage, setMarkCoverage] = useState(false);
@@ -259,11 +270,8 @@ export function CommitteeWorkspace({
   );
 
   const visible = useMemo(
-    () =>
-      keepSelectedVisible(
-        filterRollups(grid.rollups, { ...localFilters, town, ld }),
-      ),
-    [grid.rollups, localFilters, town, ld, keepSelectedVisible],
+    () => keepSelectedVisible(filterRollups(grid.rollups, filters)),
+    [grid.rollups, filters, keepSelectedVisible],
   );
   const groups = useMemo(() => groupRollupsByTown(visible), [visible]);
 
@@ -271,12 +279,12 @@ export function CommitteeWorkspace({
     () =>
       new Set(
         filterRollups(grid.rollups, {
-          ...localFilters,
+          ...filters,
           town: null,
           ld: null,
         }).map((r) => r.committeeListId),
       ),
-    [grid.rollups, localFilters],
+    [grid.rollups, filters],
   );
 
   // --- Selection -----------------------------------------------------------
@@ -305,18 +313,14 @@ export function CommitteeWorkspace({
   const selectedCommittee =
     selectable.find((r) => r.committeeListId === selectedCommitteeId) ?? null;
 
-  /** Loosens the local filters if they hide `row`; returns the town and LD to drop. */
+  /** Loosens the local filters if they hide `row`; returns the URL filters to drop. */
   const revealInList = useCallback(
     (row: EdRollup) => {
-      const { resetLocal, ...urlPatch } = filtersToReveal(row, row, {
-        ...localFilters,
-        town,
-        ld,
-      });
+      const { resetLocal, ...urlPatch } = filtersToReveal(row, row, filters);
       if (resetLocal) setLocalFilters(EMPTY_GRID_FILTERS);
       return urlPatch;
     },
-    [localFilters, town, ld],
+    [filters],
   );
 
   // Leaving the map for the List, by the switch or by Back, keeps the open
@@ -501,7 +505,7 @@ export function CommitteeWorkspace({
     (area: MapZoom) => {
       focusSwitchOnList.current = true;
       setLocalFilters(EMPTY_GRID_FILTERS);
-      writeUrl({ ...area, view: null, emptyArea: null }, "push");
+      writeUrl({ ...area, filter: null, view: null, emptyArea: null }, "push");
     },
     [writeUrl],
   );
@@ -575,7 +579,7 @@ export function CommitteeWorkspace({
       const reveal = filtersToReveal(
         hit,
         grid.rollups.find((r) => r.committeeListId === hit.committeeListId),
-        { ...localFilters, town, ld },
+        filters,
       );
       if (reveal.resetLocal) setLocalFilters(EMPTY_GRID_FILTERS);
       const { resetLocal: _resetLocal, ...urlPatch } = reveal;
@@ -595,7 +599,7 @@ export function CommitteeWorkspace({
       onMap,
       noteOpening,
       grid.rollups,
-      localFilters,
+      filters,
       town,
       ld,
       url.committeeId,
@@ -856,9 +860,11 @@ export function CommitteeWorkspace({
               layout: !onMap ? "stacked" : isDesktop ? "row" : "memberSearchOnly",
               towns: scope?.towns ?? [],
               legDistricts: ldOptions,
-              value: { ...localFilters, town, ld },
+              value: filters,
               onTownChange: (next) => zoomTo({ town: next, ld: null }),
               onLegDistrictChange: (next) => zoomTo({ town, ld: next }),
+              onOnlyPendingChange: (on) =>
+                writeUrl({ filter: on ? "pending" : null }, "replace"),
               onLocalChange: (patch) =>
                 setLocalFilters((prev) => ({ ...prev, ...patch })),
             }}

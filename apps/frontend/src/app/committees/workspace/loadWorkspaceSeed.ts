@@ -77,6 +77,7 @@ export async function loadWorkspaceSeed({
   const visible = filterRollups(rollups, {
     ...EMPTY_GRID_FILTERS,
     ...scopedUrlFilters(url, filters),
+    onlyPending: url.onlyPending,
   });
   const { chosen, byDefault } = committeeToOpen({
     committeeId: url.committeeId,

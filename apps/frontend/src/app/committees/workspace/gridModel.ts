@@ -11,7 +11,7 @@ import type {
   RosterSummary,
 } from "~/lib/validations/committee";
 
-/** Filters the grid applies. `town`/`ld` live in the URL; the rest are local. */
+/** Filters the grid applies. `town`, `ld` and `onlyPending` live in the URL; the rest are local. */
 export type CommitteeGridFilters = {
   town: string | null;
   ld: number | null;
@@ -208,16 +208,16 @@ export function reconcileUrlState(
 /**
  * What to change so `target` shows in the grid, for opening a committee from
  * outside the grid (member search). Nothing when the current filters already
- * show it. Otherwise the local filters reset, and a town or LD that excludes
- * it is dropped (LD alone when the town already matches). `rollup` is the
- * target's grid row when loaded; without it the local filters are reset to be
- * safe.
+ * show it. Otherwise the local filters reset, the Pending filter is dropped,
+ * and so is a town or LD that excludes it (LD alone when the town already matches). `rollup` is the
+ * target's grid row when loaded; without it the local and Pending filters are
+ * cleared to be safe.
  */
 export function filtersToReveal(
   target: { cityTown: string; legDistrict: number },
   rollup: EdRollup | undefined,
   filters: CommitteeGridFilters,
-): { town?: null; ld?: null; resetLocal: boolean } {
+): { town?: null; ld?: null; filter?: null; resetLocal: boolean } {
   const townExcludes = filters.town !== null && filters.town !== target.cityTown;
   const ldExcludes =
     townExcludes || (filters.ld !== null && filters.ld !== target.legDistrict);
@@ -227,6 +227,7 @@ export function filtersToReveal(
   return {
     ...(townExcludes ? { town: null } : {}),
     ...(ldExcludes && filters.ld !== null ? { ld: null } : {}),
+    ...(filters.onlyPending ? { filter: null } : {}),
     resetLocal: true,
   };
 }

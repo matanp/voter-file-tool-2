@@ -1,7 +1,7 @@
 /**
  * URL state for the committees workspace (plan §6 "URL State"):
  *
- *   /committees?committee=123&tab=roster&town=WHEATLAND&ld=3&view=map
+ *   /committees?committee=123&tab=roster&town=WHEATLAND&ld=3&filter=pending&view=map
  *
  * Pure helpers only: parsing tolerates junk (an invalid value reads as absent,
  * though an invalid committee is flagged, so another isn't opened in its place),
@@ -23,6 +23,8 @@ export type WorkspaceUrlState = {
   tab: WorkspaceTab;
   town: string | null;
   ld: number | null;
+  /** `filter=pending`: only committees with pending items. */
+  onlyPending: boolean;
   /** What the URL asks for. Not everyone who opens it can see the map. */
   view: WorkspaceView;
   /**
@@ -38,6 +40,7 @@ export type WorkspaceUrlPatch = {
   tab?: WorkspaceTab | null;
   town?: string | null;
   ld?: number | null;
+  filter?: "pending" | null;
   /** Null for the List, which has no param. */
   view?: "map" | null;
   emptyArea?: number | null;
@@ -68,6 +71,7 @@ export function parseWorkspaceUrlState(
     tab: isWorkspaceTab(tab) ? tab : DEFAULT_WORKSPACE_TAB,
     town: town === "" ? null : town,
     ld: positiveInt(params?.get("ld") ?? null),
+    onlyPending: params?.get("filter") === "pending",
     view: params?.get("view") === "map" ? "map" : "list",
     emptyArea: positiveInt(params?.get("emptyArea") ?? null),
   };
@@ -78,6 +82,7 @@ const PATCH_KEYS = [
   "tab",
   "town",
   "ld",
+  "filter",
   "view",
   "emptyArea",
 ] as const;
