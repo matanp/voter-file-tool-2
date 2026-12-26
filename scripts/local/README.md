@@ -10,10 +10,29 @@ development, use `pnpm dev` (see [docs/LOCAL_DEVELOPMENT.md](../../docs/LOCAL_DE
 | `backup` | Backs up the whole database, as an undo backup (10 kept) or a routine one (3 kept) |
 | `restore` | Puts the database back to a backup |
 
-Each has `--help`. They run on Linux (including WSL2) and macOS, and need Docker, Node.js 22.12 or later, pnpm and
-rclone. `apps/frontend/.env` has to be filled in first.
+Each has `--help`. They run on Linux (including WSL2) and macOS, and need:
+
+- Docker, Node.js 22.12 or later, and pnpm
+- rclone 1.65 or later. Ubuntu 24.04's own package is older, so use [rclone's installer](https://rclone.org/install/)
+- on Linux, the system libraries Chrome uses to make PDFs. `infrastructure/scripts/01-install-dependencies.sh` lists them
+  for Ubuntu 24.04, under "Puppeteer/Chrome". Install only those: the rest of that script sets up a server
+- `apps/frontend/.env`, filled in
 
 **Settings:** copy `settings.example.env` to `settings.env`.
+
+## Database migrations
+
+`start` doesn't apply them. After `start` or `restore` says that the database's latest migration isn't this code's, and on
+a new database, run this from the repo's root. It needs the packages that the first `start` installs, and like the other
+commands it refuses a database that isn't on this computer:
+
+```sh
+scripts/local/backup --undo "Before the database migrations" &&
+  url=$(node scripts/local/database-url.mjs apps/frontend) &&
+  (cd apps/frontend && POSTGRES_PRISMA_URL=${url%%$'\n'*} pnpm exec prisma migrate deploy)
+```
+
+If the database is ahead of the code instead, this changes nothing: update the code.
 
 ## Rules
 

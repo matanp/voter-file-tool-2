@@ -239,6 +239,15 @@ latest_migration() {
     where finished_at is not null and rolled_back_at is null"
 }
 
+# Says so if the database's latest migration isn't this code's.
+note_migration() {
+  local have newest
+  have=$(latest_migration 2>>"$LOGS/postgres.log") || have=unknown
+  newest=$(cd "$FRONTEND/prisma/migrations" && for d in */; do echo "${d%/}"; done | sort | tail -n 1)
+  [[ $have == "$newest" ]] ||
+    say "Note: this code's latest database migration is $newest, but the database's is $have. The app may not work until they match. See \"Database migrations\" in scripts/local/README.md."
+}
+
 # --- Backups ---
 # Each is a folder, <UTC time>-<kind>, holding database.dump and info ("name: value" lines). It gets that name only once
 # both files are complete, so a folder with the name is a whole backup. Names sort by time.

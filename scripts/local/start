@@ -24,6 +24,10 @@ done
 load_settings
 load_database
 for tool in curl git openssl perl pnpm rclone; do need "$tool"; done
+# By version, because older ones exit with 0 for `rclone serve s3 --help` too.
+[[ $(rclone version 2>/dev/null) =~ ^rclone\ v([0-9]+)\.([0-9]+) ]] || die "Couldn't tell which version of rclone is installed."
+((BASH_REMATCH[1] > 1 || BASH_REMATCH[1] == 1 && BASH_REMATCH[2] >= 65)) ||
+  die "rclone ${BASH_REMATCH[1]}.${BASH_REMATCH[2]} is too old: file storage needs 1.65 or later. See https://rclone.org/install/"
 take_lock run 1800 "another start, stop or restore"
 refuse_dev_server
 
@@ -68,13 +72,39 @@ build_needed() {
   [[ $BUILT != "$HEAD" && ($BUILT != "$HEAD+unsaved" || -z $UNSAVED) ]]
 }
 
+# The build doesn't hold the lock, so it must not outlive this shell: another start would build at the same time.
+BUILD_PID=
+cut_off() {
+  local i
+  trap '' INT TERM HUP
+  if [[ -n $BUILD_PID ]]; then
+    kill -TERM -- "-$BUILD_PID" 2>/dev/null || true
+    for ((i = 0; i < 50; i++)); do
+      kill -0 -- "-$BUILD_PID" 2>/dev/null || break
+      sleep 0.2
+    done
+    kill -KILL -- "-$BUILD_PID" 2>/dev/null || true
+  fi
+  exit "$1"
+}
+trap 'cut_off 130' INT
+trap 'cut_off 143' TERM
+trap 'cut_off 129' HUP
+
 build_step() {
   local what=$1
   shift
   say "  $what"
   echo "== $what" >>"$LOGS/build.log"
-  "$@" </dev/null >>"$LOGS/build.log" 2>&1 8>&- ||
+  # In the background, because Bash runs a trap only once a foreground command has ended. `set -m` gives it a process
+  # group of its own.
+  set -m
+  "$@" </dev/null >>"$LOGS/build.log" 2>&1 8>&- &
+  BUILD_PID=$!
+  set +m
+  wait "$BUILD_PID" ||
     die "This step failed, so there is no app to open until it's fixed. Details: $LOGS/build.log"
+  BUILD_PID=
 }
 # pnpm's launcher, not Next's own file: it sets NODE_PATH, without which the build can't find a package Sentry imports.
 # It replaces itself with node, so a server started with it keeps its PID.
@@ -114,13 +144,18 @@ SETUP=$({
 
 # start_if_needed NAME TITLE PORT PORT_SETTING COMMAND...
 start_if_needed() {
-  local name=$1 title=$2 port=$3 setting=$4
+  local name=$1 title=$2 port=$3 setting=$4 i
   shift 4
   if service_running "$name"; then
     [[ $SERVICE_SETUP != "$SETUP" ]] || return 0
     say "The settings for $title changed."
   fi
   stop_service "$name" "$title"
+  # On Linux a process can count as gone a moment before its port closes.
+  for ((i = 0; i < 25; i++)); do
+    port_in_use "$port" || break
+    sleep 0.2
+  done
   ! port_in_use "$port" ||
     die "Another program is using port $port, which $title needs. Stop that program, or change $setting."
   say "Starting $title."
@@ -160,3 +195,4 @@ if backup_due 24; then
   spawn "$LOGS/backup.log" "$ROOT/scripts/local/backup" --routine "Daily backup" --if-older-than-hours 24
 fi
 say "The app is running at $APP_URL"
+note_migration

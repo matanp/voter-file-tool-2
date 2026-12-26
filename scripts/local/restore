@@ -83,7 +83,4 @@ fi
 query "ANALYZE" >>"$LOG" 2>&1 || true
 
 say "The database is back to that backup. The app is stopped: run scripts/local/start to open it."
-RESTORED=$(latest_migration)
-NEWEST=$(cd "$FRONTEND/prisma/migrations" && for d in */; do echo "${d%/}"; done | sort | tail -n 1)
-[[ $RESTORED == "$NEWEST" ]] ||
-  say "Note: this code's latest database migration is $NEWEST, but the backup has $RESTORED. The app may not work until they match."
+note_migration

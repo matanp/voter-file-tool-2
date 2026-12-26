@@ -50,8 +50,10 @@ if [[ -n $HOURS ]] && ! backup_due "$HOURS"; then
 fi
 ensure_postgres
 
-# Holding the lock, so anything unfinished is from a backup that was killed.
-rm -rf "$LOCAL_BACKUP_DIR"/.unfinished-*
+: >"$LOGS/backup-errors.log"
+# Holding the lock, so anything unfinished is from a backup that was killed, or an old one that couldn't be deleted.
+rm -rf "$LOCAL_BACKUP_DIR"/.unfinished-* 2>>"$LOGS/backup-errors.log" ||
+  say "Note: couldn't delete the remains of an earlier backup. Details: $LOGS/backup-errors.log"
 while :; do
   NOW=$(date +%s)
   NAME=$(perl -MPOSIX=strftime -e 'print strftime("%Y-%m-%dT%H-%M-%SZ", gmtime $ARGV[0])' "$NOW")-$KIND
@@ -64,7 +66,6 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 mkdir "$PARTIAL"
 
-: >"$LOGS/backup-errors.log"
 FAILED="The backup failed, so nothing was saved. Your earlier backups are still there. Details: $LOGS/backup-errors.log"
 COMMIT=$(git -C "$ROOT" rev-parse HEAD)
 MIGRATION=$(latest_migration 2>>"$LOGS/backup-errors.log") || die "$FAILED"
@@ -74,11 +75,15 @@ dump_readable "$PARTIAL/database.dump" || die "$FAILED"
 printf 'taken: %s\nkind: %s\nlabel: %s\ncommit: %s\nmigration: %s\n' \
   "$NOW" "$KIND" "$LABEL" "$COMMIT" "$MIGRATION" >"$PARTIAL/info" || die "$FAILED"
 mv "$PARTIAL" "$LOCAL_BACKUP_DIR/$NAME" || die "$FAILED"
+say "Backup saved: $NAME ($(du -h "$LOCAL_BACKUP_DIR/$NAME/database.dump" | awk '{print $1}'))"
 
 KEEP=$KEEP_UNDO
 [[ $KIND == undo ]] || KEEP=$KEEP_ROUTINE
 # Never this one, even if the clock went back and its name sorts as the oldest.
 while read -r old; do
-  [[ $old == "$NAME" ]] || rm -rf "${LOCAL_BACKUP_DIR:?}/$old"
+  [[ $old != "$NAME" ]] || continue
+  # Renamed first, so that a delete that stops halfway doesn't leave part of a backup under a whole one's name.
+  { mv "$LOCAL_BACKUP_DIR/$old" "$LOCAL_BACKUP_DIR/.unfinished-$old" && rm -rf "$LOCAL_BACKUP_DIR/.unfinished-$old"
+  } 2>>"$LOGS/backup-errors.log" ||
+    say "Note: couldn't delete the old backup $old. Details: $LOGS/backup-errors.log"
 done < <(list_backups "$KIND" | tail -n "+$((KEEP + 1))")
-say "Backup saved: $NAME ($(du -h "$LOCAL_BACKUP_DIR/$NAME/database.dump" | awk '{print $1}'))"
