@@ -3,10 +3,7 @@
 import * as React from "react";
 import { ChipRemoveButton } from "~/components/ui/ChipRemoveButton";
 
-import {
-  SEARCH_DROPDOWN_MIN_HEIGHT,
-  SEARCH_BADGE_CONTAINER_MAX_WIDTH,
-} from "~/lib/constants/sizing";
+import { cn } from "~/lib/utils";
 import { Badge } from "~/components/ui/badge";
 import {
   BaseCombobox,
@@ -19,7 +16,6 @@ export interface MultiSelectComboboxProps {
   initialValues?: string[];
   displayLabel: string;
   onSelect: (values: string[]) => void;
-  maxDisplayItems?: number;
   ariaLabel?: string;
   ariaDescribedBy?: string;
   /** Show the list as soon as the combobox mounts. */
@@ -83,15 +79,14 @@ function useBadgeValues(values: string[], defaultOpen: boolean) {
 }
 
 /**
- * Multi-select combobox dropdown component.
- * Allows users to select multiple options from a filtered list with badge display.
+ * Choosing several from a searchable list. The field says how many are chosen,
+ * and each chosen one shows as a chip below it.
  */
 export function MultiSelectCombobox({
   items,
   initialValues = [],
   displayLabel,
   onSelect,
-  maxDisplayItems = 3,
   ariaLabel,
   ariaDescribedBy,
   defaultOpen = false,
@@ -122,30 +117,12 @@ export function MultiSelectCombobox({
     onSelect(newValues);
   };
 
-  const getDisplayText = () => {
-    if (values.length === 0) {
-      return displayLabel;
-    }
-
-    if (values.length <= maxDisplayItems) {
-      return values.map(getLabel).join(", ");
-    }
-
-    const displayedValues = values
-      .slice(0, maxDisplayItems)
-      .map(getLabel)
-      .join(", ");
-
-    return `${displayedValues} +${values.length - maxDisplayItems} more`;
-  };
-
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex w-full min-w-0 flex-col gap-2">
       <BaseCombobox
         items={items}
         displayLabel={displayLabel}
         placeholder={`Search ${displayLabel}`}
-        buttonClassName={SEARCH_DROPDOWN_MIN_HEIGHT}
         onItemSelect={handleSelect}
         staysOpen
         onOpenChange={onOpenChange}
@@ -154,36 +131,37 @@ export function MultiSelectCombobox({
         ariaDescribedBy={ariaDescribedBy}
         defaultOpen={defaultOpen}
       >
-        <span className="truncate text-left">{getDisplayText()}</span>
+        <span
+          className={cn(
+            "truncate text-left",
+            !values.length && "text-slate-500",
+          )}
+        >
+          {values.length ? `${values.length} chosen` : displayLabel}
+        </span>
       </BaseCombobox>
 
-      {/* Display selected values as badges */}
       {badgeValues.length > 0 && (
-        <div
-          className={`flex flex-wrap gap-1 ${SEARCH_BADGE_CONTAINER_MAX_WIDTH}`}
-        >
-          {badgeValues.slice(0, maxDisplayItems).map((value) => {
+        <ul className="flex flex-wrap gap-1.5">
+          {badgeValues.map((value) => {
             const label = getLabel(value);
             return (
-              <Badge
-                key={value}
-                variant="secondary"
-                className="text-xs px-2 py-1"
-              >
-                {label}
-                <ChipRemoveButton
-                  label={label}
-                  onRemove={() => handleRemoveValue(value)}
-                />
-              </Badge>
+              <li key={value} className="max-w-full">
+                <Badge
+                  variant="secondary"
+                  hoverable={false}
+                  className="max-w-full px-2 py-1 text-xs"
+                >
+                  <span className="truncate">{label}</span>
+                  <ChipRemoveButton
+                    label={label}
+                    onRemove={() => handleRemoveValue(value)}
+                  />
+                </Badge>
+              </li>
             );
           })}
-          {badgeValues.length > maxDisplayItems && (
-            <Badge variant="outline" className="text-xs px-2 py-1">
-              +{badgeValues.length - maxDisplayItems} more
-            </Badge>
-          )}
-        </div>
+        </ul>
       )}
     </div>
   );

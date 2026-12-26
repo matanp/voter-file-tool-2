@@ -295,9 +295,9 @@ export const filterChips = () =>
  */
 export const addFilter = async (user: UserEvent, field: string) => {
   await user.click(screen.getByRole("button", { name: "Add filter" }));
-  // It opens on a timer.
+  // It opens on a timer, and draws its list once it is in place.
   const list = await screen.findByRole("dialog", { name: "Add filter" });
-  await user.click(within(list).getByRole("option", { name: field }));
+  await user.click(await within(list).findByRole("option", { name: field }));
   return filterEditor();
 };
 

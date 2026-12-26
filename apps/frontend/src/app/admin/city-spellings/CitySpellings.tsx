@@ -27,8 +27,8 @@ interface CitySpellingsProps {
 
 const byName = (a: City, b: City) => a.name.localeCompare(b.name);
 
-/** Fits the voter count, which tells look-alike spellings apart. */
-const PICKER_WIDTH = "w-[270px]";
+/** Fits the voter count, which tells look-alike spellings apart, beside the Clear button. */
+const PICKER_WIDTH = "max-w-[22rem]";
 
 const toItem = ({ name, voters }: City) => ({
   value: name,

@@ -2,7 +2,7 @@
 import * as React from "react";
 
 /** Shorter than any on-screen keyboard, taller than rounding or a browser bar's leftovers. */
-const MIN_KEYBOARD_PX = 100;
+export const MIN_KEYBOARD_PX = 100;
 const TOP_GAP_PX = 8;
 
 /**
