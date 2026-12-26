@@ -32,6 +32,20 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.js"
+    },
+    "./appTimeZone": {
+      "types": "./dist/appTimeZone.d.ts",
+      "default": "./dist/appTimeZone.js"
+    },
+    "./testClock": {
+      "types": "./dist/testClock.d.ts",
+      "default": "./dist/testClock.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "appTimeZone": ["./dist/appTimeZone.d.ts"],
+      "testClock": ["./dist/testClock.d.ts"]
     }
   }
 }

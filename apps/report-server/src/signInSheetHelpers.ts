@@ -1,6 +1,8 @@
-import { formatVoterNameLastFirst } from '@voter-file-tool/shared-validators';
+import {
+  DEFAULT_APP_TIME_ZONE,
+  formatVoterNameLastFirst,
+} from '@voter-file-tool/shared-validators';
 import { resolveMemberContact } from './memberContact';
-import { REPORT_TIME_ZONE } from './reportTimeZone';
 
 /** The first page also carries the title, so it holds one row fewer (as in the reference sheet). */
 export const SIGN_IN_SHEET_FIRST_PAGE_ROWS = 7;
@@ -243,7 +245,7 @@ export function formatContactInfoDate(
   now: Date,
 ): string {
   return (latestImportCompletedAt ?? now).toLocaleDateString('en-US', {
-    timeZone: REPORT_TIME_ZONE,
+    timeZone: DEFAULT_APP_TIME_ZONE,
     year: 'numeric',
     month: 'numeric',
     day: 'numeric',

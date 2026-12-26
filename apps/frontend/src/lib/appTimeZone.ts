@@ -1,7 +1,6 @@
+// Not the package root, which would add zod to every page that prints a date.
+import { DEFAULT_APP_TIME_ZONE } from "@voter-file-tool/shared-validators/appTimeZone";
 import { isTimeZone } from "./isTimeZone";
-
-/** The county party's zone when `NEXT_PUBLIC_APP_TIME_ZONE` is unset. */
-export const DEFAULT_APP_TIME_ZONE = "America/New_York";
 
 /**
  * The IANA zone `raw` names, or `DEFAULT_APP_TIME_ZONE` when it's unset
