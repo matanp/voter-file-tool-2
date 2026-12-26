@@ -27,8 +27,10 @@ variable "ssh_public_key" {
   }
 }
 
+# Lightsail refuses a name that any other resource in the region has, so the key pair, server and static IP each need
+# their own.
 resource "aws_lightsail_key_pair" "report_server" {
-  name       = "report-server-ubuntu"
+  name       = "report-server-ubuntu-key"
   public_key = var.ssh_public_key
 }
 
@@ -77,7 +79,7 @@ resource "aws_lightsail_instance_public_ports" "report_server" {
 
 # DNS points here, so the address has to outlive any one server.
 resource "aws_lightsail_static_ip" "report_server" {
-  name = "report-server-ubuntu"
+  name = "report-server-ubuntu-ip"
 
   lifecycle {
     prevent_destroy = true
