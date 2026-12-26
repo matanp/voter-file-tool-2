@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { signIn, useSession } from "next-auth/react";
 import { formatInstantDateTime } from "~/lib/dateUtils";
 import { signOutEverywhere } from "~/lib/signOut";
-import { hasPrivilegeFor } from "~/lib/utils";
+import { cn, hasPrivilegeFor } from "~/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
@@ -22,15 +22,23 @@ import { PrivilegeLevel, type Invite } from "@prisma/client";
 import { authEmailsEqual } from "@voter-file-tool/shared-validators";
 import { useProgressNavigate } from "~/components/ui/route-progress";
 import { useApiMutation } from "~/hooks/useApiMutation";
+import { Skeleton } from "~/components/ui/skeleton";
+import { useBoundaryFile } from "~/app/committees/workspace/map/useBoundaryFile";
 import {
   privilegeLabel,
   jurisdictionLabel,
   type SerializedInviteJurisdiction,
 } from "~/lib/invites/display";
+import { InviteAreaMap } from "./InviteAreaMap";
+import { findAreaOutlines } from "./inviteAreaMapModel";
+
+type InviteJurisdiction = SerializedInviteJurisdiction & {
+  term: { boundaryFile: string | null };
+};
 
 type InviteData = Pick<Invite, "email" | "privilegeLevel" | "customMessage"> & {
   expiresAt: string;
-  jurisdictions: SerializedInviteJurisdiction[];
+  jurisdictions: InviteJurisdiction[];
 };
 
 type ApplyInviteResponse = {
@@ -65,6 +73,74 @@ function AccessDetails({ privilegeLevel, jurisdictions }: AppliedAccess) {
         </div>
       )}
     </>
+  );
+}
+
+function AccessUpdated({
+  onContinue,
+  ...access
+}: AppliedAccess & { onContinue: () => void }) {
+  const { privilegeLevel, jurisdictions } = access;
+  // An invite only applies when all its areas belong to the active term, so they share one file.
+  const boundaryFile =
+    privilegeLevel === PrivilegeLevel.Leader
+      ? (jurisdictions[0]?.term.boundaryFile ?? null)
+      : null;
+  const { boundaries } = useBoundaryFile(boundaryFile);
+  const file = boundaries.status === "ready" ? boundaries.file : null;
+  const outlines = file && findAreaOutlines(file, jurisdictions);
+  const hasBanner =
+    boundaryFile !== null &&
+    (boundaries.status === "loading" || outlines !== null);
+  const bannerSize = "h-[200px] w-full md:h-[260px]";
+
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4">
+      <Card
+        className={cn(
+          "w-full",
+          hasBanner ? "max-w-lg overflow-hidden" : "max-w-md",
+        )}
+      >
+        {hasBanner && (
+          <div className="border-b">
+            {file && outlines ? (
+              <InviteAreaMap
+                file={file}
+                outlines={outlines}
+                className={bannerSize}
+              />
+            ) : (
+              <Skeleton
+                aria-hidden
+                data-testid="invite-map-loading"
+                className={cn(bannerSize, "rounded-none")}
+              />
+            )}
+          </div>
+        )}
+        <CardHeader>
+          <CardTitle className="text-center">Access Updated</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <p className="text-center text-muted-foreground">
+            Your invite has been applied.
+          </p>
+          <div className="space-y-4">
+            <AccessDetails {...access} />
+            {hasPrivilegeFor(privilegeLevel, PrivilegeLevel.Admin) && (
+              <div className="flex items-center space-x-2">
+                <MapPin className="h-5 w-5 text-muted-foreground" />
+                <span className="text-sm font-medium">Countywide</span>
+              </div>
+            )}
+          </div>
+          <Button onClick={onContinue} className="w-full" size="lg">
+            Continue
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 
@@ -216,39 +292,7 @@ export default function InvitePage() {
       !error);
 
   if (applied) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle className="text-center">Access Updated</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <p className="text-center text-muted-foreground">
-              Your invite has been applied.
-            </p>
-            <div className="space-y-4">
-              <AccessDetails {...applied} />
-              {hasPrivilegeFor(
-                applied.privilegeLevel,
-                PrivilegeLevel.Admin,
-              ) && (
-                <div className="flex items-center space-x-2">
-                  <MapPin className="h-5 w-5 text-muted-foreground" />
-                  <span className="text-sm font-medium">Countywide</span>
-                </div>
-              )}
-            </div>
-            <Button
-              onClick={() => navigate("/")}
-              className="w-full"
-              size="lg"
-            >
-              Continue
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
+    return <AccessUpdated {...applied} onContinue={() => navigate("/")} />;
   }
 
   if (status === "loading" || loading) {
