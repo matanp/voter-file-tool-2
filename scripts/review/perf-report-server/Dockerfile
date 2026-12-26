@@ -15,5 +15,6 @@ RUN pnpm --filter node-pdf-generation exec puppeteer browsers install chrome
 RUN pnpm --filter @voter-file-tool/shared-prisma run build \
  && pnpm --filter @voter-file-tool/shared-validators run build \
  && pnpm --filter @voter-file-tool/voter-import-processor run build \
+ && pnpm --filter @voter-file-tool/extensions run build \
  && pnpm --filter node-pdf-generation run build
 WORKDIR /repo/apps/report-server

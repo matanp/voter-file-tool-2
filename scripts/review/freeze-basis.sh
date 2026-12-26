@@ -38,6 +38,7 @@ find \
   packages/shared-prisma/src packages/shared-prisma/package.json \
   packages/shared-validators/src packages/shared-validators/package.json \
   packages/voter-import-processor/src packages/voter-import-processor/package.json \
+  packages/extensions/src packages/extensions/package.json \
   -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' \
     -o -name '*.prisma' -o -name 'package.json' \) \
   -not -path '*/__tests__/*' -not -name '*.test.*' -not -name '*.spec.*' \
@@ -49,7 +50,8 @@ find \
   echo "# Root presence"
   for root in apps/frontend/src apps/frontend/prisma apps/report-server/src \
     apps/report-server/components packages/shared-prisma/src \
-    packages/shared-validators/src packages/voter-import-processor/src; do
+    packages/shared-validators/src packages/voter-import-processor/src \
+    packages/extensions/src; do
     if [[ -e "$root" ]]; then
       echo "present: $root"
     else

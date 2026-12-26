@@ -27,6 +27,7 @@ import { cn, hasPrivilegeFor } from "~/lib/utils";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { adminSidebarGroups } from "~/config/adminNav";
 import { PRODUCT_NAME } from "~/lib/branding";
+import { navItems as extensionNavItems } from "@voter-file-tool/extensions/nav";
 
 type HeaderProps = {
   /** Rendered in the top-left slot; the layout passes the DB badge here. */
@@ -76,6 +77,14 @@ const ADMIN_NAV_ITEM: NavItem = {
   label: "Admin",
   isActive: (p) => p.startsWith("/admin"),
 };
+
+const EXTENSION_NAV_ITEMS: NavItem[] = extensionNavItems.map(
+  ({ href, label }) => ({
+    href,
+    label,
+    isActive: (p) => p === href || p.startsWith(`${href}/`),
+  }),
+);
 
 const MENU_ROW_STYLE =
   "flex min-h-11 w-full items-center rounded-md px-3 text-left text-base font-medium";
@@ -186,15 +195,27 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
   const [profileOpen, setProfileOpen] = useState(false);
 
   const showAdmin = hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin);
-  const navItems = showAdmin ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
-  const activeItem = navItems.find((item) => item.isActive(pathname));
-  // The phone menu marks one row: the Admin section when one matches (it's the more specific
-  // link, and "Pending review" lives under /committees), otherwise the main item.
-  const activeAdminHref = showAdmin
-    ? adminSidebarGroups
-        .flatMap((group) => group.items)
-        .find((item) => item.enabled && pathname.startsWith(item.href))?.href
-    : undefined;
+  const navItems = [
+    ...NAV_ITEMS,
+    ...(showAdmin ? [ADMIN_NAV_ITEM] : []),
+    ...EXTENSION_NAV_ITEMS,
+  ];
+  // The longest matching extension item wins, because its href can sit under another extension
+  // item or under one of the app's looser prefixes, Admin sections included.
+  const activeExtensionItem = EXTENSION_NAV_ITEMS.filter((item) =>
+    item.isActive(pathname),
+  ).sort((a, b) => b.href.length - a.href.length)[0];
+  const activeItem =
+    activeExtensionItem ?? navItems.find((item) => item.isActive(pathname));
+  // The phone menu marks one row: a matching extension item, then a matching Admin section (it's
+  // more specific than the main item, and "Pending review" lives under /committees), then the
+  // main item.
+  const activeAdminHref =
+    showAdmin && !activeExtensionItem
+      ? adminSidebarGroups
+          .flatMap((group) => group.items)
+          .find((item) => item.enabled && pathname.startsWith(item.href))?.href
+      : undefined;
 
   return (
     <div className="h-[var(--app-bar-height)] border-b bg-white">

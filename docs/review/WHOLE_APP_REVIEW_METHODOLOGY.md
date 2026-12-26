@@ -299,8 +299,8 @@ Checksum helper: macOS `shasum -a 256`; Linux `sha256sum` (used by `pnpm review:
 
 **In scope:** `apps/frontend/src/**`, `apps/frontend/prisma/schema.prisma`, `apps/report-server/src/**`,
 `packages/shared-prisma/src/**`, `packages/shared-validators/src/**`,
-`packages/voter-import-processor/src/**`, plus boundary configs (`next.config.ts`, in-scope
-`package.json` files).
+`packages/voter-import-processor/src/**`, `packages/extensions/src/**`, plus boundary configs
+(`next.config.ts`, in-scope `package.json` files).
 
 **Light touch, not in `find` roots:** `apps/frontend/scripts/**`, top-level `scripts/**` — cite
 only with a boundary-context tag; the gate surfaces `scripts/` hits so they can't slip through.
@@ -329,6 +329,7 @@ find \
   packages/shared-prisma/src packages/shared-prisma/package.json \
   packages/shared-validators/src packages/shared-validators/package.json \
   packages/voter-import-processor/src packages/voter-import-processor/package.json \
+  packages/extensions/src packages/extensions/package.json \
   -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' \
     -o -name '*.prisma' -o -name 'package.json' \) \
   -not -path '*/__tests__/*' -not -name '*.test.*' -not -name '*.spec.*' \

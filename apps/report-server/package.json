@@ -13,7 +13,7 @@
     "typecheck:test": "tsc -p tsconfig.test.json && tsc --noEmit -p pdf-validation/tsconfig.json",
     "build:css": "tailwindcss -i ./src/styles/tailwind.css -o ./public/tailwind.css --",
     "pdf-validation": "tsc -p pdf-validation/tsconfig.json && node pdf-validation/dist/cli.js",
-    "prestart": "pnpm --filter '@voter-file-tool/voter-import-processor' run build && pnpm --filter '@voter-file-tool/shared-validators' run build && pnpm --filter '@voter-file-tool/shared-prisma' run build"
+    "prestart": "pnpm --filter '@voter-file-tool/voter-import-processor' run build && pnpm --filter '@voter-file-tool/shared-validators' run build && pnpm --filter '@voter-file-tool/shared-prisma' run build && pnpm --filter '@voter-file-tool/extensions' run build"
   },
   "keywords": [],
   "author": "",
@@ -27,6 +27,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1164.0",
     "@prisma/client": "^5.15.0",
     "@sentry/node": "^8",
+    "@voter-file-tool/extensions": "workspace:^",
     "@voter-file-tool/shared-prisma": "workspace:^",
     "@voter-file-tool/shared-validators": "workspace:^",
     "@voter-file-tool/voter-import-processor": "workspace:^",

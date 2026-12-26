@@ -20,6 +20,15 @@ jest.mock("next/navigation", () => ({
   usePathname: () => mockPathname,
 }));
 
+jest.mock("@voter-file-tool/extensions/nav", () => ({
+  navItems: [
+    { href: "/tools", label: "Tools" },
+    { href: "/tools/walks", label: "Walks" },
+    { href: "/reports-tools", label: "Tool reports" },
+    { href: "/admin/meetings/tools", label: "Tool meetings" },
+  ],
+}));
+
 const mockSession = createMockSession({
   user: {
     id: "u1",
@@ -192,6 +201,73 @@ describe("Header", () => {
       ).toHaveLength(1);
     },
   );
+
+  it("adds the extensions/nav items after the app's own, in the bar and the phone menu", () => {
+    renderHeader(PrivilegeLevel.Admin);
+
+    const labels = [
+      "Voters",
+      "Committees",
+      "Reports",
+      "Admin",
+      "Tools",
+      "Walks",
+      "Tool reports",
+      "Tool meetings",
+    ];
+    const linkLabels = (nav: HTMLElement) =>
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent);
+    expect(linkLabels(barNav())).toEqual(labels);
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const menuNav = within(
+      screen.getByRole("dialog", { name: "Menu" }),
+    ).getByRole("navigation", { name: "Main" });
+    expect(linkLabels(menuNav)).toEqual(labels);
+    expect(
+      within(menuNav).getByRole("link", { name: "Tools" }),
+    ).toHaveAttribute("href", "/tools");
+  });
+
+  it.each([
+    ["/tools", ["Tools"]],
+    ["/tools/x", ["Tools"]],
+    ["/toolshed", []],
+    ["/tools/walks", ["Walks"]],
+    ["/reports-tools", ["Tool reports"]],
+  ])("on %s, the current main nav links are %j", (path, expected) => {
+    mockPathname = path;
+    renderHeader(PrivilegeLevel.Leader);
+
+    const currentLabels = (nav: HTMLElement) =>
+      within(nav)
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("aria-current") === "page")
+        .map((link) => link.textContent);
+    expect(currentLabels(barNav())).toEqual(expected);
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const menuNav = within(
+      screen.getByRole("dialog", { name: "Menu" }),
+    ).getByRole("navigation", { name: "Main" });
+    expect(currentLabels(menuNav)).toEqual(expected);
+  });
+
+  it("marks an extension item under an Admin section, not the section, for Admins", () => {
+    mockPathname = "/admin/meetings/tools";
+    renderHeader(PrivilegeLevel.Admin);
+
+    expect(
+      within(barNav()).getByRole("link", { name: "Tool meetings" }),
+    ).toHaveAttribute("aria-current", "page");
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Menu" }))
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("aria-current") === "page")
+        .map((link) => link.textContent),
+    ).toEqual(["Tool meetings"]);
+  });
 
   it("leaves Admin out of the bar and the menu below Admin", () => {
     renderHeader(PrivilegeLevel.Leader);

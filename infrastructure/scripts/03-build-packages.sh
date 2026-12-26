@@ -66,6 +66,7 @@ echo "🧹 Cleaning dist folders..."
 pnpm --filter @voter-file-tool/shared-prisma run clean || true
 pnpm --filter @voter-file-tool/shared-validators run clean || true
 pnpm --filter @voter-file-tool/voter-import-processor run clean || true
+pnpm --filter @voter-file-tool/extensions run clean || true
 
 # Build packages explicitly in dependency order with verification
 echo "Building shared-prisma..."
@@ -100,6 +101,17 @@ test -f packages/voter-import-processor/dist/index.d.ts || {
   exit 1
 }
 echo "✅ voter-import-processor built successfully"
+
+echo "Building extensions..."
+pnpm --filter @voter-file-tool/extensions run build || {
+  echo "❌ Failed to build extensions"
+  exit 1
+}
+test -f packages/extensions/dist/index.d.ts || {
+  echo "❌ extensions declarations missing!"
+  exit 1
+}
+echo "✅ extensions built successfully"
 
 # PM2 runs the compiled server (dist/index.js) and the Tailwind output, so build them now, not at start.
 echo "Building report-server..."
