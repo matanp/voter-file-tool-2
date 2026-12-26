@@ -48,7 +48,24 @@ describe("the invite email", () => {
     const content = await contentFor({ customMessage: "  " }, null);
 
     expect(content?.text).toMatch(
-      /^An administrator invited you to use Open Source Politics\.\n\nAccept/,
+      /^An administrator invited you to Open Source Politics\.\n\nAccept/,
+    );
+    expect(content?.html).toContain(
+      "An administrator invited you to Open Source Politics</h1>",
+    );
+    expect(content?.html).not.toContain("Message from");
+  });
+
+  it("keeps the message's line breaks, and its markup as text", async () => {
+    const content = await contentFor({
+      customMessage: "One\r\nTwo\n\n<b>Three</b>",
+    });
+
+    expect(content?.html).toContain(
+      "</div>One<br/>Two<br/><br/>&lt;b&gt;Three&lt;/b&gt;</td>",
+    );
+    expect(content?.text).toContain(
+      "Message from Pat O'Admin:\nOne\r\nTwo\n\n<b>Three</b>\n\nAccept",
     );
   });
 
