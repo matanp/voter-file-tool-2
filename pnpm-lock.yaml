@@ -95,9 +95,9 @@ importers:
       '@vercel/speed-insights':
         specifier: ^1.0.12
         version: 1.2.0(next@15.5.29)(react@19.1.1)
-      '@voter-file-tool/avi':
+      '@voter-file-tool/extensions':
         specifier: workspace:^
-        version: link:../../packages/avi
+        version: link:../../packages/extensions
       '@voter-file-tool/shared-prisma':
         specifier: workspace:^
         version: link:../../packages/shared-prisma
@@ -249,9 +249,9 @@ importers:
       '@sentry/node':
         specifier: ^8
         version: 8.55.0
-      '@voter-file-tool/avi':
+      '@voter-file-tool/extensions':
         specifier: workspace:^
-        version: link:../../packages/avi
+        version: link:../../packages/extensions
       '@voter-file-tool/shared-prisma':
         specifier: workspace:^
         version: link:../../packages/shared-prisma
@@ -338,7 +338,7 @@ importers:
         specifier: ^5.6.2
         version: 5.9.2
 
-  packages/avi:
+  packages/extensions:
     devDependencies:
       typescript:
         specifier: ^5.4.5

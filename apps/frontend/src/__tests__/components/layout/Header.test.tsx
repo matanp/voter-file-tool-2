@@ -17,12 +17,12 @@ jest.mock("next/navigation", () => ({
   usePathname: () => mockPathname,
 }));
 
-jest.mock("@voter-file-tool/avi/nav", () => ({
+jest.mock("@voter-file-tool/extensions/nav", () => ({
   navItems: [
-    { href: "/avi", label: "Avi" },
-    { href: "/avi/walks", label: "Walks" },
-    { href: "/reports-avi", label: "Avi reports" },
-    { href: "/admin/meetings/avi", label: "Avi meetings" },
+    { href: "/tools", label: "Tools" },
+    { href: "/tools/walks", label: "Walks" },
+    { href: "/reports-tools", label: "Tool reports" },
+    { href: "/admin/meetings/tools", label: "Tool meetings" },
   ],
 }));
 
@@ -170,7 +170,7 @@ describe("Header", () => {
     },
   );
 
-  it("adds the avi/nav items after the app's own, in the bar and the phone menu", () => {
+  it("adds the extensions/nav items after the app's own, in the bar and the phone menu", () => {
     renderHeader(PrivilegeLevel.Admin);
 
     const labels = [
@@ -178,10 +178,10 @@ describe("Header", () => {
       "Committees",
       "Reports",
       "Admin",
-      "Avi",
+      "Tools",
       "Walks",
-      "Avi reports",
-      "Avi meetings",
+      "Tool reports",
+      "Tool meetings",
     ];
     const linkLabels = (nav: HTMLElement) =>
       within(nav)
@@ -193,18 +193,17 @@ describe("Header", () => {
       screen.getByRole("dialog", { name: "Menu" }),
     ).getByRole("navigation", { name: "Main" });
     expect(linkLabels(menuNav)).toEqual(labels);
-    expect(within(menuNav).getByRole("link", { name: "Avi" })).toHaveAttribute(
-      "href",
-      "/avi",
-    );
+    expect(
+      within(menuNav).getByRole("link", { name: "Tools" }),
+    ).toHaveAttribute("href", "/tools");
   });
 
   it.each([
-    ["/avi", ["Avi"]],
-    ["/avi/x", ["Avi"]],
-    ["/aviary", []],
-    ["/avi/walks", ["Walks"]],
-    ["/reports-avi", ["Avi reports"]],
+    ["/tools", ["Tools"]],
+    ["/tools/x", ["Tools"]],
+    ["/toolshed", []],
+    ["/tools/walks", ["Walks"]],
+    ["/reports-tools", ["Tool reports"]],
   ])("on %s, the current main nav links are %j", (path, expected) => {
     mockPathname = path;
     renderHeader(PrivilegeLevel.Leader);
@@ -222,12 +221,12 @@ describe("Header", () => {
     expect(currentLabels(menuNav)).toEqual(expected);
   });
 
-  it("marks an avi item under an Admin section, not the section, for Admins", () => {
-    mockPathname = "/admin/meetings/avi";
+  it("marks an extension item under an Admin section, not the section, for Admins", () => {
+    mockPathname = "/admin/meetings/tools";
     renderHeader(PrivilegeLevel.Admin);
 
     expect(
-      within(barNav()).getByRole("link", { name: "Avi meetings" }),
+      within(barNav()).getByRole("link", { name: "Tool meetings" }),
     ).toHaveAttribute("aria-current", "page");
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     expect(
@@ -235,7 +234,7 @@ describe("Header", () => {
         .getAllByRole("link")
         .filter((link) => link.getAttribute("aria-current") === "page")
         .map((link) => link.textContent),
-    ).toEqual(["Avi meetings"]);
+    ).toEqual(["Tool meetings"]);
   });
 
   it("leaves Admin out of the bar and the menu below Admin", () => {

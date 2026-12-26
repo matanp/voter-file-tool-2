@@ -84,7 +84,7 @@ export type DeployedBuild = {
 export function deployedBuild(distDir: string): DeployedBuild {
   const index = path.join(distDir, 'index.js');
   const builtAt = fs.existsSync(index) ? fs.statSync(index).mtimeMs : null;
-  const sourceDirs = [path.join(SERVER_DIR, 'src'), ...['shared-validators', 'shared-prisma', 'voter-import-processor', 'avi'].map((p) => path.join(REPO_DIR, 'packages', p, 'src'))];
+  const sourceDirs = [path.join(SERVER_DIR, 'src'), ...['shared-validators', 'shared-prisma', 'voter-import-processor', 'extensions'].map((p) => path.join(REPO_DIR, 'packages', p, 'src'))];
   const newer =
     builtAt === null ? [] : newestMtime(sourceDirs, (f) => /\.(ts|tsx|css)$/.test(f)).filter((e) => e.mtimeMs > builtAt).map((e) => e.file);
   const cssPath = path.join(SERVER_DIR, 'public', 'tailwind.css');
