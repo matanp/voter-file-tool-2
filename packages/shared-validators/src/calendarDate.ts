@@ -86,7 +86,10 @@ export function readStoredCalendarDate(
   const day = calendarDateSchema.safeParse(value);
   if (day.success) return day.data;
   const instant = storedInstantSchema.safeParse(value);
-  return instant.success ? calendarDateFromDb(new Date(instant.data)) : null;
+  if (!instant.success) return null;
+  const utcDay = new Date(instant.data).toISOString().split('T')[0];
+  // An offset can move the UTC day outside years 0000 to 9999.
+  return calendarDateSchema.safeParse(utcDay).data ?? null;
 }
 
 const formatter = (options: Intl.DateTimeFormatOptions) =>

@@ -1933,6 +1933,25 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
         });
       });
 
+      it.each(["2025-06-10", "2025-06-10T00:00:00.000Z"])("gives the day a resignation was received, saved as %s, as a plain day", async (resignationDateReceived) => {
+        adminSession();
+        const m = readded();
+        mockCommitteeWithMemberships(mockCommittee({ memberships: [m] }), [m]);
+        getAuditLogMock(prismaMock).findMany.mockResolvedValue([
+          mockAuditRow({
+            id: "a-old",
+            action: "MEMBER_RESIGNED",
+            entityId: m.id,
+            afterValue: { status: "RESIGNED", resignationDateReceived },
+          }),
+        ]);
+
+        const body = await getDetail();
+
+        const [resigned] = eventsOfKind(body, "resigned");
+        expect(resigned?.effectiveDate).toBe("2025-06-10");
+      });
+
       it("omits primary date and seat the audit row did not record, never using the membership row", async () => {
         adminSession();
         const m = readded();

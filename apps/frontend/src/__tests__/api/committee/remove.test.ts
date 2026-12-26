@@ -13,7 +13,6 @@ import {
   createMockMembership,
   createMockVoterRecord,
   expectMembershipUpdate,
-  expectAnyDateForUpdate,
   jsonContaining,
   getMembershipMock,
   getAuditLogMock,
@@ -468,7 +467,7 @@ describe("/api/committee/remove", () => {
         expect(getMembershipMock(prismaMock).update).toHaveBeenCalledWith(
           expectMembershipUpdate({
             status: "RESIGNED",
-            resignationDateReceived: expectAnyDateForUpdate(),
+            resignationDateReceived: new Date("2025-02-19T00:00:00.000Z"),
             resignationMethod: "EMAIL",
             // A resignation has no reason (SRS §5, §6.5).
             removalReason: null,

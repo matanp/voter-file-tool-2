@@ -143,6 +143,8 @@ describe('readStoredCalendarDate', () => {
     'June 23, 2026',
     '2026-02-31',
     '2026-02-31T00:00:00.000Z',
+    '9999-12-31T23:00:00-05:00',
+    '0000-01-01T00:00:00+05:00',
   ])('gives null for %s', (value) =>
     expect(readStoredCalendarDate(value)).toBeNull(),
   );

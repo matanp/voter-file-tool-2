@@ -242,6 +242,10 @@ describe("member exit validation", () => {
       "Choose how it was received.",
     ]);
     expect(resignationProblems({ dateReceived: "2026-10-01", method: "EMAIL" })).toEqual([]);
+    // What a date input holds after typing a two-digit year.
+    expect(resignationProblems({ dateReceived: "0026-10-01", method: "EMAIL" })).toEqual([
+      "Date received: Use a year from 2000 to 2100.",
+    ]);
   });
 });
 
