@@ -52,8 +52,8 @@ export type HomeCommittees = {
    * Empty countywide: a county's top five are just its first empty EDs.
    */
   top: EdRollup[];
-  /** A Leader's committee with the most pending items, for the "N waiting on an Admin" link. */
-  mostPending: EdRollup | null;
+  /** The Leader's only committee with pending items; null when several have them, or none. */
+  onlyPendingCommitteeId: number | null;
 };
 
 export type HomeSummary =
@@ -82,12 +82,9 @@ export function rankCommittees(rollups: EdRollup[]): EdRollup[] {
     .map(({ rollup }) => rollup);
 }
 
-function mostPendingCommittee(rollups: EdRollup[]): EdRollup | null {
-  let best: EdRollup | null = null;
-  for (const rollup of rollups) {
-    if (rollup.pendingCount > (best?.pendingCount ?? 0)) best = rollup;
-  }
-  return best;
+function onlyPendingCommittee(rollups: EdRollup[]): number | null {
+  const [first, ...others] = rollups.filter((r) => r.pendingCount > 0);
+  return first && others.length === 0 ? first.committeeListId : null;
 }
 
 /** Drops a trailing " - Nov 18, 2026" that generated titles carry; the row shows the date. */
@@ -172,7 +169,8 @@ async function loadCommittees(
       jurisdictions === null
         ? []
         : rankCommittees(rollups).slice(0, HOME_COMMITTEE_LIMIT),
-    mostPending: jurisdictions === null ? null : mostPendingCommittee(rollups),
+    onlyPendingCommitteeId:
+      jurisdictions === null ? null : onlyPendingCommittee(rollups),
   };
 }
 

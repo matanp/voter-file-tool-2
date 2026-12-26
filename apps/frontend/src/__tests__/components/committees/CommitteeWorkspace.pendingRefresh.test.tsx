@@ -345,6 +345,7 @@ describe("Pending tab cross-pane refresh", () => {
     expect(queryRow(1)).not.toBeInTheDocument();
     await within(detailPane()).findByRole("listitem", { name: /Jane Doe/ });
     const query = urlNow();
+    mockReplace.mockClear();
 
     const gate = deferred();
     server.rosterGate = gate.promise;

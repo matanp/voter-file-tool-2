@@ -5,7 +5,10 @@
  * 500 when session missing user.id (Gap 1), HMAC/gzip request format (Gap 2).
  */
 import { POST } from "~/app/api/generateReport/route";
-import type { ErrorResponse, GenerateReportData } from "@voter-file-tool/shared-validators";
+import type {
+  ErrorResponse,
+  GenerateReportData,
+} from "@voter-file-tool/shared-validators";
 import { PrivilegeLevel, JobStatus } from "@prisma/client";
 import {
   createMockRequest,
@@ -29,6 +32,13 @@ import * as Sentry from "@sentry/nextjs";
 import { isStartJobSigned } from "../../../../report-server/src/webhookUtils";
 
 const MOCK_REPORT_ID = "cltestreportid123456789";
+/** A primary next June: always upcoming, whenever the tests run. */
+const PRIMARY_DAY = `${new Date().getUTCFullYear() + 1}-06-22`;
+const electionDate = (day: string, isPrimary: boolean, id = 1) => ({
+  id,
+  date: new Date(`${day}T00:00:00Z`),
+  isPrimary,
+});
 
 describe("/api/generateReport", () => {
   const originalEnv = process.env;
@@ -43,9 +53,10 @@ describe("/api/generateReport", () => {
     };
     globalThis.fetch = jest
       .fn()
-      .mockResolvedValue(
-        mockJsonResponse({ success: true, numJobs: 0 }),
-      );
+      .mockResolvedValue(mockJsonResponse({ success: true, numJobs: 0 }));
+    prismaMock.electionDate.findMany.mockResolvedValue([
+      electionDate(PRIMARY_DAY, true),
+    ]);
   });
 
   afterAll(() => {
@@ -148,7 +159,9 @@ describe("/api/generateReport", () => {
       const fetchArgs = getMockCallArgs(globalThis.fetch as jest.Mock);
       const fetchOptions = fetchArgs[1] as RequestInit | undefined;
 
-      const headers = fetchOptions?.headers as Record<string, string> | undefined;
+      const headers = fetchOptions?.headers as
+        | Record<string, string>
+        | undefined;
       const body = fetchOptions?.body;
       expect(body).toBeDefined();
       expect(body).toBeInstanceOf(Uint8Array);
@@ -271,9 +284,11 @@ describe("/api/generateReport", () => {
             importRequest({
               ...version,
               // Confirming something else doesn't count.
-              confirmedWarnings: ["sameEntry", "skipsEntry", "futureYear"].filter(
-                (other) => other !== code,
-              ),
+              confirmedWarnings: [
+                "sameEntry",
+                "skipsEntry",
+                "futureYear",
+              ].filter((other) => other !== code),
             }),
           );
           expect(refused.status).toBe(409);
@@ -335,7 +350,7 @@ describe("/api/generateReport", () => {
               ],
               vacancyAppointments: [{ name: "Vac One", address: "2 Main St" }],
               party: "DEM",
-              electionDate: "06/23/2026",
+              electionDate: PRIMARY_DAY,
               numPages: 1,
             },
           },
@@ -372,7 +387,9 @@ describe("/api/generateReport", () => {
         "$type for $level: $status",
         async ({ type, level, body, status }) => {
           mockAuthSession(
-            createMockSession({ user: { id: "user-1", privilegeLevel: level } }),
+            createMockSession({
+              user: { id: "user-1", privilegeLevel: level },
+            }),
           );
           prismaMock.userJurisdiction.findMany.mockResolvedValue(
             level === PrivilegeLevel.Leader
@@ -439,18 +456,22 @@ describe("/api/generateReport", () => {
     });
 
     describe("designatedPetition is Admin-only", () => {
-      const petitionBody = () =>
+      const petitionBody = (day = PRIMARY_DAY) =>
         createMockRequest({
           type: "designatedPetition",
           name: "Petition",
           format: "pdf",
           payload: {
             candidates: [
-              { name: "Cand One", office: "County Committee", address: "1 Main St" },
+              {
+                name: "Cand One",
+                office: "County Committee",
+                address: "1 Main St",
+              },
             ],
             vacancyAppointments: [{ name: "Vac One", address: "2 Main St" }],
             party: "DEM",
-            electionDate: "06/23/2026",
+            electionDate: day,
             numPages: 1,
           },
         });
@@ -488,6 +509,73 @@ describe("/api/generateReport", () => {
         await expectSuccessResponse(response, {
           reportId: MOCK_REPORT_ID,
           jobsAhead: 0,
+        });
+      });
+
+      describe("names only an upcoming primary", () => {
+        beforeEach(() => {
+          mockAuthSession(
+            createMockSession({
+              user: { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin },
+            }),
+          );
+          prismaMock.report.create.mockResolvedValue({
+            id: MOCK_REPORT_ID,
+          } as never);
+          prismaMock.report.update.mockResolvedValue({} as never);
+        });
+        afterEach(() => jest.useRealTimers());
+
+        const nextYear = new Date().getUTCFullYear() + 1;
+        it.each([
+          ["a past primary", "2025-06-24", true],
+          ["an upcoming general election", `${nextYear}-11-02`, false],
+        ])(
+          "refuses %s with a 409 and creates no report",
+          async (_, day, isPrimary) => {
+            prismaMock.electionDate.findMany.mockResolvedValue([
+              electionDate(day, isPrimary, 2),
+            ]);
+
+            const response = await POST(petitionBody(day));
+
+            expect(response.status).toBe(409);
+            const json = await parseJsonResponse<ErrorResponseBody>(response);
+            expect(json.error).toContain("upcoming primary");
+            expect(prismaMock.report.create).not.toHaveBeenCalled();
+            expect(globalThis.fetch).not.toHaveBeenCalled();
+          },
+        );
+
+        it("refuses a date that isn't on record", async () => {
+          const response = await POST(petitionBody(`${nextYear}-06-29`));
+
+          expect(response.status).toBe(409);
+          expect(prismaMock.report.create).not.toHaveBeenCalled();
+        });
+
+        it("asks the database for primaries only", async () => {
+          await POST(petitionBody());
+
+          expect(prismaMock.electionDate.findMany).toHaveBeenCalledWith({
+            where: { isPrimary: true },
+          });
+        });
+
+        it("accepts a primary on its own day, until midnight in New York", async () => {
+          prismaMock.electionDate.findMany.mockResolvedValue([
+            electionDate("2026-06-23", true),
+          ]);
+          jest.useFakeTimers({
+            now: new Date("2026-06-24T03:59:00Z"),
+            doNotFake: ["nextTick", "setImmediate", "queueMicrotask"],
+          });
+          const onTheDay = await POST(petitionBody("2026-06-23"));
+          expect(onTheDay.status).toBe(200);
+
+          jest.setSystemTime(new Date("2026-06-24T04:01:00Z"));
+          const dayAfter = await POST(petitionBody("2026-06-23"));
+          expect(dayAfter.status).toBe(409);
         });
       });
     });
@@ -716,9 +804,7 @@ describe("/api/generateReport", () => {
       );
       (
         prismaMock.userJurisdiction as unknown as { findMany: jest.Mock }
-      ).findMany.mockResolvedValue([
-        { cityTown: "ROCHESTER", legDistrict: 1 },
-      ]);
+      ).findMany.mockResolvedValue([{ cityTown: "ROCHESTER", legDistrict: 1 }]);
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);
@@ -750,9 +836,7 @@ describe("/api/generateReport", () => {
       );
       (
         prismaMock.userJurisdiction as unknown as { findMany: jest.Mock }
-      ).findMany.mockResolvedValue([
-        { cityTown: "ROCHESTER", legDistrict: 2 },
-      ]);
+      ).findMany.mockResolvedValue([{ cityTown: "ROCHESTER", legDistrict: 2 }]);
 
       const request = createMockRequest({
         type: "committeeRoster",

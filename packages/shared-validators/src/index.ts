@@ -24,6 +24,7 @@ export * from './searchQueryNormalizers';
 export * from './valueAliases';
 export * from './fileUtils';
 export * from './emailIdentity';
+export * from './appTimeZone';
 
 // Export shared constants
 export * from './constants';

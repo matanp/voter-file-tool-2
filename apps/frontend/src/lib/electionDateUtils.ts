@@ -1,3 +1,5 @@
+import { instantCalendarDay } from "~/lib/dateUtils";
+
 /**
  * Utility functions for handling election dates consistently across the application.
  * These functions ensure that election dates are displayed correctly regardless of timezone.
@@ -161,4 +163,19 @@ export function sortElectionDates<T extends { date: Date | string }>(
     // Both dates are valid, compare their numeric getTime() values
     return dateA.getTime() - dateB.getTime();
   });
+}
+
+/**
+ * The primaries a designating petition may name: those on or after today's
+ * calendar day in the App Time Zone, oldest first. Election dates are stored
+ * as UTC midnight of their day.
+ */
+export function upcomingPrimaries<
+  T extends { date: Date | string; isPrimary: boolean },
+>(dates: T[], now: Date = new Date()): T[] {
+  const today = instantCalendarDay(now);
+  return sortElectionDates(dates).filter(
+    ({ date, isPrimary }) =>
+      isPrimary && formatElectionDateForForm(date) >= today,
+  );
 }

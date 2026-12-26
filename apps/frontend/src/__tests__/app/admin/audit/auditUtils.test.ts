@@ -176,6 +176,32 @@ describe("auditUtils entity type labels", () => {
 
     expect(
       buildSummary({
+        action: AuditAction.ELECTION_DATE_UPDATED,
+        entityType: "ElectionDate",
+        entityId: "3",
+        afterValue: {
+          id: 3,
+          date: "2027-06-22T00:00:00.000Z",
+          isPrimary: true,
+        },
+      }),
+    ).toBe("Election date marked as a primary: 2027-06-22");
+
+    expect(
+      buildSummary({
+        action: AuditAction.ELECTION_DATE_UPDATED,
+        entityType: "ElectionDate",
+        entityId: "3",
+        afterValue: {
+          id: 3,
+          date: "2027-06-22T00:00:00.000Z",
+          isPrimary: false,
+        },
+      }),
+    ).toBe("Election date no longer marked as a primary: 2027-06-22");
+
+    expect(
+      buildSummary({
         action: AuditAction.OFFICE_NAME_CREATED,
         entityType: "OfficeName",
         entityId: "4",

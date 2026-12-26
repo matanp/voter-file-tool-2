@@ -116,6 +116,26 @@ describe("loadHomeSummary", () => {
     });
   });
 
+  it.each([
+    ["the one committee with pending items", [0, 2], 2],
+    ["none when several have them", [1, 2], null],
+    ["none when nothing is pending", [0, 0], null],
+  ])("names %s", async (_case, pendingCounts, expected) => {
+    jest.mocked(getUserJurisdictions).mockResolvedValue([]);
+    jest.mocked(loadCommitteeRollups).mockResolvedValue({
+      rollups: pendingCounts.map((pendingCount, i) =>
+        rollup({ committeeListId: i + 1, pendingCount }),
+      ),
+      maxSeatsPerLted: 4,
+    });
+
+    const summary = await loadHomeSummary("leader-1", PrivilegeLevel.Leader);
+
+    expect(summary).toMatchObject({
+      committees: { onlyPendingCommitteeId: expected },
+    });
+  });
+
   it("gives a Leader with no jurisdictions an empty scope, not the county", async () => {
     jest.mocked(getUserJurisdictions).mockResolvedValue([]);
 
@@ -166,7 +186,7 @@ describe("loadHomeSummary", () => {
       });
       // Countywide there is no list or pending link; the count is in Needs attention.
       expect(summary.committees?.top).toEqual([]);
-      expect(summary.committees?.mostPending).toBeNull();
+      expect(summary.committees?.onlyPendingCommitteeId).toBeNull();
     },
   );
 

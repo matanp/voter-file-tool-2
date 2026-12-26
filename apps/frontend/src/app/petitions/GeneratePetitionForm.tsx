@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -30,6 +31,7 @@ import { useGenerateReport } from "~/hooks/useGenerateReport";
 
 type GeneratePetitionFormProps = {
   parties: string[];
+  /** The upcoming primaries only: these are the dates the form offers. */
   electionDates: ElectionDate[];
   officeNames: OfficeName[];
 };
@@ -65,15 +67,17 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
 
   const [reportId, setReportId] = useState<string>("");
   const [reportUrl, setReportUrl] = useState<string | null>(null);
-  const { failure: generationError, setFailure: setGenerationError, onStartError } = usePageReportFailure({
+  const {
+    failure: generationError,
+    setFailure: setGenerationError,
+    onStartError,
+  } = usePageReportFailure({
     type: "DesignatedPetition",
     href: "/petitions",
   });
 
   // API mutation hook
-  const generateReportMutation = useGenerateReport<
-    GenerateReportData
-  >({
+  const generateReportMutation = useGenerateReport<GenerateReportData>({
     onSuccess: (data) => {
       setReportId(data.reportId);
     },
@@ -171,7 +175,9 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
       <h1 className="primary-header py-2">Generate Designated Petition</h1>
       <form onSubmit={handleSubmit}>
         <div className="py-2">
-          <h2 className="text-base font-semibold py-2">Candidates for the Petition</h2>
+          <h2 className="text-base font-semibold py-2">
+            Candidates for the Petition
+          </h2>
           {candidates.length > 0 && (
             <VoterRecordTable
               records={candidates}
@@ -397,6 +403,19 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
             }}
           />
         </div>
+        {electionDates.length === 0 && (
+          <p className="text-sm">
+            No upcoming primary is set up. Add its date and mark it as a primary
+            in{" "}
+            <Link
+              href="/admin/election-config"
+              className="text-blue-600 underline hover:text-blue-800"
+            >
+              Election Config
+            </Link>
+            .
+          </p>
+        )}
         {errors.electionDate && (
           <p className="text-destructive">{errors.electionDate}</p>
         )}

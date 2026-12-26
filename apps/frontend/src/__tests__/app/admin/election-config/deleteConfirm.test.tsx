@@ -28,7 +28,9 @@ describe.each([
     kind: "election date",
     ui: (
       <ElectionDates
-        electionDates={[{ id: 7, date: new Date("2026-11-03T00:00:00Z") }]}
+        electionDates={[
+          { id: 7, date: new Date("2026-11-03T00:00:00Z"), isPrimary: false },
+        ]}
       />
     ),
     name: "11/3/2026",

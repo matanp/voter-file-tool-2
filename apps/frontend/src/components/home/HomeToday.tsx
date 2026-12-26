@@ -133,7 +133,7 @@ function StatLine({
   committees: HomeCommittees;
   countywide: boolean;
 }) {
-  const { summary, jurisdictions, mostPending } = committees;
+  const { summary, jurisdictions, onlyPendingCommitteeId } = committees;
   // A Leader with no assignments gets the empty panel below instead.
   if (!countywide && summary.edCount === 0) return null;
   const scope = countywide
@@ -141,14 +141,15 @@ function StatLine({
     : jurisdictionLabel(jurisdictions ?? []);
   // An Admin's pending count is the first Needs attention row, so only a Leader's line carries it.
   const pendingLink = !countywide &&
-    summary.pendingCount > 0 &&
-    mostPending && (
+    summary.pendingCount > 0 && (
       <>
         {" · "}
         <Link
           href={workspaceHref({
-            committee: mostPending.committeeListId,
             tab: "pending",
+            ...(onlyPendingCommitteeId !== null
+              ? { committee: onlyPendingCommitteeId }
+              : { filter: "pending" }),
           })}
           className="whitespace-nowrap rounded font-medium text-warning-fg underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >

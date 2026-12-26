@@ -79,3 +79,36 @@ it("asks for a date, and sends nothing, when there is none", async () => {
     expect.objectContaining({ title: "Enter an election date first" }),
   );
 });
+
+it("marks a date as a primary with its checkbox", async () => {
+  const fetchMock = jest.fn().mockResolvedValue(
+    mockJsonResponse({
+      id: 7,
+      date: "2027-06-22T00:00:00.000Z",
+      isPrimary: true,
+    }),
+  );
+  globalThis.fetch = fetchMock;
+  const user = userEvent.setup();
+  render(
+    <ElectionDates
+      electionDates={[
+        { id: 7, date: new Date("2027-06-22T00:00:00Z"), isPrimary: false },
+      ]}
+    />,
+  );
+
+  const checkbox = screen.getByRole("checkbox", {
+    name: "6/22/2027 is a primary",
+  });
+  expect(checkbox).not.toBeChecked();
+  await user.click(checkbox);
+
+  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/admin/electionDates/7");
+  expect(init.method).toBe("PATCH");
+  expect(JSON.parse(init.body as string)).toEqual({ isPrimary: true });
+  expect(
+    await screen.findByRole("checkbox", { name: "6/22/2027 is a primary" }),
+  ).toBeChecked();
+});

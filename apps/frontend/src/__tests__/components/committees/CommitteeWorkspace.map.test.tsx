@@ -546,7 +546,7 @@ describe("switching view", () => {
     expect(list.querySelector('[data-committee-id="6"]')).toHaveAttribute("aria-current", "true");
 
     back();
-    expect(params()).toBe("view=map&committee=6&town=GREECE");
+    expect(params()).toBe("view=map&committee=6&town=GREECE&filter=pending");
   });
 
   it("scrolls the List to the open committee", async () => {
@@ -568,7 +568,7 @@ describe("switching view", () => {
   it("keeps the committee open when Back returns to a List whose filters hide it", async () => {
     await renderWorkspace("committee=6");
     await user.click(viewButton("Map"));
-    await user.click(screen.getByRole("button", { name: "Pending" }));
+    await user.click(screen.getByRole("button", { name: "Missing weight" }));
     back();
     await waitFor(() =>
       expect(document.querySelector('[data-committee-id="6"]')).toHaveAttribute(

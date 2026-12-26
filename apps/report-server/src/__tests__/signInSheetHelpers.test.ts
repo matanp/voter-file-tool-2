@@ -247,20 +247,11 @@ describe('paginateSignInSheetRows', () => {
 });
 
 describe('formatCalendarDate', () => {
-  const originalTimeZone = process.env.TZ;
-
-  afterEach(() => {
-    process.env.TZ = originalTimeZone;
+  // Covers only the suite's zone, America/New_York, where parsing the date as UTC midnight prints
+  // March 14. Setting process.env.TZ here wouldn't change the zone (see jest.globalSetup.cjs).
+  it('should print the same day in a zone behind UTC', () => {
+    expect(formatCalendarDate('2026-03-15')).toBe('March 15, 2026');
   });
-
-  it.each(['America/Los_Angeles', 'UTC', 'Pacific/Auckland'])(
-    'should print the same day in %s',
-    (timeZone) => {
-      process.env.TZ = timeZone;
-
-      expect(formatCalendarDate('2026-03-15')).toBe('March 15, 2026');
-    },
-  );
 
   it('should drop leading zeros from the day', () => {
     expect(formatCalendarDate('2026-11-07')).toBe('November 7, 2026');

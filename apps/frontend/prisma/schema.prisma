@@ -88,6 +88,7 @@ enum AuditAction {
   OFFICE_NAME_DELETED
   ELECTION_DATE_CREATED
   ELECTION_DATE_DELETED
+  ELECTION_DATE_UPDATED
   MEMBER_EXIT_REPORTED
   MEMBER_EXIT_REPORT_REJECTED
   MISSING_COMMITTEES_CREATED
@@ -645,8 +646,10 @@ model CommitteeUploadDiscrepancy {
 }
 
 model ElectionDate {
-  id   Int      @id @default(autoincrement())
-  date DateTime @unique
+  id        Int      @id @default(autoincrement())
+  date      DateTime @unique
+  /// Designating petitions offer only dates marked as a primary.
+  isPrimary Boolean  @default(false)
 }
 
 model OfficeName {
