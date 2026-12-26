@@ -1,6 +1,8 @@
 import {
   DEFAULT_APP_TIME_ZONE,
+  formatCalendarDate,
   formatVoterNameLastFirst,
+  type CalendarDate,
 } from '@voter-file-tool/shared-validators';
 import { resolveMemberContact } from './memberContact';
 
@@ -9,21 +11,6 @@ export const SIGN_IN_SHEET_FIRST_PAGE_ROWS = 7;
 export const SIGN_IN_SHEET_ROWS_PER_PAGE = 8;
 
 const ROCHESTER = 'ROCHESTER';
-const CALENDAR_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 export type SignInSheetRow = {
   electionDistrict: number;
@@ -215,23 +202,11 @@ export function paginateSignInSheets(
   );
 }
 
-/**
- * Formats a Calendar Date (`YYYY-MM-DD`) as `March 15, 2026` from its parts.
- * `new Date(iso)` would parse UTC midnight and print the day before in a
- * UTC-negative timezone.
- */
-export function formatCalendarDate(calendarDate: string): string {
-  const match = CALENDAR_DATE_PATTERN.exec(calendarDate);
-  const month = match ? MONTH_NAMES[Number(match[2]) - 1] : undefined;
-  if (!match || !month) return '';
-  return `${month} ${Number(match[3])}, ${match[1]}`;
-}
-
 export function formatMeetingLine(
   meetingName?: string,
-  meetingDate?: string,
+  meetingDate?: CalendarDate,
 ): string {
-  return [meetingName, meetingDate ? formatCalendarDate(meetingDate) : '']
+  return [meetingName, meetingDate ? formatCalendarDate(meetingDate, 'medium') : '']
     .filter(Boolean)
     .join(' — ');
 }

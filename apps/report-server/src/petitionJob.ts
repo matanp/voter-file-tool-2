@@ -1,4 +1,7 @@
-import type { ReportWarningsMetadata } from '@voter-file-tool/shared-validators';
+import type {
+  CalendarDate,
+  ReportWarningsMetadata,
+} from '@voter-file-tool/shared-validators';
 import {
   petitionOverflowWarnings,
   readPetitionOverflowSheets,
@@ -12,7 +15,7 @@ export type PetitionJobInput = {
   candidates: Candidate[];
   vacancyAppointments: Appointee[];
   party: string;
-  electionDate: string;
+  electionDate: CalendarDate;
   numPages: number;
 };
 
@@ -21,7 +24,7 @@ export type PetitionJobDeps = {
     candidates: Candidate[],
     vacancyAppointments: Appointee[],
     party: string,
-    electionDate: string,
+    electionDate: CalendarDate,
     numPages: number,
   ) => string;
   generatePDFAndUpload: (

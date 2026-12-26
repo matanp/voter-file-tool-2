@@ -1,6 +1,6 @@
+import { calendarDateSchema } from '@voter-file-tool/shared-validators';
 import {
   buildSignInSheets,
-  formatCalendarDate,
   formatContactInfoDate,
   formatMeetingLine,
   formatPhone,
@@ -246,30 +246,11 @@ describe('paginateSignInSheetRows', () => {
   });
 });
 
-describe('formatCalendarDate', () => {
-  // Covers only the suite's zone, America/New_York, where parsing the date as UTC midnight prints
-  // March 14. Setting process.env.TZ here wouldn't change the zone (see jest.globalSetup.cjs).
-  it('should print the same day in a zone behind UTC', () => {
-    expect(formatCalendarDate('2026-03-15')).toBe('March 15, 2026');
-  });
-
-  it('should drop leading zeros from the day', () => {
-    expect(formatCalendarDate('2026-11-07')).toBe('November 7, 2026');
-  });
-
-  it.each(['', 'not-a-date', '2026-13-01'])(
-    'should return blank for %p',
-    (value) => {
-      expect(formatCalendarDate(value)).toBe('');
-    },
-  );
-});
-
 describe('formatMeetingLine', () => {
   it.each([
-    ['Reorganization', '2026-03-15', 'Reorganization — March 15, 2026'],
+    ['Reorganization', calendarDateSchema.parse('2026-03-15'), 'Reorganization — Mar 15, 2026'],
     ['Reorganization', undefined, 'Reorganization'],
-    [undefined, '2026-03-15', 'March 15, 2026'],
+    [undefined, calendarDateSchema.parse('2026-03-15'), 'Mar 15, 2026'],
     [undefined, undefined, ''],
   ])('should combine %p and %p', (name, date, expected) => {
     expect(formatMeetingLine(name, date)).toBe(expected);

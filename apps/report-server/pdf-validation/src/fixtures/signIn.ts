@@ -130,7 +130,7 @@ export const signInFamily: FixtureFamily = {
         meetingDate: '2026-03-15',
         committees: [{ cityTown: 'EAST ROCHESTER', legDistrict: 26, electionDistrict: 1, members: wrapMembers }],
       },
-      { required: ['March 15, 2026'], reviewNotes: ['Long names and emails wrap or shrink inside their cells; nothing overlaps the signature columns.'] },
+      { required: ['Mar 15, 2026'], reviewNotes: ['Long names and emails wrap or shrink inside their cells; nothing overlaps the signature columns.'] },
     ),
   ],
 };
