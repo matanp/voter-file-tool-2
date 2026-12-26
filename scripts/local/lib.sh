@@ -73,15 +73,17 @@ load_settings() {
 # the backups, because locks aren't reliable on a Windows drive.
 # perl, because macOS has no flock command. Its lock belongs to the descriptor it shares with this shell.
 take_lock() {
-  local fd=9 dir=${XDG_STATE_HOME:-$HOME/.local/state}/voter-file-tool
+  local fd=9 folder dir=${XDG_STATE_HOME:-$HOME/.local/state}/voter-file-tool
   case $1 in
     run) exec 8>>"$LOCAL_STATE_DIR/run.lock"; fd=8 ;;
     backup)
       mkdir -p "$dir"
-      exec 9>>"$dir/backups-$(printf %s "$LOCAL_BACKUP_DIR" | openssl dgst -sha256 -r | cut -c1-16).lock" ;;
+      folder=$(cd "$LOCAL_BACKUP_DIR" && pwd -P) || die "Couldn't open the backup folder $LOCAL_BACKUP_DIR."
+      exec 9>>"$dir/backups-$(printf %s "$folder" | openssl dgst -sha256 -r | cut -c1-16).lock" ;;
   esac
   perl -MFcntl=:flock -e '
     my ($fd, $seconds, $what) = @ARGV;
+    $| = 1;
     open(my $lock, ">>&=", $fd) or exit 1;
     exit 0 if flock($lock, LOCK_EX | LOCK_NB);
     print "Waiting for $what to finish.\n";
@@ -141,6 +143,15 @@ start_service() {
   printf '%s\n%s\n%s\n' "$SPAWNED" "$(process_id "$SPAWNED" || echo gone)" "$setup" >"$LOCAL_STATE_DIR/$name.pid"
 }
 
+# The report server's Chrome is in a process group of its own, so it would outlive a kill of the server's group. Paused
+# first, the server can't start another one meanwhile.
+kill_service() {
+  local child children
+  kill -STOP "$1" 2>/dev/null || true
+  children=$(ps -eo pid=,ppid= | awk -v parent="$1" '$2 == parent { print $1 }')
+  for child in $children "$1"; do kill -KILL -- "-$child" 2>/dev/null || true; done
+}
+
 # stop_service NAME TITLE: stop it if it's running, and wait until it's gone.
 stop_service() {
   local pid i
@@ -150,7 +161,7 @@ stop_service() {
     kill -TERM -- "-$pid" 2>/dev/null || true
     for ((i = 0; i < 75; i++)); do
       service_running "$1" || break
-      ((i != 50)) || kill -KILL -- "-$pid" 2>/dev/null || true
+      ((i != 50)) || kill_service "$pid"
       sleep 0.2
     done
     ! service_running "$1" || die "Couldn't stop $2 (process $pid)."
@@ -246,7 +257,10 @@ list_backups() {
 # backup_info NAME FIELD, where FIELD is taken (seconds since 1970), kind, label, commit or migration.
 backup_info() { sed -n "s/^$2: //p" "$LOCAL_BACKUP_DIR/$1/info"; }
 
-format_time() { date -d "@$1" '+%a %b %e %Y, %l:%M %p' 2>/dev/null || date -r "$1" '+%a %b %e %Y, %l:%M %p'; }
+format_time() {
+  date -d "@$1" '+%a %b %e %Y, %l:%M %p' 2>/dev/null || date -r "$1" '+%a %b %e %Y, %l:%M %p' 2>/dev/null ||
+    echo "unknown time"
+}
 
 print_backups() {
   local name found=
@@ -258,11 +272,15 @@ print_backups() {
   [[ -n $found ]] || say "There are no backups yet."
 }
 
-# backup_due HOURS: true if there's no backup from the last HOURS.
+# backup_due HOURS: true if there's no backup from the last HOURS. One with a time in the future, from when the clock was
+# wrong, doesn't count.
 backup_due() {
-  local newest
-  newest=$(list_backups | head -n 1)
-  [[ -z $newest ]] || (($(date +%s) - $(backup_info "$newest" taken) >= $1 * 3600))
+  local name taken now
+  now=$(date +%s)
+  while read -r name; do
+    taken=$(backup_info "$name" taken)
+    if [[ $taken =~ ^[0-9]+$ ]] && ((taken <= now && now - taken < $1 * 3600)); then return 1; fi
+  done < <(list_backups)
 }
 
 # Reads the whole dump back, not just its table of contents, which survives when the end of the file is missing.

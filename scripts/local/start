@@ -22,8 +22,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 load_settings
-for tool in curl git openssl perl pnpm rclone; do need "$tool"; done
 load_database
+for tool in curl git openssl perl pnpm rclone; do need "$tool"; done
 take_lock run 1800 "another start, stop or restore"
 refuse_dev_server
 
@@ -46,11 +46,17 @@ unset NODE_ENV NEXT_DIST_DIR PORT
 
 ensure_postgres
 
-# The stamp is the commit, then a checksum of one of the build's files. `next build` and `next dev` empty .next first, so
-# a failed build or a development server leaves no stamp and the next start builds. `next dev --turbo` keeps the
-# folder but overwrites that file, so the checksum no longer matches.
+# The stamp is the commit, then a checksum. `next build` and `next dev` empty .next first, so a failed build or a
+# development server leaves no stamp and the next start builds. The checksum covers what can change while the stamp
+# stays: `next dev --turbo` overwrites the routes manifest, and an install or build on another commit replaces the
+# packages, the shared code and the database client that the servers load.
 STAMP=$FRONTEND/.next/local-build
-build_checksum() { cksum <"$FRONTEND/.next/routes-manifest.json"; }
+build_checksum() {
+  { cat "$FRONTEND/.next/routes-manifest.json" "$ROOT/node_modules/.pnpm/lock.yaml" \
+      "$ROOT"/node_modules/.pnpm/@prisma+client@*/node_modules/.prisma/client/schema.prisma &&
+      find "$ROOT"/packages/*/dist "$REPORT_SERVER/dist" -type f -name '*.js' | LC_ALL=C sort | tr '\n' '\0' | xargs -0 cat
+  } | cksum
+}
 HEAD=$(git -C "$ROOT" rev-parse HEAD)
 UNSAVED=$(git -C "$ROOT" status --porcelain -- apps packages package.json pnpm-lock.yaml 8>&-)   # git can start a daemon
 BUILT=$(head -n 1 "$STAMP" 2>/dev/null || true)

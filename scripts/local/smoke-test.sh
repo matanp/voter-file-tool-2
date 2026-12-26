@@ -22,6 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT
 unset LOCAL_BACKUP_DIR LOCAL_FILES_DIR LOCAL_APP_PORT LOCAL_REPORT_PORT LOCAL_STORAGE_PORT
+export XDG_STATE_HOME=$WORK/locks
 export LOCAL_DATA_DIR="$WORK/Some data" LOCAL_STATE_DIR=$WORK/state LOCAL_SETTINGS_FILE=$WORK/settings.env
 : >"$LOCAL_SETTINGS_FILE"
 load_settings
@@ -96,7 +97,8 @@ rm -rf "${LOCAL_BACKUP_DIR:?}/$BAD"
 begin "an error that quotes a voter's row stays out of the output, and only the owner can read the files"
 query "create function avi.allowed(text) returns boolean language sql immutable as 'select true';
   create table avi.quoted (name text check (avi.allowed(name))); insert into avi.quoted values ('$SURNAME');
-  create or replace function avi.allowed(text) returns boolean language sql immutable as 'select false'"
+  create or replace function avi.allowed(text) returns boolean language plpgsql immutable as
+    'begin raise exception ''quoted row: %'', \$1; end'"
 run 0 backup --undo "Breaks a rule when it's put back"
 QUOTED=$(newest undo)
 run 1 restore "$QUOTED" --yes
@@ -113,11 +115,13 @@ HAD=$(count)
 mkdir "$LOCAL_BACKUP_DIR/.unfinished-from-a-killed-backup"
 mkdir "$WORK/bin"
 REAL_DOCKER=$(command -v docker)
-printf '#!/bin/bash\n[[ "$*" != *pg_dump* ]] || { echo half; exit 1; }\nexec "%s" "$@"\n' "$REAL_DOCKER" >"$WORK/bin/docker"
+printf '#!/bin/bash\n[[ "$*" != *pg_dump* ]] || { echo half; echo "%s" >&2; exit 1; }\nexec "%s" "$@"\n' \
+  "$SURNAME" "$REAL_DOCKER" >"$WORK/bin/docker"
 chmod +x "$WORK/bin/docker"
 PATH=$WORK/bin:$PATH run 1 backup --undo "This one fails"
 says "nothing was saved"
 equal "$(count)" "$HAD" "number of backups"
+[[ $LAST != *"$SURNAME"* ]] || fail "the output quotes the error"
 equal "$(find "$LOCAL_BACKUP_DIR" -name '.unfinished-*' | wc -l | tr -d ' ')" 0 "unfinished backups"
 
 begin "each kind keeps its own number, and neither pushes out the other"
@@ -145,11 +149,20 @@ wait "$one" && wait "$two" || fail "one of the two failed"
 equal "$(for name in $(list_backups routine); do backup_info "$name" label; done | grep -c '^At once$')" 1 \
   "backups made by the two"
 
+begin "a backup with a wrong or missing time doesn't stop routine ones"
+for taken in "$(($(date +%s) + 9000000))" ""; do
+  for name in $(list_backups); do printf 'taken: %s\nkind: x\nlabel: x\n' "$taken" >"$LOCAL_BACKUP_DIR/$name/info"; done
+  run 0 backup --routine "Wrong clock" --if-older-than-hours 24
+  says "Backup saved"
+  run 0 backup --list
+done
+
 begin "a backup from another checkout doesn't disturb one that's being written"
 printf '#!/bin/bash\n[[ "$*" != *pg_dump* ]] || sleep 3\nexec "%s" "$@"\n' "$REAL_DOCKER" >"$WORK/bin/docker"
 PATH=$WORK/bin:$PATH "$HERE/backup" --undo "Slow" >>"$OUTPUT" 2>&1 & one=$!
 sleep 1.5
-LOCAL_STATE_DIR=$WORK/state-2 run 0 backup --undo "From another checkout"
+ln -s "$LOCAL_BACKUP_DIR" "$WORK/same-folder"
+LOCAL_STATE_DIR=$WORK/state-2 LOCAL_BACKUP_DIR=$WORK/same-folder/ run 0 backup --undo "From another checkout"
 wait "$one" || fail "the slow backup failed"
 
 begin "stop ends what start recorded, and leaves a stranger with a reused PID alone"
@@ -167,6 +180,17 @@ run 0 stop
 ! process_id "$OURS" >/dev/null || fail "the service is still running"
 process_id "$STRANGER" >/dev/null || fail "stop ended a process that start didn't start"
 run 0 stop
+
+begin "a service that ignores a polite stop is killed, with a child in its own process group"
+start_service report test-setup bash -c '
+  trap "" TERM
+  perl -MPOSIX=setsid -e "setsid; sleep 300" & echo $! >"$1"
+  while :; do sleep 0.5; done' _ "$WORK/child"
+sleep 1
+CHILD=$(cat "$WORK/child")
+SLEEPERS+=("$CHILD")
+run 0 stop
+! process_id "$CHILD" >/dev/null || fail "the child is still running"
 
 begin "a database that isn't on this computer is refused, and its address isn't shown"
 for url in "postgresql://u:hunter2@db.example.com:5432/x_test" \
