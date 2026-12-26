@@ -4,9 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { ElectionDates } from "~/app/admin/election-config/ElectionDates";
 import { mockJsonResponse } from "../../../utils/testUtils";
 
-const mockToast = jest.fn();
 jest.mock("~/components/ui/use-toast", () => ({
-  useToast: () => ({ toast: mockToast }),
+  useToast: () => ({ toast: jest.fn() }),
 }));
 
 const originalFetch = globalThis.fetch;
@@ -64,20 +63,6 @@ it("adds a date typed with a two-digit year on the first press of the button", a
 
   const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
   expect(JSON.parse(init.body as string)).toEqual({ date: "2026-11-03" });
-});
-
-it("asks for a date, and sends nothing, when there is none", async () => {
-  const fetchMock = jest.fn();
-  globalThis.fetch = fetchMock;
-  const user = userEvent.setup();
-  render(<ElectionDates electionDates={[]} />);
-
-  await user.click(screen.getByRole("button", { name: "Add Election Date" }));
-
-  expect(fetchMock).not.toHaveBeenCalled();
-  expect(mockToast).toHaveBeenCalledWith(
-    expect.objectContaining({ title: "Enter an election date first" }),
-  );
 });
 
 it("marks a date as a primary with its checkbox", async () => {

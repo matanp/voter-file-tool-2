@@ -6,8 +6,7 @@ import { format, getDaysInMonth, startOfMonth } from "date-fns";
 import type { CaptionProps } from "react-day-picker";
 
 import { cn } from "~/lib/utils";
-import { READ_ON_BLUR_ATTR } from "~/lib/pendingChip";
-import { formatTypedDate, parseTypedDate } from "~/lib/typedDate";
+import { formatTypedDate, hasWholeYear, parseTypedDate } from "~/lib/typedDate";
 import { Button } from "~/components/ui/button";
 import { Calendar } from "~/components/ui/calendar";
 import {
@@ -28,9 +27,10 @@ import { usePlaced } from "./usePlaced";
 export interface DatePickerProps {
   initialValue?: Date;
   /**
-   * Called with local midnight of the day, once the field holds a whole date
-   * in range, typed or picked; with undefined when it is emptied or stops
-   * holding one, so a half-typed date never stands in for the last good one.
+   * Called with local midnight of the day, once the field holds a date in
+   * range, typed or picked; with undefined when it is emptied or stops holding
+   * one, so a half-typed date never stands in for the last good one. Typing
+   * 11/3/2026 passes through 11/3/20, so 2020 is reported for a moment.
    */
   onChange: (date: Date | undefined) => void;
   /** Names the field. */
@@ -39,6 +39,9 @@ export interface DatePickerProps {
   latestYear?: number;
   id?: string;
 }
+
+/** Marks the field while it holds text that is no date in range. */
+export const UNREADABLE_DATE_ATTR = "data-unreadable-date";
 
 const YEARS_BACK = 125;
 
@@ -118,7 +121,8 @@ const sameDay = (a: Date | undefined, b: Date | undefined) =>
 
 /**
  * One typed date field with a calendar button. Typing adds the slashes and
- * leading zeros; a two-digit year gets its century when the field is left.
+ * leading zeros; a two-digit year is read at once and written out when the field
+ * is left.
  */
 export const DatePicker: React.FC<DatePickerProps> = ({
   initialValue,
@@ -158,7 +162,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   const lastDay = new Date(lastYear, 11, 31);
   const inRange = (d: Date) => d >= firstDay && d <= lastDay;
 
-  const typed = parseTypedDate(text, left, lastDay);
+  const typed = parseTypedDate(text, lastDay);
   const date = typed && inRange(typed) ? typed : undefined;
 
   // The value last sent to onChange or received in initialValue.
@@ -180,15 +184,15 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     if (initialValue) setShownMonth(initialValue);
   }, [initialValue]);
 
-  const write = (nextText: string, finished: boolean) => {
+  const write = (nextText: string) => {
     setText(nextText);
-    setLeft(finished);
-    const d = parseTypedDate(nextText, finished, lastDay);
+    setLeft(false);
+    const d = parseTypedDate(nextText, lastDay);
     report(d && inRange(d) ? d : undefined);
   };
 
   const choose = (d: Date) => {
-    write(format(d, SHOWN), true);
+    write(format(d, SHOWN));
     setShownMonth(d);
   };
 
@@ -224,10 +228,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           className={cn(CONTROL_CLASS, "pr-11 placeholder:text-slate-500")}
-          // Leaving the field reads a two-digit year, or shows that the text is no date.
-          {...(text.trim() && !left && !date
-            ? { [READ_ON_BLUR_ATTR]: "" }
-            : {})}
+          {...(text.trim() && !date ? { [UNREADABLE_DATE_ATTR]: "" } : {})}
           onChange={(event) => {
             const { value: next, selectionStart } = event.target;
             const { inputType } = event.nativeEvent as Partial<InputEvent>;
@@ -240,13 +241,11 @@ export const DatePicker: React.FC<DatePickerProps> = ({
               !deleting && selectionStart === next.length
                 ? formatTypedDate(next)
                 : next,
-              false,
             );
           }}
           onBlur={() => {
-            const d = parseTypedDate(text, true, lastDay);
-            if (d && inRange(d)) write(format(d, SHOWN), true);
-            else setLeft(true);
+            if (date) setText(format(date, SHOWN));
+            setLeft(true);
           }}
         />
         <Popover
@@ -283,8 +282,9 @@ export const DatePicker: React.FC<DatePickerProps> = ({
             aria-label={ariaLabel}
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => {
-              // Radix would return the focus to where it was on opening, which
-              // after a quick reopen is the page itself.
+              // Radix leaves the focus alone after a click outside, which a
+              // click on the button to close counts as, and it still remembers
+              // that click after a quick reopen.
               event.preventDefault();
               if (document.activeElement === document.body)
                 buttonRef.current?.focus({ preventScroll: true });
@@ -319,7 +319,11 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           error ? "text-danger-fg" : "text-slate-600",
         )}
       >
-        {error ?? (date && format(date, "EEEE, MMMM d, yyyy"))}
+        {error ??
+          // Not for a two-digit year still being typed: "11/3/20" may become 2026.
+          (date &&
+            (left || hasWholeYear(text)) &&
+            format(date, "EEEE, MMMM d, yyyy"))}
       </p>
     </div>
   );

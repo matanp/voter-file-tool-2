@@ -1,6 +1,5 @@
 import { isValid, parse, subYears } from "date-fns";
 
-/** Formats that may be complete while someone is still typing: each ends in a four-digit year. */
 const WHOLE_FORMATS = [
   "M/d/yyyy",
   "M-d-yyyy",
@@ -11,26 +10,24 @@ const WHOLE_FORMATS = [
   "MMMM d yyyy",
   "MMMM d, yyyy",
 ];
-/** Read only once the field is left, so "11/3/2" isn't taken for 2002 on the way to 2026. */
 const SHORT_YEAR_FORMATS = ["M/d/yy", "M-d-yy", "M.d.yy"];
+
+/** Whether the typed date has all four digits of its year. */
+export const hasWholeYear = (text: string) =>
+  /\d{4}$|^\d{4}-/.test(text.trim());
 
 /**
  * The day `text` names, at local midnight, or null when it names none: half
  * typed, impossible (02/30/2026) or in no format read here. A two-digit year
- * counts only with `finished`, for a field that has been left; it goes in the
- * century before when it would otherwise fall after `latest`, so 1/1/45 in a
- * date of birth is 1945.
+ * goes in the century before when it would otherwise fall after `latest`, so
+ * 1/1/45 in a date of birth is 1945. On the way to 11/3/2026, "11/3/20" is 2020.
  */
-export function parseTypedDate(
-  text: string,
-  finished = false,
-  latest?: Date,
-): Date | null {
+export function parseTypedDate(text: string, latest?: Date): Date | null {
   const trimmed = text.trim().replace(/\s+/g, " ");
   if (!trimmed) return null;
-  const formats = /\d{4}$|^\d{4}-/.test(trimmed)
+  const formats = hasWholeYear(trimmed)
     ? WHOLE_FORMATS
-    : finished && /\d{2}$/.test(trimmed)
+    : /\d{2}$/.test(trimmed)
       ? SHORT_YEAR_FORMATS
       : [];
   for (const f of formats) {

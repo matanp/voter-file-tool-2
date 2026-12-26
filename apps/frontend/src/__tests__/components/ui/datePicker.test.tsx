@@ -1,8 +1,12 @@
 import React from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
-import { frames, parkPopovers } from "~/__tests__/utils/parkPopovers";
+import {
+  animatePopovers,
+  frames,
+  parkPopovers,
+} from "~/__tests__/utils/parkPopovers";
 import { DatePicker, type DatePickerProps } from "~/components/ui/datePicker";
 
 const setup = (props: Partial<DatePickerProps> = {}) => {
@@ -161,12 +165,16 @@ describe("DatePicker", () => {
     expect(screen.getByText("Tuesday, November 3, 2026")).toBeInTheDocument();
   });
 
-  it("gives a two-digit year its century when the field is left, and not before", async () => {
+  it("reads a two-digit year at once, and writes it out when the field is left", async () => {
     const { user, onChange } = setup();
     await user.type(field(), "11/3/26");
-    expect(onChange).not.toHaveBeenCalled();
+    expect(lastChosen(onChange)).toEqual(new Date(2026, 10, 3));
+    expect(field()).toHaveValue("11/03/26");
+    // It may be the start of another year, so the day isn't shown yet.
+    expect(screen.queryByText(/November/)).not.toBeInTheDocument();
     await user.tab();
     expect(field()).toHaveValue("11/03/2026");
+    expect(screen.getByText("Tuesday, November 3, 2026")).toBeInTheDocument();
     expect(onChange.mock.calls).toEqual([[new Date(2026, 10, 3)]]);
   });
 
@@ -175,12 +183,13 @@ describe("DatePicker", () => {
     ["impossible", "02/30/2026", "Enter the date as MM/DD/YYYY."],
     ["out of range", "01/01/1800", /^Enter a date from \d{4} to \d{4}\.$/],
   ])(
-    "never reports a %s date, and says so when the field is left",
+    "leaves no date reported for a %s one, and says so when the field is left",
     async (_, typed, message) => {
       const { user, onChange } = setup();
       await user.type(field(), typed);
       await user.tab();
-      expect(onChange).not.toHaveBeenCalled();
+      // "11/03/20" on the way was a date for a moment.
+      expect(lastChosen(onChange)).toBeUndefined();
       expect(field()).toHaveAttribute("aria-invalid", "true");
       expect(field()).toHaveAccessibleDescription(message);
     },
@@ -262,6 +271,37 @@ describe("DatePicker", () => {
       expect(focus.mock.calls[focus.mock.contexts.indexOf(day)]).toEqual([
         { preventScroll: true },
       ]);
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  it("opens the calendar on a date typed with a two-digit year", async () => {
+    const { user } = setup();
+    await user.type(field(), "1/5/80");
+    await open(user);
+    expect(screen.getByRole("grid", { name: "January 1980" })).toBeVisible();
+    expect(document.activeElement).toHaveTextContent("5");
+  });
+
+  it("gives the focus back to its button when a day is picked after a quick reopen", async () => {
+    animatePopovers();
+    try {
+      const { user } = setup({ initialValue: new Date(2025, 4, 15) });
+      const button = screen.getByRole("button", { name: /open calendar$/ });
+      await open(user);
+      await user.click(button);
+      await user.click(button);
+      await waitFor(() =>
+        expect(document.activeElement).toHaveAttribute("role", "gridcell"),
+      );
+      await user.click(screen.getByRole("gridcell", { name: "20" }));
+      // The end of the closing animation, which jsdom doesn't run.
+      const popover = document.querySelector("[data-side]")!;
+      const end = new Event("animationend", { bubbles: true });
+      Object.defineProperty(end, "animationName", { value: "exit" });
+      act(() => void popover.dispatchEvent(end));
+      await waitFor(() => expect(button).toHaveFocus());
     } finally {
       jest.restoreAllMocks();
     }

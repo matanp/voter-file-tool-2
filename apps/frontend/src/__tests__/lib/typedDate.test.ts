@@ -50,22 +50,18 @@ describe("parseTypedDate", () => {
     "Nov 3",
   ])("reads no date from %j", (text) => {
     expect(parseTypedDate(text)).toBeNull();
-    expect(parseTypedDate(text, true)).toBeNull();
   });
 
   it("puts a two-digit year in the century before when it would fall after the latest day", () => {
     const latest = new Date(2026, 11, 31);
-    expect(parseTypedDate("1/1/45", true, latest)).toEqual(
-      new Date(1945, 0, 1),
-    );
-    expect(parseTypedDate("1/1/26", true, latest)).toEqual(
-      new Date(2026, 0, 1),
-    );
-    expect(parseTypedDate("1/1/45", true)).toEqual(new Date(2045, 0, 1));
+    expect(parseTypedDate("1/1/45", latest)).toEqual(new Date(1945, 0, 1));
+    expect(parseTypedDate("1/1/26", latest)).toEqual(new Date(2026, 0, 1));
+    expect(parseTypedDate("1/1/45")).toEqual(new Date(2045, 0, 1));
   });
 
-  it("reads a two-digit year only once the field is finished", () => {
-    expect(parseTypedDate("11/3/26")).toBeNull();
-    expect(parseTypedDate("11/3/26", true)).toEqual(new Date(2026, 10, 3));
+  it("reads a two-digit year, but not a one- or three-digit one", () => {
+    expect(parseTypedDate("11/3/26")).toEqual(new Date(2026, 10, 3));
+    expect(parseTypedDate("11/3/2")).toBeNull();
+    expect(parseTypedDate("11/3/202")).toBeNull();
   });
 });

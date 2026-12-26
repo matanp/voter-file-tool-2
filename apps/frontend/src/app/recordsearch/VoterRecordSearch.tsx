@@ -13,7 +13,7 @@ import { useIsDesktop } from "~/hooks/useIsDesktop";
 import {
   ADDING_FILTER,
   CriteriaBuilder,
-  unreadableEditorField,
+  holdForUnreadableDate,
 } from "./CriteriaBuilder";
 import { SEARCH_CONFIG } from "~/lib/searchConfiguration";
 import { useSearchState } from "~/lib/useSearchState";
@@ -26,8 +26,8 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
-  focusedInputWithPendingText,
-  keepPendingTextFocus,
+  focusedInputWithPendingChip,
+  keepPendingChipFocus,
 } from "~/lib/pendingChip";
 import {
   mergeQuickNameIntoRows,
@@ -99,7 +99,7 @@ function useChipSettling(rows: SearchField[]) {
    */
   const settleThen = useCallback(
     (run: () => void) => {
-      const pending = focusedInputWithPendingText();
+      const pending = focusedInputWithPendingChip();
       if (!pending) {
         window.setTimeout(run, 0);
         return;
@@ -116,7 +116,7 @@ function useChipSettling(rows: SearchField[]) {
   /** Runs `run` with typed text in the rows: at once if there is none. For click handlers. */
   const commitThen = useCallback(
     (run: () => void) => {
-      if (focusedInputWithPendingText()) settleThen(run);
+      if (focusedInputWithPendingChip()) settleThen(run);
       else whenRowsSettled(run);
     },
     [settleThen, whenRowsSettled],
@@ -183,6 +183,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     useChipSettling(searchRows);
 
   const closeEditor = useCallback(() => {
+    if (holdForUnreadableDate()) return;
     const closingId = editingIdRef.current;
     settleThen(() => {
       // Another filter may have been opened meanwhile.
@@ -192,7 +193,8 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
 
   const openNewFilter = useCallback(() => {
     if (editingIdRef.current === ADDING_FILTER) closeEditor();
-    else settleThen(() => setEditingId(ADDING_FILTER));
+    else if (!holdForUnreadableDate())
+      settleThen(() => setEditingId(ADDING_FILTER));
   }, [closeEditor, settleThen]);
 
   const addFilter = useCallback(
@@ -209,7 +211,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   const editFilter = useCallback(
     (rowId: string) => {
       if (rowId === editingIdRef.current) closeEditor();
-      else commitThen(() => setEditingId(rowId));
+      else if (!holdForUnreadableDate()) commitThen(() => setEditingId(rowId));
     },
     [closeEditor, commitThen],
   );
@@ -267,11 +269,8 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // advanced, but never filter a simple search.
   const submitRows = useCallback(
     async (filteredRows: SearchField[]) => {
-      // Searching without what was typed would look like it was included.
-      const unreadable = unreadableEditorField();
-      if (unreadable) {
+      if (holdForUnreadableDate()) {
         focusOnSearch.current = null;
-        unreadable.focus();
         return;
       }
       focusOnSearch.current?.focus();
@@ -346,6 +345,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
   // Carry the name across the switch, including one typed in the editor this click closed.
   const handleModeChange = useCallback(
     (next: SearchMode) => {
+      if (holdForUnreadableDate()) return;
       commitThen(() => {
         focusBuilderOnOpen.current = next === "advanced";
         // The closing editor may still have the focus when returning to simple search.
@@ -399,7 +399,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
             : null;
           handleFormSubmit(event);
         }}
-        onMouseDown={keepPendingTextFocus}
+        onMouseDown={keepPendingChipFocus}
         // Both modes fit on one line from sm up: the inputs or chips, Search, then the mode link.
         className={
           isSimple

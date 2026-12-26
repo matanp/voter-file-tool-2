@@ -951,7 +951,7 @@ describe("VoterRecordSearch criteria builder", () => {
       },
     );
 
-    describe("a date of birth with a two-digit year, read only as its field is left", () => {
+    describe("a date of birth typed with a two-digit year", () => {
       const typeDate = async () => {
         const view = renderSearch();
         const editor = await addFilter(view.user, "Date of Birth");
@@ -983,7 +983,8 @@ describe("VoterRecordSearch criteria builder", () => {
 
       it("is in the search when Search is tapped, which blurs and clicks at once", async () => {
         const { handleSubmit, submittedRows } = await typeDate();
-        tap(searchButton());
+        // In one act, so nothing renders between the blur and the click, as in a browser.
+        act(() => tap(searchButton()));
         await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
         expect(submittedRows()).toEqual([
           expect.objectContaining({
@@ -1018,6 +1019,35 @@ describe("VoterRecordSearch criteria builder", () => {
           await act(() => new Promise((done) => setTimeout(done, 150)));
           expect(handleSubmit).not.toHaveBeenCalled();
           expect(filterEditor()).toBeInTheDocument();
+        },
+      );
+
+      it.each([
+        ["Done", (user: User) => user.click(button("Done"))],
+        ["Escape", (user: User) => user.keyboard("{Escape}")],
+        ["a click outside", (user: User) => user.click(document.body)],
+        ["Add filter", (user: User) => user.click(button("Add filter"))],
+        ["another chip", (user: User) => user.click(filterChips()[0]!)],
+      ])(
+        "keeps the editor open when %s would drop a date it can't read",
+        async (_, leave) => {
+          const { user } = renderSearch();
+          await addFirstNameFilter(user, "John");
+          const editor = await addFilter(user, "Date of Birth");
+          const date = within(editor).getByRole("textbox", {
+            name: "Select date of birth",
+          });
+          await user.type(date, "2/30/1980");
+          await leave(user);
+          await afterCloseFocus();
+          expect(date).toBeInTheDocument();
+          expect(date).toHaveAccessibleDescription(
+            "Enter the date as MM/DD/YYYY.",
+          );
+
+          await user.clear(date);
+          await user.click(button("Done"));
+          await waitFor(noEditor);
         },
       );
 

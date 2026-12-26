@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ComboboxDropdown } from "~/components/ui/ComboBox";
+import { animatePopovers } from "~/__tests__/utils/parkPopovers";
 import { MultiSelectCombobox } from "~/components/ui/MultiSelectCombobox";
 
 const towns = [
@@ -335,17 +336,7 @@ describe("where the list goes", () => {
   });
 
   it("draws the list when it opens again before its closing animation has ended", async () => {
-    // Radix keeps the closed popover mounted while a different animation runs.
-    const real = window.getComputedStyle.bind(window);
-    jest.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
-      const style = real(el, pseudo);
-      const state = el.getAttribute("data-state");
-      if (el.hasAttribute("data-side"))
-        Object.defineProperty(style, "animationName", {
-          value: state === "open" ? "enter" : "exit",
-        });
-      return style;
-    });
+    animatePopovers();
     const user = renderTowns();
     await openList(user);
 
@@ -389,12 +380,21 @@ describe("where the list goes", () => {
 
       // Pinch zoom shrinks the visual viewport too, and covers nothing.
       resize({ height: window.innerHeight / 2, scale: 2 });
+      // Long enough for a wrong side to reach the popover.
+      await act(() => new Promise((done) => setTimeout(done, 50)));
       expect(side()).toBe("bottom");
 
       resize({ height: window.innerHeight - 300, scale: 1 });
       await waitFor(() => expect(side()).toBe("top"));
       resize({ height: window.innerHeight });
       await waitFor(() => expect(side()).toBe("bottom"));
+
+      const scroll = jest.spyOn(Element.prototype, "scrollIntoView");
+      resize({ height: 500 });
+      expect(scroll.mock.contexts).not.toContain(trigger());
+      // The field itself is under this one.
+      resize({ height: 420 });
+      expect(scroll.mock.contexts).toContain(trigger());
     } finally {
       if (original) Object.defineProperty(window, "visualViewport", original);
       else Reflect.deleteProperty(window, "visualViewport");

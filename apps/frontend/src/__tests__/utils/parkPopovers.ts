@@ -18,3 +18,16 @@ export const frames = (count: number) =>
     for (let i = 0; i < count; i++)
       await new Promise((done) => requestAnimationFrame(done));
   });
+
+/** Gives popovers a closing animation, so Radix keeps a closed one mounted, as a browser does. */
+export function animatePopovers() {
+  const real = window.getComputedStyle.bind(window);
+  jest.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+    const style = real(el, pseudo);
+    if (el.hasAttribute("data-side"))
+      Object.defineProperty(style, "animationName", {
+        value: el.getAttribute("data-state") === "open" ? "enter" : "exit",
+      });
+    return style;
+  });
+}

@@ -7,6 +7,7 @@ import type { DropdownLists } from "@prisma/client";
 
 import { SearchRow } from "~/components/search/SearchRow";
 import { Button } from "~/components/ui/button";
+import { UNREADABLE_DATE_ATTR } from "~/components/ui/datePicker";
 import { usePlaced } from "~/components/ui/usePlaced";
 import {
   Command,
@@ -30,11 +31,19 @@ import type { SearchField, SearchFieldValue } from "~/types/searchFields";
 
 const EDITOR_ID = "search-filter-editor";
 
-/** The open editor's field with text that can't be read, such as 2/30/1990. */
-export const unreadableEditorField = () =>
-  document.querySelector<HTMLElement>(
-    `#${EDITOR_ID} input[aria-invalid="true"]`,
+/**
+ * Whether the open editor holds a date that can't be read, such as 2/30/1990. If so, shows its
+ * error and focuses it. Closing or searching then would drop the date without a word.
+ */
+export function holdForUnreadableDate(): boolean {
+  const field = document.querySelector<HTMLElement>(
+    `#${EDITOR_ID} input[${UNREADABLE_DATE_ATTR}]`,
   );
+  // The field shows its error once it has been left.
+  field?.blur();
+  field?.focus();
+  return field !== null;
+}
 
 /** The id of a filter's chip, which the editor is anchored to and hands focus back to. */
 export const filterChipId = (rowId: string) => `search-filter-${rowId}`;
@@ -298,6 +307,10 @@ export function CriteriaBuilder({
             onInteractOutside={onInteractOutside}
             onMouseDown={keepPendingChipFocus}
             onOpenAutoFocus={(event) => event.preventDefault()}
+            // Back in the editor after a click outside that didn't close it.
+            onFocus={() => {
+              interactedOutside.current = false;
+            }}
             onCloseAutoFocus={restoreFocus}
             onKeyDown={submitOnEnter}
             // 33rem keeps the line under each date of a range from wrapping, which would move Done.
@@ -352,6 +365,9 @@ export function CriteriaBuilder({
             onInteractOutside={onInteractOutside}
             onMouseDown={keepPendingChipFocus}
             onOpenAutoFocus={onSheetOpenAutoFocus}
+            onFocus={() => {
+              interactedOutside.current = false;
+            }}
             onCloseAutoFocus={restoreFocus}
             onKeyDown={submitOnEnter}
             style={aboveKeyboard}

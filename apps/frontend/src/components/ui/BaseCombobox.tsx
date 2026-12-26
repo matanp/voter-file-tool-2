@@ -178,8 +178,16 @@ export function BaseCombobox({
     let keyboard = keyboardHeight();
     let settled: number | undefined;
     const place = () => {
-      if (buttonRef.current)
-        setPlacement(placeList(buttonRef.current, itemCount.current));
+      const button = buttonRef.current;
+      if (!button) return;
+      // The list hangs from its field, so a field under the keyboard has to come up first.
+      if (
+        keyboard > 0 &&
+        button.getBoundingClientRect().bottom >
+          viewport.offsetTop + viewport.height
+      )
+        button.scrollIntoView({ block: "center" });
+      setPlacement(placeList(button, itemCount.current));
     };
     const onResize = () => {
       const now = keyboardHeight();
