@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import { GlobalContext } from "~/components/providers/GlobalContext";
+import { parseAreaLink } from "~/app/admin/users/areaLink";
 import { UsersManagementClient } from "~/app/admin/users/UsersManagementClient";
 import { mockJsonResponse } from "../../../utils/testUtils";
 
@@ -39,13 +40,18 @@ const person = (id: string, privilegeLevel: PrivilegeLevel) => ({
   jurisdictions: [],
 });
 
-function openAs(actingPrivilege: PrivilegeLevel) {
+const jurisdictionMeta = {
+  cityTowns: ["GREECE"],
+  legDistrictsByCity: { GREECE: [50] },
+};
+
+function openAs(actingPrivilege: PrivilegeLevel, query = "") {
   render(
     <GlobalContext.Provider
       value={{ actingPrivilege, setActingPrivilege: jest.fn() }}
     >
       <UsersManagementClient
-        areaLink={null}
+        areaLink={parseAreaLink(new URLSearchParams(query), jurisdictionMeta)}
         currentUserId="me"
         activeTermId="term-1"
         users={[
@@ -53,7 +59,7 @@ function openAs(actingPrivilege: PrivilegeLevel) {
           person("ann", PrivilegeLevel.Admin),
           person("lee", PrivilegeLevel.Leader),
         ]}
-        jurisdictionMeta={{ cityTowns: [], legDistrictsByCity: {} }}
+        jurisdictionMeta={jurisdictionMeta}
         terms={[]}
       />
     </GlobalContext.Provider>,
@@ -115,6 +121,37 @@ it("asks first, then revokes and shows the row with no access", async () => {
   expect(row).toHaveTextContent("No access");
   expect(within(row).queryByRole("button")).not.toBeInTheDocument();
   expect(mockRefresh).toHaveBeenCalled();
+});
+
+it("stops saying an area was assigned once that Leader is revoked", async () => {
+  fetchMock.mockResolvedValueOnce(
+    mockJsonResponse({
+      success: true,
+      jurisdiction: {
+        id: "j-1",
+        userId: "lee",
+        cityTown: "GREECE",
+        legDistrict: 50,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    }),
+  );
+  openAs(PrivilegeLevel.Admin, "town=GREECE&ld=50");
+  await userEvent.click(screen.getByRole("button", { name: "Manage" }));
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  await screen.findByRole("region", { name: "Leader assigned" });
+
+  fetchMock.mockResolvedValue(mockJsonResponse({ openInvitesSent: [] }));
+  await revokeLee();
+
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("region", { name: "Leader assigned" }),
+    ).not.toBeInTheDocument(),
+  );
+  expect(
+    screen.getByText("Assign a Leader to GREECE — LD 50"),
+  ).toBeInTheDocument();
 });
 
 it("lists the open invites they sent, and leads to the invites", async () => {

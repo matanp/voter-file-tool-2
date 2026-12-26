@@ -94,7 +94,7 @@ async function createInviteHandler(req: NextRequest, session: Session) {
 
   if (existingGrant) {
     return NextResponse.json(
-      { error: "User with this email already exists" },
+      { error: "This person already has access, so they don't need an invite" },
       { status: 400 },
     );
   }

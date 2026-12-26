@@ -2,14 +2,13 @@ import type React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
+import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import AdminUsersPage from "~/app/admin/users/page";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import prisma from "~/lib/prisma";
-import { mockJsonResponse } from "../../../utils/testUtils";
+import { mockAuthSession } from "../../../utils/mocks";
+import { createMockSession, mockJsonResponse } from "../../../utils/testUtils";
 
-jest.mock("~/lib/getAdminPageAccess", () => ({
-  getAdminPageAccess: jest.fn().mockResolvedValue({ ok: true, userId: "admin-1" }),
-}));
 jest.mock("~/app/api/lib/committeeValidation", () => ({
   getActiveTermId: jest.fn().mockResolvedValue("term-1"),
 }));
@@ -58,7 +57,14 @@ const userRow = (id: string, privilegeLevel: PrivilegeLevel, live = false) => ({
 });
 
 const originalFetch = globalThis.fetch;
+const signInAs = (privilegeLevel: PrivilegeLevel) =>
+  mockAuthSession(
+    createMockSession({ user: { id: "admin-1", privilegeLevel } }),
+  );
+
 beforeEach(() => {
+  jest.clearAllMocks();
+  signInAs(PrivilegeLevel.Admin);
   jest
     .mocked(prisma.committeeTerm.findMany)
     .mockResolvedValue([
@@ -158,4 +164,16 @@ it("still lists accounts to revoke when no term is active", async () => {
   expect(
     screen.queryByRole("button", { name: "Manage" }),
   ).not.toBeInTheDocument();
+});
+
+it("shows a Leader no accounts, and reads none", async () => {
+  signInAs(PrivilegeLevel.Leader);
+
+  const page = (await AdminUsersPage({
+    searchParams: Promise.resolve({}),
+  })) as React.ReactElement;
+
+  expect(page.type).toBe(AdminPageAccessDenied);
+  expect(prisma.user.findMany).not.toHaveBeenCalled();
+  expect(prisma.privilegedUser.findMany).not.toHaveBeenCalled();
 });

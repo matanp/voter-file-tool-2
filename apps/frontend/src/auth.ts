@@ -1,5 +1,4 @@
 import * as Sentry from "@sentry/nextjs";
-import { PrismaAdapter } from "@auth/prisma-adapter";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import {
@@ -10,11 +9,11 @@ import prisma from "~/lib/prisma";
 import { PrivilegeLevel } from "@prisma/client";
 import { findValidUnusedInvite } from "~/lib/applyPendingInvite";
 import { toAppSession } from "~/lib/appSession";
-
-type AuthAdapter = ReturnType<typeof PrismaAdapter>;
-
-const baseAdapter = PrismaAdapter(prisma);
-const adapter: AuthAdapter = baseAdapter;
+import {
+  authAdapter,
+  SESSION_MAX_AGE,
+  SESSION_UPDATE_AGE,
+} from "~/lib/authAdapter";
 
 /**
  * A copy of `error` with `email` masked in its message and stack: Prisma can
@@ -42,9 +41,11 @@ async function liveSessionEmail(): Promise<string | null> {
 }
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
-  adapter,
-  // Seconds. A visit more than `updateAge` after the last extension restarts the 7 days.
-  session: { maxAge: 7 * 24 * 60 * 60, updateAge: 60 * 60 },
+  adapter: authAdapter,
+  session: { maxAge: SESSION_MAX_AGE, updateAge: SESSION_UPDATE_AGE },
+  // Seconds. Most visits extend the Session row without renewing the cookie, so the cookie has to
+  // outlast it. The row alone decides when a session ends.
+  cookies: { sessionToken: { options: { maxAge: 400 * 24 * 60 * 60 } } },
   callbacks: {
     session({ session, user }) {
       return toAppSession({ user, expires: session.expires });

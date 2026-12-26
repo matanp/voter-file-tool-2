@@ -9,6 +9,7 @@ import { AuditAction, PrivilegeLevel, type PrismaClient } from "@prisma/client";
 import { NextRequest } from "next/server";
 import type { DELETE as Revoke } from "~/app/api/admin/users/[id]/access/route";
 import type { POST as CreateInvite } from "~/app/api/admin/invites/route";
+import type { POST as AssignArea } from "~/app/api/admin/jurisdictions/route";
 import type * as PrivilegeGrant from "~/lib/privilegeGrant";
 import type * as ApplyInvite from "~/lib/applyPendingInvite";
 import { expectRollsBackWhenAuditFails } from "../../utils/auditRollback";
@@ -33,6 +34,7 @@ describePg("Revoking access (PostgreSQL)", () => {
   let prisma: PrismaClient;
   let revokeRoute: typeof Revoke;
   let createInvite: typeof CreateInvite;
+  let assignArea: typeof AssignArea;
   let setPrivilegeGrant: typeof PrivilegeGrant.setPrivilegeGrant;
   let applyPendingInvite: typeof ApplyInvite.applyPendingInvite;
 
@@ -103,6 +105,9 @@ describePg("Revoking access (PostgreSQL)", () => {
       "~/app/api/admin/users/[id]/access/route"
     ));
     ({ POST: createInvite } = await import("~/app/api/admin/invites/route"));
+    ({ POST: assignArea } = await import(
+      "~/app/api/admin/jurisdictions/route"
+    ));
     ({ setPrivilegeGrant } = await import("~/lib/privilegeGrant"));
     ({ applyPendingInvite } = await import("~/lib/applyPendingInvite"));
     prisma = (await import("~/lib/prisma")).default;
@@ -291,6 +296,75 @@ describePg("Revoking access (PostgreSQL)", () => {
     expect(await accessOf("invitee")).toEqual(NO_ACCESS);
   });
 
+  it("leaves no area when an Admin assigns one during the revoke", async () => {
+    await addUser("leader", Leader);
+    await prisma.committeeList.create({
+      data: {
+        cityTown: "GREECE",
+        legDistrict: 50,
+        electionDistrict: 1,
+        termId: TERM_ID,
+      },
+    });
+    let assigning: Promise<Response> | undefined;
+
+    await prisma.$transaction(async (tx) => {
+      await setPrivilegeGrant(tx, {
+        authority: Admin,
+        userId: "leader",
+        email: emailOf("leader"),
+        privilegeLevel: null,
+      });
+      mockAuth.mockResolvedValue({
+        user: { id: "admin", privilegeLevel: Admin },
+      });
+      assigning = assignArea(
+        new NextRequest("http://localhost/api/admin/jurisdictions", {
+          method: "POST",
+          body: JSON.stringify({
+            userId: "leader",
+            cityTown: "GREECE",
+            legDistrict: 50,
+            termId: TERM_ID,
+          }),
+        }),
+      );
+      // Long enough for it to pass its first check and wait for the lock.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    expect((await assigning)?.status).toBe(400);
+    expect((await accessOf("leader")).jurisdictions).toBe(0);
+  });
+
+  it("an invite gives only its own areas when old ones outlived the grant", async () => {
+    await addUser("invitee", ReadAccess, false);
+    await prisma.userJurisdiction.createMany({
+      data: ["GREECE", "PENFIELD"].map((cityTown) => ({
+        userId: "invitee",
+        cityTown,
+        termId: TERM_ID,
+        createdById: "admin",
+      })),
+    });
+    await addInvite("to-invitee", "invitee", "admin");
+
+    expect(
+      (await applyPendingInvite(emailOf("invitee"), "invitee")).status,
+    ).toBe("applied");
+    expect(
+      await prisma.userJurisdiction.findMany({
+        where: { userId: "invitee" },
+        select: { cityTown: true },
+      }),
+    ).toEqual([{ cityTown: "GREECE" }]);
+    expect(
+      await prisma.auditLog.count({
+        where: { action: AuditAction.JURISDICTION_REMOVED },
+      }),
+    ).toBe(2);
+  });
+
   it("lets them be invited back, but not someone who still has a grant", async () => {
     await addLeaderWithEverything();
     const invite = () => {
@@ -319,8 +393,14 @@ describePg("Revoking access (PostgreSQL)", () => {
     });
   });
 
-  it("the grant writer lowers an Admin only for a Developer, writing both rows", async () => {
-    await addUser("target", Admin);
+  it.each([
+    ["both rows say", Admin],
+    ["only the User row says", RequestAccess],
+  ])("the grant writer lowers an Admin only for a Developer, when %s so", async (_name, grant) => {
+    await addUser("target", Admin, false);
+    await prisma.privilegedUser.create({
+      data: { email: emailOf("target"), privilegeLevel: grant },
+    });
     const lower = (authority: PrivilegeLevel) =>
       prisma.$transaction((tx) =>
         setPrivilegeGrant(tx, {
@@ -333,7 +413,7 @@ describePg("Revoking access (PostgreSQL)", () => {
 
     await expect(lower(Admin)).rejects.toMatchObject({ status: 403 });
     expect(await accessOf("target")).toMatchObject({
-      grant: Admin,
+      grant,
       level: Admin,
     });
     await lower(Developer);

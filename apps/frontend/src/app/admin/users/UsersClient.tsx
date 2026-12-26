@@ -292,7 +292,7 @@ export function UsersClient({
         onBlur={(e) => e.currentTarget.removeAttribute("tabindex")}
         role="region"
         aria-label="Users"
-        className="border rounded-lg overflow-hidden focus:outline-none focus:ring-2 focus:ring-slate-950 focus:ring-offset-2"
+        className="border rounded-lg overflow-x-auto focus:outline-none focus:ring-2 focus:ring-slate-950 focus:ring-offset-2"
       >
         <table className="w-full text-sm">
           <thead className="bg-muted/50">
@@ -544,6 +544,7 @@ export function UsersClient({
           user={revoking}
           onClose={() => setRevoking(null)}
           onRevoked={() => {
+            for (const { id } of revoking.jurisdictions) onRemoved?.(id);
             setUsers((prev) =>
               prev.map((u) =>
                 u.id === revoking.id

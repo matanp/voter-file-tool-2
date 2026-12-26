@@ -12,7 +12,7 @@ import {
   assignJurisdictionSchema,
   listJurisdictionsQuerySchema,
 } from "~/lib/validations/committee";
-import { readJson } from "~/app/api/lib/routeErrors";
+import { HttpError, readJson } from "~/app/api/lib/routeErrors";
 import {
   withPrivilege,
   type PrivilegedSession,
@@ -21,6 +21,10 @@ import {
   formatJurisdictionNotFoundMessage,
   jurisdictionExistsInCommitteeList,
 } from "~/app/api/lib/committeeValidation";
+import { lockUserLevels } from "~/lib/privilegeGrant";
+
+const NOT_A_LEADER_MESSAGE =
+  "User must have Leader privilege to receive jurisdiction assignments";
 
 async function postHandler(req: NextRequest, session: PrivilegedSession) {
   const { userId, cityTown, legDistrict, termId } = await readJson(
@@ -36,13 +40,7 @@ async function postHandler(req: NextRequest, session: PrivilegedSession) {
     return NextResponse.json({ error: "User not found" }, { status: 400 });
   }
   if (user.privilegeLevel !== PrivilegeLevel.Leader) {
-    return NextResponse.json(
-      {
-        error:
-          "User must have Leader privilege to receive jurisdiction assignments",
-      },
-      { status: 400 },
-    );
+    throw new HttpError(400, NOT_A_LEADER_MESSAGE);
   }
 
   const term = await prisma.committeeTerm.findUnique({
@@ -96,14 +94,21 @@ async function postHandler(req: NextRequest, session: PrivilegedSession) {
     );
   }
 
-  const jurisdiction = await prisma.userJurisdiction.create({
-    data: {
-      userId,
-      cityTown,
-      legDistrict: legDistrictForDb,
-      termId,
-      createdById: session.user.id,
-    },
+  const jurisdiction = await prisma.$transaction(async (tx) => {
+    // Checked again under the lock: a revoke may have just removed their access and areas.
+    const levels = await lockUserLevels(tx, [userId]);
+    if (levels.get(userId) !== PrivilegeLevel.Leader) {
+      throw new HttpError(400, NOT_A_LEADER_MESSAGE);
+    }
+    return tx.userJurisdiction.create({
+      data: {
+        userId,
+        cityTown,
+        legDistrict: legDistrictForDb,
+        termId,
+        createdById: session.user.id,
+      },
+    });
   });
 
   const userRole = session.user.privilegeLevel;

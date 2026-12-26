@@ -32,6 +32,21 @@ function assertMayChangePrivilege(
   }
 }
 
+/**
+ * Locks these User rows and reads their levels, by id. Always locks in the same order, so two
+ * callers locking the same people can't deadlock.
+ */
+export async function lockUserLevels(
+  tx: Prisma.TransactionClient,
+  ids: string[],
+): Promise<Map<string, PrivilegeLevel>> {
+  const rows = await tx.$queryRaw<
+    Array<{ id: string; privilegeLevel: PrivilegeLevel }>
+  >`SELECT "id", "privilegeLevel" FROM "User"
+    WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE`;
+  return new Map(rows.map((row) => [row.id, row.privilegeLevel]));
+}
+
 type GrantChange = {
   /** The level of whoever is making the change. */
   authority: PrivilegeLevel;
@@ -44,32 +59,36 @@ type GrantChange = {
 /**
  * The one write that changes an account's privilege. Sessions read `User.privilegeLevel` and
  * sign-in copies `PrivilegedUser` over it, so writing only one of them is late or gets undone.
- * Call it in a transaction: a refusal is thrown after the User row is written.
+ * Returns the grant they held before, or null.
  */
 export async function setPrivilegeGrant(
   tx: Prisma.TransactionClient,
   { authority, userId, email: rawEmail, privilegeLevel }: GrantChange,
-): Promise<void> {
+): Promise<PrivilegeLevel | null> {
   const email = canonicalizeAuthEmail(rawEmail);
-  // First, because it also locks the row, so the grant read below can't be out of date.
+  const userLevel = (await lockUserLevels(tx, [userId])).get(userId);
+  const grant = await tx.privilegedUser.findUnique({ where: { email } });
+  const previous = grant?.privilegeLevel ?? null;
+  // The two can differ after a change made in SQL. Either one being Admin protects the person.
+  for (const current of [userLevel, previous]) {
+    if (current) assertMayChangePrivilege(authority, current, privilegeLevel);
+  }
+
   await tx.user.update({
     where: { id: userId },
     data: { privilegeLevel: privilegeLevel ?? PrivilegeLevel.ReadAccess },
   });
-  const grant = await tx.privilegedUser.findUnique({ where: { email } });
-  if (grant) {
-    assertMayChangePrivilege(authority, grant.privilegeLevel, privilegeLevel);
-  }
 
   if (privilegeLevel === null) {
     await tx.privilegedUser.deleteMany({ where: { email } });
-    return;
+    return previous;
   }
   await tx.privilegedUser.upsert({
     where: { email },
     create: { email, privilegeLevel },
     update: { privilegeLevel },
   });
+  return previous;
 }
 
 export type RevokeAccessResult = {
@@ -103,24 +122,14 @@ export async function revokeAccess(
       data: { deleted: true, deletedAt: new Date() },
     });
 
-    // Locks both people, always in the same order. Two Developers revoking each other at once
-    // would otherwise both succeed.
-    const locked = await tx.$queryRaw<
-      Array<{ id: string; privilegeLevel: PrivilegeLevel }>
-    >`SELECT "id", "privilegeLevel" FROM "User"
-      WHERE "id" IN (${actorId}, ${userId}) ORDER BY "id" FOR UPDATE`;
-    const levelOf = (id: string) =>
-      locked.find((row) => row.id === id)?.privilegeLevel;
-    const actorLevel = levelOf(actorId);
-    const userLevel = levelOf(userId);
+    // Both, or two Developers revoking each other at once would both succeed.
+    const levels = await lockUserLevels(tx, [actorId, userId]);
+    const actorLevel = levels.get(actorId);
     if (!actorLevel || !hasPrivilegeFor(actorLevel, PrivilegeLevel.Admin)) {
       throw new HttpError(403, "User does not have sufficient privilege");
     }
-    if (!userLevel) throw new HttpError(404, "User not found");
 
-    assertMayChangePrivilege(actorLevel, userLevel, null);
-    const grant = await tx.privilegedUser.findUnique({ where: { email } });
-    await setPrivilegeGrant(tx, {
+    const previous = await setPrivilegeGrant(tx, {
       authority: actorLevel,
       userId,
       email,
@@ -130,10 +139,15 @@ export async function revokeAccess(
       where: { userId },
     });
     const actor = { userId: actorId, userRole: actorLevel };
-    const jurisdictionsRemoved = await removeJurisdictions(tx, actor, userId);
+    const jurisdictionsRemoved = await removeJurisdictions(
+      tx,
+      actor,
+      userId,
+      "access_revoked",
+    );
 
     if (
-      !grant &&
+      previous === null &&
       invitesCancelled + sessionsEnded + jurisdictionsRemoved === 0
     ) {
       throw new HttpError(409, "This person already has no access");
@@ -143,7 +157,7 @@ export async function revokeAccess(
       actor,
       action: AuditAction.PRIVILEGE_CHANGED,
       entity: { type: "User", id: userId },
-      before: { privilegeLevel: grant?.privilegeLevel ?? null },
+      before: { privilegeLevel: previous },
       after: { privilegeLevel: null },
       metadata: {
         email,
@@ -162,10 +176,12 @@ export async function revokeAccess(
   });
 }
 
-async function removeJurisdictions(
+/** Removes every area a person holds, in all terms, with an audit row each. */
+export async function removeJurisdictions(
   tx: Prisma.TransactionClient,
   actor: AuditActor,
   userId: string,
+  source: string,
 ): Promise<number> {
   const rows = await tx.userJurisdiction.findMany({ where: { userId } });
   await tx.userJurisdiction.deleteMany({
@@ -179,7 +195,7 @@ async function removeJurisdictions(
       entity: { type: "UserJurisdiction", id },
       before: { userId, cityTown, legDistrict, termId },
       after: null,
-      metadata: { source: "access_revoked" },
+      metadata: { source },
     })),
   );
   return rows.length;

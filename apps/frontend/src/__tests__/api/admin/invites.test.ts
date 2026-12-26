@@ -169,7 +169,7 @@ describe("POST /api/admin/invites", () => {
 
     expect(response.status).toBe(400);
     const json = await parseJsonResponse<ErrorResponseBody>(response);
-    expect(json.error).toBe("User with this email already exists");
+    expect(json.error).toBe("This person already has access, so they don't need an invite");
     expect(inviteMock.create).not.toHaveBeenCalled();
   });
 
