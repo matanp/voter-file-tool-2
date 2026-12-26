@@ -96,13 +96,13 @@ myNewReport: {
 
 Append the key to `SCOPE_REPORT_UI_ORDER`.
 
-**Copy/messaging** — [scopeReportFormSpecs.ts](../../apps/frontend/src/components/reports/scopeReportFormSpecs.ts): toast strings, error text, submit label.
+**Copy/messaging** — [scopeReportFormSpecs.ts](../../apps/frontend/src/components/reports/scopeReportFormSpecs.ts): error text, submit label.
 
 The form's choices come from `GET /api/reports/formOptions` (`withPrivilege` Leader), which calls [loadScopedReportFormData.ts](../../apps/frontend/src/lib/loadScopedReportFormData.ts) with the actual privilege. An Admin-only scoped report (e.g. `petitionOutcomesReport`) passes `PrivilegeLevel.Admin` to `reportDeepLinkPage` in its route and sets the type's `MIN_PRIVILEGE` entry in [reportJobs.ts](../../apps/frontend/src/app/api/lib/reportJobs.ts) to Admin; every other scoped type's entry is RequestAccess. Don't derive either from `minPrivilege`.
 
 ### 5. `ScopedReportForm` extras
 
-[ScopedReportForm.tsx](../../apps/frontend/src/components/reports/ScopedReportForm.tsx) owns shared scope/city/LD/format/submit UI. It is the body and footer of [GenerateReportDrawer.tsx](../../apps/frontend/src/components/reports/GenerateReportDrawer.tsx), which toasts, closes and follows the job; there is no page version. For report-specific fields:
+[ScopedReportForm.tsx](../../apps/frontend/src/components/reports/ScopedReportForm.tsx) owns shared scope/city/LD/format/submit UI. It is the body and footer of [GenerateReportDrawer.tsx](../../apps/frontend/src/components/reports/GenerateReportDrawer.tsx), which closes once the job starts; the top bar ([ReportStatusMenu.tsx](../../apps/frontend/src/components/reports/ReportStatusMenu.tsx)) then follows every report; there is no page version. For report-specific fields:
 
 - Add state + JSX block guarded by `type === "myNewReport"`
 - Extend `validate()` and `ERROR_FIELDS` for extra required fields, and spread `errors.fieldProps(...)` on the control

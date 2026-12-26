@@ -112,7 +112,6 @@ function mockRows({
     select?: unknown;
   }) => {
     const status = JSON.stringify(args.where.status);
-    if (args.select) return Promise.resolve(running.map((r) => ({ id: r.id })));
     if (status === JSON.stringify({ in: ["PENDING", "PROCESSING"] })) {
       return Promise.resolve(running);
     }
@@ -340,11 +339,62 @@ describe("loadReportJobsStatus", () => {
       ],
     });
 
-    expect(await loadReportJobsStatus(USER)).toEqual({
+    expect(await loadReportJobsStatus(USER)).toMatchObject({
       signature: "a,b|250",
       running: 2,
       failed: 250,
     });
+  });
+
+  it("lists running reports, then finished ones, with what the top bar needs", async () => {
+    mockCounts({ failed: 1 });
+    mockRows({
+      running: [
+        row({ id: "going", status: JobStatus.PROCESSING }),
+        // Finished between the two reads, so both have it.
+        row({ id: "done", status: JobStatus.PROCESSING }),
+      ],
+      finished: [
+        row({
+          id: "done",
+          fileKey: "reports/done.pdf",
+          completedAt: new Date("2026-11-18T15:01:00Z"),
+        }),
+        row({
+          id: "refused",
+          status: JobStatus.FAILED,
+          metadata: refusalMetadata("Too many pages."),
+          options: {
+            type: "signInSheet",
+            name: "LD 17",
+            format: "pdf",
+            scope: "countywide",
+            meetingName: "Not for the top bar",
+          },
+        }),
+      ],
+    });
+
+    const { recent } = await loadReportJobsStatus(USER);
+
+    expect(recent).toEqual([
+      expect.objectContaining({ id: "going", finishedAt: null, rerun: null }),
+      expect.objectContaining({
+        id: "done",
+        status: "COMPLETED",
+        fileType: "PDF",
+        hasFile: true,
+        finishedAt: "2026-11-18T15:01:00.000Z",
+        rerun: null,
+      }),
+      expect.objectContaining({
+        id: "refused",
+        refusal: "Too many pages.",
+        // Rows from before `completedAt` was saved.
+        finishedAt: "2026-11-18T15:00:00.000Z",
+        rerun: { type: "signInSheet", format: "pdf" },
+      }),
+    ]);
   });
 
   it("gives the list the same signature as the poll", async () => {

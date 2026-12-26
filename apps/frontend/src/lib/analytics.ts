@@ -79,8 +79,9 @@ export interface AnalyticsEvents {
     reason: RemovalReason | null;
   };
   report_requested: ReportProps;
-  report_completed: ReportProps & { ms_since_request: number | null };
-  report_failed: ReportProps & { ms_since_request: number | null };
+  /** Recorded only in the tab that requested the report, by the top bar. */
+  report_completed: ReportProps & RunTime;
+  report_failed: ReportProps & RunTime;
   /** A finished report was downloaded or opened from /reports. */
   report_downloaded: {
     report_type: string;
@@ -102,6 +103,11 @@ export interface AnalyticsEvents {
     import_type: string;
     outcome: "success" | "error";
   };
+}
+
+interface RunTime {
+  /** From the server's request time to its finish time. */
+  ms_since_request: number;
 }
 
 interface ReportProps {
@@ -165,10 +171,9 @@ type ReportRequest = {
   report_type: string;
   report_key: string;
   format: string | null;
-  requestedAt: number;
 };
 
-/** Jobs requested in this tab, so status updates can name their report. */
+/** Jobs requested in this tab that haven't ended yet. */
 const reportRequests = new Map<string, ReportRequest>();
 
 /**
@@ -190,27 +195,25 @@ export function trackReportRequested(
     report_type: reportType,
     report_key: key,
     format: typeof payload?.format === "string" ? payload.format : null,
-    requestedAt: Date.now(),
   };
   if (reportId) reportRequests.set(reportId, request);
-  track("report_requested", {
-    report_type: request.report_type,
-    report_key: request.report_key,
-    format: request.format,
-  });
+  track("report_requested", request);
 }
 
-/** Call when a job this tab is watching completes or fails. */
+/**
+ * Call when a job has completed or failed. Records it once per request, and
+ * only for jobs requested in this tab, so two open tabs don't both record it.
+ */
 export function trackReportStatus(
   reportId: string,
   status: "COMPLETED" | "FAILED",
+  msSinceRequest: number,
 ): void {
   const request = reportRequests.get(reportId);
+  if (!request) return;
   reportRequests.delete(reportId);
   track(status === "COMPLETED" ? "report_completed" : "report_failed", {
-    report_type: request?.report_type ?? "unknown",
-    report_key: request?.report_key ?? null,
-    format: request?.format ?? null,
-    ms_since_request: request ? Date.now() - request.requestedAt : null,
+    ...request,
+    ms_since_request: msSinceRequest,
   });
 }

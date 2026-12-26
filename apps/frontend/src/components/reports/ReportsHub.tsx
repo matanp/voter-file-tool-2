@@ -27,10 +27,7 @@ import { ChipGroup, FilterChip } from "~/components/ui/filter-chip";
 import { StatusPanel } from "~/components/ui/status-panel";
 import { toast } from "~/components/ui/use-toast";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { useApiMutation } from "~/hooks/useApiMutation";
 import { useReportJobsPoll } from "~/hooks/useReportJobsPoll";
-import { trackReportRequested } from "~/lib/analytics";
-import { readableErrorMessage, RequestTimeoutError } from "~/lib/apiError";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
 import {
   reportsHubQuerySchema,
@@ -45,13 +42,10 @@ import { DeleteReportDialog } from "./DeleteReportDialog";
 import { FirstReport } from "./FirstReport";
 import { GenerateReportDrawer } from "./GenerateReportDrawer";
 import { NewReportMenu } from "./NewReportMenu";
-import { openedReports } from "./openedReports";
-import {
-  hasOpenableFile,
-  ReportRow,
-  reportDisplayTitle,
-  type RowHandlers,
-} from "./ReportRow";
+import { markReportOpened, useOpenedReports } from "./openedReports";
+import { ReportRow, type RowHandlers } from "./ReportRow";
+import { hasOpenableFile, reportDisplayTitle } from "./reportUtils";
+import { rerunFailureMessage, useRerunReport } from "./rerunReport";
 import { useReportDrawerWithUrl } from "./useReportDrawer";
 import { useReportEdits } from "./useReportEdits";
 
@@ -120,13 +114,6 @@ function runKey(report: HubReport): string {
   return `${report.id} ${report.requestedAt}`;
 }
 
-function rerunFailureMessage(error: unknown): string {
-  if (error instanceof RequestTimeoutError) {
-    return "The server took too long to answer. The report may still have started, so check for it under All before you try again.";
-  }
-  return readableErrorMessage(error, "Try again in a moment.");
-}
-
 /**
  * The /reports page: one dense list of the user's reports and the public
  * ones, with running and failed jobs pinned on top. Polls while a job runs.
@@ -166,21 +153,15 @@ export function ReportsHub({
   } | null>(null);
   /**
    * Reports the user started here, or that were generating while the page was
-   * open, until they open them. Their rows say "Ready" once finished.
+   * open. Their rows say "Ready" once finished, until they're opened.
    */
   const [awaited, setAwaited] = useState<ReadonlySet<string>>(new Set());
   const awaitReports = useCallback((ids: string[]) => {
-    const unopened = ids.filter((id) => !openedReports.has(id));
     setAwaited((prev) =>
-      unopened.every((id) => prev.has(id))
-        ? prev
-        : new Set([...prev, ...unopened]),
+      ids.every((id) => prev.has(id)) ? prev : new Set([...prev, ...ids]),
     );
   }, []);
-  const stopAwaiting = (id: string) => {
-    openedReports.add(id);
-    setAwaited((prev) => new Set([...prev].filter((other) => other !== id)));
-  };
+  const opened = useOpenedReports();
   const focusRename = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
   // The latest request wins, so a slow poll can't overwrite a newer filter.
@@ -368,9 +349,7 @@ export function ReportsHub({
 
   /** Runs with a rerun on its way, until the list request that follows it ends. */
   const [rerunning, setRerunning] = useState<ReadonlySet<string>>(new Set());
-  const { mutate: requestRerun } = useApiMutation<{ reportId: string }>(
-    "/api/reports",
-  );
+  const requestRerun = useRerunReport();
   const rerun = async (
     report: HubReport,
     options: ScopedReportData,
@@ -382,7 +361,7 @@ export function ReportsHub({
       setRerunning((prev) => new Set([...prev].filter((k) => k !== key)));
     setRerunning((prev) => new Set([...prev, key]));
     try {
-      await requestRerun(undefined, `/api/reports/${report.id}/rerun`);
+      await requestRerun(report.id, options);
     } catch (err) {
       console.error("Couldn't run the report again", err);
       toast({
@@ -396,7 +375,6 @@ export function ReportsHub({
       void reload();
       return;
     }
-    trackReportRequested(report.id, options);
     // Gone with the page: a late answer mustn't change the next one's URL.
     if (!mounted.current) return;
     // The button goes away once the row is generating.
@@ -429,7 +407,9 @@ export function ReportsHub({
   };
 
   const isJustFinished = (report: HubReport) =>
-    report.status === "COMPLETED" && awaited.has(report.id);
+    report.status === "COMPLETED" &&
+    awaited.has(report.id) &&
+    !opened.has(report.id);
   // Where jobs are pinned, a "Ready" report keeps the place it had while
   // generating, above the failed ones, until it's opened.
   const viewPinsJobs =
@@ -503,7 +483,7 @@ export function ReportsHub({
     onTogglePublic: (report) => void togglePublic(report),
     onRerun: (report, options, trigger) => void rerun(report, options, trigger),
     onOpenForm: openDrawer,
-    onOpened: (report) => stopAwaiting(report.id),
+    onOpened: (report) => markReportOpened(report.id),
   };
   const closeDialog = (open: boolean) => {
     if (!open) setDialog((d) => d && { ...d, open: false });
@@ -735,8 +715,6 @@ export function ReportsHub({
         request={drawer.request}
         onClose={drawer.close}
         onQueued={(id, wasOpen) => void showNewJob(id, wasOpen)}
-        onSettled={() => void reload()}
-        onOpened={stopAwaiting}
         fallbackFocus={() => newReportRef.current}
       />
       <DeleteReportDialog

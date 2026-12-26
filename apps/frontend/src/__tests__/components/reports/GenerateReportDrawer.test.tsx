@@ -8,6 +8,7 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -16,14 +17,14 @@ import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import { CommitteeWorkspaceHeader } from "~/app/committees/workspace/CommitteeWorkspaceHeader";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { openedReports } from "~/components/reports/openedReports";
+import { resetOpenedReports } from "~/components/reports/openedReports";
 import { ReportsHub } from "~/components/reports/ReportsHub";
 import type { ReportScopeDefault } from "~/components/reports/ScopedReportForm";
 import {
   SCOPE_REPORT_UI,
   SCOPE_REPORT_UI_ORDER,
 } from "~/components/reports/scopeReportUiRegistry";
-import { Toaster } from "~/components/ui/toaster";
+import { useUnstartedReports } from "~/components/reports/unstartedReports";
 import type { ScopedReportFormData } from "~/lib/loadScopedReportFormData";
 import type { HubReport, ReportsHubData } from "~/lib/reportsHub";
 import {
@@ -57,19 +58,6 @@ jest.mock("next/navigation", () => ({
 jest.mock("posthog-js", () => ({
   __esModule: true,
   default: { capture: jest.fn() },
-}));
-
-type TrackerProps = {
-  reportId: string;
-  onComplete: (url: string) => void;
-  onError: (message: string) => void;
-};
-const mockTrackers = new Map<string, TrackerProps>();
-jest.mock("~/app/components/ReportStatusTracker", () => ({
-  ReportStatusTracker: (props: TrackerProps) => {
-    mockTrackers.set(props.reportId, props);
-    return null;
-  },
 }));
 
 const ADMIN_FORM: ScopedReportFormData = {
@@ -170,7 +158,6 @@ function renderAs(actingPrivilege: PrivilegeLevel, node: React.ReactNode) {
       value={{ actingPrivilege, setActingPrivilege: jest.fn() }}
     >
       {node}
-      <Toaster />
     </GlobalContext.Provider>,
   );
 }
@@ -185,8 +172,7 @@ async function pick(button: string, item: RegExp) {
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/reports");
-  mockTrackers.clear();
-  openedReports.clear();
+  resetOpenedReports();
   mockRealPrivilegeHierarchy();
 });
 
@@ -244,7 +230,7 @@ describe("on /reports", () => {
     await waitFor(() => expect(sent).toEqual([failed.options]));
   });
 
-  it("on submit closes, toasts, and shows the job at the top of the list", async () => {
+  it("on submit closes, and shows the job at the top of the list", async () => {
     const { sent } = serve();
     renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
     const dialog = await pick("New report", /^Committee Roster/);
@@ -256,7 +242,6 @@ describe("on /reports", () => {
     expect(sent).toEqual([
       expect.objectContaining({ type: "committeeRoster", scope: "countywide" }),
     ]);
-    expect(screen.getByText("Report queued")).toBeInTheDocument();
     const rows = within(
       await screen.findByRole("list", { name: "Reports" }),
     ).getAllByRole("listitem");
@@ -449,28 +434,6 @@ describe("on /reports", () => {
     expect(menuButton("All")).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("says when the report is ready, with a link to the file, and reloads the list", async () => {
-    const { listQueries } = serve();
-    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
-    const dialog = await pick("New report", /^Sign-In Sheet/);
-    await userEvent.click(
-      await within(dialog).findByRole("button", { name: "Generate PDF" }),
-    );
-    await waitFor(() => expect(mockTrackers.has("new-job")).toBe(true));
-    await waitFor(() => expect(listQueries).toHaveLength(1));
-
-    act(() =>
-      mockTrackers.get("new-job")?.onComplete("https://signed.example"),
-    );
-
-    // The app's own route, which checks access and signs the file on each click.
-    expect(await screen.findByRole("link", { name: "Open" })).toHaveAttribute(
-      "href",
-      "/api/reports/new-job/file?disposition=inline",
-    );
-    await waitFor(() => expect(listQueries).toHaveLength(2));
-  });
-
   describe("marking the finished report as Ready", () => {
     const DONE: HubReport = {
       ...NEW_JOB,
@@ -516,9 +479,14 @@ describe("on /reports", () => {
       await userEvent.click(
         await within(dialog).findByRole("button", { name: "Generate Report" }),
       );
-      await waitFor(() => expect(mockTrackers.has("new-job")).toBe(true));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
     }
     const rowOf = (title: string) => screen.getByTitle(title).closest("li")!;
+    /** Coming back to the tab checks the jobs. */
+    const poll = () =>
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
     const ignoreNavigation = () =>
       window.addEventListener("click", (event) => event.preventDefault(), {
         once: true,
@@ -531,7 +499,7 @@ describe("on /reports", () => {
       await screen.findByText("Generating…");
       expect(screen.queryByText("Ready")).not.toBeInTheDocument();
 
-      act(() => mockTrackers.get("new-job")?.onComplete(""));
+      poll();
 
       const badge = await screen.findByText("Ready");
       expect(rowOf(DONE.title!)).toContainElement(badge);
@@ -541,22 +509,6 @@ describe("on /reports", () => {
       await userEvent.click(
         screen.getByRole("link", { name: `Open ${DONE.title}` }),
       );
-      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
-    });
-
-    it("marks one that finished before the list showed it generating, until it's opened from the toast", async () => {
-      serveLists(finished);
-      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
-      await generate();
-      await screen.findByText("Ready");
-
-      act(() => mockTrackers.get("new-job")?.onComplete(""));
-      const toastLink = await screen.findByRole("link", {
-        name: /^(Open|Download)$/,
-      });
-      ignoreNavigation();
-      await userEvent.click(toastLink);
-
       expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     });
 
@@ -621,7 +573,7 @@ describe("on /reports", () => {
       await waitFor(() =>
         expect(screen.getAllByText("Generating…")).toHaveLength(2),
       );
-      act(() => mockTrackers.get("new-job")?.onComplete(""));
+      poll();
       await waitFor(() => expect(screen.getAllByText("Ready")).toHaveLength(2));
 
       ignoreNavigation();
@@ -661,7 +613,6 @@ describe("on /reports", () => {
             }}
           >
             <Hub key={remounts ? "again" : "first"} initial={{ ...running }} />
-            <Toaster />
           </GlobalContext.Provider>,
         );
         expect(screen.getByText("Generating…")).toBeInTheDocument();
@@ -674,23 +625,6 @@ describe("on /reports", () => {
         expect(screen.queryByText("Ready")).not.toBeInTheDocument();
       },
     );
-
-    it("clears on a middle click of the toast's link", async () => {
-      serveLists(finished);
-      renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
-      await generate();
-      await screen.findByText("Ready");
-      act(() => mockTrackers.get("new-job")?.onComplete(""));
-      const toastLink = await screen.findByRole("link", {
-        name: /^(Open|Download)$/,
-      });
-      fireEvent(
-        toastLink,
-        new MouseEvent("auxclick", { bubbles: true, button: 1 }),
-      );
-
-      expect(screen.queryByText("Ready")).not.toBeInTheDocument();
-    });
 
     it("clears on a middle click, which opens the file too", async () => {
       serveLists(finished);
@@ -936,23 +870,6 @@ describe("on /reports", () => {
     });
   });
 
-  it("says when the job fails, without the worker's raw error", async () => {
-    serve();
-    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
-    const dialog = await pick("New report", /^Sign-In Sheet/);
-    await userEvent.click(
-      await within(dialog).findByRole("button", { name: "Generate PDF" }),
-    );
-    await waitFor(() => expect(mockTrackers.has("new-job")).toBe(true));
-
-    act(() => mockTrackers.get("new-job")?.onError("Invalid `prisma.x()`"));
-
-    expect(
-      await screen.findByText(/Failed to generate sign-in sheet/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/prisma/)).not.toBeInTheDocument();
-  });
-
   it("keeps the form and focuses the reason when the server refuses", async () => {
     serve({
       generate: () =>
@@ -976,7 +893,6 @@ describe("on /reports", () => {
     );
     expect(alert).toHaveFocus();
     expect(name).toHaveValue("My roster");
-    expect(screen.queryByText("Report queued")).not.toBeInTheDocument();
   });
 
   it("doesn't show a raw server error", async () => {
@@ -1010,12 +926,12 @@ describe("on /reports", () => {
 
     act(() => answer(fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 })));
 
-    expect(await screen.findByText("Report queued")).toBeInTheDocument();
+    expect(await screen.findByText("Generating…")).toBeInTheDocument();
     // The drawer opened since then stays.
     expect(second).toBeInTheDocument();
   });
 
-  it("says so when a job fails to start after the drawer was closed", async () => {
+  it("tells the top bar when a job fails to start after the drawer was closed", async () => {
     let answer: (response: FetchJsonResponse) => void = () => undefined;
     serve({
       generate: () => new Promise<FetchJsonResponse>((r) => (answer = r)),
@@ -1028,7 +944,15 @@ describe("on /reports", () => {
     await userEvent.keyboard("{Escape}");
     act(() => answer(fetchJsonResponse({ error: "Not your committee" }, 403)));
 
-    expect(await screen.findByText("Not your committee")).toBeInTheDocument();
+    const { result } = renderHook(() => useUnstartedReports());
+    await waitFor(() =>
+      expect(result.current).toEqual([
+        expect.objectContaining({
+          type: "committeeRoster",
+          message: "Not your committee",
+        }),
+      ]),
+    );
   });
 
   it("leaves the next page's URL alone when the answer comes after leaving", async () => {
@@ -1052,30 +976,6 @@ describe("on /reports", () => {
     );
 
     expect(window.location.search).toBe("?town=ROCHESTER");
-  });
-
-  it("offers the file in the format that was sent, not one picked since", async () => {
-    let answer: (response: FetchJsonResponse) => void = () => undefined;
-    serve({
-      generate: () => new Promise<FetchJsonResponse>((r) => (answer = r)),
-    });
-    renderAs(PrivilegeLevel.Admin, <Hub initial={hubData()} />);
-    const dialog = await pick("New report", /^Vacancy Report/);
-    const format = await within(dialog).findByLabelText("Format");
-    await userEvent.selectOptions(format, "pdf");
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: "Generate Report" }),
-    );
-    await userEvent.selectOptions(format, "xlsx");
-    act(() => answer(fetchJsonResponse({ reportId: "new-job", jobsAhead: 0 })));
-    await waitFor(() => expect(mockTrackers.has("new-job")).toBe(true));
-    act(() =>
-      mockTrackers.get("new-job")?.onComplete("https://signed.example"),
-    );
-
-    expect(
-      await screen.findByRole("link", { name: "Open" }),
-    ).toBeInTheDocument();
   });
 
   it("starts focus just above the form, so Tab reaches its first field", async () => {
@@ -1223,7 +1123,7 @@ describe("in the committees workspace", () => {
   );
   const LD_17: ReportScopeDefault = { cityTown: "ROCHESTER", legDistrict: 17 };
 
-  it("starts an Admin's report on the scope on screen, and links to Reports", async () => {
+  it("starts an Admin's report on the scope on screen", async () => {
     const { sent } = serve();
     renderAs(PrivilegeLevel.Admin, header(LD_17));
     const dialog = await pick("Generate report", /^Vacancy Report/);
@@ -1236,9 +1136,7 @@ describe("in the committees workspace", () => {
       within(dialog).getByRole("button", { name: "Generate Report" }),
     );
 
-    expect(
-      await screen.findByRole("link", { name: "View in Reports" }),
-    ).toHaveAttribute("href", "/reports");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(sent).toEqual([
       expect.objectContaining({
         type: "vacancyReport",

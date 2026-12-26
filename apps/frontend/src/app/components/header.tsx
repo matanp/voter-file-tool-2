@@ -24,6 +24,7 @@ import {
   SheetTrigger,
 } from "~/components/ui/sheet";
 import { cn, hasPrivilegeFor } from "~/lib/utils";
+import { ReportStatusMenu } from "~/components/reports/ReportStatusMenu";
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { adminSidebarGroups } from "~/config/adminNav";
 import { PRODUCT_NAME } from "~/lib/branding";
@@ -182,6 +183,7 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
   const pathname = usePathname() ?? "";
   const { actingPrivilege } = useContext(GlobalContext);
   const { data: session } = useSession();
+  const userId = session?.user?.id;
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -209,7 +211,9 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
           >
             OS
           </span>
-          {PRODUCT_NAME}
+          {/* Phones need its room for the report status, so it stays hidden
+              there: nothing moves when a status appears. */}
+          <span className={cn(userId && "max-md:sr-only")}>{PRODUCT_NAME}</span>
         </ProgressLink>
 
         <MainNav
@@ -220,6 +224,7 @@ const Header: React.FC<HeaderProps> = ({ dbBadge }) => {
         />
 
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {userId && <ReportStatusMenu key={userId} userId={userId} />}
           {dbBadge && <span className="hidden md:inline-flex">{dbBadge}</span>}
           {session ? (
             <ProfileSheet

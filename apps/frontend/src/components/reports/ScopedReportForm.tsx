@@ -42,13 +42,6 @@ export type ReportScopeDefault = {
   legDistrict: number | null;
 };
 
-/** A report job the server accepted. */
-export type QueuedReport = {
-  reportId: string;
-  type: ScopeReportType;
-  format: ReportFormat;
-};
-
 interface ScopedReportFormProps {
   type: ScopeReportType;
   /** Admin City/Town and LD choices. Not used in the Leader form. */
@@ -63,7 +56,8 @@ interface ScopedReportFormProps {
   initialScope?: ReportScopeDefault | null;
   /** An earlier report's options to start on, in place of every default. */
   initialOptions?: ScopedReportData | null;
-  onQueued: (report: QueuedReport) => void;
+  /** The server accepted the job. */
+  onQueued: (reportId: string) => void;
   /** The form shows the failure itself; this is for when it's gone by then. */
   onFailed?: (message: string) => void;
   onCancel: () => void;
@@ -204,7 +198,7 @@ type ErrorField = (typeof ERROR_FIELDS)[number];
 /**
  * The form inside the Generate report drawer, for every scoped report type:
  * a scrolling body and the drawer's footer. It only starts the job; the
- * drawer (`GenerateReportDrawer`) toasts, closes and follows the job.
+ * drawer (`GenerateReportDrawer`) then closes.
  */
 export function ScopedReportForm({
   type,
@@ -306,13 +300,7 @@ export function ScopedReportForm({
   const leaderHasNoAssignment = isLeaderOnly && !selectedAssignment;
 
   const generateReportMutation = useGenerateReport<GenerateReportData>({
-    // The payload's format: the field can change while the request runs.
-    onSuccess: ({ reportId }, payload) =>
-      onQueued({
-        reportId,
-        type,
-        format: payload?.format === "pdf" ? "pdf" : "xlsx",
-      }),
+    onSuccess: ({ reportId }) => onQueued(reportId),
     onError: (error) => {
       const message = failureMessage(error, messages.errorFallback);
       setFailure(message);

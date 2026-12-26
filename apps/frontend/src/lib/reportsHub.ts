@@ -5,6 +5,7 @@ import { reportRefusal } from "~/lib/reportRefusal";
 import { failLostReports, isLostReport } from "~/lib/lostReports";
 import { formatReportType } from "~/components/reports/reportUtils";
 import type { ScopedReportData } from "@voter-file-tool/shared-validators";
+import type { RecentReport, ReportJobsStatus } from "~/lib/recentReports";
 import {
   isVoterImportMetadata,
   type VoterImportMetadata,
@@ -86,21 +87,77 @@ export type ReportsHubData = {
 
 const RUNNING: JobStatus[] = [JobStatus.PENDING, JobStatus.PROCESSING];
 
-/** What the /reports page polls to know when its list is out of date. */
-export type ReportJobsStatus = {
-  /** Changes when one of the user's jobs starts, finishes or fails. */
-  signature: string;
-  running: number;
-  failed: number;
-};
+/** How many finished and failed reports the top bar's list can hold. */
+export const RECENT_FINISHED_LIMIT = 10;
 
-/** The user's job status for the poll (GET /api/reports/status). */
+const recentSelect = {
+  id: true,
+  title: true,
+  ReportType: true,
+  status: true,
+  fileType: true,
+  fileKey: true,
+  requestedAt: true,
+  completedAt: true,
+  metadata: true,
+  options: true,
+} satisfies Prisma.ReportSelect;
+
+type RecentRow = Prisma.ReportGetPayload<{ select: typeof recentSelect }>;
+
+function toRecentReport(report: RecentRow): RecentReport {
+  const options =
+    report.status === JobStatus.FAILED
+      ? savedReportOptions(report.options)
+      : null;
+  return {
+    id: report.id,
+    title: report.title,
+    reportType: report.ReportType,
+    status: report.status,
+    fileType: fileTypeFrom(report.fileType, report.fileKey),
+    hasFile: report.status === JobStatus.COMPLETED && report.fileKey !== null,
+    requestedAt: report.requestedAt.toISOString(),
+    finishedAt: RUNNING.includes(report.status)
+      ? null
+      : (report.completedAt ?? report.requestedAt).toISOString(),
+    lost: isLostReport(report),
+    refusal: reportRefusal(report),
+    rerun: options && { type: options.type, format: options.format },
+  };
+}
+
+/** The user's job status for the polls (GET /api/reports/status). */
 export async function loadReportJobsStatus(
   userId: string,
 ): Promise<ReportJobsStatus> {
   await failLostReports(userId);
-  const { signature, running, failed } = await readReportJobsStatus(userId);
-  return { signature, running, failed };
+  const { signature, running, failed, runningRows } =
+    await readReportJobsStatus(userId);
+  // Read after the running ones, so a report that finishes in between is in
+  // both, not in neither. The finished copy is the newer one.
+  const finishedRows = await prisma.report.findMany({
+    where: {
+      generatedById: userId,
+      deleted: false,
+      status: { in: [JobStatus.COMPLETED, JobStatus.FAILED] },
+    },
+    select: recentSelect,
+    orderBy: { completedAt: { sort: "desc", nulls: "last" } },
+    take: RECENT_FINISHED_LIMIT,
+  });
+  const finishedIds = new Set(finishedRows.map((r) => r.id));
+  return {
+    signature,
+    running,
+    failed,
+    recent: [
+      ...runningRows
+        .filter((r) => !finishedIds.has(r.id))
+        .sort((a, b) => b.requestedAt.getTime() - a.requestedAt.getTime()),
+      ...finishedRows,
+    ].map(toRecentReport),
+  };
 }
 
 /**
@@ -110,11 +167,17 @@ export async function loadReportJobsStatus(
  */
 async function readReportJobsStatus(
   userId: string,
-): Promise<ReportJobsStatus & { runningIds: string[] }> {
+): Promise<{
+  signature: string;
+  running: number;
+  runningIds: string[];
+  runningRows: RecentRow[];
+  failed: number;
+}> {
   const [runningRows, failed] = await Promise.all([
     prisma.report.findMany({
       where: { generatedById: userId, deleted: false, status: { in: RUNNING } },
-      select: { id: true },
+      select: recentSelect,
     }),
     prisma.report.count({
       where: {
@@ -129,6 +192,7 @@ async function readReportJobsStatus(
     signature: `${runningIds.join(",")}|${failed}`,
     running: runningIds.length,
     runningIds,
+    runningRows,
     failed,
   };
 }

@@ -35,6 +35,8 @@ import {
   normalizeSearchQuery,
 } from "@voter-file-tool/shared-validators";
 import { ReportStatusTracker } from "~/app/components/ReportStatusTracker";
+import { markReportOpened } from "~/components/reports/openedReports";
+import { ReportFormFailure } from "~/components/reports/ReportFormFailure";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { ZodError } from "zod";
 import { parseCalendarDate } from "~/lib/dateUtils";
@@ -142,6 +144,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [totalRecords, setTotalRecords] = useState(0);
   const [reportId, setReportId] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const { toast } = useToast();
 
   // Store toast in ref to avoid dependency issues
@@ -207,20 +210,10 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
   >({
     onSuccess: (data) => {
       setReportId(data.reportId);
-      toast({
-        title: "Report queued",
-        description:
-          "Your report is being generated. You'll be notified when it's ready.",
-        variant: "success",
-      });
     },
     onError: (error) => {
       console.error("Failed to generate report:", error);
-      toast({
-        title: "Couldn't generate the report",
-        description: readableErrorMessage(error),
-        variant: "destructive",
-      });
+      setFailure(readableErrorMessage(error));
     },
   });
 
@@ -268,15 +261,8 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
 
   // Handle report completion
   const handleReportComplete = (url: string) => {
-    toast({
-      description: formData.autoDownload
-        ? "Document generated successfully! Download will start shortly."
-        : "Document generated successfully! You can download it from the reports page.",
-      duration: 5000,
-      variant: "success",
-    });
-
     if (formData.autoDownload) {
+      if (reportId) markReportOpened(reportId);
       // Force direct download for XLSX files
       const link = document.createElement("a");
       link.href = url;
@@ -291,12 +277,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
   };
 
   const handleReportError = (errorMessage: string) => {
-    toast({
-      variant: "destructive",
-      title: "Couldn't generate the report",
-      description: errorMessage || "Failed to generate document",
-      duration: 5000,
-    });
+    setFailure(errorMessage);
     setReportId(null);
   };
 
@@ -355,6 +336,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
       return;
     }
 
+    setFailure(null);
     clearErrorTracking();
 
     try {
@@ -513,6 +495,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
                   hasUserSubmitted={hasUserSubmitted}
                   hadErrorsSinceLastSubmit={hadErrorsSinceLastSubmit}
                 />
+                {failure && <ReportFormFailure message={failure} />}
 
                 <div className="flex items-start justify-between">
                   <div className="flex flex-col space-y-1">
