@@ -13,7 +13,7 @@ The level of authority a person holds in the tool — one of Developer, Admin, L
 _Avoid_: permission, role, access level
 
 **Privilege Grant**:
-The authoritative record that a person, identified by email, holds a given privilege. A person's privilege is derived from their grant; absent a grant they hold ReadAccess.
+The authoritative record that a person, identified by email, holds a given privilege. A person's privilege is derived from their grant. Without one they can sign in only to redeem a valid invite.
 _Avoid_: privileged user
 
 **Acting Privilege**:

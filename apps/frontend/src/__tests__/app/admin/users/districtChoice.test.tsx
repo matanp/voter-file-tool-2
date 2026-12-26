@@ -7,6 +7,8 @@ import { UsersClient } from "~/app/admin/users/UsersClient";
 import { mockJsonResponse } from "../../../utils/testUtils";
 
 const mockToast = jest.fn();
+// It loads as an ES module, which Jest can't run.
+jest.mock("next-auth/react", () => ({ useSession: jest.fn() }));
 jest.mock("~/components/ui/use-toast", () => ({
   useToast: () => ({ toast: mockToast }),
 }));
@@ -77,9 +79,11 @@ async function openUsersForm() {
           name: "Lee Leader",
           email: "lee@example.test",
           privilegeLevel: PrivilegeLevel.Leader,
+          hasAccess: true,
           jurisdictions: [],
         },
       ]}
+      currentUserId="admin-1"
       activeTermId="term-1"
       jurisdictionMeta={jurisdictionMeta}
     />,

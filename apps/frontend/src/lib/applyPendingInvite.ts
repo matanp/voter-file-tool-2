@@ -15,6 +15,7 @@ import {
   unusedInviteWhere,
 } from "~/lib/invites/validity";
 import prisma from "~/lib/prisma";
+import { removeJurisdictions, setPrivilegeGrant } from "~/lib/privilegeGrant";
 
 export class InviteGrantError extends Error {
   constructor(message: string) {
@@ -272,16 +273,22 @@ async function grantInvite(
     );
   }
 
-  await client.user.update({
-    where: { id: userId },
-    data: { privilegeLevel: invite.privilegeLevel },
+  const previous = await setPrivilegeGrant(client, {
+    // Any Admin can send an invite, so one can't lower another Admin.
+    authority: PrivilegeLevel.Admin,
+    userId,
+    email,
+    privilegeLevel: invite.privilegeLevel,
   });
-
-  await client.privilegedUser.upsert({
-    where: { email },
-    create: { email, privilegeLevel: invite.privilegeLevel },
-    update: { privilegeLevel: invite.privilegeLevel },
-  });
+  if (previous === null) {
+    // Areas can outlive a grant deleted in SQL. The invite says which areas they get now.
+    await removeJurisdictions(
+      client,
+      { userId, userRole: invite.privilegeLevel },
+      userId,
+      "invite",
+    );
+  }
 
   const created: AppliedJurisdiction[] = [];
   for (const j of invite.jurisdictions) {

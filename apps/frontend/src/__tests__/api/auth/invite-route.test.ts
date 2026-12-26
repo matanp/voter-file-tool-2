@@ -10,7 +10,7 @@ import {
   type ErrorResponseBody,
   parseJsonResponse,
 } from "../../utils/testUtils";
-import { mockAuthSession, prismaMock } from "../../utils/mocks";
+import { mockAuthSession, prismaMock, rawQueryMock } from "../../utils/mocks";
 
 const inviteMock = prismaMock.invite as unknown as {
   findUnique: jest.Mock;
@@ -26,6 +26,7 @@ const privilegedUserMock = prismaMock.privilegedUser as unknown as {
   upsert: jest.Mock;
 };
 const userJurisdictionMock = prismaMock.userJurisdiction as unknown as {
+  findMany: jest.Mock;
   findFirst: jest.Mock;
   findUnique: jest.Mock;
   create: jest.Mock;
@@ -195,6 +196,10 @@ describe("POST /api/auth/invite/[token]/apply", () => {
     privilegedUserMock.upsert.mockResolvedValue({});
     userMock.update.mockResolvedValue({});
     userMock.findUnique.mockResolvedValue({ privilegeLevel: PrivilegeLevel.Admin });
+    rawQueryMock("$queryRaw").mockResolvedValue([
+      { id: USER_ID, privilegeLevel: PrivilegeLevel.ReadAccess },
+    ]);
+    userJurisdictionMock.findMany.mockResolvedValue([]);
     userJurisdictionMock.findFirst.mockResolvedValue(null);
     userJurisdictionMock.findUnique.mockResolvedValue(null);
     userJurisdictionMock.create.mockResolvedValue({
