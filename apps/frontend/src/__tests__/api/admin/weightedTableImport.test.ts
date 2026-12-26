@@ -11,7 +11,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
   rawQueryMock,
   rawQueryValues,
@@ -86,21 +85,15 @@ describe("/api/admin/weightedTable/import", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockAuthSession(createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }));
-    mockHasPrivilege(true);
     auditCreateMock.mockResolvedValue({} as never);
     prismaMock.ltedDistrictCrosswalk.findMany.mockResolvedValue([]);
     queryRawMock.mockResolvedValue([]);
   });
 
   describe("authorization", () => {
-    // The shared generator also emits Developer, which only fails here because
-    // hasPrivilegeFor is mocked; Developer outranks Admin, so it is left out.
     const deniedCases = [
       createUnauthenticatedTestCase(),
-      ...createInsufficientPrivilegeTestCases(PrivilegeLevel.Admin).filter(
-        (testCase) =>
-          testCase.session?.user?.privilegeLevel !== PrivilegeLevel.Developer,
-      ),
+      ...createInsufficientPrivilegeTestCases(PrivilegeLevel.Admin),
     ];
 
     it.each(deniedCases)("$description and writes nothing", async (testCase) => {
@@ -109,7 +102,6 @@ describe("/api/admin/weightedTable/import", () => {
         POST,
         createFormDataRequest({ weightedTable: weightedFile([["17001", 1]]) }),
         mockAuthSession,
-        mockHasPrivilege,
       );
 
       expect(prismaMock.committeeList.findMany).not.toHaveBeenCalled();

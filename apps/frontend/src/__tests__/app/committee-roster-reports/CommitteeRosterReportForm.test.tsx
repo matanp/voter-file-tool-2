@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { PrivilegeLevel } from "@prisma/client";
 import { ScopedReportForm } from "~/components/reports/ScopedReportForm";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
 
 jest.mock("~/components/providers/GlobalContext", () => {
   return {
@@ -100,16 +99,6 @@ function renderWithActingPrivilege(actingPrivilege: PrivilegeLevel) {
 describe("ScopedReportForm (committeeRoster)", () => {
   beforeEach(() => {
     mutateMock.mockClear();
-    jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
-      const order = [
-        PrivilegeLevel.Developer,
-        PrivilegeLevel.Admin,
-        PrivilegeLevel.Leader,
-        PrivilegeLevel.RequestAccess,
-        PrivilegeLevel.ReadAccess,
-      ];
-      return order.indexOf(user) <= order.indexOf(required);
-    });
   });
 
   it("leader flow is jurisdiction-scoped and does not expose countywide", () => {

@@ -4,7 +4,7 @@
 import { NextRequest } from "next/server";
 import { GET } from "~/app/api/realtimeStatus/route";
 import { createMockSession, parseJsonResponse } from "../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege } from "../utils/mocks";
+import { mockAuthSession } from "../utils/mocks";
 
 const request = () =>
   new NextRequest("http://localhost:3000/api/realtimeStatus");
@@ -15,7 +15,6 @@ describe("GET /api/realtimeStatus", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockAuthSession(createMockSession());
-    mockHasPrivilege(true);
   });
 
   afterAll(() => {

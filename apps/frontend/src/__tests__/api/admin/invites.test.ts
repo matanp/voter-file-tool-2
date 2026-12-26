@@ -10,7 +10,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -51,7 +50,6 @@ function body(overrides: Record<string, unknown> = {}) {
 describe("POST /api/admin/invites", () => {
   beforeEach(() => {
     mockAuthSession(adminSession());
-    mockHasPrivilege(true);
     userMock.findUnique.mockResolvedValue(null);
     inviteMock.updateMany.mockResolvedValue({ count: 0 });
     inviteMock.findFirst.mockResolvedValue(null);
@@ -77,14 +75,13 @@ describe("POST /api/admin/invites", () => {
     mockAuthSession(
       createMockSession({
         user: {
-          id: "reader-1",
-          email: "reader@example.com",
-          privilegeLevel: PrivilegeLevel.ReadAccess,
+          id: "leader-1",
+          email: "leader@example.com",
+          privilegeLevel: PrivilegeLevel.Leader,
         },
-        privilegeLevel: PrivilegeLevel.ReadAccess,
+        privilegeLevel: PrivilegeLevel.Leader,
       }),
     );
-    mockHasPrivilege(false);
 
     const response = await POST(createMockRequest(body()));
 

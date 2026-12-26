@@ -8,7 +8,6 @@ import PetitionsPage from "~/app/petitions/page";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import PageSignInRequired from "~/components/ui/PageSignInRequired";
 import { getAuthenticatedPageAccess } from "~/lib/getAdminPageAccess";
-import { hasPrivilegeFor } from "~/lib/utils";
 import { prismaMock } from "../../utils/mocks";
 
 jest.mock("~/lib/getAdminPageAccess", () => ({
@@ -26,14 +25,6 @@ jest.mock("~/app/petitions/GeneratePetitionForm", () => ({
   default: () => null,
 }));
 
-const PRIVILEGE_ORDER = [
-  PrivilegeLevel.Developer,
-  PrivilegeLevel.Admin,
-  PrivilegeLevel.Leader,
-  PrivilegeLevel.RequestAccess,
-  PrivilegeLevel.ReadAccess,
-];
-
 async function renderPage(): Promise<React.ReactElement> {
   const element = await PetitionsPage({});
   return element as React.ReactElement;
@@ -42,12 +33,6 @@ async function renderPage(): Promise<React.ReactElement> {
 describe("PetitionsPage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
-      const userIdx = PRIVILEGE_ORDER.indexOf(user);
-      const requiredIdx = PRIVILEGE_ORDER.indexOf(required);
-      if (userIdx === -1 || requiredIdx === -1) return false;
-      return userIdx <= requiredIdx;
-    });
   });
 
   it("asks an unauthenticated visitor to sign in", async () => {

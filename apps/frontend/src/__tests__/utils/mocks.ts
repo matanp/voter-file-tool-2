@@ -1,7 +1,5 @@
 import type { UserJurisdiction } from "@prisma/client";
 import type { Session } from "next-auth";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import { DEFAULT_ACTIVE_TERM_ID } from "./testUtils";
 
 // Convenience helpers to work with global mocks in a type-safe way
@@ -30,45 +28,6 @@ export function mockAuthSession(session: Session | null) {
     );
   }
   mockAuth.mockResolvedValue(session);
-}
-
-export function mockHasPrivilege(granted: boolean) {
-  if (!globalThis.mockHasPrivilegeFor) {
-    if (!globalThis.jest?.fn) {
-      throw new Error(
-        "Jest is not available in global scope. Ensure test setup runs before using mockHasPrivilege().",
-      );
-    }
-    globalThis.mockHasPrivilegeFor =
-      globalThis.jest.fn() as jest.MockedFunction<
-        (...args: unknown[]) => boolean
-      >;
-  }
-
-  // Type guard to ensure we have a proper mock
-  const mockHasPrivilegeFor = globalThis.mockHasPrivilegeFor as
-    | jest.MockedFunction<(...args: unknown[]) => boolean>
-    | undefined;
-
-  if (!mockHasPrivilegeFor) {
-    throw new Error(
-      "globalThis.mockHasPrivilegeFor must be a Jest mock. Ensure test setup runs before using mockHasPrivilege().",
-    );
-  }
-  mockHasPrivilegeFor.mockReturnValue(granted);
-}
-
-/**
- * Restores the real privilege hierarchy behind the global `hasPrivilegeFor`
- * mock, for code that checks a role inside a route (not just `withPrivilege`),
- * so a ReadAccess session really is below Leader.
- */
-export function mockRealPrivilegeHierarchy() {
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
 }
 
 export const prismaMock = globalThis.mockPrisma;

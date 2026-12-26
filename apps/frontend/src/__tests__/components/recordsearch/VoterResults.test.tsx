@@ -23,7 +23,6 @@ import { createMockVoterRecord } from "../../utils/testUtils";
 import {
   fetchJsonResponse,
   installFetchMock,
-  mockRealPrivilegeHierarchy,
 } from "../../utils/mocks";
 
 const mockPush = jest.fn();
@@ -120,7 +119,6 @@ beforeEach(() => {
   clearSavedRecordSearch();
   mockDesktop = true;
   mockPush.mockClear();
-  mockRealPrivilegeHierarchy();
   window.localStorage.clear();
 });
 

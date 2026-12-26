@@ -22,7 +22,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   namedRawQueryValues,
   prismaMock,
   rawQueryMock,
@@ -71,7 +70,6 @@ describe("/api/admin/eligibility-flags", () => {
     mockAuthSession(
       createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
     );
-    mockHasPrivilege(true);
     getAuditLogMock(prismaMock).create.mockResolvedValue({});
   });
 

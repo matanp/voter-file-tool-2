@@ -9,7 +9,7 @@ import {
   parseJsonResponse,
   getMembershipMock,
 } from "../../utils/testUtils";
-import { mockAuthSession, mockHasPrivilege, prismaMock } from "../../utils/mocks";
+import { mockAuthSession, prismaMock } from "../../utils/mocks";
 
 describe("governance-config update affects downstream eligibility checks", () => {
   beforeEach(() => {
@@ -17,7 +17,6 @@ describe("governance-config update affects downstream eligibility checks", () =>
     mockAuthSession(
       createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
     );
-    mockHasPrivilege(true);
   });
 
   it("applies updated maxSeatsPerLted to eligibility capacity hard stop without restart", async () => {

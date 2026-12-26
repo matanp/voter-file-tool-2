@@ -20,12 +20,9 @@ import {
 } from "../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
-  mockRealPrivilegeHierarchy,
   jurisdictionRow,
   prismaMock,
 } from "../utils/mocks";
-import { hasPrivilegeFor } from "~/lib/utils";
 import { instantYear } from "~/lib/dateUtils";
 import { gunzipSync } from "node:zlib";
 import * as Sentry from "@sentry/nextjs";
@@ -63,13 +60,18 @@ describe("/api/generateReport", () => {
         requiredPrivilege: PrivilegeLevel.RequestAccess,
         mockRequest: () =>
           createMockRequest({
-            type: "ldCommittees",
+            type: "vacancyReport",
             name: "Test Report",
             format: "pdf",
+            scope: "jurisdiction",
+            cityTown: "PENFIELD",
           }),
       };
 
       const setupMocks = () => {
+        prismaMock.userJurisdiction.findMany.mockResolvedValue([
+          jurisdictionRow("PENFIELD", null),
+        ]);
         prismaMock.report.create.mockResolvedValue({
           id: MOCK_REPORT_ID,
         } as never);
@@ -80,7 +82,6 @@ describe("/api/generateReport", () => {
         authConfig,
         POST,
         mockAuthSession,
-        mockHasPrivilege,
         setupMocks,
       );
 
@@ -92,10 +93,9 @@ describe("/api/generateReport", () => {
     it("should return reportId and jobsAhead on success", async () => {
       mockAuthSession(
         createMockSession({
-          user: { id: "user-1", privilegeLevel: PrivilegeLevel.RequestAccess },
+          user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);
@@ -128,10 +128,9 @@ describe("/api/generateReport", () => {
     it("should send a gzipped body with a signature the report server accepts", async () => {
       mockAuthSession(
         createMockSession({
-          user: { id: "user-1", privilegeLevel: PrivilegeLevel.RequestAccess },
+          user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);
@@ -175,7 +174,6 @@ describe("/api/generateReport", () => {
           user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockRealPrivilegeHierarchy();
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);
@@ -216,7 +214,6 @@ describe("/api/generateReport", () => {
             user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
           }),
         );
-        mockHasPrivilege(true);
         prismaMock.voterRecord.findFirst.mockResolvedValue({
           latestRecordEntryYear: year,
           latestRecordEntryNumber: 2,
@@ -377,7 +374,6 @@ describe("/api/generateReport", () => {
           mockAuthSession(
             createMockSession({ user: { id: "user-1", privilegeLevel: level } }),
           );
-          mockRealPrivilegeHierarchy();
           prismaMock.userJurisdiction.findMany.mockResolvedValue(
             level === PrivilegeLevel.Leader
               ? [jurisdictionRow("PENFIELD", null)]
@@ -405,9 +401,6 @@ describe("/api/generateReport", () => {
           user: { id: "user-1", privilegeLevel: PrivilegeLevel.Leader },
         }),
       );
-      jest.mocked(hasPrivilegeFor).mockImplementation(
-        (_principal, required) => required !== PrivilegeLevel.Admin,
-      );
 
       const request = createMockRequest({
         type: "vacancyReport",
@@ -429,9 +422,6 @@ describe("/api/generateReport", () => {
         createMockSession({
           user: { id: "user-1", privilegeLevel: PrivilegeLevel.Leader },
         }),
-      );
-      jest.mocked(hasPrivilegeFor).mockImplementation(
-        (_principal, required) => required !== PrivilegeLevel.Admin,
       );
 
       const request = createMockRequest({
@@ -471,9 +461,6 @@ describe("/api/generateReport", () => {
           mockAuthSession(
             createMockSession({ user: { id: "user-1", privilegeLevel } }),
           );
-          jest.mocked(hasPrivilegeFor).mockImplementation(
-            (_principal, required) => required !== PrivilegeLevel.Admin,
-          );
 
           const response = await POST(petitionBody());
 
@@ -491,7 +478,6 @@ describe("/api/generateReport", () => {
             user: { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin },
           }),
         );
-        mockHasPrivilege(true);
         prismaMock.report.create.mockResolvedValue({
           id: MOCK_REPORT_ID,
         } as never);
@@ -503,10 +489,6 @@ describe("/api/generateReport", () => {
           reportId: MOCK_REPORT_ID,
           jobsAhead: 0,
         });
-        expect(jest.mocked(hasPrivilegeFor)).toHaveBeenCalledWith(
-          PrivilegeLevel.Admin,
-          PrivilegeLevel.Admin,
-        );
       });
     });
 
@@ -516,9 +498,6 @@ describe("/api/generateReport", () => {
           createMockSession({
             user: { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader },
           }),
-        );
-        jest.mocked(hasPrivilegeFor).mockImplementation(
-          (_principal, required) => required !== PrivilegeLevel.Admin,
         );
         (
           prismaMock.userJurisdiction as unknown as { findMany: jest.Mock }
@@ -550,7 +529,6 @@ describe("/api/generateReport", () => {
             user: { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin },
           }),
         );
-        mockHasPrivilege(true);
         prismaMock.report.create.mockResolvedValue({
           id: MOCK_REPORT_ID,
         } as never);
@@ -614,9 +592,6 @@ describe("/api/generateReport", () => {
             user: { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader },
           }),
         );
-        jest.mocked(hasPrivilegeFor).mockImplementation(
-          (_principal, required) => required !== PrivilegeLevel.Admin,
-        );
 
         const response = await POST(changesRequest());
 
@@ -633,7 +608,6 @@ describe("/api/generateReport", () => {
             user: { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin },
           }),
         );
-        mockHasPrivilege(true);
 
         const response = await POST(changesRequest());
 
@@ -650,7 +624,6 @@ describe("/api/generateReport", () => {
             user: { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin },
           }),
         );
-        mockHasPrivilege(true);
 
         await POST(
           createMockRequest({
@@ -670,9 +643,6 @@ describe("/api/generateReport", () => {
         createMockSession({
           user: { id: "user-1", privilegeLevel: PrivilegeLevel.Leader },
         }),
-      );
-      jest.mocked(hasPrivilegeFor).mockImplementation(
-        (_principal, required) => required !== PrivilegeLevel.Admin,
       );
 
       const request = createMockRequest({
@@ -696,7 +666,6 @@ describe("/api/generateReport", () => {
           user: { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
 
       const request = createMockRequest({
         type: "vacancyReport",
@@ -721,7 +690,6 @@ describe("/api/generateReport", () => {
             user: { id: "admin-1", privilegeLevel: PrivilegeLevel.Admin },
           }),
         );
-        mockHasPrivilege(true);
 
         const request = createMockRequest({
           type: "committeeRoster",
@@ -745,9 +713,6 @@ describe("/api/generateReport", () => {
         createMockSession({
           user: { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader },
         }),
-      );
-      jest.mocked(hasPrivilegeFor).mockImplementation(
-        (_principal, required) => required !== PrivilegeLevel.Admin,
       );
       (
         prismaMock.userJurisdiction as unknown as { findMany: jest.Mock }
@@ -783,9 +748,6 @@ describe("/api/generateReport", () => {
           user: { id: "leader-1", privilegeLevel: PrivilegeLevel.Leader },
         }),
       );
-      jest.mocked(hasPrivilegeFor).mockImplementation(
-        (_principal, required) => required !== PrivilegeLevel.Admin,
-      );
       (
         prismaMock.userJurisdiction as unknown as { findMany: jest.Mock }
       ).findMany.mockResolvedValue([
@@ -815,7 +777,6 @@ describe("/api/generateReport", () => {
           user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);
@@ -842,9 +803,6 @@ describe("/api/generateReport", () => {
           user: { id: "user-1", privilegeLevel: PrivilegeLevel.Leader },
         }),
       );
-      jest.mocked(hasPrivilegeFor).mockImplementation(
-        (_principal, required) => required !== PrivilegeLevel.Admin,
-      );
 
       const request = createMockRequest({
         type: "designationWeightSummary",
@@ -866,7 +824,6 @@ describe("/api/generateReport", () => {
           user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);
@@ -890,10 +847,9 @@ describe("/api/generateReport", () => {
     it("should return 500 and mark FAILED when PDF API returns ok but success=false", async () => {
       mockAuthSession(
         createMockSession({
-          user: { id: "user-1", privilegeLevel: PrivilegeLevel.RequestAccess },
+          user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);
@@ -929,7 +885,6 @@ describe("/api/generateReport", () => {
           user: { id: "1", privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
 
       const request = createMockRequest({
         type: "invalidType",
@@ -949,7 +904,6 @@ describe("/api/generateReport", () => {
           user: { id: "", privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(true);
 
       const request = createMockRequest({
         type: "ldCommittees",
@@ -970,10 +924,9 @@ describe("/api/generateReport", () => {
         delete process.env[name];
         mockAuthSession(
           createMockSession({
-            user: { id: "user-1", privilegeLevel: PrivilegeLevel.RequestAccess },
+            user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
           }),
         );
-        mockHasPrivilege(true);
         prismaMock.report.create.mockResolvedValue({
           id: MOCK_REPORT_ID,
         } as never);
@@ -997,10 +950,9 @@ describe("/api/generateReport", () => {
     it("should report the status when the refusal is an HTML page", async () => {
       mockAuthSession(
         createMockSession({
-          user: { id: "user-1", privilegeLevel: PrivilegeLevel.RequestAccess },
+          user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);
@@ -1031,10 +983,9 @@ describe("/api/generateReport", () => {
     it("should return 500 and mark report FAILED when PDF API fails", async () => {
       mockAuthSession(
         createMockSession({
-          user: { id: "user-1", privilegeLevel: PrivilegeLevel.RequestAccess },
+          user: { id: "user-1", privilegeLevel: PrivilegeLevel.Admin },
         }),
       );
-      mockHasPrivilege(true);
       prismaMock.report.create.mockResolvedValue({
         id: MOCK_REPORT_ID,
       } as never);

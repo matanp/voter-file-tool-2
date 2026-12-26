@@ -22,8 +22,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
-  mockRealPrivilegeHierarchy,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -174,14 +172,12 @@ function adminSession() {
   mockAuthSession(
     createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
   );
-  mockRealPrivilegeHierarchy();
 }
 
 function leaderSession() {
   mockAuthSession(
     createMockSession({ user: { privilegeLevel: PrivilegeLevel.Leader } }),
   );
-  mockRealPrivilegeHierarchy();
 }
 
 function rosterRequest(params: Record<string, string>) {
@@ -229,7 +225,6 @@ describe("GET /api/committee/roster", () => {
       },
       GET as (req: Parameters<typeof GET>[0]) => Promise<Response>,
       mockAuthSession,
-      mockHasPrivilege,
       () => {
         mockCommittees([]);
         getUserJurisdictionMock().findMany.mockResolvedValue([
@@ -249,13 +244,12 @@ describe("GET /api/committee/roster", () => {
       expect(getCommitteeListMock().findMany).not.toHaveBeenCalled();
     });
 
-    it("returns 403 for ReadAccess even when cityTown is omitted", async () => {
+    it("returns 403 for RequestAccess even when cityTown is omitted", async () => {
       mockAuthSession(
         createMockSession({
-          user: { privilegeLevel: PrivilegeLevel.ReadAccess },
+          user: { privilegeLevel: PrivilegeLevel.RequestAccess },
         }),
       );
-      mockHasPrivilege(false);
       const response = await GET(rosterRequest({}));
       expect(response.status).toBe(403);
       expect(getCommitteeListMock().findMany).not.toHaveBeenCalled();

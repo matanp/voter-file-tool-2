@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import { ScopedReportForm } from "~/components/reports/ScopedReportForm";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { mockRealPrivilegeHierarchy } from "../../utils/mocks";
 
 jest.mock("~/components/providers/GlobalContext", () => ({
   GlobalContext: React.createContext({
@@ -28,7 +27,6 @@ const committee = (id: number, legDistrict: number) => ({
 });
 
 it("reports on the whole town once the district is cleared", async () => {
-  mockRealPrivilegeHierarchy();
   const user = userEvent.setup();
   render(
     <GlobalContext.Provider

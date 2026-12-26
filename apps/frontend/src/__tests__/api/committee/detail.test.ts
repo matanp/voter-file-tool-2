@@ -32,8 +32,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
-  mockRealPrivilegeHierarchy,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -352,7 +350,6 @@ function adminSession() {
       user: { id: ADMIN_USER_ID, privilegeLevel: PrivilegeLevel.Admin },
     }),
   );
-  mockRealPrivilegeHierarchy();
 }
 
 function leaderSession() {
@@ -361,7 +358,6 @@ function leaderSession() {
       user: { id: LEADER_USER_ID, privilegeLevel: PrivilegeLevel.Leader },
     }),
   );
-  mockRealPrivilegeHierarchy();
 }
 
 function leaderJurisdictions(
@@ -492,7 +488,6 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
       },
       (req) => GET(req, routeContext("1")),
       mockAuthSession,
-      mockHasPrivilege,
       () => {
         mockCommitteeWithMemberships(mockCommittee({}), []);
         leaderJurisdictions([{ cityTown: "Test City", legDistrict: 1 }]);
@@ -514,7 +509,6 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
       "returns 403 for %s before touching the database",
       async (privilegeLevel) => {
         mockAuthSession(createMockSession({ user: { privilegeLevel } }));
-        mockHasPrivilege(false);
         const response = await GET(detailRequest(), routeContext("1"));
         await expectErrorResponse(
           response,

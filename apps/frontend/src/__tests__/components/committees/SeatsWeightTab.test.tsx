@@ -12,8 +12,6 @@ import { PrivilegeLevel } from "@prisma/client";
 import { SeatsWeightTab } from "~/app/committees/workspace/tabs/SeatsWeightTab";
 import { parseLtedWeightInput } from "~/app/committees/workspace/tabs/seats/seatsWeightDisplay";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import type { CommitteeDetailResponse } from "~/lib/validations/committee";
 import { mockJsonResponse } from "../../utils/testUtils";
 
@@ -161,11 +159,6 @@ let fetchMock: jest.Mock<Promise<FetchResponse>, [string, RequestInit]>;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
   fetchMock = jest.fn(async (_input: string, _init: RequestInit) =>
     mockJsonResponse({ success: true }),
   );

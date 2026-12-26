@@ -12,7 +12,6 @@ import { GET } from "~/app/api/admin/nav-status/route";
 import { loadAdminHome } from "~/app/admin/loadAdminHome";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../../utils/mocks";
 import {
@@ -84,7 +83,6 @@ describe("GET /api/admin/nav-status", () => {
   });
 
   it("returns queue counts and the last successful imports", async () => {
-    mockHasPrivilege(true);
     const response = await GET(createMockRequest({}));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(STATUS);
@@ -100,14 +98,15 @@ describe("GET /api/admin/nav-status", () => {
   });
 
   it("refuses below Admin without querying", async () => {
-    mockHasPrivilege(false);
+    mockAuthSession(
+      createMockSession({ user: { privilegeLevel: PrivilegeLevel.Leader } }),
+    );
     const response = await GET(createMockRequest({}));
     expect(response.status).toBe(403);
     expect(prismaMock.committeeMembership.count).not.toHaveBeenCalled();
   });
 
   it("still returns import dates when there is no active term", async () => {
-    mockHasPrivilege(true);
     prismaMock.committeeTerm.findFirst.mockResolvedValue(null);
     const response = await GET(createMockRequest({}));
     expect(await response.json()).toEqual({ ...STATUS, counts: {} });

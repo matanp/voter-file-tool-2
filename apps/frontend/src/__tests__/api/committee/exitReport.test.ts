@@ -18,7 +18,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 import { exitInstructionsResponseSchema } from "~/lib/validations/committee";
@@ -36,9 +35,8 @@ const reportBody = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-function signIn(privilegeLevel: PrivilegeLevel, granted = true) {
+function signIn(privilegeLevel: PrivilegeLevel) {
   mockAuthSession(createMockSession({ user: { privilegeLevel } }));
-  mockHasPrivilege(granted);
 }
 
 function leaderJurisdictions(
@@ -105,7 +103,7 @@ describe("POST /api/committee/exitReport", () => {
   });
 
   it("returns 403 for ReadAccess", async () => {
-    signIn(PrivilegeLevel.ReadAccess, false);
+    signIn(PrivilegeLevel.ReadAccess);
     const response = await reportExit(createMockRequest(reportBody()));
     await expectErrorResponse(
       response,
@@ -281,7 +279,7 @@ describe("POST /api/committee/exitReport/reject", () => {
   });
 
   it("returns 403 for a Leader", async () => {
-    signIn(PrivilegeLevel.Leader, false);
+    signIn(PrivilegeLevel.Leader);
     const response = await rejectExitReport(createMockRequest(body()));
     await expectErrorResponse(
       response,
@@ -388,7 +386,7 @@ describe("POST /api/committee/exitReport/confirm", () => {
   });
 
   it("returns 403 for a Leader", async () => {
-    signIn(PrivilegeLevel.Leader, false);
+    signIn(PrivilegeLevel.Leader);
     reported(resignation);
     const response = await confirmExitReport(createMockRequest(body()));
     await expectErrorResponse(
@@ -567,7 +565,7 @@ describe("GET /api/committee/exit-instructions", () => {
   });
 
   it("returns 403 for ReadAccess", async () => {
-    signIn(PrivilegeLevel.ReadAccess, false);
+    signIn(PrivilegeLevel.ReadAccess);
     const response = await getExitInstructions(createMockRequest());
     expect(response.status).toBe(403);
   });

@@ -76,13 +76,13 @@ jest.mock("~/auth", () => ({
 }));
 ```
 
-#### Utility Function Mocking
+#### Role checks
 
-```typescript
-jest.mock("~/lib/utils", () => ({
-  hasPrivilegeFor: jest.fn(),
-}));
-```
+`hasPrivilegeFor` is never mocked: sign in at the level under test with `mockAuthSession(createMockSession(...))`. A 403 test signs in one level below the required one, so it fails if the route is opened up.
+
+#### Transactions
+
+`jest.setup.ts` passes `prismaMock` to `$transaction` callbacks as `tx`. A write through `~/lib/prisma` while a callback runs throws and fails the test, because it would not roll back; see `utils/transactionGuard.ts`.
 
 ### 4. Test Data Factories
 
@@ -208,7 +208,6 @@ describe("Authentication tests", () => {
     authConfig,
     yourHandler,
     mockAuthSession,
-    mockHasPrivilege,
     setupMocks,
   );
 
@@ -224,12 +223,12 @@ The `createAuthTestSuite()` function automatically generates the following test 
 
 1. **Unauthenticated test**: Tests that unauthenticated requests return 401
 2. **Insufficient privilege tests**: Tests that users with insufficient privileges return 403
-3. **Successful authentication test**: Tests that users with proper privileges succeed
+3. **Successful authentication test**: Tests that a user at exactly the required level succeeds
 
 #### Benefits
 
 - **Consistency**: All endpoints test authentication the same way
-- **Completeness**: Automatically tests all privilege levels
+- **Completeness**: Refuses every level below the required one, using the real hierarchy
 - **Maintainability**: Changes to authentication logic only need to be updated in one place
 - **Reduced duplication**: Eliminates repetitive authentication test code
 

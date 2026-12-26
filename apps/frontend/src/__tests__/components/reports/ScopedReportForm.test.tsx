@@ -18,9 +18,7 @@ import {
   last30DaysIsoRange,
 } from "~/components/reports/scopeReportFormSpecs";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
 import { firstCallArg } from "../../utils/testUtils";
-import { mockRealPrivilegeHierarchy } from "../../utils/mocks";
 
 jest.mock("~/components/providers/GlobalContext", () => ({
   GlobalContext: React.createContext({
@@ -197,16 +195,6 @@ describe.each(SCOPE_REPORT_TYPES)("ScopedReportForm (%s)", (type) => {
 
   beforeEach(() => {
     mutateMock.mockClear();
-    jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
-      const order = [
-        PrivilegeLevel.Developer,
-        PrivilegeLevel.Admin,
-        PrivilegeLevel.Leader,
-        PrivilegeLevel.RequestAccess,
-        PrivilegeLevel.ReadAccess,
-      ];
-      return order.indexOf(user) <= order.indexOf(required);
-    });
   });
 
   it("leader with one LD assignment submits it without choosing anything", async () => {
@@ -347,16 +335,6 @@ describe.each(SCOPE_REPORT_TYPES)("ScopedReportForm (%s)", (type) => {
 describe("ScopedReportForm type-specific fields", () => {
   beforeEach(() => {
     mutateMock.mockClear();
-    jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
-      const order = [
-        PrivilegeLevel.Developer,
-        PrivilegeLevel.Admin,
-        PrivilegeLevel.Leader,
-        PrivilegeLevel.RequestAccess,
-        PrivilegeLevel.ReadAccess,
-      ];
-      return order.indexOf(user) <= order.indexOf(required);
-    });
   });
 
   it("vacancyReport sends vacancyFilter=all when selected", async () => {
@@ -425,16 +403,6 @@ describe("ScopedReportForm committeeRoster field picker", () => {
 
   beforeEach(() => {
     mutateMock.mockClear();
-    jest.mocked(hasPrivilegeFor).mockImplementation((user, required) => {
-      const order = [
-        PrivilegeLevel.Developer,
-        PrivilegeLevel.Admin,
-        PrivilegeLevel.Leader,
-        PrivilegeLevel.RequestAccess,
-        PrivilegeLevel.ReadAccess,
-      ];
-      return order.indexOf(user) <= order.indexOf(required);
-    });
   });
 
   /** Clicks Generate Report and returns the payload sent to the mutation. */
@@ -580,10 +548,6 @@ describe("ScopedReportForm committeeRoster field picker", () => {
 });
 
 describe("ScopedReportForm date-dependent defaults", () => {
-  beforeEach(() => {
-    jest.mocked(hasPrivilegeFor).mockReturnValue(true);
-  });
-
   function formElement() {
     return (
       <GlobalContext.Provider
@@ -619,7 +583,6 @@ describe("ScopedReportForm date-dependent defaults", () => {
 describe("ScopedReportForm initial scope", () => {
   beforeEach(() => {
     mutateMock.mockReset().mockResolvedValue(undefined);
-    mockRealPrivilegeHierarchy();
   });
 
   const submit = () =>
@@ -712,7 +675,6 @@ describe("ScopedReportForm initial scope", () => {
 describe("ScopedReportForm errors", () => {
   beforeEach(() => {
     mutateMock.mockReset().mockResolvedValue(undefined);
-    mockRealPrivilegeHierarchy();
   });
 
   it("ties each error to its field, focuses the first, and clears it on edit", async () => {
@@ -783,7 +745,6 @@ describe("ScopedReportForm with an earlier report's options", () => {
 
   beforeEach(() => {
     mutateMock.mockClear();
-    mockRealPrivilegeHierarchy();
   });
 
   it("covers every type", () => {

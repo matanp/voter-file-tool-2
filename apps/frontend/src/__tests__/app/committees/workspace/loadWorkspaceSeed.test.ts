@@ -10,8 +10,6 @@ import { loadCommitteeDetail } from "~/app/api/lib/committeeDetail";
 import { loadCommitteeGrid, type CommitteeGrid } from "~/app/api/lib/committeeGrid";
 import { loadWorkspaceSeed } from "~/app/committees/workspace/loadWorkspaceSeed";
 import { parseWorkspaceUrlState } from "~/app/committees/workspace/workspaceUrlState";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import { summarizeEdRollups } from "~/lib/summarizeEdRollups";
 import type { CommitteeDetailResponse, EdRollup } from "~/lib/validations/committee";
 
@@ -76,11 +74,6 @@ const seedFor = (
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, "error").mockImplementation(() => undefined);
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
   mockGrid.mockResolvedValue(GRID);
   mockDetail.mockImplementation(async ({ committeeListId }) => ({
     status: "ok",

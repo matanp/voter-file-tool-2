@@ -21,7 +21,6 @@ import {
 } from "~/components/providers/GlobalContext";
 import {
   mockAuthSession,
-  mockRealPrivilegeHierarchy,
 } from "~/__tests__/utils/mocks";
 import { createMockSession } from "~/__tests__/utils/testUtils";
 
@@ -109,10 +108,6 @@ const paintedActingPrivilege = (html: HTMLElement) =>
   html.querySelector('[data-testid="acting-privilege"]')?.textContent;
 const navLinks = (html: HTMLElement) =>
   Array.from(html.querySelectorAll("a")).map((a) => a.textContent);
-
-beforeEach(() => {
-  mockRealPrivilegeHierarchy();
-});
 
 describe("first paint with the server's session", () => {
   it("passes the server session to SessionProvider", async () => {

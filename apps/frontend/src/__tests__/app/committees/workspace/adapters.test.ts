@@ -31,9 +31,7 @@ import type {
   CommitteeAction,
 } from "~/app/committees/workspace/committeeAction";
 import type { CommitteeRef } from "~/lib/committees/committeeRef";
-import { hasPrivilegeFor } from "~/lib/utils";
 import { fetchJsonResponse, installFetchMock } from "../../../utils/mocks";
-import type * as UtilsModule from "~/lib/utils";
 import {
   committeeDataSchema,
   committeeRequestDataSchema,
@@ -74,14 +72,6 @@ function sent(): { url: string; body: unknown } {
   const [url, init] = fetchMock.mock.calls[0] ?? [];
   return { url: String(url), body: JSON.parse(String(init?.body)) as unknown };
 }
-
-beforeEach(() => {
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
-});
 
 describe("candidateSubmissionMode", () => {
   it("adds directly for Admin and Developer, submits for Leader and RequestAccess", () => {

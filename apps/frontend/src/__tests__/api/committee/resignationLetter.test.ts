@@ -31,8 +31,6 @@ import {
   selectedRow,
 } from "../../utils/testUtils";
 import { mockAuthSession, prismaMock } from "../../utils/mocks";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 
 const REPORTED_AT = new Date("2026-10-30T15:04:05.678Z");
 const MEMBERSHIP_ID = "membership-test-id-001";
@@ -59,11 +57,6 @@ const memberKey = {
 /** Signs in with the real privilege hierarchy (the routes also ask "is this an Admin?"). */
 function signIn(privilegeLevel: PrivilegeLevel) {
   mockAuthSession(createMockSession({ user: { privilegeLevel } }));
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
 }
 
 function leaderJurisdictions(

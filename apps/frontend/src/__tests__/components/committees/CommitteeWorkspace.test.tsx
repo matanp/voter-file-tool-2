@@ -15,8 +15,6 @@ import { PrivilegeLevel } from "@prisma/client";
 
 import { CommitteeWorkspace } from "~/app/committees/workspace/CommitteeWorkspace";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import { summarizeEdRollups } from "~/lib/summarizeEdRollups";
 import type {
   CommitteeDetailResponse,
@@ -340,11 +338,6 @@ function setViewport(desktop: boolean) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
   setViewport(true);
 });
 

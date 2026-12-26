@@ -12,8 +12,6 @@ import { PrivilegeLevel } from "@prisma/client";
 import { RosterTab } from "~/app/committees/workspace/tabs/RosterTab";
 import type { CommitteeActionHandler } from "~/app/committees/workspace/committeeAction";
 import { GlobalContext } from "~/components/providers/GlobalContext";
-import { hasPrivilegeFor } from "~/lib/utils";
-import type * as UtilsModule from "~/lib/utils";
 import type {
   CommitteeDetailResponse,
   SeatRosterRow,
@@ -177,11 +175,6 @@ const REF = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(hasPrivilegeFor)
-    .mockImplementation(
-      jest.requireActual<typeof UtilsModule>("~/lib/utils").hasPrivilegeFor,
-    );
 });
 
 // --- Seat table ------------------------------------------------------------------

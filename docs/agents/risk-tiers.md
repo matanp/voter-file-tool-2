@@ -47,7 +47,7 @@ like doesn't count, and neither does a change to an error message or status code
 - The test fails if the protection is removed. One that mocks the check it claims to cover isn't proof: a mocked privilege
   check doesn't prove a refusal, and a mocked database doesn't prove a rollback.
 - An existing test counts if it covers the changed code. A test of a shared wrapper counts only for a change inside the
-  wrapper. A route whose required privilege is new or changed needs its own test, which uses the real `hasPrivilegeFor` (Jest
-  mocks it by default) and checks that the level just below is refused.
+  wrapper. A route whose required privilege is new or changed needs its own test, which uses the real `hasPrivilegeFor` (as
+  Jest tests do by default) and checks that the level just below is refused.
 - Say why each item left out doesn't apply.
 - Only the user can waive proof that applies. Until they do, the PR stays a draft.

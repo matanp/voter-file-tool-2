@@ -3,19 +3,10 @@ import {
   getAdminPageAccess,
   getAuthenticatedPageAccess,
 } from "~/lib/getAdminPageAccess";
-import { hasPrivilegeFor as realHasPrivilegeFor } from "~/lib/utils";
 import { createMockSession } from "../utils/testUtils";
 import { mockAuthSession } from "../utils/mocks";
 
 describe("getAuthenticatedPageAccess", () => {
-  beforeEach(() => {
-    jest.mocked(realHasPrivilegeFor).mockImplementation(
-      jest.requireActual<{ hasPrivilegeFor: typeof realHasPrivilegeFor }>(
-        "~/lib/utils",
-      ).hasPrivilegeFor,
-    );
-  });
-
   it("denies unauthenticated sessions", async () => {
     mockAuthSession(null);
 
@@ -74,14 +65,6 @@ describe("getAuthenticatedPageAccess", () => {
 });
 
 describe("getAdminPageAccess", () => {
-  beforeEach(() => {
-    jest.mocked(realHasPrivilegeFor).mockImplementation(
-      jest.requireActual<{ hasPrivilegeFor: typeof realHasPrivilegeFor }>(
-        "~/lib/utils",
-      ).hasPrivilegeFor,
-    );
-  });
-
   it("denies unauthenticated sessions", async () => {
     mockAuthSession(null);
 

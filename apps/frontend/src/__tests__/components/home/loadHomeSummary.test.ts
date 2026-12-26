@@ -17,9 +17,8 @@ import {
   getUserJurisdictions,
 } from "~/app/api/lib/committeeValidation";
 import { getPresignedReadUrl } from "~/lib/s3Utils";
-import { hasPrivilegeFor } from "~/lib/utils";
 import type { EdRollup } from "~/lib/validations/committee";
-import { mockRealPrivilegeHierarchy, prismaMock } from "../../utils/mocks";
+import { prismaMock } from "../../utils/mocks";
 import { selectedRow } from "../../utils/testUtils";
 
 jest.mock("~/lib/lostReports", () => ({
@@ -64,7 +63,6 @@ function rollup(overrides: Partial<EdRollup>): EdRollup {
 describe("loadHomeSummary", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockRealPrivilegeHierarchy();
     jest.mocked(findActiveTerm).mockResolvedValue({
       ...TERM,
       isActive: true,
@@ -237,7 +235,6 @@ describe("loadHomeSummary", () => {
 describe("loadHomeSummary report links", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.mocked(hasPrivilegeFor).mockReturnValue(false);
   });
 
   it("falls back to no link when presigning fails, with a long-lived link otherwise", async () => {

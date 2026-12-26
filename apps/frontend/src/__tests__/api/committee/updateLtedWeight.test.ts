@@ -10,7 +10,6 @@ import {
 } from "../../utils/testUtils";
 import {
   mockAuthSession,
-  mockHasPrivilege,
   prismaMock,
 } from "../../utils/mocks";
 
@@ -20,7 +19,6 @@ describe("/api/committee/updateLtedWeight", () => {
     mockAuthSession(
       createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
     );
-    mockHasPrivilege(true);
   });
 
   it("updates LTED weight and recomputes seat weights atomically", async () => {
