@@ -4,7 +4,7 @@ Status: accepted
 
 # Calendar Dates are `date` columns in Postgres and `YYYY-MM-DD` strings in code
 
-A Calendar Date (a birth date, an Election Date, a Committee Term's start) has no time and no time zone; `GLOSSARY.md` §Time defines it. JavaScript's `Date` always has both, so a date of birth held as UTC midnight prints as the day before anywhere in the US unless every formatter remembers to use UTC. That mistake, and its mirror image when a date picker's local time is saved, kept coming back.
+A Calendar Date (a birth date, an Election Date, a Committee Term's start) has no time and no time zone; `GLOSSARY.md` §Time defines it. JavaScript's `Date` is always an instant, read in some time zone, so a date of birth held as UTC midnight prints as the day before anywhere in the US unless every formatter remembers to use UTC. That mistake, and its mirror image when a date picker's local time is saved, kept coming back.
 
 So a Calendar Date takes a form that can't hold a time:
 
@@ -24,8 +24,10 @@ Instants, such as `createdAt`, stay `DateTime` and are shown in the App Time Zon
 
 ## Consequences
 
-- The database refuses two elections on the same day, whatever time each was entered with.
+- The database refuses a second election on the same Calendar Date.
+- Changing a column to `date` drops the time from existing rows and keeps their UTC day.
 - Dates compare and sort with plain `<` and `>`.
-- The brand doesn't catch everything: `new Date(calendarDate)` still compiles and brings the bug back, so that needs a lint rule. A forgotten conversion on write fails when it runs, not when it compiles.
-- Audit log rows are never rewritten, and older ones hold full ISO strings. Code that reads dates from them must accept both formats permanently.
-- Moving to this takes several PRs, so until they have all merged some code still passes Calendar Dates as `Date`.
+- The brand doesn't catch everything: `new Date(calendarDate)` still compiles and brings the bug back, so that needs a lint rule.
+- Every write must go through the conversion function, because the compiler doesn't catch a skipped one. An unconverted string fails when it runs. A `Date` with a time is silently saved as its UTC day: 8:30pm Eastern on November 3 becomes November 4.
+- Dates in existing audit log rows won't be rewritten, and older ones are full ISO strings. Code that reads dates from them must accept both formats permanently.
+- Moving to this takes several PRs, so until they have all merged some columns are still timestamps and some code still passes Calendar Dates as `Date`. The points above describe the finished state.
