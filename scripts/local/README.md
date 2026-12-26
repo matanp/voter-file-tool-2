@@ -13,7 +13,7 @@ development, use `pnpm dev` (see [docs/LOCAL_DEVELOPMENT.md](../../docs/LOCAL_DE
 Each has `--help`. They run on Linux (including WSL2) and macOS, and need:
 
 - Docker, Node.js 22.12 or later, and pnpm
-- rclone 1.65 or later. Ubuntu 24.04's own package is older, so use [rclone's installer](https://rclone.org/install/)
+- rclone 1.70 or later. Ubuntu 24.04's own package is older, so use [rclone's installer](https://rclone.org/install/)
 - on Linux, the system libraries Chrome uses to make PDFs. `infrastructure/scripts/01-install-dependencies.sh` lists them
   for Ubuntu 24.04, under "Puppeteer/Chrome". Install only those: the rest of that script sets up a server
 - `apps/frontend/.env`, filled in
@@ -22,8 +22,8 @@ Each has `--help`. They run on Linux (including WSL2) and macOS, and need:
 
 ## Database migrations
 
-`start` doesn't apply them. After `start` or `restore` says that the database's latest migration isn't this code's, and on
-a new database, run this from the repo's root. It needs the packages that the first `start` installs, and like the other
+`start` doesn't apply them. After `start` or `restore` says that the database lacks some of the code's migrations, and on a
+new database, run this from the repo's root. It needs the packages that the first `start` installs, and like the other
 commands it refuses a database that isn't on this computer:
 
 ```sh
@@ -32,7 +32,7 @@ scripts/local/backup --undo "Before the database migrations" &&
   (cd apps/frontend && POSTGRES_PRISMA_URL=${url%%$'\n'*} pnpm exec prisma migrate deploy)
 ```
 
-If the database is ahead of the code instead, this changes nothing: update the code.
+If the database has migrations that the code doesn't, this won't remove them: update the code.
 
 ## Rules
 

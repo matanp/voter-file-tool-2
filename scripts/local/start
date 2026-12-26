@@ -24,10 +24,11 @@ done
 load_settings
 load_database
 for tool in curl git openssl perl pnpm rclone; do need "$tool"; done
-# By version, because older ones exit with 0 for `rclone serve s3 --help` too.
+# Before 1.70, rclone takes the quotes in RCLONE_AUTH_KEY (scripts/local-storage.sh) as part of the key, so it starts but
+# refuses every file.
 [[ $(rclone version 2>/dev/null) =~ ^rclone\ v([0-9]+)\.([0-9]+) ]] || die "Couldn't tell which version of rclone is installed."
-((BASH_REMATCH[1] > 1 || BASH_REMATCH[1] == 1 && BASH_REMATCH[2] >= 65)) ||
-  die "rclone ${BASH_REMATCH[1]}.${BASH_REMATCH[2]} is too old: file storage needs 1.65 or later. See https://rclone.org/install/"
+((BASH_REMATCH[1] > 1 || BASH_REMATCH[1] == 1 && BASH_REMATCH[2] >= 70)) ||
+  die "rclone ${BASH_REMATCH[1]}.${BASH_REMATCH[2]} is too old: file storage needs 1.70 or later. See https://rclone.org/install/"
 take_lock run 1800 "another start, stop or restore"
 refuse_dev_server
 
@@ -72,7 +73,8 @@ build_needed() {
   [[ $BUILT != "$HEAD" && ($BUILT != "$HEAD+unsaved" || -z $UNSAVED) ]]
 }
 
-# The build doesn't hold the lock, so it must not outlive this shell: another start would build at the same time.
+# The build doesn't hold the lock, so it's stopped along with this shell, or another start could build at the same time.
+# Nothing can do that after a kill -9.
 BUILD_PID=
 cut_off() {
   local i
@@ -195,4 +197,4 @@ if backup_due 24; then
   spawn "$LOGS/backup.log" "$ROOT/scripts/local/backup" --routine "Daily backup" --if-older-than-hours 24
 fi
 say "The app is running at $APP_URL"
-note_migration
+note_migrations

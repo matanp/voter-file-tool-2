@@ -239,13 +239,19 @@ latest_migration() {
     where finished_at is not null and rolled_back_at is null"
 }
 
-# Says so if the database's latest migration isn't this code's.
-note_migration() {
-  local have newest
-  have=$(latest_migration 2>>"$LOGS/postgres.log") || have=unknown
-  newest=$(cd "$FRONTEND/prisma/migrations" && for d in */; do echo "${d%/}"; done | sort | tail -n 1)
-  [[ $have == "$newest" ]] ||
-    say "Note: this code's latest database migration is $newest, but the database's is $have. The app may not work until they match. See \"Database migrations\" in scripts/local/README.md."
+# Says so if the database's migrations aren't exactly this code's. Compares every name, not the latest: migrations can
+# reach main out of name order, so a database can have the latest one and lack an earlier one.
+note_migrations() {
+  local applied="" code missing extra found
+  found=$(query "select to_regclass('public._prisma_migrations') is not null" 2>>"$LOGS/postgres.log") &&
+    { [[ $found != t ]] || applied=$(query "select distinct migration_name from public._prisma_migrations
+      where finished_at is not null and rolled_back_at is null" 2>>"$LOGS/postgres.log"); } ||
+    { say "Note: couldn't check the database's migrations. Details: $LOGS/postgres.log"; return 0; }
+  code=$(cd "$FRONTEND/prisma/migrations" && for d in */; do echo "${d%/}"; done)
+  missing=$(LC_ALL=C comm -23 <(LC_ALL=C sort <<<"$code") <(LC_ALL=C sort <<<"$applied") | wc -l | tr -d ' ')
+  extra=$(LC_ALL=C comm -13 <(LC_ALL=C sort <<<"$code") <(LC_ALL=C sort <<<"$applied") | grep -c . || true)
+  ((missing + extra == 0)) ||
+    say "Note: the database doesn't match this code. It lacks $missing of the code's migrations, and has $extra that the code doesn't. The app may not work until they match. See \"Database migrations\" in scripts/local/README.md."
 }
 
 # --- Backups ---

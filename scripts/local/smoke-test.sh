@@ -186,14 +186,20 @@ run 0 restore "$(newest undo)" --yes
 query "alter table public._prisma_migrations rename to hidden_migrations"
 run 0 backup --undo "No migrations"
 run 0 restore "$(newest undo)" --yes
-says "but the database's is none"
+says "and has 0 that"
 query "alter table public.hidden_migrations rename to _prisma_migrations"
+# An earlier one, so the latest is still there.
+query "update public._prisma_migrations set migration_name = 'not_in_the_code'
+  where migration_name = (select min(migration_name) from public._prisma_migrations)"
+run 0 backup --undo "One is missing"
+run 0 restore "$(newest undo)" --yes
+says "It lacks 1 of the code's migrations, and has 1 that the code doesn't"
 
-begin "start refuses an rclone that has no serve s3"
+begin "start refuses an rclone that would reject the app's key"
 printf '#!/bin/bash\necho "rclone v$FAKE_RCLONE"\n' >"$WORK/bin/rclone"
 chmod +x "$WORK/bin/rclone"
 ln -sf "$REAL_DOCKER" "$WORK/bin/docker"
-FAKE_RCLONE=1.60.1-DEV PATH=$WORK/bin:$PATH run 1 start
+FAKE_RCLONE=1.69.3 PATH=$WORK/bin:$PATH run 1 start
 says "too old"
 
 begin "start and restore refuse while a development server runs from this checkout"
@@ -202,7 +208,7 @@ DEV_SERVER=$!
 disown "$DEV_SERVER"
 SLEEPERS+=("$DEV_SERVER")
 sleep 1
-FAKE_RCLONE=1.65.0 PATH=$WORK/bin:$PATH run 1 start
+FAKE_RCLONE=1.70.0 PATH=$WORK/bin:$PATH run 1 start
 says "A development server is running from this folder (process $DEV_SERVER)"
 run 1 restore "$(newest undo)" --yes
 says "A development server is running from this folder (process $DEV_SERVER)"
@@ -213,7 +219,7 @@ printf '#!/bin/bash\necho $$ >"%s"\nsleep 300\n' "$WORK/build-pid" >"$WORK/bin/p
 chmod +x "$WORK/bin/pnpm"
 STAMP=$FRONTEND/.next/local-build   # start deletes it, and without it a checkout in use builds again
 [[ ! -f $STAMP ]] || cp "$STAMP" "$WORK/stamp"
-FAKE_RCLONE=1.65.0 PATH=$WORK/bin:$PATH "$HERE/start" --rebuild >>"$OUTPUT" 2>&1 & one=$!
+FAKE_RCLONE=1.70.0 PATH=$WORK/bin:$PATH "$HERE/start" --rebuild >>"$OUTPUT" 2>&1 & one=$!
 for ((i = 0; i < 100; i++)); do [[ ! -s $WORK/build-pid ]] || break; sleep 0.2; done
 kill -TERM "$one"
 got=0

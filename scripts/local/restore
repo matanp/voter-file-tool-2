@@ -83,4 +83,4 @@ fi
 query "ANALYZE" >>"$LOG" 2>&1 || true
 
 say "The database is back to that backup. The app is stopped: run scripts/local/start to open it."
-note_migration
+note_migrations
