@@ -10,7 +10,8 @@
  *   `window.history`, which Next syncs with `useSearchParams`, not the router:
  *   a router navigation re-runs the page on the server, and its grid query.
  * - a committee in the URL is restored if visible. Once the whole grid has
- *   loaded, one that the filters hide is cleared; one that isn't in the grid
+ *   loaded, one that the filters hide is cleared (`filter=pending` hides it only
+ *   when the user switches it on); one that isn't in the grid
  *   stays in the URL, and the workspace says it wasn't found and opens nothing
  *   until the user chooses.
  * - when the URL names no committee, desktop selects the first visible row
@@ -270,8 +271,11 @@ export function CommitteeWorkspace({
   );
 
   const visible = useMemo(
-    () => keepSelectedVisible(filterRollups(grid.rollups, filters)),
-    [grid.rollups, filters, keepSelectedVisible],
+    () =>
+      keepSelectedVisible(
+        filterRollups(grid.rollups, filters, url.committeeId),
+      ),
+    [grid.rollups, filters, url.committeeId, keepSelectedVisible],
   );
   const groups = useMemo(() => groupRollupsByTown(visible), [visible]);
 
@@ -452,6 +456,20 @@ export function CommitteeWorkspace({
       document.getElementById(TOWN_TABLE_HEADING_ID)?.focus();
     }
   }, [selectedCommitteeId]);
+
+  const setOnlyPending = useCallback(
+    (on: boolean) => {
+      const closes = on && !onMap && urlCommittee?.pendingCount === 0;
+      writeUrl(
+        {
+          filter: on ? "pending" : null,
+          ...(closes ? { committee: null } : {}),
+        },
+        "replace",
+      );
+    },
+    [onMap, urlCommittee, writeUrl],
+  );
 
   // --- Zoom and view -----------------------------------------------------------
   // Choosing a town or LD replaces a chosen empty area.
@@ -863,8 +881,7 @@ export function CommitteeWorkspace({
               value: filters,
               onTownChange: (next) => zoomTo({ town: next, ld: null }),
               onLegDistrictChange: (next) => zoomTo({ town, ld: next }),
-              onOnlyPendingChange: (on) =>
-                writeUrl({ filter: on ? "pending" : null }, "replace"),
+              onOnlyPendingChange: setOnlyPending,
               onLocalChange: (patch) =>
                 setLocalFilters((prev) => ({ ...prev, ...patch })),
             }}

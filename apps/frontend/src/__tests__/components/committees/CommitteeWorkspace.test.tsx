@@ -589,6 +589,20 @@ describe("CommitteeWorkspace invalid-selection recovery", () => {
     expect(selectedRowIds()).toEqual([2]);
   });
 
+  it("opens the committee a link names though nothing in it is pending any more", async () => {
+    serveRoster(pagesOf(ALL, 500));
+    renderWorkspace({ query: "committee=1&tab=pending&filter=pending" });
+    await waitForGrid();
+
+    expect(selectedRowIds()).toEqual([1]);
+    expect(queryRow(GREECE_2)).toBeInTheDocument();
+    expect(queryRow(PENFIELD_1)).not.toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    await userEvent.click(rowFor(GREECE_2));
+    expect(queryRow(GREECE_1)).not.toBeInTheDocument();
+  });
+
   it("clears the selection when the Pending filter hides it", async () => {
     serveRoster(pagesOf(ALL, 500));
     renderWorkspace({ query: "committee=1" });

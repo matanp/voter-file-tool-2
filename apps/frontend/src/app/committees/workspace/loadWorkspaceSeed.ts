@@ -74,11 +74,15 @@ export async function loadWorkspaceSeed({
 
   // The workspace's own first selection on desktop. A Developer acting as a
   // Leader gets the List instead of the map, and its first detail from the API.
-  const visible = filterRollups(rollups, {
-    ...EMPTY_GRID_FILTERS,
-    ...scopedUrlFilters(url, filters),
-    onlyPending: url.onlyPending,
-  });
+  const visible = filterRollups(
+    rollups,
+    {
+      ...EMPTY_GRID_FILTERS,
+      ...scopedUrlFilters(url, filters),
+      onlyPending: url.onlyPending,
+    },
+    url.committeeId,
+  );
   const { chosen, byDefault } = committeeToOpen({
     committeeId: url.committeeId,
     committeeUnreadable: url.committeeUnreadable,

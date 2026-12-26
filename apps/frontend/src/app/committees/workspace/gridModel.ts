@@ -55,9 +55,14 @@ function matchesQuery(rollup: EdRollup, query: string): boolean {
   return rollup.cityTown.toLowerCase().includes(q);
 }
 
+/**
+ * `linkedCommitteeId` is the committee the URL names. The Pending filter never hides it: its last
+ * pending item can be decided after the URL was written, and the link must not then open another.
+ */
 export function filterRollups(
   rollups: EdRollup[],
   filters: CommitteeGridFilters,
+  linkedCommitteeId: number | null = null,
 ): EdRollup[] {
   return rollups.filter(
     (r) =>
@@ -65,7 +70,9 @@ export function filterRollups(
       (filters.ld === null || r.legDistrict === filters.ld) &&
       matchesQuery(r, filters.query) &&
       (!filters.onlyOpenSeats || openSeats(r) > 0) &&
-      (!filters.onlyPending || r.pendingCount > 0) &&
+      (!filters.onlyPending ||
+        r.pendingCount > 0 ||
+        r.committeeListId === linkedCommitteeId) &&
       (!filters.onlyMissingWeight || r.missingWeightSeatNumbers.length > 0),
   );
 }
