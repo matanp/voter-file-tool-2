@@ -38,10 +38,9 @@ it("shows the chosen date of birth after editing another field and switching mod
   await user.click(
     (await screen.findAllByRole("gridcell", { name: "15" }))[0]!,
   );
-  const chosen = (
-    within(filterEditor()).getByRole("textbox", {
-      name: "Select date of birth",
-    }) as HTMLInputElement
+  const chosen = within(filterEditor()).getByRole<HTMLInputElement>(
+    "textbox",
+    { name: "Select date of birth" },
   ).value;
   expect(chosen).toMatch(/^\d\d\/15\/\d{4}$/);
   await user.click(screen.getByRole("button", { name: "Done" }));

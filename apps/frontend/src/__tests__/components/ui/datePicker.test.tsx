@@ -150,7 +150,7 @@ describe("DatePicker", () => {
     const { user, onChange } = setup();
     await user.type(field(), typed);
     expect(field()).toHaveValue(shown);
-    const [m, d, y] = shown.split("/").map(Number);
+    const [m = 0, d = 0, y = 0] = shown.split("/").map(Number);
     expect(lastChosen(onChange)).toEqual(new Date(y, m - 1, d));
   });
 
