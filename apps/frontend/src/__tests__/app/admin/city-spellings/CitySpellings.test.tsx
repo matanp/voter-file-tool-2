@@ -36,9 +36,14 @@ describe("CitySpellings", () => {
     fetchMock.mockResolvedValue(mockJsonResponse(alias));
     const { rerender } = render(<CitySpellings cities={cities} aliases={[]} />);
 
-    await user.click(screen.getByRole("combobox", { name: "Spelling to group" }));
-    await user.click(screen.getByRole("option", { name: "W HENRIETTA (975)" }));
+    await user.click(
+      screen.getByRole("combobox", { name: "Spelling to group" }),
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "W HENRIETTA (975)" }),
+    );
     await user.click(screen.getByRole("combobox", { name: "City it means" }));
+    await screen.findAllByRole("option");
     expect(
       screen.queryByRole("option", { name: "W HENRIETTA (975)" }),
     ).not.toBeInTheDocument();
@@ -82,7 +87,9 @@ describe("CitySpellings", () => {
     expect(
       screen.queryByRole("button", { name: /^Separate/ }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "W HENRIETTA" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("cell", { name: "W HENRIETTA" }),
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/admin/valueAliases/7",
       expect.objectContaining({ method: "DELETE" }),
@@ -124,10 +131,16 @@ describe("CitySpellings", () => {
       mockJsonResponse({ error: "Already grouped." }, { status: 409 }),
     );
     const { rerender } = render(<CitySpellings cities={cities} aliases={[]} />);
-    await user.click(screen.getByRole("combobox", { name: "Spelling to group" }));
-    await user.click(screen.getByRole("option", { name: "W HENRIETTA (975)" }));
+    await user.click(
+      screen.getByRole("combobox", { name: "Spelling to group" }),
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "W HENRIETTA (975)" }),
+    );
     await user.click(screen.getByRole("combobox", { name: "City it means" }));
-    await user.click(screen.getByRole("option", { name: "WEBSTER (40,776)" }));
+    await user.click(
+      await screen.findByRole("option", { name: "WEBSTER (40,776)" }),
+    );
     const groupButton = screen.getByRole("button", { name: "Group" });
     expect(groupButton).toBeEnabled();
     await user.click(groupButton);
@@ -146,7 +159,13 @@ describe("CitySpellings", () => {
       />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Spelling to group" }));
+    await user.click(
+      screen.getByRole("combobox", { name: "Spelling to group" }),
+    );
+    // The search box takes the focus once the list is in place.
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/^Search/)).toHaveFocus(),
+    );
     await user.keyboard("ny r");
 
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
@@ -158,10 +177,12 @@ describe("CitySpellings", () => {
     const user = userEvent.setup();
     render(<CitySpellings cities={cities} aliases={[alias]} />);
 
-    await user.click(screen.getByRole("combobox", { name: "Spelling to group" }));
+    await user.click(
+      screen.getByRole("combobox", { name: "Spelling to group" }),
+    );
 
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "WEBSTER (40,776)",
-    ]);
+    expect(
+      (await screen.findAllByRole("option")).map((o) => o.textContent),
+    ).toEqual(["WEBSTER (40,776)"]);
   });
 });

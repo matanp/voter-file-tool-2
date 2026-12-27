@@ -7,6 +7,8 @@ import type { DropdownLists } from "@prisma/client";
 
 import { SearchRow } from "~/components/search/SearchRow";
 import { Button } from "~/components/ui/button";
+import { UNREADABLE_DATE_ATTR } from "~/components/ui/datePicker";
+import { usePlaced } from "~/components/ui/usePlaced";
 import {
   Command,
   CommandEmpty,
@@ -28,6 +30,20 @@ import {
 import type { SearchField, SearchFieldValue } from "~/types/searchFields";
 
 const EDITOR_ID = "search-filter-editor";
+
+/**
+ * Whether the open editor holds a date that can't be read, such as 2/30/1990. If so, shows its
+ * error and focuses it. Closing or searching then would drop the date without a word.
+ */
+export function holdForUnreadableDate(): boolean {
+  const field = document.querySelector<HTMLElement>(
+    `#${EDITOR_ID} input[${UNREADABLE_DATE_ATTR}]`,
+  );
+  // The field shows its error once it has been left.
+  field?.blur();
+  field?.focus();
+  return field !== null;
+}
 
 /** The id of a filter's chip, which the editor is anchored to and hands focus back to. */
 export const filterChipId = (rowId: string) => `search-filter-${rowId}`;
@@ -151,6 +167,18 @@ export function CriteriaBuilder({
     // Only for the row that was just opened, not when its value changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
+  const editorRef = React.useRef<HTMLDivElement>(null);
+  const placed = usePlaced(isOpen && !asSheet, editorRef, anchorRef);
+  React.useEffect(() => {
+    const popover = editorRef.current;
+    if (!placed || opensList || popover?.contains(document.activeElement))
+      return;
+    popover
+      ?.querySelector<HTMLElement>("button, input")
+      ?.focus({ preventScroll: true });
+    // Only as it opens. The effect above handles switching rows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placed]);
   const onOpenAutoFocus = (event: Event) => {
     if (opensList) event.preventDefault();
   };
@@ -270,6 +298,7 @@ export function CriteriaBuilder({
         <PopoverPrimitive.Anchor virtualRef={anchorRef} />
         <PopoverPrimitive.Portal>
           <PopoverPrimitive.Content
+            ref={editorRef}
             id={EDITOR_ID}
             aria-label={`${title} filter`}
             align="start"
@@ -277,11 +306,16 @@ export function CriteriaBuilder({
             collisionPadding={8}
             onInteractOutside={onInteractOutside}
             onMouseDown={keepPendingChipFocus}
-            onOpenAutoFocus={onOpenAutoFocus}
+            onOpenAutoFocus={(event) => event.preventDefault()}
+            // Back in the editor after a click outside that didn't close it.
+            onFocus={() => {
+              interactedOutside.current = false;
+            }}
             onCloseAutoFocus={restoreFocus}
             onKeyDown={submitOnEnter}
+            // 33rem keeps the line under each date of a range from wrapping, which would move Done.
             className={`z-50 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-md border border-slate-200 bg-white text-slate-950 shadow-md outline-none ${
-              adding ? "w-60" : "w-[min(29rem,calc(100vw-1rem))] p-4"
+              adding ? "w-60" : "w-[min(33rem,calc(100vw-1rem))] p-4"
             }`}
           >
             {!adding && (
@@ -289,7 +323,18 @@ export function CriteriaBuilder({
                 {title}
               </p>
             )}
-            {editor}
+            {/* These lists scroll or open as they mount, so they wait for `placed`. */}
+            {placed || !(adding || opensList) ? (
+              editor
+            ) : (
+              <div
+                style={{
+                  height: adding
+                    ? fieldListHeight(available.length)
+                    : undefined,
+                }}
+              />
+            )}
           </PopoverPrimitive.Content>
         </PopoverPrimitive.Portal>
       </PopoverPrimitive.Root>
@@ -320,6 +365,9 @@ export function CriteriaBuilder({
             onInteractOutside={onInteractOutside}
             onMouseDown={keepPendingChipFocus}
             onOpenAutoFocus={onSheetOpenAutoFocus}
+            onFocus={() => {
+              interactedOutside.current = false;
+            }}
             onCloseAutoFocus={restoreFocus}
             onKeyDown={submitOnEnter}
             style={aboveKeyboard}
@@ -401,6 +449,10 @@ function FilterChip({
     </li>
   );
 }
+
+/** About the height of `FieldList` in px: its search box, then rows of 32 up to its 300 limit. */
+const fieldListHeight = (count: number) =>
+  37 + Math.min(300, Math.max(count, 1) * 32 + 8);
 
 /** The fields to add a filter for. */
 function FieldList({

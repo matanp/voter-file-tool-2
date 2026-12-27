@@ -45,6 +45,26 @@ it("adds an election date next year with the picker", async () => {
   });
 });
 
+it("adds a date typed with a two-digit year on the first press of the button", async () => {
+  const fetchMock = jest
+    .fn()
+    .mockResolvedValue(
+      mockJsonResponse({ id: 9, date: "2026-11-03T00:00:00.000Z" }),
+    );
+  globalThis.fetch = fetchMock;
+  const user = userEvent.setup();
+  render(<ElectionDates electionDates={[]} />);
+
+  await user.type(
+    screen.getByRole("textbox", { name: "Select election date" }),
+    "11/3/26",
+  );
+  await user.click(screen.getByRole("button", { name: "Add Election Date" }));
+
+  const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(JSON.parse(init.body as string)).toEqual({ date: "2026-11-03" });
+});
+
 it("marks a date as a primary with its checkbox", async () => {
   const fetchMock = jest.fn().mockResolvedValue(
     mockJsonResponse({
