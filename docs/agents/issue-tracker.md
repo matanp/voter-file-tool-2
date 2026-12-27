@@ -22,7 +22,7 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   its format check: `git -C .scratch config core.hooksPath .githooks`.
 - **The format check** refuses a tracker commit that adds a malformed `Status:`, `PR:` or `## Reviews and QA` line, a
   `deferred` ticket with no `Reopen when:` line, a ticket number already taken, a malformed handoff block (see
-  "Handoffs"), or a malformed or unfounded decision (see "Decisions"). Fix the lines it names and commit again; don't
+  "Handoffs"), or a decision with a part missing (see "Decisions"). Fix the lines it names and commit again; don't
   use `--no-verify`.
 - **Missing symlink?** Run `scripts/link-scratch.sh` from the worktree. With the hook installed, a new worktree
   gets it automatically. A real `.scratch` folder in a worktree means its branch predates the untrack and its copy is
@@ -69,17 +69,13 @@ Write a decision Matan made with the question and the answer on lines of their o
 - **Session:** the first 8 characters of the id of the session where Matan said it, which may not be yours.
 - **`Asked:`** is copied from what the agent wrote just before that answer. Write `Asked: nothing` only when Matan wasn't
   answering anything; a "yes" always has a question.
-- **`Matan:`** is copied too, typos included, from a message Matan typed or an answer to a question dialog. Text Matan pasted
-  doesn't count, and neither does a prompt another agent sent. The check spots the ones `spinoff` sends, but any other
-  `herdr agent prompt` looks like typing, so don't quote one.
+- **`Matan:`** is copied too, typos included, from what Matan typed or picked in a question dialog. Text Matan pasted and prompts
+  from other agents don't count.
 - **Answers saved on a page:** write `Page: https://claude.ai/artifact/<id>` in place of `Matan:`.
-- **Layout:** each field once. `...` skips words, and a long value can wrap. Put a blank line before anything else indented
-  under the decision. An example of the format goes in a code block, or it is checked too.
-- **The format check** refuses a missing part, or words it can't find in that session's transcript. It only warns when it
-  can't check: the answer is on a page, or the transcript isn't on this machine. It also warns about other wording that
-  claims a decision, such as "approved by Matan"; use the format if the line records one.
-- **The check finds the words, not the meaning.** Make sure the answer supports the decision, and look for an earlier
-  decision that it changes. Quotes inside the decision itself aren't checked.
+- **Layout:** each field once, on its own line right under the decision. A long value can wrap. An example of the format
+  goes in a code block, or it is checked too.
+- **The format check only sees that the parts are there.** It doesn't look the words up, so check them yourself: that Matan
+  said them, that they answer that question, that they support the decision, and whether it changes an earlier one.
 
 ## Filing what an agent finds
 
