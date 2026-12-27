@@ -9,7 +9,7 @@ import type { ChangesReportRow, CommitteeReportStructure, DesignationWeightSumma
 import type { CalendarDate } from '@voter-file-tool/shared-validators';
 import type { CommitteeRosterColumn } from '../../../src/committeeRosterConfig';
 import type * as utils from '../../../src/utils';
-import type { ChangesRowSpec, OutcomeRowSpec, SeatSpec, VacancyRowSpec, WeightSummarySpec } from '../fixtures/types';
+import type { ChangesRowSpec, OutcomeRowSpec, Scope, SeatSpec, VacancyRowSpec, WeightSummarySpec } from '../fixtures/types';
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 /** Fixtures are JSON, so their Calendar Dates are plain strings. */
@@ -41,7 +41,7 @@ describe('fixture types match the deployed inputs', () => {
     const changes: (rows: ChangesReportRow[], from: CalendarDate, to: CalendarDate, author: string) => string = null as unknown as typeof utils.generateChangesReportHTML;
     const vacancy: (rows: VacancyReportRow[], author: string) => string = null as unknown as typeof utils.generateVacancyReportHTML;
     const outcomes: (rows: PetitionOutcomeRow[], author: string) => string = null as unknown as typeof utils.generatePetitionOutcomesReportHTML;
-    const weights: (s: DesignationWeightSummary[], scope: string, author?: string) => string = null as unknown as typeof utils.generateDesignationWeightSummaryHTML;
+    const weights: (s: DesignationWeightSummary[], scope: Scope, scopeDescription: string, author?: string) => string = null as unknown as typeof utils.generateDesignationWeightSummaryHTML;
     const committee: (groups: CommitteeReportStructure[], columns?: CommitteeRosterColumn[]) => string[] =
       null as unknown as typeof utils.generateCommitteeReportHTMLChunks;
     expect([pdf, petition, changes, vacancy, outcomes, weights, committee].every((f) => f === null)).toBe(true);
