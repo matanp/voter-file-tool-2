@@ -21,8 +21,8 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - **Fresh clone:** also `git clone <private tracker repo> .scratch` in the main checkout (needs access), then turn on
   its format check: `git -C .scratch config core.hooksPath .githooks`.
 - **The format check** refuses a tracker commit that adds a malformed `Status:`, `PR:` or `## Reviews and QA` line, a
-  `deferred` ticket with no `Reopen when:` line, a ticket number already taken, or a malformed handoff block (see
-  "Handoffs"). Fix the lines it names and commit again; don't use `--no-verify`.
+  `deferred` ticket with no `Reopen when:` line, a ticket number already taken, a malformed handoff block (see
+  "Handoffs"), or a decision line whose quote Matan didn't type (see "Decisions"). Fix the lines it names and commit again; don't use `--no-verify`.
 - **Missing symlink?** Run `scripts/link-scratch.sh` from the worktree. With the hook installed, a new worktree
   gets it automatically. A real `.scratch` folder in a worktree means its branch predates the untrack and its copy is
   stale. Don't trust it; rebase the branch onto `main`, resolve `.scratch` delete conflicts with `git rm`, then run
@@ -49,6 +49,27 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
+
+## Decisions
+
+Write a decision Matan made as one line, with the words that made it:
+
+```
+- **Decided (Matan, 2026-12-26, session de2c5b18):** <the decision>. "<Matan's exact words>"
+- **Decided (Matan, 2026-12-26, session de2c5b18):** <the decision>. Asked "<the question, copied>": "yes"
+- **Decided (Matan, 2026-12-26, session de2c5b18):** <the decision>. Answered on https://claude.ai/artifact/<id>
+```
+
+- **Anything Matan didn't say**, your own recommendation included, is "proposed, not confirmed".
+- **Session:** the first 8 characters of the id of the session where Matan said it, which may not be yours.
+- **Quote:** copied, typos included, at the end of the line. `...` skips words. It must come from a message Matan typed or
+  an answer to a question dialog. Text Matan pasted doesn't count.
+- **A short answer** such as "yes" or "1 yes 2. yes" needs its question, copied from what the agent wrote just before it.
+- **The format check** refuses a line with a missing part, or a quote it can't find in that session's transcript. It only warns
+  when it can't check: the answers are on a page, or the transcript isn't on this machine. It also warns about other
+  wording that claims a decision, such as "approved by Matan"; use the format if the line records one.
+- **The check finds the words, not the meaning.** Make sure the quote supports the decision, and look for an earlier
+  decision that it changes.
 
 ## Filing what an agent finds
 
