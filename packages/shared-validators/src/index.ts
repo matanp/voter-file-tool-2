@@ -25,6 +25,7 @@ export * from './valueAliases';
 export * from './fileUtils';
 export * from './emailIdentity';
 export * from './appTimeZone';
+export * from './calendarDate';
 
 // Export shared constants
 export * from './constants';

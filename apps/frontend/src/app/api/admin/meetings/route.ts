@@ -6,6 +6,7 @@
 
 import { PrivilegeLevel, MeetingType } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
+import { calendarDateToDb } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import { logAuditEvent } from "~/lib/auditLog";
 import { createMeetingSchema } from "~/lib/validations/committee";
@@ -30,7 +31,7 @@ async function createMeetingHandler(
 
   const meeting = await prisma.meetingRecord.create({
     data: {
-      meetingDate: new Date(meetingDate),
+      meetingDate: calendarDateToDb(meetingDate),
       meetingType: meetingType ?? MeetingType.EXECUTIVE_COMMITTEE,
       notes: notes ?? null,
       createdById: userId,

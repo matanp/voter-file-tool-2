@@ -87,6 +87,7 @@ describe("POST /api/admin/meetings", () => {
     expect(getMeetingRecordMock(prismaMock).create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
+          meetingDate: new Date("2024-06-15T00:00:00.000Z"),
           meetingType: "EXECUTIVE_COMMITTEE",
           createdById: "test-user-id",
         }) as unknown,

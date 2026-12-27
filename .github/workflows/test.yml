@@ -140,3 +140,49 @@ jobs:
           R2_ACCESS_KEY_ID: dummy
           R2_SECRET_ACCESS_KEY: dummy
         run: pnpm --filter voter-file-tool build
+
+  scripts-local:
+    needs: changes
+    # `!cancelled()` runs this job even if `changes` fails.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # Same major version as production and compose.yaml.
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          # smoke-test.sh refuses a database whose name doesn't end in _test.
+          POSTGRES_DB: scripts_local_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      POSTGRES_PRISMA_URL: postgresql://postgres:postgres@localhost:5432/scripts_local_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Apply migrations
+        working-directory: apps/frontend
+        run: pnpm exec prisma migrate deploy
+
+      - name: scripts/local smoke test
+        env:
+          LOCAL_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: scripts/local/smoke-test.sh

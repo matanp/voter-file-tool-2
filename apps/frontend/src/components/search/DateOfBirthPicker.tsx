@@ -153,26 +153,17 @@ export const DateOfBirthPicker: React.FC<DateOfBirthPickerProps> = ({
             // Switching back to regular range mode - clear extension-specific data
             newValue.singleDate = undefined;
 
-            // Clear the range if it contains boundary dates (EARLIEST_DATE or LATEST_DATE)
-            if (prevValue.range) {
-              const hasBoundaryDates =
-                (prevValue.range.startDate &&
-                  (prevValue.range.startDate.getTime() ===
-                    EARLIEST_DATE.getTime() ||
-                    prevValue.range.startDate.getTime() ===
-                      LATEST_DATE.getTime())) ??
-                (prevValue.range.endDate &&
-                  (prevValue.range.endDate.getTime() ===
-                    EARLIEST_DATE.getTime() ||
-                    prevValue.range.endDate.getTime() ===
-                      LATEST_DATE.getTime()));
-
-              if (hasBoundaryDates) {
-                // Clear range if it contains boundary dates
-                newValue.range = undefined;
-              }
-              // Otherwise keep the existing range (it has real user-selected dates)
-            }
+            // The extended end holds a placeholder the user never chose; keep the other end.
+            const kept = {
+              startDate: prevValue.extendBefore
+                ? undefined
+                : prevValue.range?.startDate,
+              endDate: prevValue.extendAfter
+                ? undefined
+                : prevValue.range?.endDate,
+            };
+            newValue.range =
+              (kept.startDate ?? kept.endDate) ? kept : undefined;
           }
         }
 

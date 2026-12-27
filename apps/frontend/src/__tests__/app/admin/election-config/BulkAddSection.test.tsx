@@ -116,6 +116,21 @@ describe("bulk add preview", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("marks a line the server would refuse for its year", async () => {
+    const user = userEvent.setup();
+    render(<ElectionDates electionDates={[]} />);
+
+    const textarea = await enterBulkMode(user);
+    await user.type(textarea, "11/3/2026{Enter}11/3/1926");
+
+    expect(
+      await screen.findByText("Use a year from 2000 to 2100"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Fix 1 invalid row to continue" }),
+    ).toBeInTheDocument();
+  });
+
   it("reports the server's counts in the success toast, not the preview's", async () => {
     // The preview says two rows are new; the server created one and skipped the other
     // (a concurrent admin claimed it). The toast must follow the server.

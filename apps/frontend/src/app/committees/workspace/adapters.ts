@@ -22,6 +22,7 @@ import { actionName, errorCode, track } from "~/lib/analytics";
 // The client-safe entry point: the package root also exports PrismaClient.
 import { committeeResidencySearchFilter } from "@voter-file-tool/shared-prisma/committeeResidency";
 import {
+  adminDateSchema,
   normalizeSearchQuery,
   searchableFieldEnum,
   type SearchQueryField,
@@ -454,8 +455,12 @@ export function resignationProblems(
   input: Pick<ResignationInput, "dateReceived" | "method">,
 ): string[] {
   const problems: string[] = [];
-  if (input.dateReceived.trim() === "") {
+  const dateReceived = input.dateReceived.trim();
+  if (dateReceived === "") {
     problems.push("Enter the date the resignation was received.");
+  } else {
+    const issue = adminDateSchema.safeParse(dateReceived).error?.issues[0];
+    if (issue) problems.push(`Date received: ${issue.message}.`);
   }
   if (input.method === "") problems.push("Choose how it was received.");
   return problems;

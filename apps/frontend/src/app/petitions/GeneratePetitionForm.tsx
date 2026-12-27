@@ -18,7 +18,7 @@ import {
   defaultCustomPartyName,
   formatVoterAddress,
   formatVoterName,
-  type GenerateReportData,
+  type GenerateReportRequest,
   generateReportSchema,
 } from "@voter-file-tool/shared-validators";
 import {
@@ -77,7 +77,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
   });
 
   // API mutation hook
-  const generateReportMutation = useGenerateReport<GenerateReportData>({
+  const generateReportMutation = useGenerateReport<GenerateReportRequest>({
     onSuccess: (data) => {
       setReportId(data.reportId);
     },
@@ -111,7 +111,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
           ? ""
           : party;
 
-    const formData: GenerateReportData = {
+    const formData: GenerateReportRequest = {
       type: "designatedPetition",
       name: reportName.trim() || undefined,
       description: reportDescription.trim() || undefined,
@@ -352,6 +352,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
               };
             })}
             displayLabel={"Select Party"}
+            widthClassName="max-w-xs"
             onSelect={(party) => {
               setParty(party);
             }}
@@ -396,6 +397,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
                 (ed): ed is { label: string; value: string } => ed !== null,
               )}
             displayLabel="Select Election Date"
+            widthClassName="max-w-xs"
             onSelect={(date) => {
               setElectionDate(new Date(date));
             }}

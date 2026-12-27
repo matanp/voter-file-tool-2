@@ -6,7 +6,6 @@
 import { Prisma, PrivilegeLevel, type CommitteeTerm } from "@prisma/client";
 import { GET, POST } from "~/app/api/admin/terms/route";
 import { PATCH, PUT } from "~/app/api/admin/terms/[id]/route";
-import { parseCalendarDate } from "~/lib/dateUtils";
 import {
   createAuthTestSuite,
   createMockRequest,
@@ -45,10 +44,8 @@ function createMockTerm(overrides: Partial<CommitteeTerm> = {}): CommitteeTerm {
   return {
     id: TERM_ID,
     label: "2026–2028",
-    startDate:
-      parseCalendarDate("2026-01-01") ?? new Date("2026-01-01T12:00:00.000Z"),
-    endDate:
-      parseCalendarDate("2028-12-31") ?? new Date("2028-12-31T12:00:00.000Z"),
+    startDate: new Date("2026-01-01T00:00:00.000Z"),
+    endDate: new Date("2028-12-31T00:00:00.000Z"),
     isActive: false,
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
     boundaryFile: null,
@@ -150,8 +147,8 @@ describe("/api/admin/terms", () => {
       expect(committeeTermMock.create).toHaveBeenCalledWith({
         data: {
           label: "2026–2028",
-          startDate: parseCalendarDate("2026-01-01"),
-          endDate: parseCalendarDate("2028-12-31"),
+          startDate: new Date("2026-01-01T00:00:00.000Z"),
+          endDate: new Date("2028-12-31T00:00:00.000Z"),
           isActive: false,
         },
       });
@@ -375,10 +372,8 @@ describe("/api/admin/terms/[id]", () => {
         committeeTermMock.update.mockResolvedValue(
           createMockTerm({
             label: updatedPayload.label,
-            startDate:
-              parseCalendarDate(updatedPayload.startDate) ?? existing.startDate,
-            endDate:
-              parseCalendarDate(updatedPayload.endDate) ?? existing.endDate,
+            startDate: new Date(updatedPayload.startDate),
+            endDate: new Date(updatedPayload.endDate),
           }),
         );
       };
@@ -400,9 +395,8 @@ describe("/api/admin/terms/[id]", () => {
       mockFindUniqueForUpdate(existing);
       const updated = createMockTerm({
         label: updatedPayload.label,
-        startDate:
-          parseCalendarDate(updatedPayload.startDate) ?? existing.startDate,
-        endDate: parseCalendarDate(updatedPayload.endDate) ?? existing.endDate,
+        startDate: new Date(updatedPayload.startDate),
+        endDate: new Date(updatedPayload.endDate),
       });
       committeeTermMock.update.mockResolvedValue(updated);
 
@@ -417,8 +411,8 @@ describe("/api/admin/terms/[id]", () => {
         where: { id: TERM_ID },
         data: {
           label: updatedPayload.label,
-          startDate: parseCalendarDate(updatedPayload.startDate),
-          endDate: parseCalendarDate(updatedPayload.endDate),
+          startDate: new Date(updatedPayload.startDate),
+          endDate: new Date(updatedPayload.endDate),
         },
       });
       expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledWith(

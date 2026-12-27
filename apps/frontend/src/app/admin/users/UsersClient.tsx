@@ -391,7 +391,7 @@ export function UsersClient({
                                 Add jurisdiction
                               </p>
                               <div className="flex flex-wrap gap-4 items-end">
-                                <div className="space-y-1">
+                                <div className="w-full space-y-1 sm:w-72">
                                   <Label>City/Town</Label>
                                   <ComboboxDropdown
                                     items={cityItems}
@@ -407,7 +407,7 @@ export function UsersClient({
                                   />
                                 </div>
                                 {addCity && (
-                                  <div className="space-y-1">
+                                  <div className="w-full space-y-1 sm:w-72">
                                     <Label>Leg district</Label>
                                     <ComboboxDropdown
                                       items={districtItems(

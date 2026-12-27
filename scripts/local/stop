@@ -1,0 +1,21 @@
+#!/bin/bash
+# Stop the app, the report server and file storage that scripts/local/start started. The database keeps running.
+# A report or import that is still being processed is cut off. Running it when nothing is running does no harm.
+#
+#   scripts/local/stop
+#
+# Settings: scripts/local/settings.example.env.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+case ${1:-} in
+  "") ;;
+  -h | --help) show_help; exit 0 ;;
+  *) die "Unknown option $1 (see --help)." ;;
+esac
+load_settings
+take_lock run 1800 "another start, stop or restore"
+stop_service web "the app"
+stop_service report "the report server"
+stop_service storage "file storage"
+say "The app is stopped."

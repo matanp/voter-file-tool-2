@@ -13,7 +13,6 @@ import {
   createMockMembership,
   createMockVoterRecord,
   expectMembershipUpdate,
-  expectAnyDateForUpdate,
   jsonContaining,
   getMembershipMock,
   getAuditLogMock,
@@ -26,7 +25,10 @@ import type {
   ResignCommitteeData,
 } from "~/lib/validations/committee";
 import { type RemovalReason } from "@prisma/client";
-import { LEG_DISTRICT_SENTINEL } from "@voter-file-tool/shared-validators";
+import {
+  calendarDateSchema,
+  LEG_DISTRICT_SENTINEL,
+} from "@voter-file-tool/shared-validators";
 import {
   mockAuthSession,
   prismaMock,
@@ -429,7 +431,7 @@ describe("/api/committee/remove", () => {
         electionDistrict: 1,
         memberId: "TEST123456",
         action: "RESIGN",
-        resignationDateReceived: "2025-02-19",
+        resignationDateReceived: calendarDateSchema.parse("2025-02-19"),
         resignationMethod: "EMAIL",
         ...overrides,
       });
@@ -465,7 +467,7 @@ describe("/api/committee/remove", () => {
         expect(getMembershipMock(prismaMock).update).toHaveBeenCalledWith(
           expectMembershipUpdate({
             status: "RESIGNED",
-            resignationDateReceived: expectAnyDateForUpdate(),
+            resignationDateReceived: new Date("2025-02-19T00:00:00.000Z"),
             resignationMethod: "EMAIL",
             // A resignation has no reason (SRS §5, §6.5).
             removalReason: null,

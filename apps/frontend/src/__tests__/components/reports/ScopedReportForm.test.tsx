@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivilegeLevel } from "@prisma/client";
 import {
+  calendarDateSchema,
   SCOPE_REPORT_REGISTRY,
   SCOPE_REPORT_TYPES,
   type ScopedReportData,
@@ -728,7 +729,7 @@ describe("ScopedReportForm with an earlier report's options", () => {
       ...place,
       type: "signInSheet",
       format: "pdf",
-      meetingDate: "2026-03-04",
+      meetingDate: calendarDateSchema.parse("2026-03-04"),
       meetingName: "Spring meeting",
     },
     { ...place, type: "designationWeightSummary", format: "pdf" },
@@ -737,8 +738,8 @@ describe("ScopedReportForm with an earlier report's options", () => {
       ...place,
       type: "changesReport",
       format: "pdf",
-      dateFrom: "2026-01-02",
-      dateTo: "2026-02-03",
+      dateFrom: calendarDateSchema.parse("2026-01-02"),
+      dateTo: calendarDateSchema.parse("2026-02-03"),
     },
     { ...place, type: "petitionOutcomesReport", format: "pdf" },
   ];

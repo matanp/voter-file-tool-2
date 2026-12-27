@@ -1,4 +1,3 @@
-// Not the package root, which would add zod to every page that prints a date.
 import { DEFAULT_APP_TIME_ZONE } from "@voter-file-tool/shared-validators/appTimeZone";
 import { isTimeZone } from "./isTimeZone";
 

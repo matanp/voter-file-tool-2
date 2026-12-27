@@ -1,0 +1,86 @@
+#!/bin/bash
+# Put the local database back to how it was at a backup. Everything entered since then is lost.
+#
+#   scripts/local/restore --list
+#   scripts/local/restore NAME          say what would happen, and change nothing (exits with 2)
+#   scripts/local/restore NAME --yes    do it
+#
+# NAME comes from --list. This doesn't back up the current data first: run scripts/local/backup if it might be wanted.
+# It stops the app and leaves it stopped; scripts/local/start opens it again. If the restore fails partway, the
+# database stays as it was.
+# Settings: scripts/local/settings.example.env.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+NAME= YES= LIST=
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --yes) YES=1; shift ;;
+    --list) LIST=1; shift ;;
+    -h | --help) show_help; exit 0 ;;
+    -*) die "Unknown option $1 (see --help)." ;;
+    *) [[ -z $NAME ]] || die "Give one backup name."; NAME=$1; shift ;;
+  esac
+done
+load_settings
+if [[ -n $LIST ]]; then
+  [[ -z $NAME$YES ]] || die "--list doesn't go with other options."
+  print_backups
+  exit 0
+fi
+[[ $NAME =~ $BACKUP_NAME ]] || die "Give a backup name from scripts/local/restore --list."
+DUMP=$LOCAL_BACKUP_DIR/$NAME/database.dump
+[[ -f $DUMP ]] || die "There's no backup called $NAME. See scripts/local/restore --list."
+load_database
+
+say "Backup from $(format_time "$(backup_info "$NAME" taken)"): $(backup_info "$NAME" label)"
+if [[ -z $YES ]]; then
+  say "Restoring it replaces the whole database. Anything entered or loaded since then is lost."
+  say "Nothing has changed yet. To go ahead: scripts/local/restore $NAME --yes"
+  exit 2
+fi
+
+take_lock run 1800 "another start, stop or restore"
+refuse_dev_server
+take_lock backup 1800 "a backup"
+[[ -f $DUMP ]] || die "That backup was removed while this waited, to make room for newer ones. Nothing was changed."
+ensure_postgres
+LOG=$LOGS/restore.log
+: >"$LOG"
+: >"$LOGS/backup-errors.log"
+dump_readable "$DUMP" || die "That backup can't be read, so nothing was changed. Details: $LOGS/backup-errors.log"
+
+stop_service web "the app"
+stop_service report "the report server"
+say "Restoring the database."
+# One transaction. COMMIT is sent only if pg_restore read the dump to its end; without it, psql's exit undoes everything.
+# Every schema is dropped first, not only what the dump holds, so tables added after the backup go too.
+if ! docker exec -i "$LOCAL_PG_CONTAINER" bash -c '
+  set -o pipefail
+  {
+    cat <<"SQL"
+BEGIN;
+SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+  WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = $$client backend$$;
+SET lock_timeout = $$60s$$;
+SET client_min_messages = warning;
+DO $do$
+DECLARE s name;
+BEGIN
+  FOR s IN SELECT nspname FROM pg_namespace WHERE nspname !~ $$^pg_$$ AND nspname <> $$information_schema$$ LOOP
+    EXECUTE format($$DROP SCHEMA %I CASCADE$$, s);
+  END LOOP;
+END $do$;
+CREATE SCHEMA public AUTHORIZATION pg_database_owner;
+GRANT USAGE ON SCHEMA public TO PUBLIC;
+SQL
+    pg_restore -f - && echo "COMMIT;"
+  } | psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -U "$1" -d "$2"
+' _ "$PG_SUPERUSER" "$DATABASE_NAME" <"$DUMP" >"$LOG" 2>&1; then
+  die "The restore failed, so the database is still as it was. The app is stopped: run scripts/local/start to open it. Details: $LOG"
+fi
+# Without fresh statistics the first searches are slow. A failure here doesn't undo the restore.
+query "ANALYZE" >>"$LOG" 2>&1 || true
+
+say "The database is back to that backup. The app is stopped: run scripts/local/start to open it."
+note_migrations

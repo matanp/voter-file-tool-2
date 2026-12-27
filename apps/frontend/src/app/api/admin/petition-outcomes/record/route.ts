@@ -6,6 +6,7 @@
 import prisma from "~/lib/prisma";
 import { type NextRequest, NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
+import { calendarDateToDb } from "@voter-file-tool/shared-validators";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { HttpError, readJson } from "~/app/api/lib/routeErrors";
 import { ACTIVE_MEMBERSHIP_STATUS, getActiveTermId, isActiveMembershipPerTermConflict } from "~/app/api/lib/committeeValidation";
@@ -113,7 +114,7 @@ async function recordPetitionOutcomeHandler(req: NextRequest, session: Session) 
       }
     }
 
-    const primaryDateObj = new Date(primaryDate);
+    const primaryDateObj = calendarDateToDb(primaryDate);
 
     const [committeeList, candidateVoters] = await Promise.all([
       prisma.committeeList.findUnique({

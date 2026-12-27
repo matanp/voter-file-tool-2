@@ -2,6 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { PrivilegeLevel, type ElectionDate } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import {
+  calendarDateFromDb,
+  calendarDateToDb,
+  type CalendarDate,
+} from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import { logAuditEvent } from "~/lib/auditLog";
 import {
@@ -9,9 +14,8 @@ import {
   type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
 import {
-  INVALID_DATE_MESSAGE,
+  electionDateInputSchema,
   MAX_BULK_ROWS,
-  parseCalendarDate,
   utcDayRange,
 } from "~/lib/electionConfigParsing";
 import { readJson } from "~/app/api/lib/routeErrors";
@@ -19,18 +23,15 @@ import { readJson } from "~/app/api/lib/routeErrors";
 const bulkElectionDatesSchema = z.object({
   dates: z
     .array(
-      z.string().refine((value) => parseCalendarDate(value) !== null, {
-        message: INVALID_DATE_MESSAGE,
-      }),
+      // Keeps the text as typed, to name it in `skipped`.
+      z
+        .string()
+        .transform((input) => ({ input, date: input }))
+        .pipe(z.object({ input: z.string(), date: electionDateInputSchema })),
     )
     .min(1, "At least one date is required")
     .max(MAX_BULK_ROWS, `At most ${MAX_BULK_ROWS} dates per request`),
 });
-
-/** UTC-day key used to compare dates within the batch and against existing rows. */
-function utcDayKey(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
 
 /**
  * Creates many election dates in one request.
@@ -48,20 +49,16 @@ async function bulkCreateElectionDatesHandler(
   const parsed = await readJson(request, bulkElectionDatesSchema);
 
   // In-batch dedupe by UTC day, first wins.
-  const candidates: { input: string; date: Date }[] = [];
-  const seen = new Set<string>();
+  const candidates: typeof parsed.dates = [];
+  const seen = new Set<CalendarDate>();
   const skipped: string[] = [];
-  for (const input of parsed.dates) {
-    // The schema already rejected anything the strict parser cannot read.
-    const date = parseCalendarDate(input);
-    if (date === null) continue;
-    const key = utcDayKey(date);
-    if (seen.has(key)) {
-      skipped.push(input);
+  for (const candidate of parsed.dates) {
+    if (seen.has(candidate.date)) {
+      skipped.push(candidate.input);
       continue;
     }
-    seen.add(key);
-    candidates.push({ input, date });
+    seen.add(candidate.date);
+    candidates.push(candidate);
   }
 
   const { created } = await prisma.$transaction(async (tx) => {
@@ -70,15 +67,17 @@ async function bulkCreateElectionDatesHandler(
     // instant), and land as a silent duplicate — two Nov 3 entries in the dropdown.
     const existing = await tx.electionDate.findMany({
       where: {
-        OR: candidates.map(({ date }) => ({ date: utcDayRange(date) })),
+        OR: candidates.map(({ date }) => ({
+          date: utcDayRange(calendarDateToDb(date)),
+        })),
       },
     });
     const existingKeys = new Set(
-      existing.map((record) => utcDayKey(record.date)),
+      existing.map((record) => calendarDateFromDb(record.date)),
     );
 
     const toCreate = candidates.filter(
-      ({ date }) => !existingKeys.has(utcDayKey(date)),
+      ({ date }) => !existingKeys.has(date),
     );
 
     // `skipDuplicates` keys off the DB unique index, so it is a backstop for the race
@@ -87,7 +86,7 @@ async function bulkCreateElectionDatesHandler(
     const createdRecords: ElectionDate[] =
       toCreate.length > 0
         ? await tx.electionDate.createManyAndReturn({
-            data: toCreate.map(({ date }) => ({ date })),
+            data: toCreate.map(({ date }) => ({ date: calendarDateToDb(date) })),
             skipDuplicates: true,
           })
         : [];
@@ -98,9 +97,11 @@ async function bulkCreateElectionDatesHandler(
   // Anything not in `created` is a skip: either it matched an existing row in the
   // precheck, or it passed the precheck and lost the race to a concurrent insert
   // (Postgres skipped it). Neither is a failure.
-  const createdKeys = new Set(created.map((record) => utcDayKey(record.date)));
+  const createdKeys = new Set(
+    created.map((record) => calendarDateFromDb(record.date)),
+  );
   for (const { input, date } of candidates) {
-    if (!createdKeys.has(utcDayKey(date))) {
+    if (!createdKeys.has(date)) {
       skipped.push(input);
     }
   }

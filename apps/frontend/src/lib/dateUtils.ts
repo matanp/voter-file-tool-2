@@ -1,3 +1,7 @@
+import {
+  calendarDateToDb,
+  type CalendarDate,
+} from "@voter-file-tool/shared-validators";
 import { APP_TIME_ZONE } from "./appTimeZone";
 
 /**
@@ -27,26 +31,23 @@ export function parseCalendarDate(dateString?: string | null): Date | null {
   return isNaN(d.getTime()) ? null : d;
 }
 
-export type ParsedDateRange =
+export type TermDateRange =
   | { ok: true; start: Date; end: Date }
   | { ok: false; error: string };
 
-/**
- * Parses start/end calendar dates and requires end to be after start.
- */
+/** The term's dates as Prisma stores them, if it ends after it starts. */
 export function parseTermDateRange(
-  startDate: string,
-  endDate: string,
-): ParsedDateRange {
-  const start = parseCalendarDate(startDate);
-  const end = parseCalendarDate(endDate);
-  if (!start || !end) {
-    return { ok: false, error: "Invalid start or end date" };
-  }
-  if (end.getTime() <= start.getTime()) {
+  startDate: CalendarDate,
+  endDate: CalendarDate,
+): TermDateRange {
+  if (endDate <= startDate) {
     return { ok: false, error: "End date must be after start date" };
   }
-  return { ok: true, start, end };
+  return {
+    ok: true,
+    start: calendarDateToDb(startDate),
+    end: calendarDateToDb(endDate),
+  };
 }
 
 /**
