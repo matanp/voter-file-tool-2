@@ -1,7 +1,8 @@
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CommitteeTerm } from "@prisma/client";
+import type { CommitteeTermResponse } from "~/lib/committeeTerm";
 import { TermsManagement } from "~/app/admin/terms/TermsManagement";
 import { mockJsonResponse } from "../../../utils/testUtils";
 
@@ -13,13 +14,13 @@ jest.mock("~/app/admin/terms/MissingCommittees", () => ({
   MissingCommittees: () => null,
 }));
 
-const term = (label: string, isActive: boolean): CommitteeTerm => ({
+const term = (label: string, isActive: boolean): CommitteeTermResponse => ({
   id: `id-${label}`,
   label,
   isActive,
-  startDate: new Date("2026-01-01"),
-  endDate: new Date("2028-01-01"),
-  createdAt: new Date("2026-01-01"),
+  startDate: calendarDateSchema.parse("2026-01-01"),
+  endDate: calendarDateSchema.parse("2028-01-01"),
+  createdAt: "2026-01-01T00:00:00.000Z",
   boundaryFile: null,
 });
 
@@ -34,7 +35,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-const openDialog = async (terms: CommitteeTerm[]) => {
+const openDialog = async (terms: CommitteeTermResponse[]) => {
   const user = userEvent.setup();
   render(<TermsManagement initialTerms={terms} />);
   await user.click(screen.getByRole("button", { name: "Set Active" }));

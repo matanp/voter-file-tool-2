@@ -39,6 +39,8 @@ describe('fixture manifest v1', () => {
     ['weights-20', 1],
     ['weights-21', 2],
     ['weights-200', 10],
+    ['weights-multi-group', 5],
+    ['weights-countywide', 33],
     ['petition-quick', 1],
     ['petition-10-long', 10],
   ])('expects %s to have %i page(s), as the ticket specifies', (id, pages) => {
@@ -61,9 +63,21 @@ describe('fixture manifest v1', () => {
 
   it('computes weight-summary totals independently', () => {
     const required = fixtureById('weights-quick').expect.requiredOnPage!.map((r) => r.text);
-    // 7000.25 + 7001.25 + 7002.25 + 7003.25
-    expect(required).toContain('Subtotal 28007.00');
-    expect(required).toContain('Grand Total: 28007.00');
+    // Base: rows 1 to 3 have 2, 2 and 3 petitioned seats at 0.25; row 0 has no weight.
+    // Current: 7000.25 + 7001.25 + 7002.25 + 7003.25
+    expect(required).toContain('Subtotal (incomplete) 1.75 28007.00');
+    expect(required).toContain('Grand Total (incomplete): Base Weight 1.75, Designation Weight 28007.00');
+  });
+
+  it('expects the LT/Town table on the first page of a countywide report only', () => {
+    const first = fixtureById('weights-countywide').expect.requiredOnPage!.filter((r) => r.page === 1).map((r) => r.text);
+    // Title, 12 LDs, 20 towns, the Grand Total and the page number.
+    expect(first).toHaveLength(35);
+    expect(first[1]).toMatch(/^LD 004 /);
+    expect(first[12]).toMatch(/^LD 029 \(incomplete\) /);
+    expect(first[13]).toMatch(/^BRIGHTON /);
+    expect(first[33]).toMatch(/^Committee Grand Total \(incomplete\) /);
+    expect(fixtureById('weights-20').expect.forbidden).toContain('Committee Weight by LT/Town');
   });
 
   it("expects each weight row's LTED, Base and Designation Weight cells", () => {

@@ -101,7 +101,7 @@ export function buildPdfCall(input: FixtureInput, d: DeployedModules): PdfCall {
         seats: s.seats.map((x) => ({ ...x, contributes: x.isPetitioned && x.seatWeight != null, contributionWeight: x.seatWeight ?? 0 })),
       }));
       return {
-        html: d.utils.generateDesignationWeightSummaryHTML(summaries, scopeDescription, REPORT_AUTHOR),
+        html: d.utils.generateDesignationWeightSummaryHTML(summaries, scope, scopeDescription, REPORT_AUTHOR),
         useLandscape: true,
         overrides: { format: 'Letter', landscape: true },
       };

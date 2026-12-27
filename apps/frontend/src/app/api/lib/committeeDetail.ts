@@ -20,6 +20,7 @@
 import { PrivilegeLevel } from "@prisma/client";
 import { findCommitteeAssemblyDistrict } from "@voter-file-tool/shared-prisma";
 import { z } from "zod";
+import { calendarDateFromDb } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import {
   PENDING_MEMBERSHIP_STATUS,
@@ -286,8 +287,8 @@ export async function loadCommitteeDetail({
     term: {
       id: committee.term.id,
       label: committee.term.label,
-      startDate: committee.term.startDate.toISOString(),
-      endDate: committee.term.endDate.toISOString(),
+      startDate: calendarDateFromDb(committee.term.startDate),
+      endDate: calendarDateFromDb(committee.term.endDate),
     },
     maxSeatsPerLted: config.maxSeatsPerLted,
     requireAssemblyDistrictMatch: config.requireAssemblyDistrictMatch,

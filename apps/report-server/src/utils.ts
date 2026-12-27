@@ -13,6 +13,7 @@ import {
   createCompoundNameField,
   createCompoundAddressField,
   createCompoundMailingAddressField,
+  type CalendarDate,
   type EnrichedPartialVoterRecordAPI,
 } from '@voter-file-tool/shared-validators';
 import type {
@@ -29,8 +30,10 @@ import {
   type SignInSheetTitleScope,
 } from './signInSheetHelpers';
 import DesignationWeightSummaryReport, {
+  buildLtTownTable,
   groupWeightSummaries,
-  sumWeights,
+  isMissingWeight,
+  totalWeights,
 } from './components/DesignationWeightSummary';
 import VacancyReport from './components/VacancyReport';
 import ChangesReport from './components/ChangesReport';
@@ -41,38 +44,6 @@ import type {
   ChangesReportRow,
   PetitionOutcomeRow,
 } from './committeeMappingHelpers';
-// Helper function to convert YYYY-MM-DD format to "Month Day, Year" format
-function formatElectionDateForPetition(dateString: string): string {
-  if (!dateString) return '';
-
-  try {
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) return '';
-
-    // Use UTC methods to preserve the intended date
-    const year = date.getUTCFullYear();
-    const month = date.getUTCMonth();
-    const day = date.getUTCDate();
-
-    // Get ordinal suffix for day
-    const getOrdinal = (day: number): string => {
-      if (day % 10 === 1 && day !== 11) return 'st';
-      if (day % 10 === 2 && day !== 12) return 'nd';
-      if (day % 10 === 3 && day !== 13) return 'rd';
-      return 'th';
-    };
-
-    const monthName = date.toLocaleDateString('en-US', {
-      timeZone: 'UTC',
-      month: 'long',
-    });
-
-    return `${monthName} ${day}${getOrdinal(day)}, ${year}`;
-  } catch (error) {
-    console.error('Error formatting election date:', error);
-    return '';
-  }
-}
 
 // A function rather than a constant, so importing this file doesn't fix the port before .env loads.
 export const reportServerPort = (): number =>
@@ -86,14 +57,11 @@ export const generateHTML = (
   candidates: { name: string; address: string; office: string }[],
   vacancyAppointments: { name: string; address: string }[],
   party: string,
-  electionDate: string,
+  electionDate: CalendarDate,
   numPages: number
 ) => {
   // Make sure the path to your built Tailwind CSS is correct
   const tailwindCSS = tailwindCssLink();
-
-  // Convert election date from YYYY-MM-DD to "Month Day, Year" format
-  const formattedElectionDate = formatElectionDateForPetition(electionDate);
 
   const html = Array.from({ length: numPages }, (_, i) => i + 1)
     .map((sheetNum) =>
@@ -103,7 +71,7 @@ export const generateHTML = (
           candidates: candidates,
           vacancyAppointments: vacancyAppointments,
           party: party,
-          electionDate: formattedElectionDate,
+          electionDate,
         })
       )
     )
@@ -364,7 +332,7 @@ function committeeReportHTML(
 
 export type SignInSheetHTMLOptions = SignInSheetTitleScope & {
   meetingName?: string;
-  meetingDate?: string;
+  meetingDate?: CalendarDate;
   contactInfoDate: string;
 };
 
@@ -433,25 +401,21 @@ function signInSheetHTML(
  */
 export const generateDesignationWeightSummaryHTML = (
   summaries: DesignationWeightSummary[],
+  scope: 'jurisdiction' | 'countywide',
   scopeDescription: string,
   reportAuthor?: string,
 ): string => {
   const tailwindCSS = tailwindCssLink();
 
   const groups = groupWeightSummaries(summaries);
-  const grandTotalWeight = sumWeights(groups.map((g) => g.subtotalWeight));
-  const committeesWithMissingWeights = summaries
-    .filter((s) => s.missingWeightSeatNumbers.length > 0)
-    .map((s) => ({
-      cityTown: s.cityTown,
-      legDistrict: s.legDistrict,
-      electionDistrict: s.electionDistrict,
-    }));
+  const rows = groups.flatMap((g) => g.rows);
+  const committeesWithMissingWeights = rows.filter(isMissingWeight);
 
   const html = ReactDOMServer.renderToStaticMarkup(
     React.createElement(DesignationWeightSummaryReport, {
       groups,
-      grandTotalWeight,
+      grandTotal: totalWeights(rows),
+      ltTownTable: scope === 'countywide' ? buildLtTownTable(groups) : null,
       scopeDescription,
       reportAuthor: reportAuthor ?? '',
       committeesWithMissingWeights,
@@ -511,8 +475,8 @@ export const generateVacancyReportHTML = (
 
 export const generateChangesReportHTML = (
   rows: ChangesReportRow[],
-  dateFrom: string,
-  dateTo: string,
+  dateFrom: CalendarDate,
+  dateTo: CalendarDate,
   reportAuthor: string,
 ): string => {
   const tailwindCSS = tailwindCssLink();

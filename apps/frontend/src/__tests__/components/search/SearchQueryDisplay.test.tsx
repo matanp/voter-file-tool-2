@@ -30,14 +30,6 @@ jest.mock("~/components/ui/button", () => ({
   ),
 }));
 
-// Mock the date formatting function (use UTC for timezone-independent tests)
-jest.mock("~/lib/electionDateUtils", () => ({
-  formatElectionDateForDisplay: (date: string) => {
-    const d = new Date(date);
-    return `${d.getUTCMonth() + 1}/${d.getUTCDate()}/${d.getUTCFullYear()}`;
-  },
-}));
-
 describe("SearchQueryDisplay", () => {
   const mockOnClearSearch = jest.fn();
   const defaultProps = {

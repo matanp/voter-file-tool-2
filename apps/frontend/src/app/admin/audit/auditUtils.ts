@@ -36,6 +36,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   ELECTION_DATE_UPDATED: "Election Date Updated",
   VALUE_ALIAS_CREATED: "Spelling Grouped",
   VALUE_ALIAS_DELETED: "Spelling Separated",
+  PRIVILEGE_CHANGED: "Access Changed",
 };
 
 export type AuditEntityTypeOption = {
@@ -111,6 +112,11 @@ export const AUDIT_ENTITY_TYPE_OPTIONS: readonly AuditEntityTypeOption[] = [
     value: "CommitteeUploadDiscrepancy",
     label: "Upload discrepancy",
     description: "Bulk upload conflict resolution",
+  },
+  {
+    value: "User",
+    label: "User access",
+    description: "Access taken away from a person",
   },
   {
     value: "UserJurisdiction",
@@ -406,7 +412,7 @@ export function buildSummary(entry: AuditEntryForSummary): string {
     case AuditAction.ELECTION_DATE_DELETED: {
       const created = action === AuditAction.ELECTION_DATE_CREATED;
       const raw = created ? after.date : before.date;
-      // Stored as an ISO instant; the calendar day is the only meaningful part.
+      // Older rows hold a full ISO string; its first ten characters are the day.
       const label = typeof raw === "string" ? raw.slice(0, 10) : null;
       const verb = created ? "added" : "deleted";
       return label
@@ -442,6 +448,12 @@ export function buildSummary(entry: AuditEntryForSummary): string {
     }
     case AuditAction.GOVERNANCE_CONFIG_UPDATED:
       return "Governance config updated";
+    case AuditAction.PRIVILEGE_CHANGED: {
+      const who = typeof meta.email === "string" ? ` for ${meta.email}` : "";
+      return after.privilegeLevel === null
+        ? `Access revoked${who}`
+        : `Access changed${who}`;
+    }
     case "JURISDICTION_ASSIGNED":
       return location
         ? `Jurisdiction assigned: ${location}`

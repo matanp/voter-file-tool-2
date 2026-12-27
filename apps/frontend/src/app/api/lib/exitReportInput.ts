@@ -10,7 +10,10 @@ import type {
   RemovalReason,
   ResignationMethod,
 } from "@prisma/client";
-import { calendarDateToDb } from "@voter-file-tool/shared-validators";
+import {
+  calendarDateFromDb,
+  calendarDateToDb,
+} from "@voter-file-tool/shared-validators";
 import { blankToNull } from "~/lib/blankToNull";
 import type { ExitReportFields } from "~/lib/validations/committee";
 import type { ExitReportInput } from "~/app/api/lib/membershipExit";
@@ -52,13 +55,11 @@ export function exitReportedAuditValue(
     exitReportedKind: input.kind,
     ...(input.removalReason ? { removalReason: input.removalReason } : {}),
     ...(input.removalNotes ? { removalNotes: input.removalNotes } : {}),
-    // "YYYY-MM-DD": `toExitReportInput` parses it as UTC midnight, so this
-    // round-trips to what the Leader sent.
     ...(input.resignationDateReceived
       ? {
-          resignationDateReceived: input.resignationDateReceived
-            .toISOString()
-            .slice(0, 10),
+          resignationDateReceived: calendarDateFromDb(
+            input.resignationDateReceived,
+          ),
         }
       : {}),
     ...(input.resignationMethod
@@ -88,7 +89,7 @@ export function pendingExitReportAuditValue(row: {
     removalReason: row.removalReason,
     removalNotes: row.removalNotes,
     resignationDateReceived: row.resignationDateReceived
-      ? row.resignationDateReceived.toISOString().slice(0, 10)
+      ? calendarDateFromDb(row.resignationDateReceived)
       : null,
     resignationMethod: row.resignationMethod,
     ...(row.replacementMembershipId

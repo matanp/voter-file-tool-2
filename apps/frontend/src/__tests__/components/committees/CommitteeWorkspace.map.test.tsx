@@ -221,8 +221,8 @@ function detailFor(r: EdRollup) {
     term: {
       id: "term-1",
       label: "2024–2026",
-      startDate: "2024-01-01T00:00:00.000Z",
-      endDate: "2026-12-31T00:00:00.000Z",
+      startDate: "2024-01-01",
+      endDate: "2026-12-31",
     },
     maxSeatsPerLted: 4,
     requireAssemblyDistrictMatch: true,

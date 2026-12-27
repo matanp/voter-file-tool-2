@@ -4,20 +4,17 @@ import { useMemo, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { DatePicker } from "~/components/ui/datePicker";
-import type { ElectionDate } from "@prisma/client";
-import { calendarDateToDb } from "@voter-file-tool/shared-validators";
+import {
+  formatCalendarDate,
+  type CalendarDate,
+} from "@voter-file-tool/shared-validators";
 import { useApiMutation, useApiDelete } from "~/hooks/useApiMutation";
 import { useToast } from "~/components/ui/use-toast";
 import { useDebouncedValue } from "~/hooks/useDebouncedValue";
-import {
-  formatElectionDateForDisplay,
-  formatElectionDateForForm,
-  sortElectionDates,
-} from "~/lib/electionDateUtils";
+import { sortElectionDates, type ElectionDay } from "~/lib/electionDateUtils";
 import {
   calendarDateFromLocalDate,
   electionDateInputSchema,
-  formatCalendarDateWithWeekday,
   splitPastedLines,
 } from "~/lib/electionConfigParsing";
 import {
@@ -31,7 +28,7 @@ import { readableErrorMessage } from "~/lib/apiError";
 const ELECTION_YEARS_AHEAD = 10;
 
 interface ElectionDateProps {
-  electionDates: ElectionDate[];
+  electionDates: ElectionDay[];
 }
 
 export const ElectionDates = ({
@@ -39,7 +36,7 @@ export const ElectionDates = ({
 }: ElectionDateProps) => {
   const { toast } = useToast();
   const [electionDates, setElectionDates] =
-    useState<ElectionDate[]>(initialDates);
+    useState<ElectionDay[]>(initialDates);
   const [newDate, setNewDate] = useState<Date | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
   const [bulkMode, setBulkMode] = useState(false);
@@ -50,14 +47,10 @@ export const ElectionDates = ({
 
   // `rows` is a pure function of the (debounced) pasted text. Matching is client-side
   // against the list already in local state; no fetch is involved in the preview.
-  // Dates are matched by UTC day: `formatElectionDateForDisplay` renders UTC components,
-  // so it doubles as a day key and copes with dates that arrived as JSON strings.
   const { bulkRows, newDatePayloads } = useMemo(() => {
-    const existing = new Set(
-      electionDates.map((ed) => formatElectionDateForDisplay(ed.date)),
-    );
-    const seen = new Map<string, string>();
-    const payloads: string[] = [];
+    const existing = new Set(electionDates.map((ed) => ed.date));
+    const seen = new Map<CalendarDate, string>();
+    const payloads: CalendarDate[] = [];
 
     const rows = splitPastedLines(debouncedBulkText).map<PreviewRow>(
       (line, lineIndex) => {
@@ -71,14 +64,13 @@ export const ElectionDates = ({
             detail: result.error.issues[0]?.message,
           };
         }
-        const parsed = calendarDateToDb(result.data);
+        const day = result.data;
 
         // Weekday is shown deliberately: NY elections are Tuesdays, so a fat-fingered
         // 11/4/2026 -> Wed is visible at a glance.
-        const value = formatCalendarDateWithWeekday(parsed);
-        const key = formatElectionDateForDisplay(parsed);
+        const value = formatCalendarDate(day, "mediumWithWeekday");
 
-        if (existing.has(key)) {
+        if (existing.has(day)) {
           return {
             lineIndex,
             original: line,
@@ -88,7 +80,7 @@ export const ElectionDates = ({
           };
         }
 
-        const earlier = seen.get(key);
+        const earlier = seen.get(day);
         if (earlier !== undefined) {
           return {
             lineIndex,
@@ -99,8 +91,8 @@ export const ElectionDates = ({
           };
         }
 
-        seen.set(key, line);
-        payloads.push(formatElectionDateForForm(parsed));
+        seen.set(day, line);
+        payloads.push(day);
         return { lineIndex, original: line, value, status: "new" };
       },
     );
@@ -109,7 +101,7 @@ export const ElectionDates = ({
   }, [debouncedBulkText, electionDates]);
 
   // API mutation hooks
-  const addDateMutation = useApiMutation<ElectionDate, { date: string }>(
+  const addDateMutation = useApiMutation<ElectionDay, { date: string }>(
     "/api/admin/electionDates",
     "POST",
     {
@@ -133,7 +125,7 @@ export const ElectionDates = ({
   );
 
   const setPrimaryMutation = useApiMutation<
-    ElectionDate,
+    ElectionDay,
     { isPrimary: boolean }
   >("/api/admin/electionDates", "PATCH", {
     onSuccess: (updated) =>
@@ -191,7 +183,7 @@ export const ElectionDates = ({
   });
 
   const bulkAddMutation = useApiMutation<
-    { created: ElectionDate[]; skipped: string[] },
+    { created: ElectionDay[]; skipped: string[] },
     { dates: string[] }
   >("/api/admin/electionDates/bulk", "POST", {
     onSuccess: (data) => {
@@ -236,8 +228,7 @@ export const ElectionDates = ({
     if (!newDate) return;
     try {
       // The picker gives a LOCAL-midnight Date; its local components are the day the
-      // admin clicked at every UTC offset. `formatElectionDateForForm` would read UTC
-      // components, which is right only for dates read back from the DB.
+      // admin clicked at every UTC offset.
       await addDateMutation.mutate({
         date: calendarDateFromLocalDate(newDate),
       });
@@ -275,10 +266,10 @@ export const ElectionDates = ({
             key={ed.id}
             className="flex justify-between items-center border-b py-2"
           >
-            <p>{formatElectionDateForDisplay(ed.date)}</p>
+            <p>{formatCalendarDate(ed.date, "numeric")}</p>
             <label className="ml-auto mr-4 flex items-center gap-2 text-sm">
               <Checkbox
-                aria-label={`${formatElectionDateForDisplay(ed.date)} is a primary`}
+                aria-label={`${formatCalendarDate(ed.date, "numeric")} is a primary`}
                 checked={ed.isPrimary}
                 disabled={setPrimaryMutation.loading}
                 onCheckedChange={(checked) =>
@@ -289,7 +280,7 @@ export const ElectionDates = ({
             </label>
             <DeleteWithConfirm
               kind="election date"
-              name={formatElectionDateForDisplay(ed.date)}
+              name={formatCalendarDate(ed.date, "numeric")}
               deleting={deletingIds.has(ed.id)}
               onConfirm={() => void handleDeleteDate(ed.id)}
             />

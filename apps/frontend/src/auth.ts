@@ -1,5 +1,4 @@
 import * as Sentry from "@sentry/nextjs";
-import { PrismaAdapter } from "@auth/prisma-adapter";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import {
@@ -7,14 +6,12 @@ import {
   canonicalizeAuthEmail,
 } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
+import { lockUserLevels } from "~/lib/privilegeGrant";
 import { PrivilegeLevel } from "@prisma/client";
 import { findValidUnusedInvite } from "~/lib/applyPendingInvite";
 import { toAppSession } from "~/lib/appSession";
-
-type AuthAdapter = ReturnType<typeof PrismaAdapter>;
-
-const baseAdapter = PrismaAdapter(prisma);
-const adapter: AuthAdapter = baseAdapter;
+import { authAdapter } from "~/lib/authAdapter";
+import { SESSION_MAX_AGE, SESSION_UPDATE_AGE } from "~/lib/sessionLimits";
 
 /**
  * A copy of `error` with `email` masked in its message and stack: Prisma can
@@ -28,6 +25,10 @@ function withoutEmail(error: unknown, email: string): Error {
   return copy;
 }
 
+function accessDeniedUrl(email: string): string {
+  return `/auth/access-denied?email=${encodeURIComponent(email)}`;
+}
+
 /**
  * The email this browser is already signed in with while a sign-in runs. Null
  * when signed out, and also when the session can't be read.
@@ -38,7 +39,11 @@ async function liveSessionEmail(): Promise<string | null> {
 }
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
-  adapter,
+  adapter: authAdapter,
+  session: { maxAge: SESSION_MAX_AGE, updateAge: SESSION_UPDATE_AGE },
+  // Seconds. Most visits extend the Session row without renewing the cookie, so the cookie has to
+  // outlast it. The row alone decides when a session ends.
+  cookies: { sessionToken: { options: { maxAge: 400 * 24 * 60 * 60 } } },
   callbacks: {
     session({ session, user }) {
       return toAppSession({ user, expires: session.expires });
@@ -75,7 +80,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         // Only allow new user creation if they have a valid invite
         if (!validInvite) {
-          return `/auth/access-denied?email=${encodeURIComponent(user.email)}`;
+          return accessDeniedUrl(user.email);
         }
 
         return true;
@@ -83,28 +88,26 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
       // For existing users, sync privilege level from PrivilegedUser table
       try {
-        const privileged = await prisma.privilegedUser.findUnique({
-          where: { email: user.email },
+        const { email } = user;
+        const privileged = await prisma.$transaction(async (tx) => {
+          // Locked, so this can't write back a level that a revoke is taking away.
+          const levels = await lockUserLevels(tx, [existingUser.id]);
+          const grant = await tx.privilegedUser.findUnique({
+            where: { email },
+          });
+          const privilegeLevel =
+            grant?.privilegeLevel ?? PrivilegeLevel.ReadAccess;
+          if (levels.get(existingUser.id) !== privilegeLevel) {
+            await tx.user.update({
+              where: { id: existingUser.id },
+              data: { privilegeLevel },
+            });
+          }
+          return grant;
         });
 
-        if (
-          privileged &&
-          existingUser.privilegeLevel !== privileged.privilegeLevel
-        ) {
-          await prisma.user.update({
-            where: { id: existingUser.id },
-            data: { privilegeLevel: privileged.privilegeLevel },
-          });
-        }
-
-        if (
-          !privileged &&
-          existingUser.privilegeLevel !== PrivilegeLevel.ReadAccess
-        ) {
-          await prisma.user.update({
-            where: { id: existingUser.id },
-            data: { privilegeLevel: PrivilegeLevel.ReadAccess },
-          });
+        if (!privileged && !(await findValidUnusedInvite(user.email))) {
+          return accessDeniedUrl(user.email);
         }
 
         user.privilegeLevel =

@@ -706,8 +706,8 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
       expect(body.term).toEqual({
         id: DEFAULT_ACTIVE_TERM_ID,
         label: "2024–2026",
-        startDate: "2024-01-01T00:00:00.000Z",
-        endDate: "2026-12-31T00:00:00.000Z",
+        startDate: "2024-01-01",
+        endDate: "2026-12-31",
       });
       expect(body.maxSeatsPerLted).toBe(4);
       expect(body.rollup).toEqual({
@@ -1046,7 +1046,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
         reportedBy: { id: LEADER_USER_ID, name: "Lee Leader" },
         removalReason: "OTHER",
         removalNotes: "Moving to Ohio",
-        resignationDateReceived: "2026-10-29T00:00:00.000Z",
+        resignationDateReceived: "2026-10-29",
         resignationMethod: "EMAIL",
       });
     });
@@ -1124,7 +1124,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
       const [rejected] = eventsOfKind(body, "rejected");
       expect(rejected?.meeting).toEqual({
         id: "meeting-1",
-        meetingDate: "2025-05-01T00:00:00.000Z",
+        meetingDate: "2025-05-01",
         meetingType: "EXECUTIVE_COMMITTEE",
       });
       expect(jsonKeys(rejected)).not.toContain("rejectionNote");
@@ -1371,7 +1371,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
           seatNumber: 2,
           petitionSeatNumber: 2,
           status: "ACTIVE",
-          petitionPrimaryDate: "2024-06-25T00:00:00.000Z",
+          petitionPrimaryDate: "2024-06-25",
           petitionVoteCount: 120,
         },
       ]);
@@ -1737,7 +1737,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
         member: { name: "Ivy In", seatNumber: 1 },
         meeting: {
           id: "meeting-1",
-          meetingDate: "2025-06-01T00:00:00.000Z",
+          meetingDate: "2025-06-01",
           meetingType: "EXECUTIVE_COMMITTEE",
           notes: null,
         },

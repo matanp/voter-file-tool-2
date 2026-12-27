@@ -16,7 +16,7 @@ import {
 import { VoterCard } from "./VoterCard";
 import { EllipsisVertical } from "~/components/icons/ellipsisVertical";
 import { fields, type FieldName } from "./fieldsConfig";
-import { formatCalendarDateNumeric } from "~/lib/dateUtils";
+import { voterDateText } from "~/lib/voterSummary";
 import { personName } from "~/lib/personName";
 import { currentPage, track } from "~/lib/analytics";
 
@@ -32,10 +32,8 @@ interface VoterRecordTableProps {
 
 /** The details button's accessible name, distinct for voters who share a name. */
 function detailsLabel(record: VoterRecord, text: string): string {
-  const born = record.DOB
-    ? `, born ${formatCalendarDateNumeric(record.DOB)}`
-    : "";
-  return `${text} for ${personName(record)}${born}`;
+  const born = voterDateText(record.DOB);
+  return `${text} for ${personName(record)}${born ? `, born ${born}` : ""}`;
 }
 
 /**

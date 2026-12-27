@@ -1,3 +1,4 @@
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import { GeneratePetitionForm } from "~/app/petitions/GeneratePetitionForm";
@@ -48,7 +49,7 @@ it("says no upcoming primary is set up, and links to Election Config", () => {
 
 it("says nothing about Election Config when a primary is on offer", () => {
   renderForm([
-    { id: 1, date: new Date("2027-06-22T00:00:00Z"), isPrimary: true },
+    { id: 1, date: calendarDateSchema.parse("2027-06-22"), isPrimary: true },
   ]);
 
   expect(screen.queryByText(/No upcoming primary/)).not.toBeInTheDocument();

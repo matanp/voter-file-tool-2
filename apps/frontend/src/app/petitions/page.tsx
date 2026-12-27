@@ -8,7 +8,7 @@ import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getAuthenticatedPageAccess } from "~/lib/getAdminPageAccess";
 import { hasPrivilegeFor } from "~/lib/utils";
 import { VoterDataNotLoaded } from "~/components/ui/VoterDataNotLoaded";
-import { upcomingPrimaries } from "~/lib/electionDateUtils";
+import { toElectionDay, upcomingPrimaries } from "~/lib/electionDateUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,9 @@ const PetitionsPage: React.FC = async () => {
   // Filtered here, not in the client form, so the server's clock decides
   // what "today" is, as it does when /api/generateReport checks the date.
   const electionDates = upcomingPrimaries(
-    await prisma.electionDate.findMany({ where: { isPrimary: true } }),
+    (await prisma.electionDate.findMany({ where: { isPrimary: true } })).map(
+      toElectionDay,
+    ),
   );
   const officeNames = await prisma.officeName.findMany();
 
