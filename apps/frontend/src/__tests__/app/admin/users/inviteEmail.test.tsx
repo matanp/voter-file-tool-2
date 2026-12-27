@@ -38,6 +38,7 @@ const originalFetch = globalThis.fetch;
 const fetchMock = jest.fn();
 let listed: ReturnType<typeof invite>[];
 let posted: unknown;
+let emailsEveryone: boolean;
 
 const posts = (url: string) =>
   (fetchMock.mock.calls as [string, RequestInit?][]).filter(
@@ -48,12 +49,15 @@ beforeEach(() => {
   mockToast.mockReset();
   listed = [];
   posted = {};
+  emailsEveryone = true;
   fetchMock
     .mockReset()
     .mockImplementation((_url: string, init?: RequestInit) =>
       Promise.resolve(
         mockJsonResponse(
-          init?.method === "POST" ? posted : { invites: listed },
+          init?.method === "POST"
+            ? posted
+            : { invites: listed, emailsEveryone },
         ),
       ),
     );
@@ -73,11 +77,32 @@ async function open(...invites: ReturnType<typeof invite>[]) {
 const resendButton = () => screen.queryByRole("button", { name: "Resend" });
 
 describe("an invite's email in the list", () => {
+  it.each([true, false])(
+    "says every invite is emailed only when that is so (%p)",
+    async (everyone) => {
+      emailsEveryone = everyone;
+      await open();
+
+      expect(screen.queryAllByText(/^Each new invite is emailed/)).toHaveLength(
+        everyone ? 1 : 0,
+      );
+      expect(screen.getByText(/copy .* link and send it/i)).toBeInTheDocument();
+    },
+  );
+
+  it("doesn't blame a bounce when the address isn't allowed", async () => {
+    await open(invite(state("SKIPPED", "NOT_ALLOWED")));
+
+    expect(screen.queryByText(/bounced/)).not.toBeInTheDocument();
+    expect(screen.getByTitle("Copy invite URL")).toBeInTheDocument();
+  });
+
   it.each([
     [state("SENT"), "Email sent"],
     [state("QUEUED"), "Email may not have gone out yet"],
     [state("SENDING"), "Sending email"],
     [state("SKIPPED", "DISABLED"), "Not emailed"],
+    [state("SKIPPED", "NOT_ALLOWED"), "Not emailed"],
     [state("BOUNCED"), "Email bounced"],
     [
       state("SKIPPED", "UNCONFIRMED: TARGET_CLOSED"),

@@ -30,6 +30,7 @@ jest.mock("~/lib/appMailer", () => ({
     .createMailer({
       prisma: jest.requireActual<typeof PrismaModule>("~/lib/prisma").default,
       enabled: true,
+      allowedTo: "*",
       appUrl: "https://app.test",
       timeZone: "America/New_York",
       sendEmail: (...args: unknown[]): never => mockSendEmail(...args) as never,

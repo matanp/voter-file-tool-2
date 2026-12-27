@@ -92,6 +92,8 @@ type CreateInviteData = {
 
 interface InvitesResponse {
   invites: SerializedInvite[];
+  /** False when emails are off, or go only to certain addresses. */
+  emailsEveryone: boolean;
 }
 
 interface InviteManagementProps {
@@ -195,6 +197,7 @@ export function InviteManagement({
 }: InviteManagementProps) {
   const { toast } = useToast();
   const [invites, setInvites] = useState<SerializedInvite[]>([]);
+  const [emailsEveryone, setEmailsEveryone] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [areaOnly, setAreaOnly] = useState(true);
@@ -482,6 +485,7 @@ export function InviteManagement({
       if (response.ok) {
         const data = (await response.json()) as unknown as InvitesResponse;
         setInvites(data.invites);
+        setEmailsEveryone(data.emailsEveryone);
         setLoadFailed(false);
       } else {
         setLoadFailed(true);
@@ -665,9 +669,9 @@ export function InviteManagement({
           {loading || loadFailed ? "Invites" : `Invites (${shownInvites.length})`}
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Each new invite is emailed to the invitee. You can also copy its link
-          and send it yourself, or they can sign in directly with a matching
-          email address.
+          {emailsEveryone
+            ? "Each new invite is emailed to the invitee. You can also copy its link and send it yourself, or they can sign in directly with a matching email address."
+            : "Copy an invite's link and send it to the invitee, or they can sign in directly with a matching email address."}
         </p>
         {openInvitesFor && (
           <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -10,6 +10,7 @@ import {
 import { canonicalEmailSchema } from "@voter-file-tool/shared-validators";
 import { Resend } from "resend";
 import { scrubInviteTokens } from "../scrubTelemetry";
+import { mayEmail, parseAllowedTo } from "./allowedRecipients";
 import { bouncedOrComplainedGuard, type SendGuard } from "./guards";
 import type { EmailState } from "./emailStates";
 import {
@@ -36,6 +37,11 @@ export type MailerConfig = {
   prisma: PrismaClient;
   /** False everywhere but production: emails are then logged as SKIPPED. */
   enabled: boolean;
+  /**
+   * Who may be emailed: addresses separated by commas, or `*` for everyone. Nobody
+   * when it is missing or invalid. No guard can override it.
+   */
+  allowedTo?: string;
   apiKey?: string;
   /** Where links in emails point. */
   appUrl?: string;
@@ -81,6 +87,7 @@ export type Mailer = ReturnType<typeof createMailer>;
 export function createMailer({
   prisma,
   enabled,
+  allowedTo,
   apiKey,
   appUrl,
   timeZone,
@@ -89,8 +96,13 @@ export function createMailer({
   guards = [bouncedOrComplainedGuard],
   sendEmail,
 }: MailerConfig) {
+  const allowed = parseAllowedTo(allowedTo);
+
   async function send(row: ClaimedEmailLog): Promise<Outcome> {
     if (!enabled) return { kind: "skipped", reason: "DISABLED" };
+    if (!mayEmail(allowed, row.toAddress)) {
+      return { kind: "skipped", reason: "NOT_ALLOWED" };
+    }
 
     const missing = [
       !apiKey && !sendEmail && "RESEND_API_KEY",
@@ -253,6 +265,8 @@ export function createMailer({
   }
 
   return {
+    sendsToEveryone: enabled && allowed === "everyone",
+
     /**
      * Queues an email in the caller's transaction, so it commits with the change it
      * is about. Call `deliver` with the returned id after the commit. The props only

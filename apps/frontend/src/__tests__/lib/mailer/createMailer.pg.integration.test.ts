@@ -57,6 +57,7 @@ describePg("the mailer (PostgreSQL)", () => {
     createMailer({
       prisma,
       enabled: true,
+      allowedTo: "*",
       appUrl: "https://app.test",
       timeZone: "America/New_York",
       sendEmail: sendEmail as unknown as MailerConfig["sendEmail"],
@@ -257,16 +258,19 @@ describePg("the mailer (PostgreSQL)", () => {
     );
 
     it.each([
-      [undefined, EmailStatus.SKIPPED],
-      ["preview", EmailStatus.SKIPPED],
-      ["production", EmailStatus.FAILED],
+      [undefined, "*", EmailStatus.SKIPPED],
+      ["preview", "*", EmailStatus.SKIPPED],
+      ["production", undefined, EmailStatus.SKIPPED],
+      ["production", "someone@pg-ml.test", EmailStatus.SKIPPED],
+      ["production", "*", EmailStatus.FAILED],
     ])(
-      "the app's own mailer calls nobody when VERCEL_ENV is %p and APP_URL is unset",
-      async (vercelEnv, status) => {
+      "the app's own mailer calls nobody when VERCEL_ENV is %p, EMAIL_ALLOWED_TO is %p and APP_URL is unset",
+      async (vercelEnv, allowedTo, status) => {
         await queue();
         process.env = {
           ...originalEnv,
           VERCEL_ENV: vercelEnv,
+          EMAIL_ALLOWED_TO: allowedTo,
           RESEND_API_KEY: "re_test",
           APP_URL: undefined,
           NEXTAUTH_URL: "http://localhost:3000",
@@ -287,6 +291,88 @@ describePg("the mailer (PostgreSQL)", () => {
         expect((await app.mailer.deliver(LOG)).status).toBe(status);
         expect(fetchSpy).not.toHaveBeenCalled();
         await isolated?.$disconnect();
+      },
+    );
+
+    it.each([
+      ["not set", undefined],
+      ["an unlisted address", "someone@pg-ml.test"],
+      ["a bad value", `${TO}, oops`],
+    ])(
+      "skips the email when EMAIL_ALLOWED_TO is %s, whatever a guard says",
+      async (_name, allowedTo) => {
+        await queue();
+        const mailer = makeMailer({
+          allowedTo,
+          appUrl: undefined,
+          guards: [() => Promise.resolve("allow")],
+        });
+
+        expect(await mailer.deliver(LOG)).toEqual({
+          status: EmailStatus.SKIPPED,
+          errorMessage: "NOT_ALLOWED",
+        });
+        expect(sendEmail).not.toHaveBeenCalled();
+      },
+    );
+
+    it("emails a listed address", async () => {
+      await queue();
+      const mailer = makeMailer({ allowedTo: `a@pg-ml.test, ${TO}` });
+
+      expect((await mailer.deliver(LOG)).status).toBe(EmailStatus.SENT);
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it("skips a retry once its address is no longer allowed", async () => {
+      await queue();
+      sendEmail.mockResolvedValue(refused("internal_server_error", 500));
+      await makeMailer({ allowedTo: TO }).deliver(LOG);
+      await update({ nextAttemptAt: new Date(0) });
+
+      expect(await makeMailer({ allowedTo: "" }).sweep(soon())).toEqual({
+        tried: 1,
+      });
+      expect(await find()).toMatchObject({
+        status: EmailStatus.SKIPPED,
+        errorMessage: "UNCONFIRMED: NOT_ALLOWED",
+      });
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it("skips a resend to an address that is no longer allowed", async () => {
+      await queue({ status: EmailStatus.FAILED });
+
+      expect(await resend(makeMailer({ allowedTo: "" }))).toMatchObject({
+        status: EmailStatus.SKIPPED,
+      });
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it("doesn't send what was skipped while it was off, once it is on", async () => {
+      await queue();
+      await makeMailer({ allowedTo: undefined }).deliver(LOG);
+
+      const mailer = makeMailer({ allowedTo: "*" });
+      await mailer.sweep(soon());
+      await mailer.deliver(LOG);
+      expect(await resend(mailer)).toBeNull();
+
+      expect((await find()).status).toBe(EmailStatus.SKIPPED);
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [true, "*", true],
+      [true, TO, false],
+      [true, undefined, false],
+      [false, "*", false],
+    ])(
+      "with enabled %p and EMAIL_ALLOWED_TO %p, sendsToEveryone is %p",
+      (enabled, allowedTo, expected) => {
+        expect(makeMailer({ enabled, allowedTo }).sendsToEveryone).toBe(
+          expected,
+        );
       },
     );
 

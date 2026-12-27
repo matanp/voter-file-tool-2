@@ -275,6 +275,7 @@ async function getInvitesHandler(_req: NextRequest, _session: Session) {
   );
 
   return NextResponse.json({
+    emailsEveryone: mailer.sendsToEveryone,
     invites: invites.map((invite) => ({
       ...invite,
       emailState: emailStates.get(invite.id) ?? null,
