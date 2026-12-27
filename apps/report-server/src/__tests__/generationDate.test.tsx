@@ -3,7 +3,10 @@ import ReactDOMServer from 'react-dom/server';
 import { withClockAt } from '@voter-file-tool/shared-validators/testClock';
 import type { DesignationWeightSummary } from '../committeeMappingHelpers';
 import ChangesReport from '../components/ChangesReport';
-import DesignationWeightSummaryReport, { groupWeightSummaries } from '../components/DesignationWeightSummary';
+import DesignationWeightSummaryReport, {
+  buildLtTownTable,
+  groupWeightSummaries,
+} from '../components/DesignationWeightSummary';
 import PetitionOutcomesReport from '../components/PetitionOutcomesReport';
 import VacancyReport from '../components/VacancyReport';
 
@@ -20,6 +23,8 @@ const weightSummary: DesignationWeightSummary = {
   missingWeightSeatNumbers: [],
 };
 
+const weightGroups = groupWeightSummaries([weightSummary]);
+
 const reports: [string, React.ReactElement][] = [
   ['Changes', <ChangesReport rows={[]} dateFrom="2026-03-01" dateTo="2026-03-31" reportAuthor="Tester" />],
   ['Vacancy', <VacancyReport rows={[]} reportAuthor="Tester" />],
@@ -27,8 +32,9 @@ const reports: [string, React.ReactElement][] = [
   [
     'Weight Summary',
     <DesignationWeightSummaryReport
-      groups={groupWeightSummaries([weightSummary])}
-      grandTotalWeight={0}
+      groups={weightGroups}
+      grandTotal={{ baseWeight: 0, designationWeight: 0, incomplete: false }}
+      ltTownTable={buildLtTownTable(weightGroups)}
       committeesWithMissingWeights={[]}
       scopeDescription="Countywide"
       reportAuthor="Tester"

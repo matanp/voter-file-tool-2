@@ -27,9 +27,11 @@ import type {
   PetitionOutcomeRow,
 } from './committeeMappingHelpers';
 import {
+  buildLtTownTable,
   formatWeight,
   groupWeightSummaries,
-  sumWeights,
+  totalWeights,
+  type WeightTotals,
 } from './components/DesignationWeightSummary';
 
 type ColumnHeaders = Record<string, string>;
@@ -267,15 +269,43 @@ export async function generateUnifiedXLSXAndUpload(
 
 const WEIGHT_SUMMARY_COLUMN_WIDTHS = [15, 12, 12, 12, 12, 18, 18, 12, 18, 18, 18, 25];
 
+const incompleteNote = (totals: WeightTotals) =>
+  totals.incomplete ? 'Incomplete: some petitioned seats have no weight' : '';
+
 /**
- * Generates and uploads the Designation Weight Summary XLSX report.
+ * Generates and uploads the Designation Weight Summary XLSX report. A
+ * countywide one opens on a sheet with one row per LD or town.
  */
 export async function generateDesignationWeightSummaryXLSXAndUpload(
   summaries: DesignationWeightSummary[],
+  scope: 'jurisdiction' | 'countywide',
   fileName: string,
 ): Promise<void> {
   const workbook = createWorkbook();
   const groups = groupWeightSummaries(summaries);
+  const grandTotal = totalWeights(groups.flatMap((g) => g.rows));
+
+  if (scope === 'countywide') {
+    const { lds, towns } = buildLtTownTable(groups);
+    const ltTownData: WorksheetData = [
+      ['LT/Town', 'Base Weight', 'Current Weight', 'Notes'],
+      ...[
+        ...lds,
+        ...towns,
+        { label: 'Committee Grand Total', totals: grandTotal },
+      ].map(({ label, totals }) => [
+        label,
+        formatWeight(totals.baseWeight),
+        formatWeight(totals.designationWeight),
+        incompleteNote(totals),
+      ]),
+    ];
+    addWorksheetToWorkbook(
+      workbook,
+      createWorksheetFromUtils(ltTownData, [24, 18, 18, 48]),
+      'Weight by LT-Town',
+    );
+  }
 
   const headers: WorksheetRow = [
     'City/Town',
@@ -321,9 +351,9 @@ export async function generateDesignationWeightSummaryXLSXAndUpload(
       '',
       '',
       '',
-      '',
-      formatWeight(group.subtotalWeight),
-      '',
+      formatWeight(group.subtotal.baseWeight),
+      formatWeight(group.subtotal.designationWeight),
+      incompleteNote(group.subtotal),
     ]);
   }
   worksheetData.push([
@@ -336,9 +366,9 @@ export async function generateDesignationWeightSummaryXLSXAndUpload(
     '',
     '',
     '',
-    '',
-    formatWeight(sumWeights(groups.map((g) => g.subtotalWeight))),
-    '',
+    formatWeight(grandTotal.baseWeight),
+    formatWeight(grandTotal.designationWeight),
+    incompleteNote(grandTotal),
   ]);
 
   const worksheet = createWorksheetFromUtils(
