@@ -5,6 +5,10 @@ import {
   type MembershipStatus,
   type Prisma,
 } from "@prisma/client";
+import {
+  calendarDateToDb,
+  readStoredCalendarDate,
+} from "@voter-file-tool/shared-validators";
 import type { MembershipExit } from "~/app/api/lib/membershipExit";
 
 export type MembershipOutcome = "created" | "reactivated" | "none";
@@ -178,6 +182,11 @@ function toDateOrNull(value: string | null): Date | null {
   return value ? new Date(value) : null;
 }
 
+function storedDayToDb(value: string | null): Date | null {
+  const day = readStoredCalendarDate(value);
+  return day ? calendarDateToDb(day) : null;
+}
+
 /**
  * How an undo writes a stored membershipBefore snapshot back. The snapshot was
  * taken before any Exit Report on the row existed, so the report fields are
@@ -205,10 +214,10 @@ export function membershipBeforeToRestore(
     rejectedAt: toDateOrNull(before.rejectedAt),
     rejectionNote: before.rejectionNote,
     petitionVoteCount: before.petitionVoteCount,
-    petitionPrimaryDate: toDateOrNull(before.petitionPrimaryDate),
+    petitionPrimaryDate: storedDayToDb(before.petitionPrimaryDate),
   };
   const exitFields = {
-    resignationDateReceived: toDateOrNull(before.resignationDateReceived),
+    resignationDateReceived: storedDayToDb(before.resignationDateReceived),
     resignationMethod: before.resignationMethod,
     removalReason: before.removalReason,
     removalNotes: before.removalNotes,

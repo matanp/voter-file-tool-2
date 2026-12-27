@@ -13,6 +13,8 @@ jest.mock("next/navigation", () => {
   return { useRouter: () => router };
 });
 
+// It loads as an ES module, which Jest can't run.
+jest.mock("next-auth/react", () => ({ useSession: jest.fn() }));
 jest.mock("~/components/ui/use-toast", () => {
   const toast = jest.fn();
   return { useToast: () => ({ toast }) };
@@ -108,6 +110,7 @@ const leader = (id: string, name: string): UserWithJurisdictions => ({
   name,
   email: `${id}@example.test`,
   privilegeLevel: PrivilegeLevel.Leader,
+  hasAccess: true,
   jurisdictions: [],
 });
 
@@ -115,6 +118,7 @@ function usersPage(query: string, users: UserWithJurisdictions[]) {
   return (
     <UsersManagementClient
       areaLink={parse(query)}
+      currentUserId="admin-1"
       activeTermId="term-1"
       users={users}
       jurisdictionMeta={jurisdictionMeta}
@@ -717,6 +721,7 @@ describe("areas as links to Committees", () => {
     render(
       <UsersManagementClient
         areaLink={null}
+        currentUserId="admin-1"
         activeTermId="term-1"
         users={[]}
         jurisdictionMeta={{ cityTowns: [], legDistrictsByCity: {} }}

@@ -22,9 +22,10 @@ import { GlobalContext } from "~/components/providers/GlobalContext";
 import {
   COMMITTEE_ROSTER_INCLUDE_FIELDS,
   SCOPE_REPORT_REGISTRY,
-  type GenerateReportData,
+  type GenerateReportRequest,
   type ScopeReportType,
   type ScopedReportData,
+  type ScopedReportRequest,
 } from "@voter-file-tool/shared-validators";
 import {
   SCOPE_REPORT_FORM_MESSAGES,
@@ -296,7 +297,7 @@ export function ScopedReportForm({
     leaderAssignments[assignmentIndex];
   const leaderHasNoAssignment = isLeaderOnly && !selectedAssignment;
 
-  const generateReportMutation = useGenerateReport<GenerateReportData>({
+  const generateReportMutation = useGenerateReport<GenerateReportRequest>({
     onSuccess: ({ reportId }) => onQueued(reportId),
     onError: (error) => {
       const message = startFailureMessage(
@@ -365,7 +366,7 @@ export function ScopedReportForm({
     };
   };
 
-  const buildPayload = (): ScopedReportData => {
+  const buildPayload = (): ScopedReportRequest => {
     const base = {
       type,
       name: name.trim(),

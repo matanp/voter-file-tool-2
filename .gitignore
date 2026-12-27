@@ -38,6 +38,10 @@ committee-diff.json
 # scripts/dev.sh server logs
 /logs/
 
+# scripts/local/: process IDs, logs and secrets, and this machine's settings
+/.local-app/
+/scripts/local/settings.env
+
 # Python bytecode (infrastructure/tests)
 __pycache__/
 *.pyc

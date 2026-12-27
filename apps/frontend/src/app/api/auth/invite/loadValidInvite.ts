@@ -15,7 +15,7 @@ export type InvitePayload = {
     cityTown: string;
     legDistrict: number | null;
     termId: string;
-    term: { label: string };
+    term: { label: string; boundaryFile: string | null };
   }>;
 };
 
@@ -101,7 +101,7 @@ export async function loadValidUnusedInvite(
           cityTown: true,
           legDistrict: true,
           termId: true,
-          term: { select: { label: true } },
+          term: { select: { label: true, boundaryFile: true } },
         },
         orderBy: [{ cityTown: "asc" }, { legDistrict: "asc" }],
       },
