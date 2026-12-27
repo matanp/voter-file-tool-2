@@ -2,6 +2,7 @@
  * Signing in with Google while someone else is signed in must not attach the
  * second person's Google account to the first person's user. Auth.js does the
  * linking, so this runs the real next-auth and adapter; only Google is faked.
+ * It also checks who may sign in, and what a revoke or a changed grant does to a live session.
  *
  * Run with `pnpm --filter voter-file-tool test:pg`; skips without a local
  * test URL.
@@ -10,6 +11,8 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { PrivilegeLevel, type PrismaClient } from "@prisma/client";
 import { NextRequest } from "next/server";
 import type * as AuthModule from "~/auth";
+import type * as AuthAdapterModule from "~/lib/authAdapter";
+import type * as PrivilegeGrant from "~/lib/privilegeGrant";
 
 let mockCookie = "";
 jest.mock("next/headers", () => ({
@@ -97,9 +100,12 @@ function fakeGoogle(input: RequestInfo | URL): Promise<Response> {
   return Promise.reject(new Error(`Unexpected request to ${url}`));
 }
 
-describePg("Google sign-in over a live session (PostgreSQL)", () => {
+describePg("Google sign-in and live sessions (PostgreSQL)", () => {
   let prisma: PrismaClient;
   let handlers: typeof AuthModule.handlers;
+  let authAdapter: typeof AuthAdapterModule.authAdapter;
+  let revokeAccess: typeof PrivilegeGrant.revokeAccess;
+  let setPrivilegeGrant: typeof PrivilegeGrant.setPrivilegeGrant;
   let consoleError: jest.SpyInstance;
   const realFetch = globalThis.fetch;
   const realEnv = { ...process.env };
@@ -107,6 +113,7 @@ describePg("Google sign-in over a live session (PostgreSQL)", () => {
   /** One browser: a cookie jar. */
   class Browser {
     private jar = new Map<string, string>();
+    lastSessionCookie = "";
     /** Hides the cookie from the signIn callback's session read, but not from Auth.js. */
     hideSessionFromCallback = false;
 
@@ -133,6 +140,7 @@ describePg("Google sign-in over a live session (PostgreSQL)", () => {
         const pair = line.split(";")[0] ?? "";
         const name = pair.slice(0, pair.indexOf("="));
         const value = pair.slice(pair.indexOf("=") + 1);
+        if (name === "authjs.session-token") this.lastSessionCookie = line;
         if (value) this.jar.set(name, value);
         else this.jar.delete(name);
       }
@@ -165,12 +173,18 @@ describePg("Google sign-in over a live session (PostgreSQL)", () => {
       await this.request("POST", "signout", { csrfToken, callbackUrl: HOME });
     }
 
-    async email(): Promise<string | undefined> {
+    async user(): Promise<
+      { email: string; privilegeLevel: PrivilegeLevel } | undefined
+    > {
       const response = await this.request("GET", "session");
       const session = (await response.json()) as {
-        user?: { email: string };
+        user?: { email: string; privilegeLevel: PrivilegeLevel };
       } | null;
-      return session?.user?.email;
+      return session?.user;
+    }
+
+    async email(): Promise<string | undefined> {
+      return (await this.user())?.email;
     }
   }
 
@@ -192,6 +206,8 @@ describePg("Google sign-in over a live session (PostgreSQL)", () => {
     globalThis.fetch = fakeGoogle;
     prisma = (await import("~/lib/prisma")).default;
     ({ handlers } = await import("~/auth"));
+    ({ authAdapter } = await import("~/lib/authAdapter"));
+    ({ revokeAccess, setPrivilegeGrant } = await import("~/lib/privilegeGrant"));
   });
 
   beforeEach(async () => {
@@ -200,7 +216,7 @@ describePg("Google sign-in over a live session (PostgreSQL)", () => {
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     await prisma.$executeRawUnsafe(
-      `TRUNCATE TABLE "PrivilegedUser", "User" CASCADE`,
+      `TRUNCATE TABLE "PrivilegedUser", "User", "Invite" CASCADE`,
     );
     await prisma.privilegedUser.createMany({
       data: [
@@ -263,5 +279,187 @@ describePg("Google sign-in over a live session (PostgreSQL)", () => {
     expect(landed).toContain("/error?error=");
     expect(landed).not.toContain("SignedInAsSomeoneElse");
     expect(await accountOwner(INVITEE)).toBeNull();
+  });
+
+  const userId = async (person: GooglePerson) =>
+    (await prisma.user.findUniqueOrThrow({ where: { email: person.email } }))
+      .id;
+
+  it("a revoke signs them out, and keeps them out until they have a new invite", async () => {
+    const admin = new Browser();
+    const browser = new Browser();
+    await admin.signIn(ADMIN);
+    await browser.signIn(INVITEE);
+
+    await revokeAccess(await userId(ADMIN), await userId(INVITEE));
+
+    expect(await browser.user()).toBeUndefined();
+    expect(await browser.signIn(INVITEE)).toContain("/auth/access-denied");
+    expect(await browser.user()).toBeUndefined();
+    expect(await admin.email()).toBe(ADMIN.email);
+
+    const invite = await prisma.invite.create({
+      data: {
+        email: INVITEE.email,
+        token: "again",
+        privilegeLevel: PrivilegeLevel.Leader,
+        expiresAt: new Date(Date.now() - 1000),
+        createdBy: await userId(ADMIN),
+      },
+    });
+    expect(await browser.signIn(INVITEE)).toContain("/auth/access-denied");
+
+    await prisma.invite.update({
+      where: { id: invite.id },
+      data: { expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+    expect(await browser.signIn(INVITEE)).toBe(HOME);
+    // Nothing from the invite until they redeem it.
+    expect((await browser.user())?.privilegeLevel).toBe(
+      PrivilegeLevel.ReadAccess,
+    );
+  });
+
+  it("a lowered grant shows on the next session read", async () => {
+    const browser = new Browser();
+    await browser.signIn(ADMIN);
+    expect((await browser.user())?.privilegeLevel).toBe(PrivilegeLevel.Admin);
+
+    const id = await userId(ADMIN);
+    await prisma.$transaction((tx) =>
+      setPrivilegeGrant(tx, {
+        authority: PrivilegeLevel.Developer,
+        userId: id,
+        email: ADMIN.email,
+        privilegeLevel: PrivilegeLevel.Leader,
+      }),
+    );
+    expect((await browser.user())?.privilegeLevel).toBe(PrivilegeLevel.Leader);
+  });
+
+  it("a revoke that lands in the middle of a sign-in still keeps them out", async () => {
+    await new Browser().signIn(ADMIN);
+    await new Browser().signIn(INVITEE);
+    const createSession = authAdapter.createSession!;
+    const spy = jest
+      .spyOn(authAdapter, "createSession")
+      .mockImplementationOnce(async (session) => {
+        await revokeAccess(await userId(ADMIN), await userId(INVITEE));
+        return createSession(session);
+      });
+    const browser = new Browser();
+
+    expect(await browser.signIn(INVITEE)).toContain("/error");
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect(await browser.user()).toBeUndefined();
+    expect(
+      await prisma.session.count({ where: { userId: await userId(INVITEE) } }),
+    ).toBe(0);
+  });
+
+  it("a sign-in that starts before a revoke commits can't write the old level back", async () => {
+    await new Browser().signIn(INVITEE);
+    const id = await userId(INVITEE);
+    // Out of step with the grant, so the sign-in has a level to write.
+    await prisma.user.update({
+      where: { id },
+      data: { privilegeLevel: PrivilegeLevel.ReadAccess },
+    });
+    let signingIn: Promise<string | null> | undefined;
+
+    await prisma.$transaction(async (tx) => {
+      await setPrivilegeGrant(tx, {
+        authority: PrivilegeLevel.Admin,
+        userId: id,
+        email: INVITEE.email,
+        privilegeLevel: null,
+      });
+      signingIn = new Browser().signIn(INVITEE);
+      // Long enough for it to reach the lock and wait there.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    expect(await signingIn).toContain("/auth/access-denied");
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id } })).privilegeLevel,
+    ).toBe(PrivilegeLevel.ReadAccess);
+  });
+
+  /** Moves every session's last extension back, and optionally sets when it ends. */
+  const ageSessions = (hours: number, endsInDays = 6) =>
+    prisma.$executeRaw`UPDATE "Session" SET
+      "updatedAt" = (NOW() AT TIME ZONE 'UTC') - ${hours} * INTERVAL '1 hour',
+      "expires" = (NOW() AT TIME ZONE 'UTC') + ${endsInDays} * INTERVAL '1 day'`;
+
+  it("an invitee who never redeemed is signed out once their invite is withdrawn", async () => {
+    await prisma.privilegedUser.delete({ where: { email: INVITEE.email } });
+    const invite = await prisma.invite.create({
+      data: {
+        email: INVITEE.email,
+        token: "unredeemed",
+        privilegeLevel: PrivilegeLevel.RequestAccess,
+        expiresAt: new Date(Date.now() + 86_400_000),
+        createdBy: "admin",
+      },
+    });
+    const browser = new Browser();
+    expect(await browser.signIn(INVITEE)).toBe(HOME);
+    await ageSessions(2);
+    expect(await browser.email()).toBe(INVITEE.email);
+
+    await prisma.invite.update({
+      where: { id: invite.id },
+      data: { deleted: true },
+    });
+    await ageSessions(2);
+    expect(await browser.email()).toBeUndefined();
+    expect(await prisma.session.count()).toBe(0);
+  });
+
+  it("holds a session given 30 days to the 7-day limit", async () => {
+    const browser = new Browser();
+    await browser.signIn(ADMIN);
+    await ageSessions(2, 30);
+    expect(await browser.email()).toBe(ADMIN.email);
+    const { expires } = await prisma.session.findFirstOrThrow();
+    expect((expires.getTime() - Date.now()) / 86_400_000).toBeCloseTo(7, 1);
+
+    await ageSessions(7 * 24 + 1, 20);
+    expect(await browser.email()).toBeUndefined();
+  });
+
+  it("the cookie outlasts the session row, and signing out clears it", async () => {
+    const browser = new Browser();
+    await browser.signIn(ADMIN);
+    expect(browser.lastSessionCookie).toContain(`Max-Age=${400 * 86_400}`);
+    expect(browser.lastSessionCookie).toContain("HttpOnly");
+    expect(browser.lastSessionCookie).toMatch(/SameSite=lax/i);
+
+    await browser.signOut();
+    expect(browser.lastSessionCookie).toContain("Max-Age=0");
+    expect(await browser.user()).toBeUndefined();
+  });
+
+  it("a session lasts 7 days from the last visit", async () => {
+    const DAY = 86_400_000;
+    const daysLeft = async () =>
+      ((await prisma.session.findFirstOrThrow()).expires.getTime() -
+        Date.now()) /
+      DAY;
+    const browser = new Browser();
+    await browser.signIn(ADMIN);
+    expect(await daysLeft()).toBeCloseTo(7, 1);
+
+    await prisma.session.updateMany({
+      data: { expires: new Date(Date.now() + DAY) },
+    });
+    expect(await browser.email()).toBe(ADMIN.email);
+    expect(await daysLeft()).toBeCloseTo(7, 1);
+
+    await prisma.session.updateMany({
+      data: { expires: new Date(Date.now() - 1000) },
+    });
+    expect(await browser.email()).toBeUndefined();
   });
 });
