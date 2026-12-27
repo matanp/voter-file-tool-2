@@ -21,8 +21,8 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - **Fresh clone:** also `git clone <private tracker repo> .scratch` in the main checkout (needs access), then turn on
   its format check: `git -C .scratch config core.hooksPath .githooks`.
 - **The format check** refuses a tracker commit that adds a malformed `Status:`, `PR:` or `## Reviews and QA` line, a
-  `deferred` ticket with no `Reopen when:` line, or a ticket number already taken. Fix the lines it names and
-  commit again; don't use `--no-verify`.
+  `deferred` ticket with no `Reopen when:` line, a ticket number already taken, or a malformed handoff block (see
+  "Handoffs"). Fix the lines it names and commit again; don't use `--no-verify`.
 - **Missing symlink?** Run `scripts/link-scratch.sh` from the worktree. With the hook installed, a new worktree
   gets it automatically. A real `.scratch` folder in a worktree means its branch predates the untrack and its copy is
   stale. Don't trust it; rebase the branch onto `main`, resolve `.scratch` delete conflicts with `git rm`, then run
@@ -94,6 +94,30 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   write it themselves.
 - **Find a ticket's or PR's sessions** with `herdr-whois <effort>/NN`, `herdr-whois <PR>` or `herdr-whois <branch>` (herdr-tooling).
   `herdr-whois --audit --session <id>` lists a session's reviews that have no line yet.
+
+## Handoffs
+
+A handoff is written context that a later session, or the user, has to pick up: a file of its own, a section of a plan or
+a ticket comment. Write it wherever it belongs, with this block directly under its heading:
+
+```
+Handoff: pending
+Next: agent
+When: the three spinoffs finish
+Start: /Users/matan/Documents/vft-ust-walks, claude-with ph ch
+```
+
+- **`Next:`** is `agent` (start a session) or `matan` (a decision or action of the user's). A pending handoff needs it.
+- **`When:`** (what it waits for) and **`Start:`** (folder, launch command) are optional and may wrap onto more lines. Put
+  a blank line after the block.
+- **The session that finishes the work marks it done,** in the same commit as its other tracker edits:
+  `Handoff: done · 2026-12-26 · PR #347`. The date and result are optional, but go together. The other lines can stay.
+- **If you pick one up and stop partway,** leave it `pending` and update its text. There is no "taken" state.
+- **A pointer isn't a handoff.** A comment that only links to a handoff gets no block, so each is listed once.
+
+`.scratch/bin/tickets handoffs [<effort>] [--json]` lists the pending ones, oldest first, with a prompt to paste for each
+`agent` one. It also names sessions where the user's prompt gave the file's path. That can be a mention, so check before
+treating the handoff as picked up.
 
 ## When a skill says "publish to the issue tracker"
 
