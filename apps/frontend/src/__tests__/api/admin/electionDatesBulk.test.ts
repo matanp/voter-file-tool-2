@@ -90,7 +90,10 @@ describe("POST /api/admin/electionDates/bulk", () => {
 
     expect(response.status).toBe(201);
     const json = await parseJsonResponse<BulkResponse>(response);
-    expect(json.created).toHaveLength(2);
+    expect(json.created).toEqual([
+      { id: 1, date: "2026-11-03" },
+      { id: 2, date: "2026-06-23" },
+    ]);
     // The third line is the same calendar day as the first, written the other way.
     expect(json.skipped).toEqual(["2026-11-03"]);
 
@@ -151,6 +154,7 @@ describe("POST /api/admin/electionDates/bulk", () => {
         action: "ELECTION_DATES_BULK_CREATED",
         entityType: "ElectionDate",
         entityId: expect.stringMatching(/^bulk-\d+$/) as unknown as string,
+        afterValue: { created: [{ id: 1, date: "2026-11-03" }] },
         metadata: { createdCount: 1, skippedCount: 0 },
       }),
     );

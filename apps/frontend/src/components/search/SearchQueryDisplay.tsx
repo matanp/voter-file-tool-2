@@ -1,9 +1,12 @@
 import React from "react";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
-import type { SearchQueryField } from "@voter-file-tool/shared-validators";
-import { formatElectionDateForDisplay } from "~/lib/electionDateUtils";
-import { isDateSearchField } from "@voter-file-tool/shared-validators";
+import {
+  formatCalendarDate,
+  isDateSearchField,
+  readStoredCalendarDate,
+  type SearchQueryField,
+} from "@voter-file-tool/shared-validators";
 
 interface SearchQueryDisplayProps {
   searchQuery: SearchQueryField[];
@@ -218,11 +221,8 @@ function formatValue(value: unknown, field: SearchQueryField): string {
 
   // Handle date fields
   if (isDateSearchField(field)) {
-    try {
-      return formatElectionDateForDisplay(String(value));
-    } catch {
-      return String(value);
-    }
+    const day = readStoredCalendarDate(String(value));
+    return day ? formatCalendarDate(day, "numeric") : String(value);
   }
 
   return String(value);

@@ -4,6 +4,7 @@
  * action menu that dispatches plan §8 action objects without opening anything.
  * Roles are simulated through `actingPrivilege`, as in the workspace test.
  */
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import React from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -94,8 +95,8 @@ function detailWith(rows: SeatRosterRow[]): CommitteeDetailResponse {
     term: {
       id: "term-1",
       label: "2024–2026",
-      startDate: "2024-01-01T00:00:00.000Z",
-      endDate: "2026-12-31T00:00:00.000Z",
+      startDate: calendarDateSchema.parse("2024-01-01"),
+      endDate: calendarDateSchema.parse("2026-12-31"),
     },
     maxSeatsPerLted: 4,
     requireAssemblyDistrictMatch: true,

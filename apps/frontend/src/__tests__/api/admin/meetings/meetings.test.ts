@@ -81,8 +81,11 @@ describe("POST /api/admin/meetings", () => {
     const response = await createMeeting(createMockRequest(body));
     expect(response.status).toBe(201);
 
-    const json = (await response.json()) as { meeting: { id: string } };
-    expect(json.meeting.id).toBe(MEETING_ID);
+    const json = (await response.json()) as { meeting: unknown };
+    expect(json.meeting).toMatchObject({
+      id: MEETING_ID,
+      meetingDate: "2024-06-15",
+    });
 
     expect(getMeetingRecordMock(prismaMock).create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -100,7 +103,12 @@ describe("POST /api/admin/meetings", () => {
     await createMeeting(createMockRequest(body));
 
     expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledWith(
-      expectAuditLogCreate({ action: "MEETING_CREATED" }),
+      expectAuditLogCreate({
+        action: "MEETING_CREATED",
+        afterValue: expect.objectContaining({
+          meetingDate: "2024-06-15",
+        }) as unknown as { meetingDate: string },
+      }),
     );
   });
 
@@ -165,11 +173,16 @@ describe("GET /api/admin/meetings", () => {
     expect(response.status).toBe(200);
 
     const json = (await response.json()) as {
-      meetings: Array<{ id: string; membershipCount: number }>;
+      meetings: Array<{
+        id: string;
+        meetingDate: string;
+        membershipCount: number;
+      }>;
       total: number;
     };
     expect(json.meetings).toHaveLength(1);
     expect(json.meetings[0]!.id).toBe(MEETING_ID);
+    expect(json.meetings[0]!.meetingDate).toBe("2024-06-15");
     expect(json.meetings[0]!.membershipCount).toBe(3);
     expect(json.total).toBe(1);
   });

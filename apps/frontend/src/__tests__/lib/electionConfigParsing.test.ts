@@ -28,7 +28,6 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 import {
-  formatCalendarDateWithWeekday,
   INVALID_DATE_MESSAGE,
   normalizeOfficeName,
   officeNameMatchKey,
@@ -334,37 +333,6 @@ describe("officeNameMatchKey", () => {
 
   it("distinguishes genuinely different names", () => {
     expect(officeNameMatchKey("Mayor")).not.toBe(officeNameMatchKey("Comptroller"));
-  });
-});
-
-describe("formatCalendarDateWithWeekday", () => {
-  it("renders 11/3/2026 with Tue", () => {
-    const date = parseCalendarDate("11/3/2026");
-    expect(date).not.toBeNull();
-    expect(formatCalendarDateWithWeekday(date!)).toContain("Tue");
-  });
-
-  it("renders 11/4/2026 with Wed", () => {
-    const date = parseCalendarDate("11/4/2026");
-    expect(date).not.toBeNull();
-    expect(formatCalendarDateWithWeekday(date!)).toContain("Wed");
-  });
-
-  it("is stable under a non-UTC TZ", () => {
-    const result = runInTimezone<{ nov3: string; nov4: string }>(
-      "Asia/Tokyo",
-      `
-      const nov3 = mod.parseCalendarDate("11/3/2026");
-      const nov4 = mod.parseCalendarDate("11/4/2026");
-      console.log(JSON.stringify({
-        nov3: mod.formatCalendarDateWithWeekday(nov3),
-        nov4: mod.formatCalendarDateWithWeekday(nov4),
-      }));
-    `,
-    );
-
-    expect(result.nov3).toContain("Tue");
-    expect(result.nov4).toContain("Wed");
   });
 });
 

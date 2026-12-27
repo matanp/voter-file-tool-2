@@ -5,7 +5,7 @@ import {
   VILLAGE_WARD_LABEL,
 } from "@voter-file-tool/shared-validators";
 import { getVillageWard } from "~/lib/voterRecordFormatters";
-import { formatCalendarDateNumeric } from "~/lib/dateUtils";
+import { voterDateText } from "~/lib/voterSummary";
 
 export interface FieldConfig {
   name: string;
@@ -99,8 +99,7 @@ export const fields: FieldConfig[] = [
     name: "DOB",
     head: "DOB",
     size: "w-[20ch]",
-    value: (record: VoterRecord) =>
-      record.DOB ? formatCalendarDateNumeric(record.DOB) : "",
+    value: (record: VoterRecord) => voterDateText(record.DOB) ?? "",
   },
   {
     name: "countyLegDistrict",
@@ -161,9 +160,7 @@ export const fields: FieldConfig[] = [
     head: "Original Reg Date",
     size: "w-[20ch]",
     value: (record: VoterRecord) =>
-      record.originalRegDate
-        ? formatCalendarDateNumeric(record.originalRegDate)
-        : "",
+      voterDateText(record.originalRegDate) ?? "",
   },
   {
     name: "hasDiscrepancy",

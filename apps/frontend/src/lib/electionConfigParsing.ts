@@ -118,32 +118,15 @@ export function parseCalendarDate(input: string): Date | null {
  * Builds the `YYYY-MM-DD` string the strict parser accepts from the **local-midnight**
  * `Date` that `<DatePicker>` produces.
  *
- * Uses LOCAL components deliberately. `formatElectionDateForForm` builds the same shape
- * from UTC components, which is right for its documented input — a `Date` read back from
- * the DB, which is UTC midnight — and wrong for a picker's local-midnight `Date`, where it
- * gives the correct answer only because New York sits at a negative UTC offset. A
- * local-midnight `Date`'s local components are the day the admin clicked, at every offset.
+ * Uses LOCAL components deliberately: a local-midnight `Date`'s local components are the
+ * day the admin clicked, at every offset. Its UTC components are the day before in any zone
+ * ahead of UTC.
  */
 export function calendarDateFromLocalDate(date: Date): string {
   const year = date.getFullYear();
   const month = (date.getMonth() + 1).toString().padStart(2, "0");
   const day = date.getDate().toString().padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-/**
- * Formats a UTC-midnight election date with its weekday, for the bulk preview's
- * stored-value column. NY elections are Tuesdays, so a fat-fingered `11/4/2026 → Wed` is
- * visible at a glance.
- */
-export function formatCalendarDateWithWeekday(date: Date): string {
-  return date.toLocaleDateString("en-US", {
-    timeZone: "UTC",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
 }
 
 /**

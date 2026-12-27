@@ -11,6 +11,7 @@ import {
 } from "@prisma/client";
 import {
   adminDateSchema,
+  calendarDateSchema,
   firstFieldMessages,
 } from "@voter-file-tool/shared-validators";
 import type { EligibilityWarning } from "~/lib/eligibility";
@@ -1026,8 +1027,8 @@ export const pendingExitReportSchema = detailVoterSchema.extend({
   removalReason: z.nativeEnum(RemovalReason).nullable().optional(),
   /** Admin only. */
   removalNotes: z.string().nullable().optional(),
-  /** Admin only — ISO; resignations only, when the Leader knew it. */
-  resignationDateReceived: z.string().nullable().optional(),
+  /** Admin only; resignations only, when the Leader knew it. */
+  resignationDateReceived: calendarDateSchema.nullable().optional(),
   /** Admin only. */
   resignationMethod: z.nativeEnum(ResignationMethod).nullable().optional(),
   /**
@@ -1122,7 +1123,7 @@ export const petitionOutcomeContextSchema = z.object({
   petitionSeatNumber: z.number().int().nullable(),
   /** Outcome (ACTIVE / PETITIONED_LOST / PETITIONED_TIE), or the current status if the member since left. */
   status: z.nativeEnum(MembershipStatus),
-  petitionPrimaryDate: z.string().nullable(),
+  petitionPrimaryDate: calendarDateSchema.nullable(),
   petitionVoteCount: z.number().int().nullable(),
 });
 
@@ -1146,7 +1147,7 @@ export const historyMemberSchema = z.object({
 /** Present only when the event's `meetingRecordId` resolved; `notes` Admin-only. */
 export const historyMeetingSchema = z.object({
   id: z.string(),
-  meetingDate: z.string(),
+  meetingDate: calendarDateSchema,
   meetingType: z.nativeEnum(MeetingType),
   notes: z.string().nullable().optional(),
 });
@@ -1225,8 +1226,8 @@ export const historyEventSchema = z.discriminatedUnion("kind", [
   z.object({
     ...historyEventBase,
     kind: z.literal("resigned"),
-    /** `resignationDateReceived`, `YYYY-MM-DD`. */
-    effectiveDate: z.string().optional(),
+    /** `resignationDateReceived`. */
+    effectiveDate: calendarDateSchema.optional(),
     /**
      * Admin only, on the newest resignation of a membership that is still
      * RESIGNED and has a Resignation Letter: the letter to link to.
@@ -1277,7 +1278,7 @@ export const historyEventSchema = z.discriminatedUnion("kind", [
     kind: z.literal("petition_outcome"),
     outcome: z.enum(["won", "lost", "tie"]),
     seatNumber: z.number().int().nullable(),
-    primaryDate: z.string().nullable(),
+    primaryDate: calendarDateSchema.nullable(),
     voteCount: z.number().int().nullable(),
     /** Set when a discrepancy undo restored this outcome; not a fresh result. */
     reversed: z.literal(true).optional(),
@@ -1303,8 +1304,8 @@ export const committeeDetailResponseSchema = z.object({
   term: z.object({
     id: z.string(),
     label: z.string(),
-    startDate: z.string(),
-    endDate: z.string(),
+    startDate: calendarDateSchema,
+    endDate: calendarDateSchema,
   }),
   maxSeatsPerLted: z.number().int(),
   /** Governance config: whether residency (the committee's AD) is checked at all. */

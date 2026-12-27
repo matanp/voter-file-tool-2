@@ -136,7 +136,7 @@ describe("bulk add preview", () => {
     // (a concurrent admin claimed it). The toast must follow the server.
     global.fetch = jest.fn(async () =>
       mockJsonResponse({
-        created: [{ id: 7, date: "2026-11-03T00:00:00.000Z" }],
+        created: [{ id: 7, date: "2026-11-03" }],
         skipped: ["2027-11-02"],
       }),
     ) as unknown as typeof fetch;

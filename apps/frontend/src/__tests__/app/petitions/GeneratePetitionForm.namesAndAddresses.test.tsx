@@ -1,3 +1,4 @@
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import React from "react";
 import {
   act,
@@ -7,7 +8,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ElectionDate, OfficeName, VoterRecord } from "@prisma/client";
+import type { ElectionDay } from "~/lib/electionDateUtils";
+import type { OfficeName, VoterRecord } from "@prisma/client";
 import { GeneratePetitionForm } from "~/app/petitions/GeneratePetitionForm";
 import { useUnstartedReports } from "~/components/reports/unstartedReports";
 import {
@@ -69,8 +71,8 @@ const voter = (overrides: Partial<VoterRecord>) =>
   });
 
 const OFFICES: OfficeName[] = [{ id: 1, officeName: "Sheriff" }];
-const DATES: ElectionDate[] = [
-  { id: 1, date: new Date("2027-06-22T00:00:00Z"), isPrimary: true },
+const DATES: ElectionDay[] = [
+  { id: 1, date: calendarDateSchema.parse("2027-06-22"), isPrimary: true },
 ];
 
 const pressFirst = async (name: string) => {
@@ -128,7 +130,7 @@ it("sends full names and half addresses, and never prints null", async () => {
 
   await pick("Select Office", /Sheriff/);
   await pick("Select Party", /Democratic/);
-  await pick("Select Election Date", /2027/);
+  await pick("Select Election Date", /^June 22nd, 2027$/);
   await pressFirst("Generate Petition");
 
   await waitFor(() => expect(sent).toBeDefined());
@@ -143,6 +145,7 @@ it("sends full names and half addresses, and never prints null", async () => {
       vacancyAppointments: [
         { name: "Q SAMPLE JR", address: "TEST ST, ROCHESTER, NY 14604" },
       ],
+      electionDate: "2027-06-22",
     },
   });
 });

@@ -1,3 +1,4 @@
+import { calendarDateSchema } from '@voter-file-tool/shared-validators';
 import React from 'react';
 import ReactDOMServer from 'react-dom/server';
 import ChangesReport from '../components/ChangesReport';
@@ -9,7 +10,7 @@ const row: ChangesReportRow = {
   legDistrict: 17,
   electionDistrict: 3,
   changeType: 'Added',
-  changeDate: '2026-03-05',
+  changeDate: calendarDateSchema.parse('2026-03-05'),
   details: '',
 };
 
@@ -20,7 +21,7 @@ describe('ChangesReport dates', () => {
 
   it('shows the range and row dates on their own calendar day', () => {
     const html = ReactDOMServer.renderToStaticMarkup(
-      <ChangesReport rows={[row]} dateFrom="2026-03-01" dateTo="2026-03-31" reportAuthor="Tester" />,
+      <ChangesReport rows={[row]} dateFrom={calendarDateSchema.parse('2026-03-01')} dateTo={calendarDateSchema.parse('2026-03-31')} reportAuthor="Tester" />,
     );
     expect(html).toContain('Mar 1, 2026');
     expect(html).toContain('Mar 31, 2026');
@@ -32,7 +33,7 @@ describe('ChangesReport dates', () => {
 
 describe('ChangesReport page geometry', () => {
   const html = ReactDOMServer.renderToStaticMarkup(
-    <ChangesReport rows={[row]} dateFrom="2026-03-01" dateTo="2026-03-31" reportAuthor="Tester" />,
+    <ChangesReport rows={[row]} dateFrom={calendarDateSchema.parse('2026-03-01')} dateTo={calendarDateSchema.parse('2026-03-31')} reportAuthor="Tester" />,
   );
   const containerClasses = (/^<div class="([^"]*)"/.exec(html)?.[1] ?? '').split(' ');
 
@@ -51,8 +52,8 @@ describe('ChangesReport page geometry', () => {
     const longHtml = ReactDOMServer.renderToStaticMarkup(
       <ChangesReport
         rows={[{ ...row, details: longDetail }]}
-        dateFrom="2026-03-01"
-        dateTo="2026-03-31"
+        dateFrom={calendarDateSchema.parse('2026-03-01')}
+        dateTo={calendarDateSchema.parse('2026-03-31')}
         reportAuthor="Tester"
       />,
     );

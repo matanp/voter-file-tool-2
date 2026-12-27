@@ -154,6 +154,7 @@ describe('formatCalendarDate', () => {
   it('formats each style', () => {
     expect(formatCalendarDate(day('1972-03-05'), 'numeric')).toBe('3/5/1972');
     expect(formatCalendarDate(day('2026-03-05'), 'medium')).toBe('Mar 5, 2026');
+    expect(formatCalendarDate(day('2026-03-05'), 'long')).toBe('March 5, 2026');
     expect(formatCalendarDate(day('2026-03-05'), 'ordinal')).toBe(
       'March 5th, 2026',
     );
