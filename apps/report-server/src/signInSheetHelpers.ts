@@ -206,7 +206,7 @@ export function formatMeetingLine(
   meetingName?: string,
   meetingDate?: CalendarDate,
 ): string {
-  return [meetingName, meetingDate ? formatCalendarDate(meetingDate, 'medium') : '']
+  return [meetingName, meetingDate ? formatCalendarDate(meetingDate, 'long') : '']
     .filter(Boolean)
     .join(' — ');
 }

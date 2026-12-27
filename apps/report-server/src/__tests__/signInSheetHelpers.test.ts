@@ -248,9 +248,9 @@ describe('paginateSignInSheetRows', () => {
 
 describe('formatMeetingLine', () => {
   it.each([
-    ['Reorganization', calendarDateSchema.parse('2026-03-15'), 'Reorganization — Mar 15, 2026'],
+    ['Reorganization', calendarDateSchema.parse('2026-03-15'), 'Reorganization — March 15, 2026'],
     ['Reorganization', undefined, 'Reorganization'],
-    [undefined, calendarDateSchema.parse('2026-03-15'), 'Mar 15, 2026'],
+    [undefined, calendarDateSchema.parse('2026-03-15'), 'March 15, 2026'],
     [undefined, undefined, ''],
   ])('should combine %p and %p', (name, date, expected) => {
     expect(formatMeetingLine(name, date)).toBe(expected);

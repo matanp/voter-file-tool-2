@@ -98,6 +98,7 @@ const formatter = (options: Intl.DateTimeFormatOptions) =>
 const FORMATTERS = {
   numeric: formatter({ year: 'numeric', month: 'numeric', day: 'numeric' }),
   medium: formatter({ year: 'numeric', month: 'short', day: 'numeric' }),
+  long: formatter({ year: 'numeric', month: 'long', day: 'numeric' }),
   mediumWithWeekday: formatter({
     weekday: 'short',
     year: 'numeric',
@@ -119,6 +120,7 @@ const ORDINAL_SUFFIXES: Partial<Record<Intl.LDMLPluralRule, string>> = {
 /**
  * - `numeric`: 3/5/1972, for tables and birth dates
  * - `medium`: Mar 5, 2026, for everything else
+ * - `long`: March 5, 2026, for the sign-in sheet's meeting date only
  * - `ordinal`: March 5th, 2026, for petitions only
  * - `mediumWithWeekday`: Tue, Nov 3, 2026, for the bulk election preview, where the weekday shows
  *   up a mistyped date

@@ -178,10 +178,10 @@ describe('SignInSheet title', () => {
     [
       'name and date',
       { meetingName: 'Reorganization', meetingDate: calendarDateSchema.parse('2026-03-15') },
-      'Reorganization — Mar 15, 2026',
+      'Reorganization — March 15, 2026',
     ],
     ['name only', { meetingName: 'Reorganization' }, 'Reorganization'],
-    ['date only', { meetingDate: calendarDateSchema.parse('2026-03-15') }, 'Mar 15, 2026'],
+    ['date only', { meetingDate: calendarDateSchema.parse('2026-03-15') }, 'March 15, 2026'],
   ])('should print the meeting line with %s', (_, options, expected) => {
     expect(titleOf(render(sheet, options))).toContain(`>${expected}</p>`);
   });
