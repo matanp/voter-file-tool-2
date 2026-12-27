@@ -25,6 +25,7 @@ interface UsersManagementClientProps {
   areaLink: AreaLinkRequest | null;
   /** Opens on the invites, list first, as `INVITES_HREF` asks. */
   startOnInvites?: boolean;
+  currentUserId: string;
   activeTermId: string | null;
   users: UserWithJurisdictions[];
   jurisdictionMeta: JurisdictionMeta | null;
@@ -32,7 +33,7 @@ interface UsersManagementClientProps {
 }
 
 /**
- * True from a change to anyone's jurisdictions until the page's data catches up. It outlives the
+ * True from a change to anyone's jurisdictions or access until the page's data catches up. It outlives the
  * page because leaving cancels a refresh in progress, and the Back button then restores the old data.
  */
 let usersAreStale = false;
@@ -42,6 +43,7 @@ type UsersTab = "users" | "invite-new-users";
 export function UsersManagementClient({
   areaLink,
   startOnInvites = false,
+  currentUserId,
   activeTermId,
   users,
   jurisdictionMeta,
@@ -122,21 +124,8 @@ export function UsersManagementClient({
         <TabsTrigger value="invite-new-users">Invite New Users</TabsTrigger>
       </TabsList>
       <TabsContent value="users">
-        {activeTermId != null && jurisdictionMeta != null ? (
-          <UsersClient
-            users={users}
-            activeTermId={activeTermId}
-            jurisdictionMeta={jurisdictionMeta}
-            prefillArea={prefillArea}
-            showSavedNote={!areaLink}
-            focusLeaders={jumpTo === "users"}
-            onFocused={endJump}
-            onSaved={addGrant}
-            onRemoved={dropGrant}
-            onChanged={refreshUsers}
-          />
-        ) : (
-          <Alert variant="warning">
+        {activeTermId === null && (
+          <Alert variant="warning" className="mb-4">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>Active term required</AlertTitle>
             <AlertDescription>
@@ -151,6 +140,20 @@ export function UsersManagementClient({
             </AlertDescription>
           </Alert>
         )}
+        <UsersClient
+          users={users}
+          currentUserId={currentUserId}
+          activeTermId={activeTermId}
+          jurisdictionMeta={jurisdictionMeta}
+          prefillArea={prefillArea}
+          showSavedNote={!areaLink}
+          focusLeaders={jumpTo === "users"}
+          onFocused={endJump}
+          onSaved={addGrant}
+          onRemoved={dropGrant}
+          onChanged={refreshUsers}
+          onReviewInvites={() => setTab("invite-new-users")}
+        />
       </TabsContent>
       <TabsContent value="invite-new-users">
         <InviteManagement
