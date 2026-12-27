@@ -22,7 +22,8 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   its format check: `git -C .scratch config core.hooksPath .githooks`.
 - **The format check** refuses a tracker commit that adds a malformed `Status:`, `PR:` or `## Reviews and QA` line, a
   `deferred` ticket with no `Reopen when:` line, a ticket number already taken, a malformed handoff block (see
-  "Handoffs"), or a decision line whose quote Matan didn't type (see "Decisions"). Fix the lines it names and commit again; don't use `--no-verify`.
+  "Handoffs"), or a malformed or unfounded decision (see "Decisions"). Fix the lines it names and commit again; don't
+  use `--no-verify`.
 - **Missing symlink?** Run `scripts/link-scratch.sh` from the worktree. With the hook installed, a new worktree
   gets it automatically. A real `.scratch` folder in a worktree means its branch predates the untrack and its copy is
   stale. Don't trust it; rebase the branch onto `main`, resolve `.scratch` delete conflicts with `git rm`, then run
@@ -52,27 +53,29 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 
 ## Decisions
 
-Write a decision Matan made as one line, with the words that made it:
+Write a decision Matan made with the question and the answer on lines of their own:
 
 ```
-- **Decided (Matan, 2026-12-26, session de2c5b18):** <the decision>. "<Matan's exact words>"
-- **Decided (Matan, 2026-12-26, session de2c5b18):** <the decision>. Asked "<the question, copied>": "yes"
-- **Decided (Matan, 2026-12-26, session de2c5b18):** <the decision>. Answered on https://claude.ai/artifact/<id>
+- **Decided (Matan, 2026-12-26, session de2c5b18):** <the decision>
+  Asked: <the question or proposal Matan answered, copied>
+  Matan: <the exact words>
 ```
 
 - **Anything Matan didn't say**, your own recommendation included, is "proposed, not confirmed".
 - **Session:** the first 8 characters of the id of the session where Matan said it, which may not be yours.
-- **Quote:** copied, typos included, at the end of the line. `...` skips words. It must come from a message Matan typed or
-  an answer to a question dialog. Text Matan pasted doesn't count, and
-  neither does a prompt another agent sent. The check spots the ones `spinoff` sends, but any other `herdr agent prompt`
-  looks like typing, so don't quote one.
-- **A short answer** such as "yes" or "1 yes 2. yes" needs the question or proposal it answered, copied from what the agent
-  wrote just before it.
-- **The format check** refuses a line with a missing part, or a quote it can't find in that session's transcript. It only warns
-  when it can't check: the answers are on a page, or the transcript isn't on this machine. It also warns about other
-  wording that claims a decision, such as "approved by Matan"; use the format if the line records one.
-- **The check finds the words, not the meaning.** Make sure the quote supports the decision, and look for an earlier
-  decision that it changes.
+- **`Asked:`** is copied from what the agent wrote just before that answer. Write `Asked: nothing` only when Matan wasn't
+  answering anything; a "yes" always has a question.
+- **`Matan:`** is copied too, typos included, from a message Matan typed or an answer to a question dialog. Text Matan pasted
+  doesn't count, and neither does a prompt another agent sent. The check spots the ones `spinoff` sends, but any other
+  `herdr agent prompt` looks like typing, so don't quote one.
+- **Answers saved on a page:** write `Page: https://claude.ai/artifact/<id>` in place of `Matan:`.
+- **Layout:** each field once. `...` skips words, and a long value can wrap. Put a blank line before anything else indented
+  under the decision. An example of the format goes in a code block, or it is checked too.
+- **The format check** refuses a missing part, or words it can't find in that session's transcript. It only warns when it
+  can't check: the answer is on a page, or the transcript isn't on this machine. It also warns about other wording that
+  claims a decision, such as "approved by Matan"; use the format if the line records one.
+- **The check finds the words, not the meaning.** Make sure the answer supports the decision, and look for an earlier
+  decision that it changes. Quotes inside the decision itself aren't checked.
 
 ## Filing what an agent finds
 
