@@ -39,6 +39,10 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   For the same reason, never run `git clean -x` or `-X` in the main checkout.
 - **Search it by path.** `.scratch` is gitignored, so repo-wide `rg` and the Grep tool skip it. Search
   `.scratch/` explicitly.
+- **Look up state with `.scratch/bin/tickets`** (read-only) before piecing it together with `git` and `gh`:
+  - `facts [<PR, effort/NN or branch>]`: is it merged, passing checks, reviewed at its latest commit, blocked, owed a production
+    check, unpushed, or open in another session? With no target, it reports on the current checkout.
+  - `status [<effort>]`: tickets by status, open PRs, what is ready but blocked, and what merged but isn't resolved.
 - **Voter data.** The tracker repo is private, so tickets may quote voter data; keep it out of this public repo.
   Large local output (screenshots, exports, run output) goes in a `data/` folder, which the tracker repo ignores.
 
