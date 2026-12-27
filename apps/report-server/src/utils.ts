@@ -29,8 +29,10 @@ import {
   type SignInSheetTitleScope,
 } from './signInSheetHelpers';
 import DesignationWeightSummaryReport, {
+  buildLtTownTable,
   groupWeightSummaries,
-  sumWeights,
+  isMissingWeight,
+  totalWeights,
 } from './components/DesignationWeightSummary';
 import VacancyReport from './components/VacancyReport';
 import ChangesReport from './components/ChangesReport';
@@ -433,25 +435,21 @@ function signInSheetHTML(
  */
 export const generateDesignationWeightSummaryHTML = (
   summaries: DesignationWeightSummary[],
+  scope: 'jurisdiction' | 'countywide',
   scopeDescription: string,
   reportAuthor?: string,
 ): string => {
   const tailwindCSS = tailwindCssLink();
 
   const groups = groupWeightSummaries(summaries);
-  const grandTotalWeight = sumWeights(groups.map((g) => g.subtotalWeight));
-  const committeesWithMissingWeights = summaries
-    .filter((s) => s.missingWeightSeatNumbers.length > 0)
-    .map((s) => ({
-      cityTown: s.cityTown,
-      legDistrict: s.legDistrict,
-      electionDistrict: s.electionDistrict,
-    }));
+  const rows = groups.flatMap((g) => g.rows);
+  const committeesWithMissingWeights = rows.filter(isMissingWeight);
 
   const html = ReactDOMServer.renderToStaticMarkup(
     React.createElement(DesignationWeightSummaryReport, {
       groups,
-      grandTotalWeight,
+      grandTotal: totalWeights(rows),
+      ltTownTable: scope === 'countywide' ? buildLtTownTable(groups) : null,
       scopeDescription,
       reportAuthor: reportAuthor ?? '',
       committeesWithMissingWeights,
