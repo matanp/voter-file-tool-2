@@ -63,8 +63,11 @@ Write a decision Matan made as one line, with the words that made it:
 - **Anything Matan didn't say**, your own recommendation included, is "proposed, not confirmed".
 - **Session:** the first 8 characters of the id of the session where Matan said it, which may not be yours.
 - **Quote:** copied, typos included, at the end of the line. `...` skips words. It must come from a message Matan typed or
-  an answer to a question dialog. Text Matan pasted doesn't count.
-- **A short answer** such as "yes" or "1 yes 2. yes" needs its question, copied from what the agent wrote just before it.
+  an answer to a question dialog. Text Matan pasted doesn't count, and
+  neither does a prompt another agent sent. The check can't always spot one of those (`herdr agent prompt` looks like
+  typing), so don't quote one.
+- **A short answer** such as "yes" or "1 yes 2. yes" needs the question or proposal it answered, copied from what the agent
+  wrote just before it.
 - **The format check** refuses a line with a missing part, or a quote it can't find in that session's transcript. It only warns
   when it can't check: the answers are on a page, or the transcript isn't on this machine. It also warns about other
   wording that claims a decision, such as "approved by Matan"; use the format if the line records one.
