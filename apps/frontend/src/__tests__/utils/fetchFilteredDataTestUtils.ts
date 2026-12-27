@@ -476,22 +476,9 @@ export const EXPECTED_RECORDS = {
     (record) => record.party === "Democratic" && record.city === "Boston",
   ), // VR000001, VR000002
 
-  // Multiple values with OR conditions
-  johnJaneRecords: SHARED_MOCK_VOTER_RECORDS.filter(
-    (record) => record.firstName === "John" || record.firstName === "Jane",
-  ), // VR000001, VR000002, VR000003
-  bostonNewYorkRecords: SHARED_MOCK_VOTER_RECORDS.filter(
-    (record) => record.city === "Boston" || record.city === "New York",
-  ), // VR000001, VR000002, VR000003, VR000004, VR000021, VR000022, VR000023, VR000024, VR000025
-  democraticRepublicanRecords: SHARED_MOCK_VOTER_RECORDS.filter(
-    (record) => record.party === "Democratic" || record.party === "Republican",
-  ), // VR000001, VR000002, VR000003, VR000004, VR000007, VR000008, VR000009, VR000010, VR000013, VR000014, VR000015, VR000016, VR000019, VR000020, VR000021, VR000022, VR000023, VR000024, VR000025, VR000030
   houseNum123456Records: SHARED_MOCK_VOTER_RECORDS.filter(
     (record) => record.houseNum === 123 || record.houseNum === 456,
   ), // VR000001, VR000002, VR000003, VR000004
-  electionDistrict12Records: SHARED_MOCK_VOTER_RECORDS.filter(
-    (record) => record.electionDistrict === 1 || record.electionDistrict === 2,
-  ), // VR000001, VR000002, VR000003, VR000004, VR000021, VR000022, VR000023, VR000024, VR000025
 
   // Records with email (hasEmail=true)
   recordsWithEmail: SHARED_MOCK_VOTER_RECORDS.filter(

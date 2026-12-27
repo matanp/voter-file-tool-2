@@ -1,12 +1,7 @@
 import type { QuickName } from "~/lib/quickNameSearch";
 import type { SearchMode } from "~/lib/useSearchModePreference";
-import React, { type ReactElement } from "react";
-import {
-  render,
-  screen,
-  within,
-  type RenderOptions,
-} from "@testing-library/react";
+import type { ReactElement } from "react";
+import { render, screen, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import type {
   SearchField,
@@ -56,49 +51,6 @@ export const findBaseSearchFieldInCompound = (
   return undefined;
 };
 
-// Type-safe mock data factories for SearchField types
-export const createMockBaseSearchField = <
-  T extends BaseSearchField = BaseSearchField,
->(
-  overrides: Partial<T> = {},
-): BaseSearchField => ({
-  name: "firstName" as const,
-  displayName: "First Name",
-  compoundType: false,
-  type: "String" as const,
-  value: "" as SearchFieldValue,
-  id: "test-id-1",
-  allowMultiple: false,
-  ...overrides,
-});
-
-export const createMockCompoundSearchField = <
-  T extends CompoundSearchField = CompoundSearchField,
->(
-  overrides: Partial<T> = {},
-): CompoundSearchField => ({
-  name: "name" as const,
-  displayName: "Name",
-  compoundType: true as const,
-  fields: [
-    createMockBaseSearchField({ name: "firstName", displayName: "First Name" }),
-    createMockBaseSearchField({ name: "lastName", displayName: "Last Name" }),
-  ],
-  id: "test-compound-id-1",
-  ...overrides,
-});
-
-export const createMockSearchField = <T extends SearchField = SearchField>(
-  overrides: Partial<T> = {},
-): SearchField => {
-  if (overrides.compoundType === true) {
-    return createMockCompoundSearchField(
-      overrides as Partial<CompoundSearchField>,
-    );
-  }
-  return createMockBaseSearchField(overrides as Partial<BaseSearchField>);
-};
-
 // Mock DropdownLists factory
 export const createMockDropdownLists = (
   overrides: Partial<DropdownLists> = {},
@@ -140,9 +92,9 @@ export const createMockVoterRecordSearchProps = (
 });
 
 // Mock SearchRow props factory
-export const createMockSearchRowProps = <T extends SearchField = SearchField>(
+export const createMockSearchRowProps = <T extends SearchField>(
   overrides: {
-    row?: T;
+    row: T;
     index?: number;
     dropdownList?: DropdownLists;
     onValueChange?: (
@@ -150,10 +102,8 @@ export const createMockSearchRowProps = <T extends SearchField = SearchField>(
       value: SearchFieldValue,
       compoundIndex?: number,
     ) => void;
-    listStartsOpen?: boolean;
-  } = {},
+  },
 ) => ({
-  row: (overrides.row ?? createMockSearchField()) as T,
   index: 0,
   dropdownList: createMockDropdownLists(),
   onValueChange: jest.fn(),
@@ -163,14 +113,13 @@ export const createMockSearchRowProps = <T extends SearchField = SearchField>(
 // Mock FieldRenderer props factory
 export const createMockFieldRendererProps = (
   overrides: {
-    field?: BaseSearchField;
+    field: BaseSearchField;
     dropdownList?: DropdownLists;
     onValueChange?: (value: SearchFieldValue) => void;
     index?: number;
     subIndex?: number;
-  } = {},
+  },
 ) => ({
-  field: createMockBaseSearchField(),
   dropdownList: createMockDropdownLists(),
   onValueChange: jest.fn(),
   index: 0,
@@ -187,7 +136,6 @@ export const testSearchFields: {
   booleanField: BaseSearchField;
   streetField: BaseSearchField;
   cityTownField: BaseSearchField;
-  emptyField: BaseSearchField;
   emptyStringField: BaseSearchField;
   compoundNameField: CompoundSearchField;
   compoundAddressField: CompoundSearchField;
@@ -231,11 +179,6 @@ export const testSearchFields: {
     value: "New York",
     id: "test-city-1",
   },
-  emptyField: {
-    ...findBaseSearchFieldByName("empty")!,
-    value: "",
-    id: "test-empty-1",
-  },
   emptyStringField: {
     ...findBaseSearchFieldByName("VRCNUM")!,
     allowMultiple: false,
@@ -258,20 +201,8 @@ export const testSearchFields: {
 };
 
 // Custom render function with VoterSearchProvider
-type CustomRenderOptions = Omit<RenderOptions, "wrapper">;
-
-export const renderWithVoterSearchProvider = (
-  ui: ReactElement,
-  options: CustomRenderOptions = {},
-) => {
-  const { ...renderOptions } = options;
-
-  const Wrapper = ({ children }: { children: React.ReactNode }) => {
-    return React.createElement(VoterSearchProvider, null, children);
-  };
-
-  return render(ui, { wrapper: Wrapper, ...renderOptions });
-};
+export const renderWithVoterSearchProvider = (ui: ReactElement) =>
+  render(ui, { wrapper: VoterSearchProvider });
 
 // Advanced criteria builder helpers (chips plus a filter editor).
 
@@ -303,6 +234,5 @@ export const addFilter = async (user: UserEvent, field: string) => {
 
 // Cleanup helpers
 export const cleanupMocks = () => {
-  jest.clearAllMocks();
   jest.resetAllMocks();
 };
