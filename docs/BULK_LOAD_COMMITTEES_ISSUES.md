@@ -73,4 +73,3 @@ If those counts look right, the import succeeded even if Postman timed out.
 
 - [`apps/frontend/src/app/api/admin/bulkLoadCommittees/bulkLoadUtils.ts`](../apps/frontend/src/app/api/admin/bulkLoadCommittees/bulkLoadUtils.ts)
 - [`apps/frontend/src/app/api/admin/bulkLoadCommittees/route.ts`](../apps/frontend/src/app/api/admin/bulkLoadCommittees/route.ts)
-- [`docs/COMMITTEE_FILE_DIFF_2025_vs_2026.md`](./COMMITTEE_FILE_DIFF_2025_vs_2026.md) — diff between BOE committee exports
