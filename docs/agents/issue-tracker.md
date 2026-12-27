@@ -21,8 +21,9 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - **Fresh clone:** also `git clone <private tracker repo> .scratch` in the main checkout (needs access), then turn on
   its format check: `git -C .scratch config core.hooksPath .githooks`.
 - **The format check** refuses a tracker commit that adds a malformed `Status:`, `PR:` or `## Reviews and QA` line, a
-  `deferred` ticket with no `Reopen when:` line, a ticket number already taken, or a malformed handoff block (see
-  "Handoffs"). Fix the lines it names and commit again; don't use `--no-verify`.
+  `deferred` ticket with no `Reopen when:` line, a ticket number already taken, a malformed handoff block (see
+  "Handoffs"), or a decision with a part missing (see "Decisions"). Fix the lines it names and commit again; don't
+  use `--no-verify`.
 - **Missing symlink?** Run `scripts/link-scratch.sh` from the worktree. With the hook installed, a new worktree
   gets it automatically. A real `.scratch` folder in a worktree means its branch predates the untrack and its copy is
   stale. Don't trust it; rebase the branch onto `main`, resolve `.scratch` delete conflicts with `git rm`, then run
@@ -53,6 +54,28 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
+
+## Decisions
+
+Write a decision Matan made with the question and the answer on lines of their own:
+
+```
+- **Decided (Matan, 2026-12-26, session de2c5b18):** <the decision>
+  Asked: <the question or proposal Matan answered, copied>
+  Matan: <the exact words>
+```
+
+- **Anything Matan didn't say**, your own recommendation included, is "proposed, not confirmed".
+- **Session:** the first 8 characters of the id of the session where Matan said it, which may not be yours.
+- **`Asked:`** is copied from what the agent wrote just before that answer. Write `Asked: nothing` only when Matan wasn't
+  answering anything; a "yes" always has a question.
+- **`Matan:`** is copied too, typos included, from what Matan typed or picked in a question dialog. Text Matan pasted and prompts
+  from other agents don't count.
+- **Answers saved on a page:** write `Page: https://claude.ai/artifact/<id>` in place of `Matan:`.
+- **Layout:** each field once, on its own line right under the decision. A long value can wrap. An example of the format
+  goes in a code block, or it is checked too.
+- **The format check only sees that the parts are there.** It doesn't look the words up, so check them yourself: that Matan
+  said them, that they answer that question, that they support the decision, and whether it changes an earlier one.
 
 ## Filing what an agent finds
 
