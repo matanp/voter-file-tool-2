@@ -233,6 +233,17 @@ describePg("emailing invites (PostgreSQL)", () => {
     await work;
   }, 10_000);
 
+  it.each([true, false])(
+    "tells the list whether everyone is emailed (%p)",
+    async (everyone) => {
+      jest.replaceProperty(mailer, "sendsToEveryone", everyone);
+
+      expect(await (await invites.GET(request())).json()).toMatchObject({
+        emailsEveryone: everyone,
+      });
+    },
+  );
+
   it("lists an invite from before invites were emailed", async () => {
     await create();
     await prisma.emailLog.deleteMany();

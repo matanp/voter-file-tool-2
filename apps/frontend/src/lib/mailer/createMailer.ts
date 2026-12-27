@@ -343,9 +343,9 @@ export function createMailer({
 
     /**
      * Sends every email that is due, one at a time, until `deadline` (epoch ms) is
-     * near. Safe to run twice at once. Does nothing when sending is off: a
-     * development server pointed at the production database would otherwise mark real
-     * emails SKIPPED.
+     * near. Safe to run twice at once. Does nothing outside production: a development
+     * server pointed at the production database would otherwise mark real emails
+     * SKIPPED.
      */
     async sweep(deadline: number): Promise<{ tried: number }> {
       let tried = 0;
