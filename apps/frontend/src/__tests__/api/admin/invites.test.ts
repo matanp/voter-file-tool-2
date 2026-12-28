@@ -1,3 +1,4 @@
+/** @jest-environment node */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { Prisma, PrivilegeLevel } from "@prisma/client";
 import { POST } from "~/app/api/admin/invites/route";

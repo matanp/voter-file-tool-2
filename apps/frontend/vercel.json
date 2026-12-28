@@ -2,5 +2,13 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": { "**": false, "main": true, "preview/**": true }
-  }
+  },
+  "schedules": {
+    "email-retries": {
+      "schedule": "0 * * * *",
+      "path": "/api/cron/email",
+      "requestMethod": "GET"
+    }
+  },
+  "crons": [{ "path": "/api/cron/email", "schedule": "30 13 * * *" }]
 }

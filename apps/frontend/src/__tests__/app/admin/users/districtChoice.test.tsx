@@ -50,7 +50,10 @@ beforeEach(() => {
                 createdAt: "2026-01-01T00:00:00.000Z",
               },
             }
-          : { id: "invite-1" },
+          : {
+              invite: { id: "invite-1" },
+              emailState: { status: "SENT", errorMessage: null },
+            },
       ),
     );
   });

@@ -3,6 +3,9 @@ import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { PrivilegeLevel } from "@prisma/client";
 import { NoActiveTermError } from "@voter-file-tool/shared-prisma";
 import { canonicalEmailSchema } from "@voter-file-tool/shared-validators";
+import { mailer } from "~/lib/appMailer";
+import { deliverInviteEmail } from "~/lib/invites/deliverInviteEmail";
+import { getEmailStates } from "~/lib/mailer/emailStates";
 import prisma from "~/lib/prisma";
 import { randomBytes } from "crypto";
 import { z } from "zod";
@@ -22,6 +25,9 @@ import {
   expiredUnusedInviteWhere,
   unusedInviteWhere,
 } from "~/lib/invites/validity";
+
+/** Seconds. Covers two slow sends and the minute between them. */
+export const maxDuration = 180;
 
 const createInviteSchema = z
   .object({
@@ -148,7 +154,7 @@ async function createInviteHandler(req: NextRequest, session: Session) {
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + expiresInDays);
 
-  const invite = await prisma
+  const { invite, emailLogId } = await prisma
     .$transaction(async (tx) => {
       const now = new Date();
       await tx.invite.updateMany({
@@ -164,7 +170,7 @@ async function createInviteHandler(req: NextRequest, session: Session) {
         throw new HttpError(400, DUPLICATE_INVITE_MESSAGE);
       }
 
-      return tx.invite.create({
+      const invite = await tx.invite.create({
         data: {
           email,
           token,
@@ -178,6 +184,13 @@ async function createInviteHandler(req: NextRequest, session: Session) {
               : undefined,
         },
       });
+      const emailLogId = await mailer.enqueue(tx, {
+        to: email,
+        template: "invite",
+        props: { inviterName: session.user?.name },
+        targetId: invite.id,
+      });
+      return { invite, emailLogId };
     })
     .catch((error: unknown) => {
       if (prismaErrorCode(error) === "P2002") {
@@ -185,10 +198,6 @@ async function createInviteHandler(req: NextRequest, session: Session) {
       }
       throw error;
     });
-
-  // Generate invite URL
-  const baseUrl = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
-  const inviteUrl = `${baseUrl}/auth/invite/${token}`;
 
   return NextResponse.json({
     success: true,
@@ -198,8 +207,8 @@ async function createInviteHandler(req: NextRequest, session: Session) {
       privilegeLevel: invite.privilegeLevel,
       customMessage: invite.customMessage,
       expiresAt: invite.expiresAt,
-      inviteUrl,
     },
+    emailState: await deliverInviteEmail(emailLogId),
   });
 }
 
@@ -232,7 +241,19 @@ async function getInvitesHandler(_req: NextRequest, _session: Session) {
     },
   });
 
-  return NextResponse.json({ invites });
+  const emailStates = await getEmailStates(
+    prisma,
+    "invite",
+    invites.map(({ id }) => id),
+  );
+
+  return NextResponse.json({
+    emailsEveryone: mailer.sendsToEveryone,
+    invites: invites.map((invite) => ({
+      ...invite,
+      emailState: emailStates.get(invite.id) ?? null,
+    })),
+  });
 }
 
 async function deleteInviteHandler(req: NextRequest, session: Session) {

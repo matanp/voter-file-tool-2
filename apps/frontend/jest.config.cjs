@@ -23,6 +23,9 @@ const config = {
   ],
   modulePathIgnorePatterns: ["<rootDir>/\\.next[^/]*/"],
   moduleNameMapper: {
+    // Its CommonJS build has an `import()`, which Jest can't run. Jest transforms this one.
+    "^@react-email/render$":
+      "<rootDir>/node_modules/@react-email/render/dist/node/index.mjs",
     // TypeScript path aliases
     "^~/(.*)$": "<rootDir>/src/$1",
     "^@/(.*)$": "<rootDir>/src/$1",
@@ -47,4 +50,14 @@ const config = {
 };
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async
-module.exports = createJestConfig(config);
+module.exports = async () => {
+  const jestConfig = await createJestConfig(config)();
+  return {
+    ...jestConfig,
+    transformIgnorePatterns: jestConfig.transformIgnorePatterns.map((pattern) =>
+      pattern.startsWith("/node_modules/")
+        ? `^(?!.*/@react-email/render/).*${pattern}`
+        : pattern,
+    ),
+  };
+};

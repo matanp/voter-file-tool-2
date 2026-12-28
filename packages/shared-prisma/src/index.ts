@@ -3,6 +3,7 @@ export type {
   // Enums
   EligibilityFlagReason,
   EligibilityFlagStatus,
+  EmailStatus,
   JobStatus,
   PrivilegeLevel,
   ReportType,
@@ -17,6 +18,7 @@ export type {
   EligibilityFlag,
   DropdownLists,
   ElectionDate,
+  EmailLog,
   Invite,
   OfficeName,
   PrivilegedUser,
@@ -56,6 +58,13 @@ export {
   type BoeEligibilityFlaggingRunInput,
   type BoeEligibilityFlaggingRunResult,
 } from './boeEligibilityFlagging';
+
+export {
+  claimEmailLog,
+  EMAIL_MAX_ATTEMPTS,
+  failSpentEmailLogs,
+  type ClaimedEmailLog,
+} from './emailOutbox';
 
 export { NoActiveTermError } from './noActiveTermError';
 
