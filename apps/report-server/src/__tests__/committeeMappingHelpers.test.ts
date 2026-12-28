@@ -213,9 +213,14 @@ describe('fetchDesignationWeights', () => {
     expect(prismaMock.committeeList.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { termId: 'term-1' },
-        include: expect.objectContaining({
+        include: {
+          // The weight counts every membership it is given, so former members must not be fetched.
+          memberships: {
+            where: { termId: 'term-1', status: 'ACTIVE' },
+            include: { voterRecord: true },
+          },
           seats: { orderBy: { seatNumber: 'asc' } },
-        }),
+        },
         orderBy: [
           { cityTown: 'asc' },
           { legDistrict: 'asc' },
