@@ -28,8 +28,6 @@ const COLUMN = {
   officeName: 26,
 } as const;
 
-const HIGHEST_COLUMN_READ = Math.max(...Object.values(COLUMN));
-
 /** The delivered layout has 52 positional fields, whichever separator the export used. */
 const BOE_FIELD_COUNT = 52;
 
@@ -42,7 +40,7 @@ const DELIMITERS = ["\t", ","] as const;
 type Delimiter = (typeof DELIMITERS)[number];
 
 /** `TOWN/LT/ED-CC-Party`, e.g. `PERINTON/058/014-CC-Democratic`. */
-const OFFICE_NAME_PATTERN = /^[^/]+\/\d+\/\d+-CC-.+$/;
+const OFFICE_NAME_PATTERN = /^([^/]+)\/(\d+)\/(\d+)-CC-(?!.*\/).+$/;
 
 const OFFICIAL_TYPES: Record<string, MembershipType> = {
   ELECTED: "PETITIONED",
@@ -105,19 +103,11 @@ const parseBoeVrcnum = (
 const parseCommitteeIdentity = (
   officeName: string,
 ): RosterCommitteeIdentity | null => {
-  const segments = officeName.split("/");
-  if (segments.length !== 3) return null;
-
-  const [town, legDistrictText, electionDistrictText] = segments as [
-    string,
-    string,
-    string,
-  ];
+  const [, town = "", legDistrictText = "", electionDistrictText = ""] =
+    OFFICE_NAME_PATTERN.exec(officeName) ?? [];
   const cityTown = town.trim().toUpperCase();
-  const legDistrict = parseDistrict(legDistrictText.trim());
-  const electionDistrict = parseDistrict(
-    electionDistrictText.replace(/-CC-.*$/, "").trim(),
-  );
+  const legDistrict = parseDistrict(legDistrictText);
+  const electionDistrict = parseDistrict(electionDistrictText);
 
   if (!cityTown || legDistrict === null || electionDistrict === null) {
     return null;
@@ -139,12 +129,6 @@ const assertShape = (header: string[], dataRows: PhysicalRow[]): void => {
   }
 
   const fieldCount = header.length;
-  if (fieldCount < HIGHEST_COLUMN_READ) {
-    throw notThisFormat(
-      `rows have ${fieldCount} fields, fewer than the ${HIGHEST_COLUMN_READ} this format reads`,
-    );
-  }
-
   const ragged = dataRows.find(({ fields }) => fields.length !== fieldCount);
   if (ragged) {
     throw notThisFormat(
@@ -188,9 +172,7 @@ export function parseBoeElectedList(fileContents: Buffer): RosterParseResult {
 
   for (const { sourceRow, fields } of dataRows) {
     const officeName = fieldAtPosition(fields, COLUMN.officeName);
-    const committee = OFFICE_NAME_PATTERN.test(officeName)
-      ? parseCommitteeIdentity(officeName)
-      : null;
+    const committee = parseCommitteeIdentity(officeName);
     if (committee) {
       committeeIdentitiesFound += 1;
     }

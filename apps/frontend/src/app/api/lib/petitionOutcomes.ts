@@ -31,8 +31,6 @@ export const PETITION_OUTCOME_VOTER_SELECT = {
 
 /** Seat order, then most recent primary first. */
 export const PETITION_OUTCOME_ORDER = [
-  { committeeListId: "asc" },
-  { termId: "asc" },
   { petitionSeatNumber: "asc" },
   { petitionPrimaryDate: "desc" },
 ] satisfies Prisma.CommitteeMembershipOrderByWithRelationInput[];
