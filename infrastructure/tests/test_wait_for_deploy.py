@@ -2,6 +2,7 @@
 
 Run with python3 -m unittest discover -s infrastructure/tests -v (CI runs this in .github/workflows/test.yml).
 """
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -11,9 +12,15 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/wait-for-deploy.sh"
 
-# Prints the page for the commit named in $STUB/live; fails like an outage when that file is missing.
+# For the report server's /version, prints $STUB/version. For the home page,
+# prints the page for the commit named in $STUB/live; fails like an outage when that file is missing.
 # With $STUB/live-once present, only the first read works.
 CURL = """#!/bin/sh
+case "$*" in *//reports.*/version)
+  [ -f "$STUB/live-once" ] && [ -f "$STUB/was-read" ] && exit 22
+  touch "$STUB/was-read"
+  exec cat "$STUB/version" 2>/dev/null ;;
+esac
 [ -f "$STUB/live" ] || exit 22
 [ -f "$STUB/live-once" ] && [ -f "$STUB/was-read" ] && exit 22
 touch "$STUB/was-read"
@@ -138,6 +145,38 @@ class WaitForDeployTests(unittest.TestCase):
         self.assert_result(self.wait(self.first, "--timeout", "0"), 5, "unreadable", "unknown")
         self.set_live("not-a-sha")
         self.assertEqual(self.wait(self.first, "--timeout", "0").returncode, 5)
+
+    def set_report_server(self, commit):
+        (self.stub / "version").write_text(json.dumps({"commit": commit, "startedAt": "x"}, separators=(",", ":")))
+
+    def test_report_server_is_compared_by_ancestry_and_not_with_the_site(self):
+        self.set_live(self.third)
+        self.set_report_server(self.second)
+        for sha in (self.first, self.second):
+            self.assert_result(self.wait(sha, "--report-server"), 0, "live", self.second)
+        self.assert_result(self.wait("--report-server", self.third, "--timeout", "0"), 4, "timed-out", self.second)
+
+    def test_report_server_ignores_vercel(self):
+        self.set_report_server(self.first)
+        self.set_build(self.third, "failure")
+        result = self.wait(self.third, "--report-server", "--timeout", "0")
+        self.assert_result(result, 4, "timed-out", self.first)
+        self.assertNotIn("Vercel", result.stdout)
+
+    def test_report_server_may_be_down_for_longer_than_the_site(self):
+        result = self.wait(self.first, "--report-server", "--timeout", "6", "--interval", "1")
+        self.assert_result(result, 5, "unreadable", "unknown")
+        self.assertIn("(6 in a row)", result.stdout)
+
+    def test_report_server_that_goes_down_and_stays_down_is_unreadable(self):
+        self.set_report_server(self.first)
+        (self.stub / "live-once").touch()
+        result = self.wait(self.second, "--report-server", "--timeout", "7", "--interval", "1")
+        self.assert_result(result, 5, "unreadable", self.first)
+
+    def test_report_server_without_a_commit_is_unreadable(self):
+        self.set_report_server(None)
+        self.assert_result(self.wait(self.first, "--report-server", "--timeout", "0"), 5, "unreadable", "unknown")
 
     def test_bad_arguments(self):
         for args in ([], ["deadbeef"], [self.first, "--timeout"], [self.first, "--timeout", "x"],

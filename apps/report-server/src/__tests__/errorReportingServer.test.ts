@@ -134,7 +134,8 @@ describe('the server', () => {
         // Some Node versions throw on a 401 without this.
         credentials: 'omit',
       });
-    return { output, post, postJob: (job: unknown) => post(gzipSync(JSON.stringify(job))) };
+    const getVersion = () => fetch(`http://127.0.0.1:${port}/version`);
+    return { output, post, getVersion, postJob: (job: unknown) => post(gzipSync(JSON.stringify(job))) };
   };
 
   /** Every event sent once the server has had time to send one too many. */
@@ -176,6 +177,16 @@ describe('the server', () => {
     let server: Awaited<ReturnType<typeof start>>;
     beforeAll(async () => {
       server = await start();
+    });
+
+    it('tells anyone its commit and start time, and nothing else', async () => {
+      const response = await server.getVersion();
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { startedAt: string };
+      // Null because ts-node runs the source, which has no build to read a commit from.
+      expect(body).toEqual({ commit: null, startedAt: expect.any(String) });
+      expect(new Date(body.startedAt).toISOString()).toBe(body.startedAt);
+      expect(await (await server.getVersion()).json()).toEqual(body);
     });
 
     it('reports a job that throws', async () => {
