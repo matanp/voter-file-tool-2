@@ -48,6 +48,10 @@ contains, so a stale one is rebuilt), `session.sh` (fake login),
    .claude/skills/run-frontend/serve.sh        # run_in_background
    curl -s -o /dev/null -w "%{http_code}\n" --retry 15 --retry-connrefused --retry-delay 2 --max-time 180 http://localhost:3000/
    ```
+   Run only one `next dev` per checkout, even on different ports: they share `.next`, and the other server starts
+   returning 404s. Check with `lsof -a -d cwd -c node`; if one already runs from this checkout's `apps/frontend`, serve
+   from your own worktree.
+
    `serve.sh` exits if the port is taken (often another worktree's `next dev`); then add `--port 3100`
    and pass `--base http://localhost:3100` to every driver call. Confirm the log's first line
    (`${TMPDIR:-/tmp}/run-frontend-<port>.log`, or `$LOG`) names your server, since a response alone
