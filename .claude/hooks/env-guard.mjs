@@ -294,25 +294,39 @@ const withoutReplacement = (command) => command.replace(/\bs([^\w\s])((?:\\.|(?!
 function awkNamesKeys(program, options) {
   if (program.includes("!") || /\/\s*,/.test(program.replace(/\{[^{}]*\}/g, ""))) return false;
   let text = program
-    .replace(/\[[^\]]*\]/g, "")
-    .replace(/\b(NR|NF|FS|RS|FNR|OFS|ORS|ENVIRON|FILENAME|SUBSEP|RSTART|RLENGTH)\b/g, "")
+    .replace(/\[[^\]]*\]/g, ".")
+    .replace(/\b(NR|NF|FS|RS|FNR|OFS|ORS|ENVIRON|FILENAME|SUBSEP|RSTART|RLENGTH)\b/g, "0")
     .replace(/\|\|/g, "|");
   for (const [name, value] of options) {
     const [variable, key = ""] = name === "v" ? value.split("=") : [""];
     if (/^\w+$/.test(variable) && KEY.test(key)) text = text.replace(new RegExp(`\\b${variable}\\b`, "g"), "KEY");
   }
-  const rules = [...text.matchAll(/([^{}]*)\{([^{}]*)\}|([^{}]*\S[^{}]*)$/g)];
+  const copiesField = (statement) => /^\w+\s*=\s*\$[1-9]\d*$/.test(statement);
+  const split = (code, separator) =>
+    code
+      .replace(/\)\s*\n/g, ") ")
+      .split(separator)
+      .map((part) => part.trim())
+      .filter((part) => part && !copiesField(part));
+  // Text before a `{` is a rule's condition, or statements when the brace is nested. A rule without braces prints.
+  const rules = [...text.matchAll(/([^{]*)\{([^{}]*)\}|([^{]+)$/g)].map(([, before, body, bare]) => ({
+    conditions: split(before ?? bare, /[;\n}]/),
+    body: body ?? "print",
+    isBare: bare !== undefined,
+  }));
   return (
     rules.length > 0 &&
-    rules.every(([, condition, body = "print", bare]) => {
-      if (/^\s*(BEGIN|END)\s*$/.test(condition ?? "")) return true;
-      if (namesKeys((bare ?? condition).trim())) return true;
+    rules.every(({ conditions, body, isBare }) => {
+      if (conditions.some((condition) => /^print/.test(condition))) return false;
+      if (conditions.length > 0) {
+        if (conditions.every((condition) => /^(BEGIN|END)$/.test(condition) || namesKeys(condition))) return true;
+      } else if (isBare) {
+        return true; // Only closing braces were left.
+      }
       // Without such a condition, each statement that reads or prints a field needs an `if` of its own.
-      return body
-        .replace(/\)\s*\n/g, ") ")
-        .split(/[;\n]/)
+      return split(body, /[;\n]/)
         .filter((statement) => /\$|print/.test(statement))
-        .every((statement) => /^\s*if\b/.test(statement) && namesKeys(statement.split(/\bprint/)[0]));
+        .every((statement) => /^(else\s+)?if\b/.test(statement) && namesKeys(statement.split(/\bprint/)[0]));
     })
   );
 }
@@ -368,14 +382,15 @@ const FILTERS = {
     const { options, operands, has } = readOptions(args, "ef", ["expression", "file"]);
     const scripts = options.filter(([name]) => name === "e" || name === "expression").map(([, value]) => value);
     if (!scripts.length && !has("f", "file")) scripts.push(operands.shift() ?? "");
-    const isRange = (part) => /^\s*(\d+|\$|\/(\\.|[^/\\])*\/)\s*,/.test(part);
+    // A line number, `$`, or a shell variable that could hold one; or a range of lines.
+    const isLineAddress = (part) => /^\s*([\d$]|\/(\\.|[^/\\])*\/\s*,)/.test(part);
     const namesEachAddress = scripts.every(
       (script) =>
         !script.includes("!") &&
         script
           .replace(/(?<![$\\])\{[^{}]*\}/g, "{}")
           .split(/[;\n]/)
-          .every((part) => !part.trim() || (!isRange(part) && namesKeys(withoutReplacement(part)))),
+          .every((part) => !part.trim() || (!isLineAddress(part) && namesKeys(withoutReplacement(part)))),
     );
     return {
       files: operands,
@@ -430,6 +445,14 @@ function listsEnvFiles(allWords) {
 
 const withFoundFile = (words) => words.map((word) => word.replaceAll("{}", ".env"));
 
+function firstFound(items, inspect) {
+  for (const item of items) {
+    const found = inspect(item);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** "load" when the command sources a .env file, "print" when it writes one out, else null. */
 function inspectCommand(allWords, { inputs, stdin }) {
   const words = withoutPrefix(allWords);
@@ -462,21 +485,20 @@ function inspectCommand(allWords, { inputs, stdin }) {
     const exec = args.findIndex((arg) => /^-(exec|execdir|ok|okdir)$/.test(arg));
     return exec === -1 ? null : inspectCommand(withFoundFile(args.slice(exec + 1)), { inputs: [], stdin: "" });
   }
+  // Which arguments belong to ssh or the wrapper varies, so try the command at each position. After a grep, a `.` is
+  // its pattern.
+  const starts = args.flatMap((arg, n) => {
+    const isPattern =
+      /^(\.|source)$/.test(arg) && args.slice(0, n).some((word) => Object.hasOwn(FILTERS, commandName([word])));
+    return isPattern ? [] : [n];
+  });
   if (name === "ssh") {
-    let host = 0;
-    while (args[host]?.startsWith("-")) host += /^-[bcDEeFIiJLlmOopQRSWw]$/.test(args[host]) ? 2 : 1;
-    // ssh joins the rest and has the remote shell parse it again.
-    const remote = args.slice(host + 1).join(" ");
-    return remote ? inspectShell(remote, stdin) : inspectShell(stdin);
+    const { operands } = readOptions(args, "BbcDEeFIiJLlmOoPpQRSWw");
+    if (operands.length <= 1) return inspectShell(stdin);
+    // ssh joins its arguments and has the remote shell parse them again.
+    return firstFound(starts, (n) => inspectShell(args.slice(n).join(" "), stdin));
   }
-  if (WRAPPERS.has(name)) {
-    // Which arguments belong to the wrapper varies, so try the command at each position.
-    for (let n = 0; n < args.length; n++) {
-      if (n > 0 && /^(\.|source)$/.test(args[n])) continue; // An argument, as in `sudo grep -c . .env`.
-      const found = inspectCommand(args.slice(n), { inputs, stdin });
-      if (found) return found;
-    }
-  }
+  if (WRAPPERS.has(name)) return firstFound(starts, (n) => inspectCommand(args.slice(n), { inputs, stdin }));
   return null;
 }
 
@@ -488,31 +510,46 @@ function narrowsPipe({ words: allWords }) {
   return Object.hasOwn(FILTERS, name) && FILTERS[name](words.slice(1)).narrow;
 }
 
+/** Puts `.env` in place of the variables of the loops around a word, when they run over .env files. */
+function expandLoopVariables(word, loops) {
+  return word.replace(/\$(?:(\w+)|\{(\w+)\})/g, (text, bare, braced) =>
+    loops.findLast(({ variable }) => variable === (bare ?? braced))?.overEnvFiles ? ".env" : text,
+  );
+}
+
 /** `stdin` is what the shell running the text is fed, if known. */
 function inspectShell(text, stdin = "") {
-  let loopVariable = null;
-  // In a loop over .env files, its variable stands for one.
-  const expand = (word) => (loopVariable ? word.replace(loopVariable, ".env") : word);
+  // The loops open at this point. `prints` waits for `done`, whose pipe or redirect takes the loop's output.
+  const loops = [];
   for (const pipeline of parseShell(text)) {
-    const [keyword, variable, , ...items] = pipeline[0].words;
-    if (keyword === "for" && /^\w+$/.test(variable ?? "")) {
-      loopVariable = items.some(isEnvFile) ? new RegExp(`\\$(${variable}(?!\\w)|\\{${variable}\\})`, "g") : null;
-    }
     for (const [n, command] of pipeline.entries()) {
-      const takesFoundFiles =
-        commandName(withoutPrefix(command.words)) === "xargs" && n > 0 && listsEnvFiles(pipeline[n - 1].words);
-      const words = takesFoundFiles ? [...withFoundFile(command.words), ".env"] : command.words.map(expand);
-      const found = inspectCommand(words, { inputs: command.inputs.map(expand), stdin: command.stdin || stdin });
+      const [keyword, variable, , ...items] = withoutPrefix(command.words);
+      const takesFoundFiles = keyword === "xargs" && n > 0 && listsEnvFiles(pipeline[n - 1].words);
+      const words = takesFoundFiles
+        ? [...withFoundFile(command.words), ".env"]
+        : command.words.map((word) => expandLoopVariables(word, loops));
+      const inputs = command.inputs.map((word) => expandLoopVariables(word, loops));
+      const found = inspectCommand(words, { inputs, stdin: command.stdin || stdin });
       if (found === "load") return found;
+
+      const loop = keyword === "done" ? loops.pop() : null;
       const later = pipeline.slice(n + 1);
       const copiesOut = later.some(
-        ({ words }) => commandName(words) === "tee" && words.some((w) => /^\/dev\/(std|tty)/.test(w)),
+        ({ words }) => commandName(words) === "tee" && words.some((word) => /^\/dev\/(std|tty)/.test(word)),
       );
       const contained = !copiesOut && (command.toFile || later.some((next) => next.toFile || narrowsPipe(next)));
-      if (found === "print" && !contained) return found;
+      if ((found === "print" || loop?.prints) && !contained) {
+        if (!loops.length) return "print";
+        loops.at(-1).prints = true;
+      }
+
+      for (const word of command.words.slice(0, command.words.length - withoutPrefix(command.words).length)) {
+        if (word === "while" || word === "until") loops.push({ prints: false });
+      }
+      if (keyword === "for") loops.push({ variable, overEnvFiles: items.some(isEnvFile), prints: false });
     }
   }
-  return null;
+  return loops.some(({ prints }) => prints) ? "print" : null;
 }
 
 function inspectToolCall({ tool_name: tool, tool_input: input = {} }) {
