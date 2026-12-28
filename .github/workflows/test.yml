@@ -57,6 +57,9 @@ jobs:
           --health-retries 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A PR checks out as a merge commit; the lock check compares it with its first parent, the base.
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v4
         with:
@@ -71,6 +74,11 @@ jobs:
 
       - name: API route wrapper check
         run: pnpm check:api-routes
+
+      - name: New FOR UPDATE locks that can deadlock
+        run: |
+          node --test scripts/check-for-update-locks.test.mjs
+          pnpm check:locks HEAD^1 HEAD
 
       - name: Typecheck, including tests
         run: pnpm check:test-types
