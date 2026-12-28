@@ -593,36 +593,19 @@ export async function submitExitReport(
     : result;
 }
 
-/** Admin confirms the pending report it was shown, exactly as reported. */
-export async function confirmExitReport(
-  report: Pick<PendingExitReport, "membershipId" | "reportedAt" | "kind">,
-  note: string,
-): Promise<ActionOutcome> {
-  const body: z.input<typeof confirmExitReportSchema> = {
-    membershipId: report.membershipId,
-    exitReportedAt: report.reportedAt,
-    ...trimmedOrOmit("note", note),
-  };
-  const result = await postJson("/api/committee/exitReport/confirm", body);
-  if (!result.ok) return result;
-  return {
-    ok: true,
-    message: report.kind === "RESIGNATION" ? "Resignation confirmed" : "Removal confirmed",
-  };
-}
-
-/** Admin rejects the pending report it was shown. */
-export async function rejectExitReport(
+/** Admin confirms (exactly as reported) or rejects the pending report it was shown. */
+export async function decideExitReport(
+  decision: "confirm" | "reject",
   report: Pick<PendingExitReport, "membershipId" | "reportedAt">,
   note: string,
-): Promise<ActionOutcome> {
-  const body: z.input<typeof rejectExitReportSchema> = {
+) {
+  const body: z.input<typeof confirmExitReportSchema> &
+    z.input<typeof rejectExitReportSchema> = {
     membershipId: report.membershipId,
     exitReportedAt: report.reportedAt,
     ...trimmedOrOmit("note", note),
   };
-  const result = await postJson("/api/committee/exitReport/reject", body);
-  return result.ok ? { ok: true, message: "Exit report rejected" } : result;
+  return postJson(`/api/committee/exitReport/${decision}`, body);
 }
 
 /** The Admin-set instructions shown before a Leader files a report; null when none. */

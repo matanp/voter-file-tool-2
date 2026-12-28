@@ -206,7 +206,7 @@ function renderTab(pending: PendingMembership[], role: PrivilegeLevel = Privileg
   const onRefresh = jest.fn();
   render(
     <GlobalContext.Provider value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}>
-      <PendingTab committeeId={2} detail={detailWith(pending)} onRefresh={onRefresh} />
+      <PendingTab onAction={jest.fn()} detail={detailWith(pending)} onRefresh={onRefresh} />
     </GlobalContext.Provider>,
   );
   return { onRefresh };
@@ -579,7 +579,7 @@ function renderWithExitReports(reports: PendingExitReport[], role: PrivilegeLeve
   render(
     <GlobalContext.Provider value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}>
       <PendingTab
-        committeeId={2}
+        onAction={jest.fn()}
         detail={{ ...detailWith([]), pendingExitReports: reports }}
         onRefresh={onRefresh}
       />
@@ -875,7 +875,7 @@ describe("PendingTab: seats", () => {
     serve();
     render(
       <PendingTab
-        committeeId={2}
+        onAction={jest.fn()}
         detail={{ ...detailWith([]), ...detail }}
         onRefresh={jest.fn()}
         tabLink={(tab) => ({ href: `/committees?committee=2&tab=${tab}` })}
@@ -955,7 +955,7 @@ describe("PendingTab: a replacement (ticket 09)", () => {
     render(
       <GlobalContext.Provider value={{ actingPrivilege, setActingPrivilege: () => undefined }}>
         <PendingTab
-          committeeId={2}
+          onAction={jest.fn()}
           detail={{ ...detailWith([REPLACEMENT]), pendingExitReports }}
           onRefresh={onRefresh}
         />

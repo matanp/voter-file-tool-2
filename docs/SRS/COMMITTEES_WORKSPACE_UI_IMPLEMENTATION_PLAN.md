@@ -237,7 +237,7 @@ Selection behavior:
 - If absent, select the first visible committee on desktop.
 - Preserve the current Leader shortcut: a caller whose whole scope is a single
   `(cityTown, legDistrict)`, as for most Leaders, starts with that scope's
-  filters applied (see `singleCommitteeScope` in `committees/committeeScope.ts`).
+  filters applied (see `singleScopeChecked` in `CommitteeWorkspace.tsx`).
 - On mobile, begin with the committee list unless a valid committee ID is
   present.
 - Clear or replace invalid selections after filters change.
