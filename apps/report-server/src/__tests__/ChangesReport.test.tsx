@@ -31,6 +31,30 @@ describe('ChangesReport dates', () => {
   });
 });
 
+it('lists the newest date first, then change type, then member name', () => {
+  const change = (changeDate: string, changeType: ChangesReportRow['changeType'], memberName: string): ChangesReportRow => ({
+    ...row,
+    changeDate: calendarDateSchema.parse(changeDate),
+    changeType,
+    memberName,
+  });
+  const html = ReactDOMServer.renderToStaticMarkup(
+    <ChangesReport
+      rows={[
+        change('2026-03-05', 'Resigned', 'Name A'),
+        change('2026-03-20', 'Removed', 'Name B'),
+        change('2026-03-05', 'Added', 'Name D'),
+        change('2026-03-20', 'Added', 'Name E'),
+        change('2026-03-05', 'Added', 'Name C'),
+      ]}
+      dateFrom={calendarDateSchema.parse('2026-03-01')}
+      dateTo={calendarDateSchema.parse('2026-03-31')}
+      reportAuthor="Tester"
+    />,
+  );
+  expect(html.match(/Name [A-E]/g)).toEqual(['Name E', 'Name B', 'Name C', 'Name D', 'Name A']);
+});
+
 describe('ChangesReport page geometry', () => {
   const html = ReactDOMServer.renderToStaticMarkup(
     <ChangesReport rows={[row]} dateFrom={calendarDateSchema.parse('2026-03-01')} dateTo={calendarDateSchema.parse('2026-03-31')} reportAuthor="Tester" />,
