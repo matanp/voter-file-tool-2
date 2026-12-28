@@ -36,7 +36,7 @@ When a production check needs a report, generate it without asking. It adds a ro
 
 - **Never run a voter import.** It goes through the same endpoint and job queue, but it changes voter records.
 - **Keep it small:** one report at a time, with the narrowest scope that proves the check. The report server is short on memory, so go countywide only when size is what you're checking.
-- **PDF by default.** Opening an XLSX downloads voter data to the user's machine, so use one only when the check is about XLSX.
+- **PDF by default.** Opening an XLSX downloads voter data to the user's machine, so use one only when the check is about XLSX. Before clicking a report row, read its link's extension (`new URL(a.href).pathname`): PDFs open in a tab, XLSX files download at once.
 - **Absentee reports** need a CSV upload: use made-up rows.
 - **Name it `QA PR<N> <what>`**, keep it private, and name it in your result so the user can delete it. Use Try again, rename and delete only on reports you generated.
 - **Wait for any report-server deploy to finish.** If a report fails, find out why before trying once more.
