@@ -16,7 +16,11 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts/wait-for-deploy.sh"
 # prints the page for the commit named in $STUB/live; fails like an outage when that file is missing.
 # With $STUB/live-once present, only the first read works.
 CURL = """#!/bin/sh
-case "$*" in *//reports.*/version) exec cat "$STUB/version" 2>/dev/null ;; esac
+case "$*" in *//reports.*/version)
+  [ -f "$STUB/live-once" ] && [ -f "$STUB/was-read" ] && exit 22
+  touch "$STUB/was-read"
+  exec cat "$STUB/version" 2>/dev/null ;;
+esac
 [ -f "$STUB/live" ] || exit 22
 [ -f "$STUB/live-once" ] && [ -f "$STUB/was-read" ] && exit 22
 touch "$STUB/was-read"
@@ -163,6 +167,12 @@ class WaitForDeployTests(unittest.TestCase):
         result = self.wait(self.first, "--report-server", "--timeout", "6", "--interval", "1")
         self.assert_result(result, 5, "unreadable", "unknown")
         self.assertIn("(6 in a row)", result.stdout)
+
+    def test_report_server_that_goes_down_and_stays_down_is_unreadable(self):
+        self.set_report_server(self.first)
+        (self.stub / "live-once").touch()
+        result = self.wait(self.second, "--report-server", "--timeout", "7", "--interval", "1")
+        self.assert_result(result, 5, "unreadable", self.first)
 
     def test_report_server_without_a_commit_is_unreadable(self):
         self.set_report_server(None)

@@ -114,7 +114,8 @@ while :; do
 
   left=$((timeout - SECONDS))
   if [ "$left" -le 0 ]; then
-    [ -n "$shown" ] || finish unreadable 5
+    # Several failed reads in a row mean the server is down, which an older commit read earlier would hide.
+    [ -n "$shown" ] && [ "$unreadable" -lt "$MAX_UNREADABLE" ] || finish unreadable 5
     if [ -n "$report_server" ]; then
       echo "The report server did not run $sha within ${timeout}s. Has it been deployed?"
     else

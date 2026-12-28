@@ -11,10 +11,13 @@ import unittest
 
 BUILD = Path(__file__).resolve().parents[2] / "apps/report-server/build.sh"
 
-# Stands in for tsc, then for Tailwind, which fails when $CSS_EXIT is set.
+# Stands in for tsc, which moves the checkout when $MOVE_CHECKOUT is set, then for Tailwind, which fails when
+# $CSS_EXIT is set.
 PNPM = """#!/bin/sh
 case "$*" in
-  "exec tsc"*) mkdir -p dist.next && touch dist.next/index.js ;;
+  "exec tsc"*)
+    mkdir -p dist.next && touch dist.next/index.js
+    [ -z "$MOVE_CHECKOUT" ] || git commit -q --allow-empty -m "moved during the build" ;;
   "run build:css") exit "${CSS_EXIT:-0}" ;;
 esac
 """
@@ -59,6 +62,13 @@ class ReportServerBuildTests(unittest.TestCase):
         self.assertEqual((self.app / "dist/commit").read_text(), first)
         self.assertEqual(self.build().returncode, 0)
         self.assertEqual((self.app / "dist/commit").read_text(), second)
+
+    def test_a_checkout_that_moves_during_the_build_keeps_the_commit_it_started_from(self):
+        self.git("init", "-q")
+        started_from = self.commit()
+        self.assertEqual(self.build(MOVE_CHECKOUT="1").returncode, 0)
+        self.assertNotEqual(self.git("rev-parse", "HEAD"), started_from)
+        self.assertEqual((self.app / "dist/commit").read_text(), started_from)
 
     def test_builds_without_a_commit_outside_a_checkout(self):
         result = self.build()
