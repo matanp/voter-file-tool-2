@@ -1,6 +1,10 @@
 "use client";
 
 import React, { useCallback, useState } from "react";
+import {
+  formatCalendarDate,
+  parseCalendarDateInput,
+} from "@voter-file-tool/shared-validators";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -67,6 +71,7 @@ export function PetitionOutcomesClient({
   });
   const [seatNumber, setSeatNumber] = useState<number | null>(null);
   const [primaryDate, setPrimaryDate] = useState("");
+  const primaryDay = parseCalendarDateInput(primaryDate);
   const [candidates, setCandidates] = useState<CandidateRow[]>([]);
   const [showConfirm, setShowConfirm] = useState(false);
 
@@ -340,7 +345,7 @@ export function PetitionOutcomesClient({
               <strong>Seat:</strong> {seatNumber ?? ""}
             </p>
             <p>
-              <strong>Primary date:</strong> {primaryDate || ""}
+              <strong>Primary date:</strong> {primaryDay ? formatCalendarDate(primaryDay, "medium") : primaryDate}
             </p>
             <p className="font-medium mt-2">Candidates:</p>
             <ul className="list-disc list-inside">
