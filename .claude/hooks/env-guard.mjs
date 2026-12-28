@@ -3,7 +3,8 @@
  * PreToolUse hook: refuses a tool call that sources a .env file or prints more of one than named keys, because its
  * values (production URLs, dev secrets) would land in the shell or the transcript.
  *
- * It reads the command's text, so a script, a variable holding the path or `node -e` gets past it. It guards against
+ * It reads the command's text, so these get past it: a script, a variable holding the path, another interpreter
+ * (`node -e`, `perl -pe`), `git diff --no-index`, and a recursive search that doesn't name the file. It guards against
  * habits and isn't a security boundary.
  */
 
@@ -14,12 +15,27 @@ const TEMPLATE = /\.(example|sample|template|tpl)$/;
 /** Also true for a glob that could match one, such as `.env*`. */
 function isEnvFile(path) {
   const base = path.split(/[/:]/).pop();
-  return /^\.env($|[._\-*?{[])/.test(base) && !TEMPLATE.test(base);
+  return /^\.env($|[._\-*?{[,}])/.test(base) && !TEMPLATE.test(base);
 }
+
+/** For a tool's own globs, where a leading `*` matches a dot too, as in `*.env` or `{.env,.env.local}`. */
+function isEnvGlob(glob) {
+  return (
+    !glob.startsWith("!") &&
+    isEnvFile(
+      glob
+        .split("/")
+        .pop()
+        .replace(/^[*{]+/, ""),
+    )
+  );
+}
+
+const newCommand = () => ({ words: [], inputs: [], stdin: "", toFile: false });
 
 /**
  * Splits shell text into pipelines of commands. The commands inside `$(…)`, backquotes, `<(…)` and `(…)` become
- * pipelines of their own, wherever they appear. Heredoc bodies are skipped: they are nearly always file contents.
+ * pipelines of their own, wherever they appear. A heredoc body becomes its command's `stdin`, unparsed.
  */
 function parseShell(src) {
   const pipelines = [];
@@ -27,12 +43,12 @@ function parseShell(src) {
 
   function parseUntil(end) {
     let pipeline = [];
-    let command = { words: [], inputs: [], toFile: false };
+    let command = newCommand();
     let heredocs = [];
 
     const endCommand = () => {
       if (command.words.length || command.inputs.length) pipeline.push(command);
-      command = { words: [], inputs: [], toFile: false };
+      command = newCommand();
     };
     const endPipeline = () => {
       endCommand();
@@ -96,13 +112,14 @@ function parseShell(src) {
     }
 
     function skipHeredocs() {
-      for (const { delimiter, indented } of heredocs) {
+      for (const { delimiter, indented, reader } of heredocs) {
         while (i < src.length) {
           const newline = src.indexOf("\n", i);
           const stop = newline === -1 ? src.length : newline;
           const line = src.slice(i, stop);
           i = stop + 1;
           if ((indented ? line.replace(/^\t+/, "") : line) === delimiter) break;
+          reader.stdin += `${line}\n`;
         }
       }
       heredocs = [];
@@ -113,15 +130,16 @@ function parseShell(src) {
       if (src.startsWith("<<", i)) {
         i += 2;
         skipBlanks();
-        readWord();
+        command.stdin = readWord();
       } else if (src[i] === "<") {
         i++;
         const indented = src[i] === "-";
         if (indented) i++;
         skipBlanks();
-        heredocs.push({ delimiter: readWord(), indented });
+        heredocs.push({ delimiter: readWord(), indented, reader: command });
       } else if (src[i] === "(") {
         nested(")");
+        command.words.push("<()");
       } else {
         if (src[i] === "&" || src[i] === ">") i++;
         skipBlanks();
@@ -148,7 +166,9 @@ function parseShell(src) {
         i++;
         break;
       }
-      if (c === "\n") {
+      if (c === "\\" && src[i + 1] === "\n") {
+        i += 2;
+      } else if (c === "\n") {
         i++;
         endPipeline();
         skipHeredocs();
@@ -223,11 +243,14 @@ const KEY = /[A-Z][A-Z0-9_]+|\$\{?[A-Za-z_]/;
 
 /** True when every alternative of the pattern names a key, as in `^(PORT|AUTH_SECRET)=` or `^POSTGRES_(DB|USER)=`. */
 function namesKeys(pattern) {
+  if (/\(\?<?!/.test(pattern)) return false;
   const everyBranch = (text) => text.split(/\||\n/).every((branch) => KEY.test(branch));
   let text = pattern.replace(/\[\^?\]?[^\]]*\]/g, "").replace(/\\([()|])/g, "$1");
   for (let before = ""; before !== text; ) {
     before = text;
-    text = text.replace(/\(([^()]*)\)([?*]?)/g, (_, group, optional) => (!optional && everyBranch(group) ? "KEY" : "."));
+    text = text.replace(/\(([^()]*)\)([?*]?)/g, (_, group, optional) =>
+      !optional && everyBranch(group) ? "KEY" : ".",
+    );
   }
   return everyBranch(text);
 }
@@ -239,35 +262,112 @@ function matchesOnlyNames(pattern) {
 }
 
 const GREP_LONG_VALUED = [
-  "regexp", "file", "after-context", "before-context", "context", "max-count", "include", "exclude", "exclude-dir",
-  "glob", "type", "type-not", "max-depth", "replace", "color", "colors", "sort",
+  "regexp",
+  "file",
+  "after-context",
+  "before-context",
+  "context",
+  "max-count",
+  "include",
+  "exclude",
+  "exclude-dir",
 ];
+const RG_LONG_VALUED = [
+  ...GREP_LONG_VALUED,
+  "glob",
+  "iglob",
+  "type",
+  "type-not",
+  "max-depth",
+  "replace",
+  "color",
+  "colors",
+  "sort",
+];
+
+/** Drops what a sed `s` command writes, leaving its address and the pattern it looks for. */
+const withoutReplacement = (command) => command.replace(/\bs([^\w\s])((?:\\.|(?!\1).)*)\1.*$/, " $2");
+
+/** True when every awk rule that could print a line has a condition that names a key. */
+function awkNamesKeys(program, options) {
+  if (/!|\/\s*,/.test(program)) return false;
+  let text = program
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/\b(NR|NF|FS|RS|FNR|OFS|ORS|ENVIRON|FILENAME|SUBSEP|RSTART|RLENGTH)\b/g, "")
+    .replace(/\|\|/g, "|");
+  for (const [name, value] of options) {
+    const [variable, key = ""] = name === "v" ? value.split("=") : [""];
+    if (/^\w+$/.test(variable) && KEY.test(key)) text = text.replace(new RegExp(`\\b${variable}\\b`, "g"), "KEY");
+  }
+  const rules = [...text.matchAll(/([^{}]*)\{([^{}]*)\}|([^{}]*\S[^{}]*)$/g)];
+  return (
+    rules.length > 0 &&
+    rules.every(([, condition, body = "print", bare]) => {
+      if (/^\s*(BEGIN|END)\s*$/.test(condition ?? "") || !/\$|print/.test(body)) return true;
+      const conditions = [bare ?? condition, ...(body.match(/\bif\s*\([^)]*\)/g) ?? [])];
+      return conditions.some(namesKeys);
+    })
+  );
+}
 
 /** Each filter returns the files it reads and whether what it prints from them is limited to named keys. */
 const FILTERS = {
-  grep(args, valued = "efABCmdD") {
-    const { options, operands, has } = readOptions(args, valued, GREP_LONG_VALUED);
+  grep(args, valued = "efABCmdD", longValued = GREP_LONG_VALUED) {
+    const { options, operands, has } = readOptions(args, valued, longValued);
     const patterns = options.filter(([name]) => name === "e" || name === "regexp").map(([, value]) => value);
     if (!patterns.length && !has("f", "file")) patterns.push(operands.shift() ?? "");
     const printsNoLines = has(
-      "c", "q", "l", "L", "count", "quiet", "silent", "files-with-matches", "files-without-match",
+      "c",
+      "q",
+      "l",
+      "L",
+      "count",
+      "quiet",
+      "silent",
+      "files-with-matches",
+      "files-without-match",
+      "files",
     );
     const printsOtherLines =
-      has("v", "invert-match", "f", "file", "A", "B", "C", "after-context", "before-context", "context", "passthru") ||
-      options.some(([name]) => /^\d$/.test(name));
+      has(
+        "v",
+        "invert-match",
+        "f",
+        "file",
+        "A",
+        "B",
+        "C",
+        "after-context",
+        "before-context",
+        "context",
+        "passthru",
+        "passthrough",
+      ) || options.some(([name]) => /^\d$/.test(name));
+    // Case is ignored only for an anchored name: `-i http` would match the values.
+    const ignoresCase = has("i", "ignore-case");
+    const namesKey = (pattern) =>
+      namesKeys(ignoresCase && /^\^[\w()|? ]+=/.test(pattern) ? pattern.toUpperCase() : pattern);
+    const searched = options
+      .filter(([name, value]) => ["g", "glob", "iglob", "include"].includes(name) && isEnvGlob(value))
+      .map(() => ".env");
     const onlyNames = has("o", "only-matching") && patterns.every(matchesOnlyNames);
     return {
-      files: operands,
-      narrow: printsNoLines || (!printsOtherLines && (onlyNames || patterns.every(namesKeys))),
+      files: [...operands, ...searched],
+      narrow: printsNoLines || (!printsOtherLines && (onlyNames || patterns.every(namesKey))),
     };
   },
-  rg: (args) => FILTERS.grep(args, "efABCmgtTjMrE"),
+  rg: (args) => FILTERS.grep(args, "efABCmgtTjMrE", RG_LONG_VALUED),
   sed(args) {
     const { options, operands, has } = readOptions(args, "ef", ["expression", "file"]);
     const scripts = options.filter(([name]) => name === "e" || name === "expression").map(([, value]) => value);
     if (!scripts.length && !has("f", "file")) scripts.push(operands.shift() ?? "");
     const namesEachAddress = scripts.every(
-      (script) => !/!|[/\d]\s*,/.test(script) && script.split(/[;\n]/).every((part) => !part.trim() || namesKeys(part)),
+      (script) =>
+        !/!|[/\d]\s*,/.test(script) &&
+        script
+          .replace(/\{[^{}]*\}/g, "{}")
+          .split(/[;\n]/)
+          .every((part) => !part.trim() || namesKeys(withoutReplacement(part))),
     );
     return {
       files: operands,
@@ -279,10 +379,7 @@ const FILTERS = {
   awk(args) {
     const { options, operands, has } = readOptions(args, "Fvf");
     const program = has("f") ? "" : (operands.shift() ?? "");
-    const text = [program, ...options.filter(([name]) => name === "v").map(([, value]) => value)]
-      .join("\n")
-      .replace(/\b(BEGIN|END|NR|NF|FS|RS|FNR|OFS|ORS|ENVIRON|FILENAME|SUBSEP|RSTART|RLENGTH)\b/g, "");
-    return { files: operands, narrow: KEY.test(text) && !/!/.test(program) };
+    return { files: operands, narrow: awkNamesKeys(program, options) };
   },
 };
 for (const alias of ["egrep", "fgrep", "ggrep", "zgrep"]) FILTERS[alias] = FILTERS.grep;
@@ -290,8 +387,10 @@ for (const alias of ["gawk", "mawk", "nawk"]) FILTERS[alias] = FILTERS.awk;
 FILTERS.gsed = FILTERS.sed;
 
 const PRINTERS = new Set(
-  ("cat bat batcat tac nl head tail less more most view strings xxd od hexdump hd base64 sort uniq cut tr rev fold fmt " +
-    "column paste pr expand diff colordiff comm sdiff xargs read done mapfile readarray").split(" "),
+  (
+    "cat bat batcat tac nl head tail less more most view strings xxd od hexdump hd base64 sort uniq cut tr rev fold fmt " +
+    "column paste pr expand diff colordiff comm sdiff xargs read done mapfile readarray"
+  ).split(" "),
 );
 /** Reads everything it is piped, and prints no values. */
 const SUMMARIES = new Set("wc md5 md5sum shasum sha1sum sha256sum cksum".split(" "));
@@ -309,8 +408,22 @@ function withoutPrefix(words) {
   return start === -1 ? [] : words.slice(start);
 }
 
+/** True for `find … -name .env`, `ls …/.env*` and the like, whose output names a .env file for xargs. */
+function listsEnvFiles(allWords) {
+  const words = withoutPrefix(allWords);
+  const name = commandName(words);
+  if (name === "find") {
+    return words.some(
+      (word, n) => /^-i?(name|path)$/.test(words[n - 1]) && !/^(!|-not)$/.test(words[n - 2]) && isEnvGlob(word),
+    );
+  }
+  return ["ls", "echo", "printf"].includes(name) && words.some(isEnvFile);
+}
+
+const withFoundFile = (words) => words.map((word) => word.replaceAll("{}", ".env"));
+
 /** "load" when the command sources a .env file, "print" when it writes one out, else null. */
-function inspectCommand(allWords, inputs) {
+function inspectCommand(allWords, { inputs, stdin }) {
   const words = withoutPrefix(allWords);
   const name = commandName(words);
   const args = words.slice(1);
@@ -324,7 +437,9 @@ function inspectCommand(allWords, inputs) {
   if (name === "eval") return inspectShell(args.join(" "));
   if (SHELLS.has(name)) {
     const flag = args.findIndex((arg) => /^-[a-z]*c$/.test(arg));
-    return flag === -1 ? null : inspectShell(args[flag + 1] ?? "");
+    if (flag !== -1) return inspectShell(args[flag + 1] ?? "");
+    const readsScript = args.includes("-s") || args.every((arg) => arg.startsWith("-"));
+    return readsScript ? inspectShell(stdin) : null;
   }
   if (Object.hasOwn(FILTERS, name)) {
     const { files, narrow } = FILTERS[name](args);
@@ -334,12 +449,20 @@ function inspectCommand(allWords, inputs) {
     const comparesQuietly = name === "diff" && args.some((arg) => arg === "-q" || arg === "--brief");
     return comparesQuietly ? null : "print";
   }
+  if (name === "tee" && readsEnvInput) return "print";
+  if (name === "find" && listsEnvFiles(words)) {
+    const exec = args.findIndex((arg) => /^-(exec|execdir|ok|okdir)$/.test(arg));
+    return exec === -1 ? null : inspectCommand(withFoundFile(args.slice(exec + 1)), { inputs: [], stdin: "" });
+  }
   // ssh joins its arguments and has the remote shell parse them again.
-  if (name === "ssh") return inspectShell(`env ${args.join(" ")}`);
+  if (name === "ssh") {
+    const found = inspectShell(`env ${args.join(" ")}`, stdin);
+    if (found) return found;
+  }
   if (WRAPPERS.has(name)) {
     // Which arguments belong to the wrapper varies, so try the command at each position.
     for (let n = 0; n < args.length; n++) {
-      const found = inspectCommand(args.slice(n), inputs);
+      const found = inspectCommand(args.slice(n), { inputs, stdin });
       if (found) return found;
     }
   }
@@ -354,12 +477,20 @@ function narrowsPipe({ words: allWords }) {
   return Object.hasOwn(FILTERS, name) && FILTERS[name](words.slice(1)).narrow;
 }
 
-function inspectShell(text) {
+/** `stdin` is what the shell running the text is fed, if known. */
+function inspectShell(text, stdin = "") {
   for (const pipeline of parseShell(text)) {
-    for (const [n, { words, inputs }] of pipeline.entries()) {
-      const found = inspectCommand(words, inputs);
+    for (const [n, command] of pipeline.entries()) {
+      const takesFoundFiles =
+        commandName(withoutPrefix(command.words)) === "xargs" && n > 0 && listsEnvFiles(pipeline[n - 1].words);
+      const words = takesFoundFiles ? [...withFoundFile(command.words), ".env"] : command.words;
+      const found = inspectCommand(words, { inputs: command.inputs, stdin: command.stdin || stdin });
       if (found === "load") return found;
-      const contained = pipeline[n].toFile || pipeline.slice(n + 1).some((next) => next.toFile || narrowsPipe(next));
+      const later = pipeline.slice(n + 1);
+      const copiesOut = later.some(
+        ({ words }) => commandName(words) === "tee" && words.some((w) => /^\/dev\/(std|tty)/.test(w)),
+      );
+      const contained = !copiesOut && (command.toFile || later.some((next) => next.toFile || narrowsPipe(next)));
       if (found === "print" && !contained) return found;
     }
   }
@@ -369,8 +500,9 @@ function inspectShell(text) {
 function inspectToolCall({ tool_name: tool, tool_input: input = {} }) {
   if (tool === "Read") return isEnvFile(input.file_path ?? "") ? "print" : null;
   if (tool === "Grep") {
-    const searchesEnv = isEnvFile(input.path ?? "") || isEnvFile(input.glob ?? "");
+    const searchesEnv = isEnvFile(input.path ?? "") || isEnvGlob(input.glob ?? "");
     const args = ["-A", "-B", "-C"].filter((flag) => input[flag]).map((flag) => `${flag}${input[flag]}`);
+    if (input["-i"]) args.push("-i");
     if (input.context) args.push(`-C${input.context}`);
     const { narrow } = FILTERS.grep([...args, "-e", input.pattern ?? ""]);
     return searchesEnv && input.output_mode === "content" && !narrow ? "print" : null;
