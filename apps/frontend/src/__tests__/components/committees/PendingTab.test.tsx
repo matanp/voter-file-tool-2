@@ -603,6 +603,19 @@ describe("PendingTab: reported exits", () => {
     expect(rita).toHaveTextContent("Received: Oct 29, 2026 by email");
   });
 
+  it.each([
+    ["a date and mail", { resignationMethod: "MAIL" as const }, "Received: Oct 29, 2026 by mail"],
+    ["a date only", { resignationMethod: null }, "Received: Oct 29, 2026"],
+    ["a method only", { resignationDateReceived: null }, "Received: date not given by email"],
+    ["neither", { resignationDateReceived: null, resignationMethod: null }, null],
+  ])("says how a resignation was received, given %s", (_case, received, expected) => {
+    serve();
+    renderWithExitReports([{ ...ADMIN_EXIT_REPORT, ...received }]);
+
+    const line = screen.queryByText("Received:")?.closest("p")?.textContent ?? null;
+    expect(line).toBe(expected);
+  });
+
   it("shows a removal's reason", () => {
     serve();
     renderWithExitReports([
@@ -1008,6 +1021,7 @@ describe("PendingTab: a replacement (ticket 09)", () => {
       membershipId: "m-old",
       exitReportedAt: REPORTED_AT,
     });
+    expect(screen.getByRole("status")).toHaveTextContent("Confirmed the removal of Old Member.");
   });
 });
 
