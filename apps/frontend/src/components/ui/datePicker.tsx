@@ -2,8 +2,12 @@
 
 import * as React from "react";
 import { CalendarIcon } from "@radix-ui/react-icons";
-import { format, getDaysInMonth, startOfMonth } from "date-fns";
+import { format, getDaysInMonth, parseISO, startOfMonth } from "date-fns";
 import type { CaptionProps } from "react-day-picker";
+import {
+  calendarDateFromPicker,
+  type CalendarDate,
+} from "@voter-file-tool/shared-validators";
 
 import { cn } from "~/lib/utils";
 import { formatTypedDate, hasWholeYear, parseTypedDate } from "~/lib/typedDate";
@@ -25,14 +29,14 @@ import { CONTROL_CLASS, CONTROL_RING } from "./controlStyles";
 import { usePlaced } from "./usePlaced";
 
 export interface DatePickerProps {
-  initialValue?: Date;
+  initialValue?: CalendarDate;
   /**
-   * Called with local midnight of the day, once the field holds a date in
+   * Called with the day, once the field holds a date in
    * range, typed or picked; with undefined when it is emptied or stops holding
    * one, so a half-typed date never stands in for the last good one. Typing
    * 11/3/2026 passes through 11/3/20, so 2020 is reported for a moment.
    */
-  onChange: (date: Date | undefined) => void;
+  onChange: (day: CalendarDate | undefined) => void;
   /** Names the field. */
   ariaLabel?: string;
   /** The last year offered. Defaults to the current year. */
@@ -116,8 +120,10 @@ function MonthYearCaption({ id, displayMonth }: CaptionProps) {
 const CALENDAR_COMPONENTS = { Caption: MonthYearCaption };
 
 const SHOWN = "MM/dd/yyyy";
-const sameDay = (a: Date | undefined, b: Date | undefined) =>
-  a?.getTime() === b?.getTime();
+/** Local midnight of `day`, which `parseISO` gives a date with no time. */
+const toLocalDate = (day: CalendarDate) => parseISO(day);
+const shownText = (day: CalendarDate | undefined) =>
+  day ? format(toLocalDate(day), SHOWN) : "";
 
 /**
  * One typed date field with a calendar button. Typing adds the slashes and
@@ -131,11 +137,9 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   latestYear,
   id,
 }) => {
-  const [text, setText] = React.useState(() =>
-    initialValue ? format(initialValue, SHOWN) : "",
-  );
-  const [shownMonth, setShownMonth] = React.useState(
-    () => initialValue ?? new Date(),
+  const [text, setText] = React.useState(() => shownText(initialValue));
+  const [shownMonth, setShownMonth] = React.useState(() =>
+    initialValue ? toLocalDate(initialValue) : new Date(),
   );
   const [isOpen, setIsOpen] = React.useState(false);
   const [left, setLeft] = React.useState(false);
@@ -166,11 +170,12 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   const date = typed && inRange(typed) ? typed : undefined;
 
   // The value last sent to onChange or received in initialValue.
-  const reported = React.useRef<Date | undefined>(initialValue);
+  const reported = React.useRef<CalendarDate | undefined>(initialValue);
   const onChangeRef = React.useRef(onChange);
   onChangeRef.current = onChange;
-  const report = (next: Date | undefined) => {
-    if (sameDay(next, reported.current)) return;
+  const report = (picked: Date | undefined) => {
+    const next = picked && calendarDateFromPicker(picked);
+    if (next === reported.current) return;
     reported.current = next;
     onChangeRef.current(next);
   };
@@ -178,10 +183,10 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   // A new value from the caller replaces the text, but its echo of what was
   // just reported doesn't, so a half-typed date stays as typed.
   React.useEffect(() => {
-    if (sameDay(initialValue, reported.current)) return;
+    if (initialValue === reported.current) return;
     reported.current = initialValue;
-    setText(initialValue ? format(initialValue, SHOWN) : "");
-    if (initialValue) setShownMonth(initialValue);
+    setText(shownText(initialValue));
+    if (initialValue) setShownMonth(toLocalDate(initialValue));
   }, [initialValue]);
 
   const write = (nextText: string) => {

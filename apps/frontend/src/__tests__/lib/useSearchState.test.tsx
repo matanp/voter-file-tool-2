@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { useLocalSearchState } from "~/lib/useSearchState";
 import type { SearchField, SearchFieldValue } from "~/types/searchFields";
 import {
+  day,
   findBaseSearchFieldByName,
   findCompoundSearchFieldByName,
 } from "~/__tests__/utils/searchTestUtils";
@@ -22,11 +23,11 @@ const setup = () => {
 };
 
 describe("useLocalSearchState changeValue", () => {
-  it("keeps a chosen date of birth as a Date when other criteria are edited", () => {
+  it("keeps a chosen date of birth when other criteria are edited", () => {
     const { result } = setup();
-    const singleDate = new Date(1980, 5, 15);
-    const startDate = new Date(1970, 0, 1);
-    const endDate = new Date(1990, 11, 31);
+    const singleDate = day("1980-06-15");
+    const startDate = day("1970-01-01");
+    const endDate = day("1990-12-31");
     act(() =>
       result.current.changeValue(0, {
         mode: "single",

@@ -72,7 +72,6 @@ Testing exists across the frontend app, report-server, shared packages, and vote
 
 | Module                   | Test File                                                                  | Coverage Quality                            |
 | ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------- |
-| `dateBoundaries`         | `dateBoundaries.test.ts`                                                   | Good -- edge cases                          |
 | `dateRangeValueEquality` | `dateRangeValueEquality.test.ts`                                           | Good -- deep comparison                     |
 | `dateUtils`              | `dateUtils.test.ts`                                                        | Good -- formatting                          |
 | `searchFieldProcessor`   | `searchFieldProcessorDateRange.test.ts`, `searchFieldProcessorDOB.test.ts` | Good -- DOB and date range field conversion |

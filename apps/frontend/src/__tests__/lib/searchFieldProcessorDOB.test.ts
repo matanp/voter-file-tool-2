@@ -1,7 +1,10 @@
+import { day } from "~/__tests__/utils/searchTestUtils";
 import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 import type { BaseSearchField } from "~/types/searchFields";
-import type { DATE_FIELDS } from "@voter-file-tool/shared-validators";
-import { EARLIEST_DATE, LATEST_DATE } from "~/lib/constants/dateBoundaries";
+import type {
+  CalendarDate,
+  DATE_FIELDS,
+} from "@voter-file-tool/shared-validators";
 
 describe("SearchFieldProcessor DOB Safety", () => {
   const mockDOBField: BaseSearchField = {
@@ -139,7 +142,7 @@ describe("SearchFieldProcessor DOB Safety", () => {
         mode: "range" as const,
         range: {
           startDate: new Date("invalid"),
-          endDate: new Date("2020-01-01"),
+          endDate: day("2020-01-01"),
         },
         extendBefore: false,
         extendAfter: false,
@@ -150,41 +153,6 @@ describe("SearchFieldProcessor DOB Safety", () => {
         mockDOBField,
       );
       // The processor may normalize invalid ranges to default values
-      expect(result === undefined || typeof result === "object").toBe(true);
-    });
-
-    it("should handle DateOfBirth objects with dates outside boundaries", () => {
-      const dobOutsideBoundaries = {
-        mode: "single" as const,
-        singleDate: new Date("1799-12-31"), // Before EARLIEST_DATE
-        extendBefore: false,
-        extendAfter: false,
-      };
-
-      const result = SearchFieldProcessor.normalizeForStorage(
-        dobOutsideBoundaries,
-        mockDOBField,
-      );
-      // The processor may normalize out-of-bounds dates to default values
-      expect(result === undefined || typeof result === "object").toBe(true);
-    });
-
-    it("should handle DateOfBirth objects with future dates beyond LATEST_DATE", () => {
-      const futureDate = new Date();
-      futureDate.setFullYear(futureDate.getFullYear() + 101); // 101 years in future
-
-      const dobFutureDate = {
-        mode: "single" as const,
-        singleDate: futureDate,
-        extendBefore: false,
-        extendAfter: false,
-      };
-
-      const result = SearchFieldProcessor.normalizeForStorage(
-        dobFutureDate,
-        mockDOBField,
-      );
-      // The processor may normalize future dates to default values
       expect(result === undefined || typeof result === "object").toBe(true);
     });
   });
@@ -225,7 +193,7 @@ describe("SearchFieldProcessor DOB Safety", () => {
     it("should handle both extension toggles enabled", () => {
       const bothExtensionsDOB = {
         mode: "single" as const,
-        singleDate: new Date("1990-06-15"),
+        singleDate: day("1990-06-15"),
         extendBefore: true,
         extendAfter: true,
       };
@@ -235,26 +203,6 @@ describe("SearchFieldProcessor DOB Safety", () => {
         mockDOBField,
       );
       // Should handle gracefully - either normalize or return undefined
-      expect(result === undefined || typeof result === "object").toBe(true);
-    });
-
-    it("should handle extension toggles with boundary dates", () => {
-      const boundaryExtensionDOB = {
-        mode: "range" as const,
-        singleDate: EARLIEST_DATE,
-        range: {
-          startDate: EARLIEST_DATE,
-          endDate: LATEST_DATE,
-        },
-        extendBefore: true,
-        extendAfter: true,
-      };
-
-      const result = SearchFieldProcessor.normalizeForStorage(
-        boundaryExtensionDOB,
-        mockDOBField,
-      );
-      // Should handle boundary dates correctly
       expect(result === undefined || typeof result === "object").toBe(true);
     });
   });
@@ -279,7 +227,7 @@ describe("SearchFieldProcessor DOB Safety", () => {
         ...mockDOBField,
         value: {
           mode: "single" as const,
-          singleDate: new Date("invalid"),
+          singleDate: "2020-02-31" as CalendarDate,
           extendBefore: false,
           extendAfter: false,
         },
@@ -289,31 +237,14 @@ describe("SearchFieldProcessor DOB Safety", () => {
       expect(result).toBeNull();
     });
 
-    it("should handle DOB fields with dates outside boundaries", () => {
-      const outOfBoundsDOBField = {
-        ...mockDOBField,
-        value: {
-          mode: "single" as const,
-          singleDate: new Date("1799-12-31"),
-          extendBefore: false,
-          extendAfter: false,
-        },
-      };
-
-      const result =
-        SearchFieldProcessor.convertToQueryField(outOfBoundsDOBField);
-      // The processor may convert out-of-bounds dates to queries or return null
-      expect(result === null || typeof result === "object").toBe(true);
-    });
-
     it("should handle DOB fields with invalid ranges", () => {
       const invalidRangeDOBField = {
         ...mockDOBField,
         value: {
           mode: "range" as const,
           range: {
-            startDate: new Date("invalid"),
-            endDate: new Date("2020-01-01"),
+            startDate: "2020-02-31" as CalendarDate,
+            endDate: day("2020-01-01"),
           },
           extendBefore: false,
           extendAfter: false,
@@ -332,8 +263,8 @@ describe("SearchFieldProcessor DOB Safety", () => {
         value: {
           mode: "range" as const,
           range: {
-            startDate: new Date("2020-12-31"),
-            endDate: new Date("2020-01-01"),
+            startDate: day("2020-12-31"),
+            endDate: day("2020-01-01"),
           },
           extendBefore: false,
           extendAfter: false,
@@ -469,7 +400,7 @@ describe("SearchFieldProcessor DOB Safety", () => {
     it("should handle large DOB objects without memory issues", () => {
       const largeDOBObject = {
         mode: "single" as const,
-        singleDate: new Date("1990-01-01"),
+        singleDate: day("1990-01-01"),
         extendBefore: false,
         extendAfter: false,
         // Add many extra properties
@@ -489,7 +420,7 @@ describe("SearchFieldProcessor DOB Safety", () => {
     it("should handle circular references in DOB objects", () => {
       interface CircularDOBObject {
         mode: "single";
-        singleDate: Date;
+        singleDate: CalendarDate;
         extendBefore: boolean;
         extendAfter: boolean;
         self?: CircularDOBObject;
@@ -497,7 +428,7 @@ describe("SearchFieldProcessor DOB Safety", () => {
 
       const circularDOBObject: CircularDOBObject = {
         mode: "single" as const,
-        singleDate: new Date("1990-01-01"),
+        singleDate: day("1990-01-01"),
         extendBefore: false,
         extendAfter: false,
       };
@@ -535,7 +466,7 @@ describe("SearchFieldProcessor DOB Safety", () => {
     it("should handle prototype pollution attempts", () => {
       const prototypePollutionDOB = {
         mode: "single" as const,
-        singleDate: new Date("1990-01-01"),
+        singleDate: day("1990-01-01"),
         extendBefore: false,
         extendAfter: false,
         __proto__: { malicious: true },

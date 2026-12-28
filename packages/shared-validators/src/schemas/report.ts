@@ -37,8 +37,8 @@ const stringFieldSchema = z.object({
     .min(1, 'At least one value is required'),
 });
 
-// Searches may send a day either as `YYYY-MM-DD` or as a UTC datetime, whose UTC day counts. The
-// datetime has no year limit: "extend after" sends today plus 100 years.
+// Searches send a day as `YYYY-MM-DD`. A page loaded before that format sends a UTC datetime, whose
+// UTC day counts. The datetime has no year limit: its "extend after" sends today plus 100 years.
 const searchDateSchema = z.union([
   voterSearchDateSchema,
   z.string().datetime(),

@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
 import {
+  DATE_FIELDS,
+  type EnrichedPartialVoterRecordAPI,
   type VoterRecordField,
   type LDCommitteesArrayWithFields,
   type PartialVoterRecordAPI,
@@ -15,6 +17,7 @@ import {
   createWorksheet as createWorksheetFromUtils,
   generateXLSXBuffer,
   createWorkbook,
+  calendarDateCell,
   addWorksheetToWorkbook,
   generateAndUploadXLSX,
 } from './utils/xlsxUtils';
@@ -166,6 +169,18 @@ function createWorksheet(
   return createWorksheetWithFieldWidths(data, columnsToInclude, FIELD_WIDTHS);
 }
 
+function voterFieldCell(
+  record: EnrichedPartialVoterRecordAPI,
+  field: string
+): WorksheetCell {
+  const dateField = DATE_FIELDS.find((name) => name === field);
+  if (dateField) {
+    const day = record[dateField];
+    return day ? calendarDateCell(day) : '';
+  }
+  return extractFieldValue(record, field) as WorksheetCell;
+}
+
 /**
  * Unified XLSX generation function that handles both LD committees and voter lists
  * @param data - The data to process (either LDCommitteesArrayWithFields or PartialVoterRecordAPI[])
@@ -216,7 +231,7 @@ export async function generateUnifiedXLSXAndUpload(
             if (field === 'electionDistrict') {
               return electionDistrict.padStart(3, '0');
             }
-            return extractFieldValue(member, field) as WorksheetCell;
+            return voterFieldCell(member, field);
           });
           worksheetData.push(rowData);
         }
@@ -253,7 +268,7 @@ export async function generateUnifiedXLSXAndUpload(
       );
 
       const rowData: WorksheetRow = columnsToInclude.map((field) => {
-        return extractFieldValue(recordWithCompoundFields, field) as WorksheetCell;
+        return voterFieldCell(recordWithCompoundFields, field);
       });
       worksheetData.push(rowData);
     }

@@ -18,13 +18,10 @@ import {
   withPrivilege,
   type PrivilegedSession,
 } from "~/app/api/lib/withPrivilege";
-import {
-  PrivilegeLevel,
-  type CommitteeList,
-  type VoterRecord,
-} from "@prisma/client";
+import { PrivilegeLevel, type CommitteeList } from "@prisma/client";
 import {
   bulkLoadCommitteesSchema,
+  convertPrismaVoterRecordToAPI,
   type BulkLoadCommitteesError,
   type BulkLoadCommitteesResponse,
 } from "@voter-file-tool/shared-validators";
@@ -38,26 +35,10 @@ const DATA_DIRECTORY = "data";
 
 type WireCommitteeList =
   BulkLoadCommitteesResponse["discrepanciesMap"][number][1]["committee"];
-type WireVoterRecord =
-  BulkLoadCommitteesResponse["recordsWithDiscrepancies"][number];
 
-/**
- * `Decimal` and `Date` do not survive `JSON.stringify` as themselves — they leave as
- * strings — so the two Prisma-shaped pieces of the response are converted here rather
- * than left to the serializer. Saying it out loud is what lets the response type describe
- * what an Admin actually receives.
- */
+/** `JSON.stringify` turns a `Decimal` into a string; doing it here lets the response type say so. */
 function toWireCommittee(committee: CommitteeList): WireCommitteeList {
   return { ...committee, ltedWeight: committee.ltedWeight?.toString() ?? null };
-}
-
-function toWireVoterRecord(record: VoterRecord): WireVoterRecord {
-  return {
-    ...record,
-    DOB: record.DOB?.toISOString() ?? null,
-    lastUpdate: record.lastUpdate?.toISOString() ?? null,
-    originalRegDate: record.originalRegDate?.toISOString() ?? null,
-  };
 }
 
 /** The applied summary without its discrepancy map, which the response carries separately. */
@@ -315,8 +296,9 @@ async function bulkLoadCommitteesHandler(
             committee: toWireCommittee(entry.committee),
           },
         ]),
-        recordsWithDiscrepancies:
-          recordsWithDiscrepancies.map(toWireVoterRecord),
+        recordsWithDiscrepancies: recordsWithDiscrepancies.map(
+          convertPrismaVoterRecordToAPI,
+        ),
         rejectedRows: plan.rejectedRows,
       } satisfies BulkLoadCommitteesResponse,
       { status: 200 },

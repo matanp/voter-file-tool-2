@@ -1277,9 +1277,9 @@ describe("/api/fetchFilteredData", () => {
             originalRegDate: testDate,
           },
           expectedData: {
-            DOB: testDate.toISOString(),
-            lastUpdate: testDate.toISOString(),
-            originalRegDate: testDate.toISOString(),
+            DOB: "2023-01-01",
+            lastUpdate: "2023-01-01",
+            originalRegDate: "2023-01-01",
           },
         },
         {
@@ -1290,9 +1290,9 @@ describe("/api/fetchFilteredData", () => {
             originalRegDate: testDate,
           },
           expectedData: {
-            DOB: testDate.toISOString(),
+            DOB: "2023-01-01",
             lastUpdate: null,
-            originalRegDate: testDate.toISOString(),
+            originalRegDate: "2023-01-01",
           },
         },
       ];

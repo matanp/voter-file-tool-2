@@ -4,7 +4,11 @@
 import * as XLSX from 'xlsx';
 import { Readable } from 'stream';
 import { uploadFileToR2 } from '../s3Utils';
-import type { WorksheetData } from '../types';
+import {
+  calendarDateToDb,
+  type CalendarDate,
+} from '@voter-file-tool/shared-validators';
+import type { WorksheetCell, WorksheetData } from '../types';
 
 /**
  * Sanitizes worksheet names for Excel compatibility
@@ -27,6 +31,20 @@ export function sanitizeWorksheetName(name: string): string {
   }
 
   return sanitized;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const EXCEL_DAY_ZERO = Date.UTC(1899, 11, 30);
+
+/**
+ * A day as a real Excel date, or as `YYYY-MM-DD` text before 1900, where Excel's dates start.
+ * Built from the day itself: SheetJS would convert a JS `Date` in the server's time zone.
+ */
+export function calendarDateCell(day: CalendarDate): WorksheetCell {
+  if (day < '1900-01-01') return day;
+  const days = (calendarDateToDb(day).getTime() - EXCEL_DAY_ZERO) / DAY_MS;
+  // Excel counts a 29 February 1900 that never was, so the days before it are one lower.
+  return { t: 'n', v: day < '1900-03-01' ? days - 1 : days, z: 'yyyy-mm-dd' };
 }
 
 /**

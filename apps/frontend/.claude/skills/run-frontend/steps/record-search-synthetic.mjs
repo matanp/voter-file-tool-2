@@ -13,6 +13,7 @@ const ed = (i) => 1 + (i % 9);
 const committee = (electionDistrict) => ({
   committeeListId: 100 + electionDistrict, cityTown: 'ROCHESTER', legDistrict: 17, electionDistrict,
 });
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const records = Array.from({ length: 100 }, (_, i) => ({
   VRCNUM: `TEST${String(i + 1).padStart(6, '0')}`,
   committeeId: null, addressForCommittee: null, latestRecordEntryYear: 2026, latestRecordEntryNumber: 1,
@@ -24,10 +25,10 @@ const records = Array.from({ length: 100 }, (_, i) => ({
   mailingAddress1: null, mailingAddress2: null, mailingAddress3: null, mailingAddress4: null,
   mailingCity: null, mailingState: null, mailingZip: null, mailingZipSuffix: null,
   party: ['DEM', 'REP', 'BLK', 'WOR'][i % 4], gender: i % 2 ? 'F' : 'M',
-  DOB: new Date(Date.UTC(1950 + (i * 7) % 55, i % 12, 1 + (i % 28))).toISOString(), L_T: '17',
+  DOB: isoDay(Date.UTC(1950 + (i * 7) % 55, i % 12, 1 + (i % 28))), L_T: '17',
   electionDistrict: ed(i), countyLegDistrict: '22', stateAssmblyDistrict: '136',
   stateSenateDistrict: '56', congressionalDistrict: '25', CC_WD_Village: null, townCode: '080',
-  lastUpdate: '2026-01-15T00:00:00.000Z', originalRegDate: new Date(Date.UTC(1990 + (i % 30), 5, 1)).toISOString(),
+  lastUpdate: '2026-01-15', originalRegDate: isoDay(Date.UTC(1990 + (i % 30), 5, 1)),
   statevid: `NY0000000000${String(i).padStart(4, '0')}`, hasDiscrepancy: false,
   homeCommittee: committee(ed(i)),
   // Every 4th voter serves on their own ED's committee; one of them serves elsewhere.

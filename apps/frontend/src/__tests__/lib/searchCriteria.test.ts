@@ -1,3 +1,4 @@
+import { day } from "~/__tests__/utils/searchTestUtils";
 import { searchCriteria } from "~/lib/searchCriteria";
 import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
 import type { BaseSearchField, SearchField } from "~/types/searchFields";
@@ -50,8 +51,8 @@ describe("searchCriteria", () => {
   });
 
   it("formats dates of birth: one day, a range, and open ends", () => {
-    const start = new Date(1950, 0, 2);
-    const end = new Date(1960, 11, 31);
+    const start = day("1950-01-02");
+    const end = day("1960-12-31");
     expect(
       searchCriteria([single("DOB", { mode: "single", singleDate: start })]),
     ).toEqual(["Date of birth: 1/2/1950"]);
@@ -72,6 +73,17 @@ describe("searchCriteria", () => {
         }),
       ]),
     ).toEqual(["Date of birth: 1/2/1950 or later"]);
+  });
+
+  it("formats a DateTime field as a date, not as its stored text", () => {
+    const field: SearchField = {
+      name: "originalRegDate",
+      displayName: "Registration Date",
+      compoundType: false,
+      type: "DateTime",
+      value: day("2004-03-05"),
+    };
+    expect(searchCriteria([field])).toEqual(["Registration date: 3/5/2004"]);
   });
 
   it("skips empty rows", () => {

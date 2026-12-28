@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { calendarDateSchema } from '../calendarDate';
 
 // VoterRecord schema that matches the Prisma model
 export const voterRecordSchema = z.object({
@@ -33,7 +34,7 @@ export const voterRecordSchema = z.object({
   mailingZipSuffix: z.string().nullable(),
   party: z.string().nullable(),
   gender: z.string().nullable(),
-  DOB: z.string().nullable(),
+  DOB: calendarDateSchema.nullable(),
   L_T: z.string().nullable(),
   electionDistrict: z.number().nullable(),
   countyLegDistrict: z.string().nullable(),
@@ -42,8 +43,8 @@ export const voterRecordSchema = z.object({
   congressionalDistrict: z.string().nullable(),
   CC_WD_Village: z.string().nullable(),
   townCode: z.string().nullable(),
-  lastUpdate: z.string().nullable(),
-  originalRegDate: z.string().nullable(),
+  lastUpdate: calendarDateSchema.nullable(),
+  originalRegDate: calendarDateSchema.nullable(),
   statevid: z.string().nullable(),
   hasDiscrepancy: z.boolean().nullable(),
 });
@@ -51,7 +52,7 @@ export const voterRecordSchema = z.object({
 // Type inference
 export type VoterRecordSchema = z.infer<typeof voterRecordSchema>;
 
-// API VoterRecord type with string dates (for API serialization)
+// API VoterRecord type with `YYYY-MM-DD` dates (for API serialization)
 export type VoterRecordAPI = VoterRecordSchema;
 
 export const partialVoterRecordSchema = voterRecordSchema.partial();

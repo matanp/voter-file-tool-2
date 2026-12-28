@@ -378,9 +378,9 @@ describe("/api/admin/bulkLoadCommittees", () => {
       );
       expect(json.discrepanciesMap[0]?.[1].committee.ltedWeight).toBe("12.5");
       expect(json.recordsWithDiscrepancies[0]).toMatchObject({
-        DOB: "1980-02-03T00:00:00.000Z",
-        lastUpdate: "2026-08-09T10:11:12.000Z",
-        originalRegDate: "2001-04-05T00:00:00.000Z",
+        DOB: "1980-02-03",
+        lastUpdate: "2026-08-09",
+        originalRegDate: "2001-04-05",
       });
     });
 

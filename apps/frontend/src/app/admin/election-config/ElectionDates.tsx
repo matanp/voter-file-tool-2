@@ -13,7 +13,6 @@ import { useToast } from "~/components/ui/use-toast";
 import { useDebouncedValue } from "~/hooks/useDebouncedValue";
 import { sortElectionDates, type ElectionDay } from "~/lib/electionDateUtils";
 import {
-  calendarDateFromLocalDate,
   electionDateInputSchema,
   splitPastedLines,
 } from "~/lib/electionConfigParsing";
@@ -37,7 +36,7 @@ export const ElectionDates = ({
   const { toast } = useToast();
   const [electionDates, setElectionDates] =
     useState<ElectionDay[]>(initialDates);
-  const [newDate, setNewDate] = useState<Date | null>(null);
+  const [newDate, setNewDate] = useState<CalendarDate | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
   const [bulkMode, setBulkMode] = useState(false);
   // The paste lives here, not in BulkAddSection, so toggling back to single-add and
@@ -227,11 +226,7 @@ export const ElectionDates = ({
   const handleAddDate = async () => {
     if (!newDate) return;
     try {
-      // The picker gives a LOCAL-midnight Date; its local components are the day the
-      // admin clicked at every UTC offset.
-      await addDateMutation.mutate({
-        date: calendarDateFromLocalDate(newDate),
-      });
+      await addDateMutation.mutate({ date: newDate });
     } catch (error) {
       // Error handling is done in the mutation's onError callback
       console.error("Add date mutation failed:", error);

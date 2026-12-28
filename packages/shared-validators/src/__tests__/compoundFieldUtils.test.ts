@@ -221,7 +221,7 @@ describe('createCompoundMailingAddressField', () => {
 });
 
 describe('convertPrismaVoterRecordToAPI', () => {
-  it('converts Date fields to ISO strings', () => {
+  it('converts Date fields to their UTC days', () => {
     const dob = new Date('1990-05-15T00:00:00.000Z');
     const lastUpdate = new Date('2024-01-01T12:00:00.000Z');
     const record = makePrismaRecord({
@@ -230,8 +230,8 @@ describe('convertPrismaVoterRecordToAPI', () => {
       originalRegDate: null,
     });
     const result = convertPrismaVoterRecordToAPI(record);
-    expect(result.DOB).toBe('1990-05-15T00:00:00.000Z');
-    expect(result.lastUpdate).toBe('2024-01-01T12:00:00.000Z');
+    expect(result.DOB).toBe('1990-05-15');
+    expect(result.lastUpdate).toBe('2024-01-01');
     expect(result.originalRegDate).toBeNull();
   });
 
@@ -254,9 +254,9 @@ describe('convertPrismaVoterRecordToAPI', () => {
       originalRegDate: new Date('2020-06-15T00:00:00.000Z'),
     });
     const result = convertPrismaVoterRecordToAPI(record);
-    expect(result.DOB).toBe('1990-01-01T00:00:00.000Z');
-    expect(result.lastUpdate).toBe('2024-01-01T00:00:00.000Z');
-    expect(result.originalRegDate).toBe('2020-06-15T00:00:00.000Z');
+    expect(result.DOB).toBe('1990-01-01');
+    expect(result.lastUpdate).toBe('2024-01-01');
+    expect(result.originalRegDate).toBe('2020-06-15');
   });
 });
 
@@ -577,7 +577,7 @@ describe('mapVoterRecordToMemberWithFields', () => {
     const record = makePrismaRecord({ VRCNUM: '123', DOB: dob });
     const result = mapVoterRecordToMemberWithFields(record, ['DOB']);
     expect(result).not.toBeNull();
-    expect(result?.DOB).toBe('1990-05-15T00:00:00.000Z');
+    expect(result?.DOB).toBe('1990-05-15');
   });
 
   it('includes address sub-fields when compound address is enabled', () => {

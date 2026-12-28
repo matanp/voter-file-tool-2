@@ -1,3 +1,4 @@
+import { calendarDateFromDb } from './calendarDate';
 import type { VoterRecordField } from './schemas/ldCommittees';
 import type {
   VoterRecordAPI,
@@ -26,26 +27,17 @@ export const DEFAULT_COMPOUND_FIELD_CONFIG: Required<CompoundFieldConfig> = {
 };
 
 /**
- * Converts a Prisma VoterRecord to VoterRecordAPI by converting Date fields to strings
+ * Converts a Prisma VoterRecord to VoterRecordAPI by converting Date fields to `YYYY-MM-DD`
  */
 export function convertPrismaVoterRecordToAPI(
   prismaRecord: PrismaVoterRecord
 ): VoterRecordAPI {
+  const day = (date: Date | null) => (date ? calendarDateFromDb(date) : null);
   return {
     ...prismaRecord,
-    DOB:
-      prismaRecord.DOB && prismaRecord.DOB instanceof Date
-        ? prismaRecord.DOB.toISOString()
-        : null,
-    lastUpdate:
-      prismaRecord.lastUpdate && prismaRecord.lastUpdate instanceof Date
-        ? prismaRecord.lastUpdate.toISOString()
-        : null,
-    originalRegDate:
-      prismaRecord.originalRegDate &&
-      prismaRecord.originalRegDate instanceof Date
-        ? prismaRecord.originalRegDate.toISOString()
-        : null,
+    DOB: day(prismaRecord.DOB),
+    lastUpdate: day(prismaRecord.lastUpdate),
+    originalRegDate: day(prismaRecord.originalRegDate),
   };
 }
 

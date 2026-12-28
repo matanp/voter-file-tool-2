@@ -5,7 +5,9 @@ import {
   useRef,
   useState,
 } from "react";
+import type { CalendarDate } from "@voter-file-tool/shared-validators";
 import type {
+  DateRange,
   SearchField,
   SearchFieldValue,
   BaseSearchField,
@@ -172,7 +174,7 @@ export const useInputHandlers = (
   );
 
   const handleDateChange = useCallback(
-    (date: Date | undefined) => {
+    (date: CalendarDate | undefined) => {
       const processedValue = SearchFieldProcessor.normalizeForStorage(
         date,
         field,
@@ -183,7 +185,7 @@ export const useInputHandlers = (
   );
 
   const handleDateRangeChange = useCallback(
-    (range: { startDate?: Date; endDate?: Date }) => {
+    (range: DateRange) => {
       const processedValue = SearchFieldProcessor.normalizeForStorage(
         range,
         field,
