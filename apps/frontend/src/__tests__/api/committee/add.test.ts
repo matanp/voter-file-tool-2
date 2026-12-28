@@ -291,6 +291,128 @@ describe("/api/committee/add", () => {
       expect(jest.mocked(deleteObject)).not.toHaveBeenCalled();
     });
 
+    describe("what an earlier cycle left on the row", () => {
+      const oldMetadata = {
+        requestNotes: "Old note",
+        email: "old@example.com",
+        phone: "555-0100",
+        eligibilityWarnings: [{ code: "RECENT_RESIGNATION", message: "Old" }],
+      };
+
+      /** Direct-adds a member who already has a row; returns what the update wrote. */
+      const readd = async (
+        row: Parameters<typeof createMockMembership>[0],
+        body: Parameters<typeof createMockCommitteeData>[0] = {},
+      ) => {
+        mockAuthSession(
+          createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
+        );
+        setupHappyPath();
+        prismaMock.committeeMembership.findUnique.mockResolvedValue(
+          createMockMembership(row),
+        );
+        const response = await POST(
+          createMockRequest(createMockCommitteeData(body)),
+        );
+        expect(response.status).toBe(200);
+        expect(prismaMock.committeeMembership.update).toHaveBeenCalledTimes(1);
+        return prismaMock.committeeMembership.update.mock.calls[0]![0].data;
+      };
+
+      it.each<MembershipStatus>([
+        "RESIGNED",
+        "REMOVED",
+        "REJECTED",
+        "PETITIONED_LOST",
+        "PETITIONED_TIE",
+      ])("clears a %s member's old contact details, notes and warnings", async (status) => {
+        const data = await readd({ status, submissionMetadata: oldMetadata });
+
+        // toBe: Jest treats Prisma's null markers as equal to each other.
+        expect(data.submissionMetadata).toBe(Prisma.DbNull);
+      });
+
+      it("saves only the new contact details for a former member", async () => {
+        const data = await readd(
+          { status: "RESIGNED", submissionMetadata: oldMetadata },
+          { phone: "555-0199" },
+        );
+
+        expect(data.submissionMetadata).toEqual({ phone: "555-0199" });
+      });
+
+      it("keeps only the email and phone of a pending submission", async () => {
+        const data = await readd({
+          status: "SUBMITTED",
+          submissionMetadata: oldMetadata,
+        });
+
+        expect(data.submissionMetadata).toEqual({
+          email: "old@example.com",
+          phone: "555-0100",
+        });
+      });
+
+      it("prefers contact details typed in the add over a pending submission's", async () => {
+        const data = await readd(
+          { status: "SUBMITTED", submissionMetadata: oldMetadata },
+          { email: "new@example.com" },
+        );
+
+        expect(data.submissionMetadata).toEqual({
+          email: "new@example.com",
+          phone: "555-0100",
+        });
+      });
+
+      it("writes no contact details for a pending submission without any", async () => {
+        const data = await readd({
+          status: "SUBMITTED",
+          submissionMetadata: { requestNotes: "Old note" },
+        });
+
+        expect(data.submissionMetadata).toBe(Prisma.DbNull);
+      });
+
+      it("clears the old exit, rejection, petition and meeting fields", async () => {
+        const old = new Date("2025-05-01T00:00:00.000Z");
+        const data = await readd({
+          status: "REMOVED",
+          activatedAt: old,
+          confirmedAt: old,
+          resignedAt: old,
+          removedAt: old,
+          rejectedAt: old,
+          rejectionNote: "Old rejection",
+          resignationDateReceived: old,
+          resignationMethod: "EMAIL",
+          removalReason: "OTHER",
+          removalNotes: "Old removal",
+          petitionVoteCount: 12,
+          petitionPrimaryDate: old,
+          meetingRecordId: "old-meeting",
+        });
+
+        expect(data).toMatchObject({
+          confirmedAt: null,
+          resignedAt: null,
+          removedAt: null,
+          rejectedAt: null,
+          rejectionNote: null,
+          resignationDateReceived: null,
+          resignationMethod: null,
+          removalReason: null,
+          removalNotes: null,
+          petitionVoteCount: null,
+          petitionPrimaryDate: null,
+          meetingRecordId: null,
+        });
+        const { activatedAt } = data;
+        if (!(activatedAt instanceof Date)) throw new Error("activatedAt not set");
+        expect(activatedAt.getTime()).toBeGreaterThan(old.getTime());
+      });
+    });
+
     it("unpairs a pending replacement candidate it adds directly, after activating it", async () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
