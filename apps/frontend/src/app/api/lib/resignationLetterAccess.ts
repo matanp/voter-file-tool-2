@@ -16,12 +16,6 @@ import { canAccessCommittee } from "~/app/api/lib/committeeRead";
 import { ACTIVE_MEMBERSHIP_STATUS } from "~/app/api/lib/committeeValidation";
 import { hasPrivilegeFor } from "~/lib/utils";
 
-export function isActualAdmin(level: PrivilegeLevel): boolean {
-  return hasPrivilegeFor(level, PrivilegeLevel.Admin);
-}
-
-export type LetterViewDecision = "allowed" | "forbidden";
-
 export async function letterViewAccess(params: {
   viewer: { userId: string; privilegeLevel: PrivilegeLevel };
   membership: {
@@ -30,18 +24,17 @@ export async function letterViewAccess(params: {
     termId: string;
     committeeList: { cityTown: string; legDistrict: number };
   };
-}): Promise<LetterViewDecision> {
+}): Promise<boolean> {
   const { viewer, membership } = params;
-  if (isActualAdmin(viewer.privilegeLevel)) return "allowed";
+  if (hasPrivilegeFor(viewer.privilegeLevel, PrivilegeLevel.Admin)) return true;
   const pending =
     membership.status === ACTIVE_MEMBERSHIP_STATUS &&
     membership.exitReportedKind === ExitReportKind.RESIGNATION;
-  if (!pending) return "forbidden";
-  const inScope = await canAccessCommittee({
+  if (!pending) return false;
+  return canAccessCommittee({
     userId: viewer.userId,
     privilegeLevel: viewer.privilegeLevel,
     termId: membership.termId,
     committee: membership.committeeList,
   });
-  return inScope ? "allowed" : "forbidden";
 }

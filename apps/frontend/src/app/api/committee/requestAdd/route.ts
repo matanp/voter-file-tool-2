@@ -22,11 +22,7 @@ import { committeeRequestDataSchema } from "~/lib/validations/committee";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { prismaErrorCode, readJson } from "~/app/api/lib/routeErrors";
 import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
-import {
-  getActiveTermId,
-  getUserJurisdictions,
-  committeeMatchesJurisdictions,
-} from "~/app/api/lib/committeeValidation";
+import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import type { Session } from "next-auth";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
 import { CLEARED_CYCLE_FIELDS } from "~/app/api/lib/membershipExit";
@@ -42,7 +38,10 @@ import {
   findOutgoingMember,
   outgoingMemberProblem,
 } from "~/app/api/lib/replacementExitReport";
-import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
+import {
+  MEMBER_CHANGED_MESSAGE,
+  leaderMayActOnCommittee,
+} from "~/app/api/lib/exitReportAccess";
 import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 /**
@@ -101,19 +100,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     );
   }
 
-  let legDistrictForDb;
-  try {
-    legDistrictForDb = toDbSentinelValue(legDistrict);
-  } catch {
-    return NextResponse.json(
-      { error: "The Legislative District isn't valid." },
-      { status: 422 },
-    );
-  }
-
-  const sanitizedAddMemberId = addMemberId.trim();
-  const outgoingVoterId = removeMemberId?.trim();
-  if (outgoingVoterId === sanitizedAddMemberId) {
+  if (removeMemberId === addMemberId) {
     return NextResponse.json(
       { error: "A member can't replace themselves" },
       { status: 422 },
@@ -127,7 +114,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       where: {
         cityTown_legDistrict_electionDistrict_termId: {
           cityTown,
-          legDistrict: legDistrictForDb,
+          legDistrict: toDbSentinelValue(legDistrict),
           electionDistrict,
           termId: activeTermId,
         },
@@ -146,26 +133,17 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     }
 
     // SRS 3.1 — Leader may only submit to committees in their jurisdictions
-    if (userRole === PrivilegeLevel.Leader) {
-      const jurisdictions = await getUserJurisdictions(
-        userId,
-        activeTermId,
-        PrivilegeLevel.Leader,
+    const allowed = await leaderMayActOnCommittee({
+      userId,
+      privilegeLevel: userRole,
+      termId: activeTermId,
+      committee: committeeRequested,
+    });
+    if (!allowed) {
+      return NextResponse.json(
+        { error: "You do not have jurisdiction access for this committee" },
+        { status: 403 },
       );
-      if (
-        !committeeMatchesJurisdictions(
-          committeeRequested.cityTown,
-          committeeRequested.legDistrict,
-          jurisdictions ?? [],
-        )
-      ) {
-        return NextResponse.json(
-          {
-            error: "You do not have jurisdiction access for this committee",
-          },
-          { status: 403 },
-        );
-      }
     }
 
     // An existing membership is resubmitted below, unless it is still pending.
@@ -174,7 +152,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     const existing = await prisma.committeeMembership.findUnique({
       where: {
         voterRecordId_committeeListId_termId: {
-          voterRecordId: sanitizedAddMemberId,
+          voterRecordId: addMemberId,
           committeeListId: committeeRequested.id,
           termId: activeTermId,
         },
@@ -196,15 +174,15 @@ async function requestAddHandler(req: NextRequest, session: Session) {
 
     // A replacement's outgoing member, ACTIVE here. Checked before eligibility,
     // whose capacity rule leaves them out.
-    const outgoing = outgoingVoterId
+    const outgoing = removeMemberId
       ? await findOutgoingMember(
-          outgoingVoterId,
+          removeMemberId,
           committeeRequested.id,
           activeTermId,
         )
       : null;
 
-    if (outgoingVoterId) {
+    if (removeMemberId) {
       const problem = outgoingMemberProblem(outgoing, {
         exitReport,
         existingExitReportedAt,
@@ -218,7 +196,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     }
 
     const eligibility = await validateEligibility(
-      sanitizedAddMemberId,
+      addMemberId,
       committeeRequested.id,
       activeTermId,
       outgoing?.id ?? null,
@@ -287,7 +265,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
     };
 
     const voterRecord = await prisma.voterRecord.findUnique({
-      where: { VRCNUM: sanitizedAddMemberId },
+      where: { VRCNUM: addMemberId },
       select: VOTER_NAME_SELECT,
     });
 
@@ -305,9 +283,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       seatNumber: null,
     });
     const auditMetadataWithSubject = mergeAuditMetadata(
-      Object.keys(auditMetadataWithWarnings).length > 0
-        ? auditMetadataWithWarnings
-        : undefined,
+      auditMetadataWithWarnings,
       membershipSubject,
     );
 
@@ -384,7 +360,7 @@ async function requestAddHandler(req: NextRequest, session: Session) {
       const newMembership = await tx.committeeMembership
         .create({
           data: {
-            voterRecordId: sanitizedAddMemberId,
+            voterRecordId: addMemberId,
             committeeListId: committeeRequested.id,
             termId: activeTermId,
             status: "SUBMITTED",

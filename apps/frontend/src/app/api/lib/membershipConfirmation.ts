@@ -84,7 +84,6 @@ export type ConfirmSubmittedMembershipResult =
   | { kind: "notFound" }
   | { kind: "notSubmitted" }
   | { kind: "anotherCommittee" }
-  | { kind: "replacementTargetInvalid" }
   /** The paired report lacks what its exit needs; reject it, or the candidate. */
   | { kind: "replacementExitIncomplete"; message: string }
   | { kind: "atCapacity" };
@@ -230,12 +229,6 @@ export async function confirmSubmittedMembership(
   }
   let replacementExit: ReturnType<typeof reportedExit> | null = null;
   if (replacementTarget) {
-    if (
-      replacementTarget.status !== ACTIVE_MEMBERSHIP_STATUS ||
-      replacementTarget.exitReportedAt === null
-    ) {
-      return { kind: "replacementTargetInvalid" };
-    }
     replacementExit = reportedExit(replacementTarget);
     if (replacementExit.kind === "incomplete") {
       return {
@@ -540,8 +533,6 @@ export function membershipDecisionError(
         message: "Committee is at capacity",
         body: { error: "INELIGIBLE", reasons: ["CAPACITY"] },
       };
-    case "replacementTargetInvalid":
-      return plainError(422, "Replacement target not found or no longer active");
     case "replacementExitIncomplete":
       return plainError(422, failure.message);
     case "pairedExitReportChanged":

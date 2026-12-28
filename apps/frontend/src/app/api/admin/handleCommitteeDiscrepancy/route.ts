@@ -148,9 +148,7 @@ async function handleCommitteeDiscrepancyHandler(
           },
         });
 
-        if (existingMembership?.status === ACTIVE_MEMBERSHIP_STATUS) {
-          resolutionMetadata.membershipOutcome = "none";
-        } else {
+        if (existingMembership?.status !== ACTIVE_MEMBERSHIP_STATUS) {
           if (
             await isVoterActiveInAnotherCommittee(
               VRCNUM,

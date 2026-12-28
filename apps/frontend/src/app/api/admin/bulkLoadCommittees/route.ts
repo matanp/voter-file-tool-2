@@ -82,12 +82,7 @@ function invalidRequest(error: string): NextResponse {
  * than read.
  */
 function resolveRosterFilePath(fileName: string): string | null {
-  if (
-    fileName.includes("/") ||
-    fileName.includes("\\") ||
-    path.isAbsolute(fileName) ||
-    path.basename(fileName) !== fileName
-  ) {
+  if (fileName.includes("/") || fileName.includes("\\")) {
     return null;
   }
 
@@ -166,10 +161,9 @@ async function persistDiscrepancies(
     const reopenedVoterIds = new Set(reopened.map((row) => row.VRCNUM));
 
     if (reopenedVoterIds.size > 0) {
-      const rows = [...reopenedVoterIds].flatMap((voterId) => {
-        const entry = discrepanciesMap.get(voterId);
-        return entry ? [[voterId, entry] as const] : [];
-      });
+      const rows = [...discrepanciesMap].filter(([voterId]) =>
+        reopenedVoterIds.has(voterId),
+      );
       // Prisma has no per-row-values bulk update, so the reopen is one raw statement
       // joined against unnest'd column arrays. Column names match the schema exactly
       // (no @map), and the enum is passed as text and cast on the database side.
@@ -268,9 +262,7 @@ async function bulkLoadCommitteesHandler(
 
     const recordsWithDiscrepancies = await prisma.voterRecord.findMany({
       where: {
-        OR: Array.from(discrepanciesMap.entries()).map(([key]) => ({
-          VRCNUM: key,
-        })),
+        VRCNUM: { in: [...discrepanciesMap.keys()] },
       },
     });
 

@@ -2,14 +2,9 @@
  * Reconciles active-term Seat rows when governance maxSeatsPerLted changes.
  */
 
-import { Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { ACTIVE_MEMBERSHIP_STATUS } from "./committeeValidation";
 import { recomputeSeatWeights } from "./seatUtils";
-
-type SeatReconciliationClient = Pick<
-  typeof import("~/lib/prisma").default,
-  "committeeList" | "committeeMembership" | "seat"
->;
 
 export type SeatReconciliationSummary = {
   direction: "increase" | "decrease" | "unchanged";
@@ -55,20 +50,11 @@ type ReconcileSeatsParams = {
 const CREATE_MANY_CHUNK_SIZE = 500;
 const CONFLICT_SAMPLE_LIMIT = 5;
 
-function committeeKey(
-  committeeListId: number,
-  cityTown: string,
-  legDistrict: number,
-  electionDistrict: number,
-): string {
-  return `${committeeListId}:${cityTown}:${legDistrict}:${electionDistrict}`;
-}
-
 /** Builds a sorted, deduplicated sample of committees for conflict responses. */
 function buildConflictSample(
   entries: SeatDecreaseConflictSampleCommittee[],
 ): SeatDecreaseConflictSampleCommittee[] {
-  const seen = new Set<string>();
+  const seen = new Set<number>();
   const sample: SeatDecreaseConflictSampleCommittee[] = [];
 
   const sorted = [...entries].sort((a, b) => {
@@ -82,14 +68,8 @@ function buildConflictSample(
   });
 
   for (const entry of sorted) {
-    const key = committeeKey(
-      entry.committeeListId,
-      entry.cityTown,
-      entry.legDistrict,
-      entry.electionDistrict,
-    );
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (seen.has(entry.committeeListId)) continue;
+    seen.add(entry.committeeListId);
     sample.push(entry);
     if (sample.length >= CONFLICT_SAMPLE_LIMIT) break;
   }
@@ -99,7 +79,7 @@ function buildConflictSample(
 
 /** Returns true when any decrease blocker exists for the active term. */
 async function findDecreaseBlockers(
-  db: SeatReconciliationClient,
+  db: Prisma.TransactionClient,
   termId: string,
   newMaxSeats: number,
 ): Promise<SeatDecreaseConflictDetails | null> {
@@ -222,7 +202,7 @@ async function findDecreaseBlockers(
 
 /** Creates missing seats for every active-term committee up to newMaxSeats. */
 async function reconcileIncrease(
-  db: SeatReconciliationClient,
+  db: Prisma.TransactionClient,
   termId: string,
   newMaxSeats: number,
 ): Promise<
@@ -287,9 +267,7 @@ async function reconcileIncrease(
   }
 
   for (const committee of committees) {
-    await recomputeSeatWeights(committee.id, {
-      tx: db as unknown as Prisma.TransactionClient,
-    });
+    await recomputeSeatWeights(committee.id, { tx: db });
   }
 
   return {
@@ -301,7 +279,7 @@ async function reconcileIncrease(
 
 /** Deletes vacant, non-petitioned excess seats and recomputes weights. */
 async function reconcileDecrease(
-  db: SeatReconciliationClient,
+  db: Prisma.TransactionClient,
   termId: string,
   newMaxSeats: number,
 ): Promise<
@@ -369,9 +347,7 @@ async function reconcileDecrease(
   }
 
   for (const committee of committees) {
-    await recomputeSeatWeights(committee.id, {
-      tx: db as unknown as Prisma.TransactionClient,
-    });
+    await recomputeSeatWeights(committee.id, { tx: db });
   }
 
   return {
@@ -386,7 +362,7 @@ async function reconcileDecrease(
  * Increase creates missing seats; decrease rejects blockers or deletes excess vacant seats.
  */
 export async function reconcileSeatsForMaxSeatsChange(
-  tx: SeatReconciliationClient,
+  tx: Prisma.TransactionClient,
   params: ReconcileSeatsParams,
 ): Promise<SeatReconciliationSummary> {
   const { termId, oldMaxSeats, newMaxSeats } = params;

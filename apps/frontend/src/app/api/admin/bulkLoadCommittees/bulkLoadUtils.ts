@@ -227,35 +227,12 @@ function describeRosterEntry(entry: RosterEntry): Record<string, string> {
   };
 }
 
-function ensureImportDiscrepancy(
-  discrepanciesMap: Map<string, DiscrepanciesAndCommittee>,
-  voterRecordId: string,
-  committee: CommitteeIdentity,
-  incomingMembershipType: MembershipType | null,
-  key: string,
-  incoming: string,
-  existing: string,
-) {
-  mergeImportDiscrepancies(
-    discrepanciesMap,
-    voterRecordId,
-    committee,
-    incomingMembershipType,
-    {
-      [key]: {
-        incoming,
-        existing,
-      },
-    },
-  );
-}
-
 /** Add reasons to a voter's discrepancy without losing reasons found in another pass. */
 function mergeImportDiscrepancies(
   discrepanciesMap: Map<string, DiscrepanciesAndCommittee>,
   voterRecordId: string,
   committee: CommitteeIdentity,
-  incomingMembershipType: MembershipType | null,
+  incomingMembershipType: MembershipType,
   discrepancies: Discrepancy,
 ): void {
   const existingEntry = discrepanciesMap.get(voterRecordId);
@@ -306,22 +283,6 @@ class RosterActivationConflict extends Error {
   }
 }
 
-/** Unwraps a roster activation conflict, including when Prisma nests it as `cause`. */
-function asRosterActivationConflict(
-  error: unknown,
-): RosterActivationConflict | null {
-  if (error instanceof RosterActivationConflict) {
-    return error;
-  }
-  if (
-    error instanceof Error &&
-    error.cause instanceof RosterActivationConflict
-  ) {
-    return error.cause;
-  }
-  return null;
-}
-
 /**
  * Converts a one-active-per-term unique-constraint failure into a typed conflict.
  * Always throws: the transaction is already aborted and must not be reused.
@@ -346,16 +307,19 @@ function flagActiveElsewhere(
   discrepanciesMap: Map<string, DiscrepanciesAndCommittee>,
   voterRecordId: string,
   committee: CommitteeIdentity,
-  incomingMembershipType: MembershipType | null,
+  incomingMembershipType: MembershipType,
 ) {
-  ensureImportDiscrepancy(
+  mergeImportDiscrepancies(
     discrepanciesMap,
     voterRecordId,
     committee,
     incomingMembershipType,
-    "alreadyActiveInAnotherCommittee",
-    formatCommitteeIdentity(committee),
-    ALREADY_ACTIVE_ELSEWHERE,
+    {
+      alreadyActiveInAnotherCommittee: {
+        incoming: formatCommitteeIdentity(committee),
+        existing: ALREADY_ACTIVE_ELSEWHERE,
+      },
+    },
   );
 }
 
@@ -441,16 +405,18 @@ export async function planRosterImport(
   for (const [voterRecordId, assignments] of voterAssignments.entries()) {
     if (assignments.length <= 1) continue;
     activationIneligibleVoters.add(voterRecordId);
-    ensureImportDiscrepancy(
+    mergeImportDiscrepancies(
       discrepanciesMap,
       voterRecordId,
       assignments[0]!,
-      membershipTypeByVoter.get(voterRecordId) ?? null,
-      "committeeAssignmentConflict",
-      assignments
-        .map((assignment) => formatCommitteeIdentity(assignment))
-        .join(" | "),
-      "Voter appears in multiple committees in the same bulk import",
+      membershipTypeByVoter.get(voterRecordId)!,
+      {
+        committeeAssignmentConflict: {
+          incoming: assignments.map(formatCommitteeIdentity).join(" | "),
+          existing:
+            "Voter appears in multiple committees in the same bulk import",
+        },
+      },
     );
   }
 
@@ -477,7 +443,7 @@ export async function planRosterImport(
       matchedVoters++;
       const discrepancies = findDiscrepancies(entry.claimed, existingRecord);
 
-      if (discrepancies && Object.keys(discrepancies).length > 0) {
+      if (Object.keys(discrepancies).length > 0) {
         mergeImportDiscrepancies(
           discrepanciesMap,
           VRCNUM,
@@ -625,8 +591,7 @@ export async function planRosterImport(
     const importedMembers: string[] = [];
     const unchangedMembers: string[] = [];
     for (const voterRecordId of activationCandidates) {
-      const membershipType =
-        membershipTypeByVoter.get(voterRecordId) ?? "APPOINTED";
+      const membershipType = membershipTypeByVoter.get(voterRecordId)!;
       // Already seated here: the file confirms the member, so there is nothing to write.
       if (
         committeeListId !== null &&
@@ -654,7 +619,7 @@ export async function planRosterImport(
           discrepanciesMap,
           voterRecordId,
           committee,
-          membershipTypeByVoter.get(voterRecordId) ?? null,
+          membershipType,
         );
         continue;
       }
@@ -746,7 +711,7 @@ async function removeMembershipForSync(
   tx: Prisma.TransactionClient,
   actor: BulkLoadActor,
   membership: ExitReportState & { voterRecordId: string },
-  context: { committeeId: number; subject: AuditMembershipSubject },
+  subject: AuditMembershipSubject,
 ): Promise<void> {
   const exitResult = await writeMembershipExit(tx, membership, {
     status: "REMOVED",
@@ -773,10 +738,10 @@ async function removeMembershipForSync(
       {
         source: "bulk_import_sync",
         reason: "not_in_import_file",
-        committeeId: context.committeeId,
+        committeeId: subject.committeeListId,
         ...supersededExitReportMetadata(exitResult),
       },
-      context.subject,
+      subject,
     ),
   });
 }
@@ -1046,15 +1011,17 @@ async function removeStaleMembers(
         `Voter not found for bulk import audit: ${membership.voterRecordId}`,
       );
     }
-    await removeMembershipForSync(tx, actor, membership, {
-      committeeId: committee.id,
-      subject: buildMembershipAuditSubject({
+    await removeMembershipForSync(
+      tx,
+      actor,
+      membership,
+      buildMembershipAuditSubject({
         voterRecord,
         committee,
         term,
         seatNumber: null,
       }),
-    });
+    );
     removals.push({
       membershipId: membership.id,
       voterRecordId: membership.voterRecordId,
@@ -1278,16 +1245,6 @@ export async function applyRosterImport(
             }
             return voter;
           };
-          const subjectForVoter = (
-            voterRecordId: string,
-            seatNumber?: number | null,
-          ): AuditMembershipSubject =>
-            buildMembershipAuditSubject({
-              voterRecord: voterRecordFor(voterRecordId),
-              committee,
-              term: activeTerm,
-              seatNumber,
-            });
 
           const movedRemovalsForAttempt = movesForAttempt.flatMap(
             (move) => move.removals,
@@ -1321,20 +1278,20 @@ export async function applyRosterImport(
                 removal.membershipId,
               );
               if (!membership) continue;
-              await removeMembershipForSync(tx, actor, membership, {
-                committeeId: removal.committeeListId,
-                subject: buildMembershipAuditSubject({
+              await removeMembershipForSync(
+                tx,
+                actor,
+                membership,
+                buildMembershipAuditSubject({
                   voterRecord: voterRecordFor(move.voterRecordId),
                   committee: {
                     id: removal.committeeListId,
-                    cityTown: removal.committee.cityTown,
-                    legDistrict: removal.committee.legDistrict,
-                    electionDistrict: removal.committee.electionDistrict,
+                    ...removal.committee,
                   },
                   term: activeTerm,
                   seatNumber: null,
                 }),
-              });
+              );
               attempt.removals.push({
                 membershipId: membership.id,
                 voterRecordId: move.voterRecordId,
@@ -1347,10 +1304,17 @@ export async function applyRosterImport(
             if (importedSet.has(membership.voterRecordId)) continue;
             const move = moveByMembershipId.get(membership.id);
             if (!move) {
-              await removeMembershipForSync(tx, actor, membership, {
-                committeeId: committee.id,
-                subject: subjectForVoter(membership.voterRecordId, null),
-              });
+              await removeMembershipForSync(
+                tx,
+                actor,
+                membership,
+                buildMembershipAuditSubject({
+                  voterRecord: voterRecordFor(membership.voterRecordId),
+                  committee,
+                  term: activeTerm,
+                  seatNumber: null,
+                }),
+              );
               attempt.removals.push({
                 membershipId: membership.id,
                 voterRecordId: membership.voterRecordId,
@@ -1465,8 +1429,8 @@ export async function applyRosterImport(
         }
         break;
       } catch (error) {
-        const conflict = asRosterActivationConflict(error);
-        if (!conflict) throw error;
+        if (!(error instanceof RosterActivationConflict)) throw error;
+        const conflict = error;
         flagActiveElsewhere(
           discrepanciesMap,
           conflict.voterRecordId,
