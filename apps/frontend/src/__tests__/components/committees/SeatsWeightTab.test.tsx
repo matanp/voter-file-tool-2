@@ -210,6 +210,22 @@ describe("SeatsWeightTab for Admins", () => {
     ]);
   });
 
+  it.each([
+    [null, "", true],
+    [null, "0", false],
+    ["25", "25.0", true],
+    ["25", "26", false],
+    ["25", "", false],
+    ["0", "0", true],
+    ["0", "", false],
+    ["25", "abc", false],
+  ])("with %p saved and %p typed, Save is disabled: %p", async (ltedWeight, typed, disabled) => {
+    renderTab(detailWith({ ltedWeight }));
+    await userEvent.clear(weightInput());
+    if (typed) await userEvent.type(weightInput(), typed);
+    expect(saveButton()).toHaveProperty("disabled", disabled);
+  });
+
   it("saves a new LTED weight, then refreshes and announces it", async () => {
     const { onRefresh } = renderTab(detailWith());
     // The LTED weight is per seat: the editor shows the seats' own weight (25).

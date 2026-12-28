@@ -18,7 +18,6 @@ export type MissingCommittee = {
   cityTown: string;
   legDistrict: number;
   electionDistrict: number;
-  voterCount: number;
 };
 
 export type MissingCommitteesResult = {
@@ -33,7 +32,6 @@ type VoterFileEdRow = {
   townCode: string;
   legDistrict: number;
   electionDistrict: number;
-  voterCount: number;
 };
 
 function committeeKey(c: {
@@ -52,8 +50,7 @@ export async function findMissingCommittees(
   const edRows = await db.$queryRaw<VoterFileEdRow[]>`
     SELECT "townCode",
            "L_T"::int AS "legDistrict",
-           "electionDistrict",
-           count(*)::int AS "voterCount"
+           "electionDistrict"
     FROM "VoterRecord"
     WHERE "townCode" IS NOT NULL
       AND "L_T" ~ '^[0-9]+$'
@@ -84,13 +81,7 @@ export async function findMissingCommittees(
       electionDistrict: row.electionDistrict,
     };
     const key = committeeKey(candidate);
-    if (existingKeys.has(key)) continue;
-    const prior = byKey.get(key);
-    if (prior) {
-      prior.voterCount += row.voterCount;
-    } else {
-      byKey.set(key, { ...candidate, voterCount: row.voterCount });
-    }
+    if (!existingKeys.has(key)) byKey.set(key, candidate);
   }
 
   const missing = Array.from(byKey.values()).sort(
@@ -116,7 +107,7 @@ export type CreateCommitteesResult = {
 export async function createCommittees(
   tx: Prisma.TransactionClient,
   termId: string,
-  committees: Array<Omit<MissingCommittee, "voterCount">>,
+  committees: MissingCommittee[],
   maxSeats: number,
 ): Promise<CreateCommitteesResult> {
   if (committees.length === 0) {

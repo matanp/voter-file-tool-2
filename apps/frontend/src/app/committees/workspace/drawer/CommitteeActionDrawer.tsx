@@ -93,9 +93,8 @@ function successTitle(
 ): string {
   switch (action?.kind) {
     case "add-member":
-      return mode === "submit" ? "Candidate submitted" : "Member added";
     case "replace-member":
-      return mode === "submit" ? "Candidate submitted" : "Member replaced";
+      return mode === "submit" ? "Candidate submitted" : "Member added";
     case "remove-member":
       return "Member removed";
     case "record-resignation":

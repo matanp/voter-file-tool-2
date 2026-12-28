@@ -5,7 +5,7 @@
  * re-derives them. A new candidate aborts the previous check; `retry`
  * re-runs the current one.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { EligibilityPreflightResponse } from "~/lib/eligibilityPreflight";
 import { fetchCandidateEligibility } from "../adapters";
@@ -49,6 +49,5 @@ export function useCandidateEligibility(
     return () => controller.abort();
   }, [committee, voterRecordId, removeMemberId, attempt]);
 
-  const retry = useCallback(() => setAttempt((a) => a + 1), []);
-  return { ...state, retry };
+  return { ...state, retry: () => setAttempt((a) => a + 1) };
 }

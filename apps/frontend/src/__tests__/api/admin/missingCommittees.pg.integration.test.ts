@@ -39,7 +39,6 @@ type PreviewBody = {
     cityTown: string;
     legDistrict: number;
     electionDistrict: number;
-    voterCount: number;
   }>;
   unknownTownCodes: string[];
 };
@@ -175,13 +174,11 @@ describePg("Create missing committees (PostgreSQL)", () => {
         cityTown: "GREECE",
         legDistrict: 5,
         electionDistrict: 7,
-        voterCount: 1,
       },
       {
         cityTown: "ROCHESTER",
         legDistrict: 17,
         electionDistrict: 2,
-        voterCount: 2,
       },
     ]);
     expect(body.unknownTownCodes).toEqual(["999"]);

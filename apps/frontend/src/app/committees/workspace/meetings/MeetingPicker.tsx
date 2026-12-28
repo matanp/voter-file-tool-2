@@ -51,8 +51,11 @@ export type MeetingPickerProps = {
   /** Help text under the picker (it describes the `<select>`). */
   description?: React.ReactNode;
   disabled?: boolean;
-  /** Told when the create step opens and closes (and on unmount). */
-  onCreatingChange?: (creating: boolean) => void;
+  /**
+   * Told when the create step opens and closes (and on unmount). Pass a function
+   * that stays the same between renders: replacing it reports a close.
+   */
+  onCreatingChange: (creating: boolean) => void;
   /** Id, ref and error wiring for the `<select>` from the caller's form. */
   selectProps?: MeetingSelectProps;
   /** The caller's field error for the selection, shown under the picker. */
@@ -83,10 +86,7 @@ export function MeetingPicker({
   const { load } = meetings;
   useEffect(() => load(), [load]);
 
-  // Keep the caller's callback current without re-running the unmount cleanup.
-  const onCreatingChangeRef = useRef(onCreatingChange);
-  onCreatingChangeRef.current = onCreatingChange;
-  useEffect(() => () => onCreatingChangeRef.current?.(false), []);
+  useEffect(() => () => onCreatingChange(false), [onCreatingChange]);
 
   useEffect(() => {
     if (!focusPicker) return;
@@ -96,7 +96,7 @@ export function MeetingPicker({
 
   const setCreating = (next: boolean) => {
     setCreatingState(next);
-    onCreatingChangeRef.current?.(next);
+    onCreatingChange(next);
   };
 
   const openCreate = () => {

@@ -87,7 +87,6 @@ export function ExitFormLayout({
   children,
   problems,
   failure,
-  failureTitle,
   submitting,
   primaryLabel,
   busyLabel,
@@ -97,7 +96,6 @@ export function ExitFormLayout({
   children: React.ReactNode;
   problems: string[];
   failure: ActionFailure | null;
-  failureTitle: string;
   submitting: boolean;
   primaryLabel: string;
   busyLabel: string;
@@ -116,7 +114,7 @@ export function ExitFormLayout({
       <div className={DRAWER_BODY}>
         {children}
         {failure && (
-          <OutcomeAlert alertRef={alertRef} outcome={failure} ineligibleTitle={failureTitle} />
+          <OutcomeAlert alertRef={alertRef} outcome={failure} ineligibleTitle="Something went wrong" />
         )}
         {problems.length > 0 && (
           <div id={hintId} data-testid="member-exit-requirements" className="text-sm text-slate-600 dark:text-slate-400">
@@ -278,7 +276,6 @@ export function RemoveMemberForm({
     <ExitFormLayout
       problems={removalProblems(input)}
       failure={failure}
-      failureTitle="Could not remove member"
       submitting={submitting}
       primaryLabel="Remove member"
       busyLabel="Removing…"
@@ -336,7 +333,6 @@ export function RecordResignationForm({
     <ExitFormLayout
       problems={problems}
       failure={failure}
-      failureTitle="Could not record resignation"
       submitting={submitting}
       primaryLabel="Record resignation"
       busyLabel="Saving…"

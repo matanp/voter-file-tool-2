@@ -31,9 +31,9 @@ jest.mock("next/navigation", () => ({
 
 const REQUEST = {
   id: "m-sub",
-  committeeListId: 7,
   voterRecord: { firstName: "Alex", middleInitial: null, lastName: "Sample", suffixName: null },
-  submissionMetadata: null,
+  requestNotes: undefined,
+  eligibilityWarnings: [],
   seatNumber: null,
   submittedAt: new Date("2026-11-18T15:00:00.000Z"),
   replaces: null,
@@ -90,12 +90,10 @@ describe("RequestRow", () => {
           ...REQUEST,
           seatNumber: 2,
           replaces: { voterRecordId: "TEST000003", name: "Sam Seated" },
-          submissionMetadata: {
-            requestNotes: "Recommended by the district leader",
-            eligibilityWarnings: [
-              { code: "PARTY_MISMATCH", message: "Party does not match" },
-            ],
-          },
+          requestNotes: "Recommended by the district leader",
+          eligibilityWarnings: [
+            { code: "PARTY_MISMATCH", message: "Party does not match" },
+          ],
         }}
       />,
     );
@@ -117,9 +115,7 @@ describe("RequestRow", () => {
       <RequestRow
         request={{
           ...REQUEST,
-          submissionMetadata: {
-            eligibilityWarnings: [{ code: "PARTY_MISMATCH" }],
-          },
+          eligibilityWarnings: [{ code: "PARTY_MISMATCH" }],
         }}
       />,
     );

@@ -10,7 +10,7 @@ import { PrivilegeLevel } from "@prisma/client";
 
 import { HistoryTab } from "~/app/committees/workspace/tabs/HistoryTab";
 import {
-  electionOutcomeCounts,
+  describeHistoryEvent,
   electionOutcomeRows,
 } from "~/app/committees/workspace/tabs/history/historyModel";
 import { GlobalContext } from "~/components/providers/GlobalContext";
@@ -257,6 +257,20 @@ describe("HistoryTab", () => {
         "Committee history",
       ]);
       expect(screen.queryByText(/petition outcome context/i)).toBeNull();
+    });
+
+    it("counts a tie, and leaves out a candidate who has since left", () => {
+      renderTab(
+        PrivilegeLevel.Admin,
+        detail({
+          petitionContext: [
+            { ...PETITION_CONTEXT[0]!, status: "PETITIONED_TIE" },
+            { ...PETITION_CONTEXT[1]!, status: "PETITIONED_TIE" },
+            PETITION_CONTEXT[2]!,
+          ],
+        }),
+      );
+      expect(screen.getByText("0 won · 0 lost · 2 tied")).toBeInTheDocument();
     });
 
     it("lists every candidate by seat with result, votes and primary date", () => {
@@ -515,8 +529,43 @@ function expectAdminDataHidden() {
   expect(timelineItems()).toHaveLength(ADMIN_EVENTS.length - 1);
 }
 
+describe("describeHistoryEvent for a resignation", () => {
+  const RECEIVED = calendarDateSchema.parse("2026-03-30");
+  it.each([
+    ["both, to an Admin", { effectiveDate: RECEIVED, method: "MAIL" }, true, ["Resignation received Mar 30, 2026 by mail"]],
+    ["both, below Admin", { effectiveDate: RECEIVED, method: "MAIL" }, false, ["Resignation received Mar 30, 2026"]],
+    ["the date only", { effectiveDate: RECEIVED }, true, ["Resignation received Mar 30, 2026"]],
+    ["the method only, to an Admin", { method: "EMAIL" }, true, ["Resignation received by email"]],
+    ["the method only, below Admin", { method: "EMAIL" }, false, []],
+    ["neither", {}, true, []],
+  ] as const)("says how it was received: %s", (_label, received, admin, details) => {
+    const event: HistoryEvent = {
+      id: "e",
+      at: NOON("2026-04-01"),
+      kind: "resigned",
+      source: "manual",
+      actor: { role: PrivilegeLevel.Admin },
+      member: { name: "Rita Resigned", seatNumber: 1 },
+      ...received,
+    };
+    expect(describeHistoryEvent(event, admin).details).toEqual(details);
+  });
+});
+
 describe("electionOutcomeRows", () => {
-  it("falls back to the voter id and counts only real results", () => {
+  it.each([
+    ["RESIGNED", "Now resigned"],
+    ["REMOVED", "Now removed"],
+    ["SUBMITTED", "Now submitted for review"],
+    ["REJECTED", "Now rejected"],
+    ["CONFIRMED", "Now confirmed"],
+  ] as const)("shows a candidate who is now %s as such", (status, outcome) => {
+    const [row] = electionOutcomeRows([{ ...PETITION_CONTEXT[0]!, status }]);
+    expect(row?.outcome).toBe(outcome);
+  });
+
+
+  it("falls back to the voter id", () => {
     const rows = electionOutcomeRows([
       { ...PETITION_CONTEXT[0]!, voter: null },
       PETITION_CONTEXT[1]!,
@@ -527,6 +576,5 @@ describe("electionOutcomeRows", () => {
       ["Pat Pender", "Won"],
       ["V-LOU", "Lost"],
     ]);
-    expect(electionOutcomeCounts(rows)).toEqual({ won: 1, lost: 1, tie: 1 });
   });
 });

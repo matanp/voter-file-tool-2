@@ -85,38 +85,19 @@ function committeeLabel(hit: MemberSearchHit): string {
 }
 
 /** The status line: always announced; shown as a message unless hits are listed. */
-function statusLine(
-  query: string,
-  state: MemberSearchState,
-): { text: string; visible: boolean; error: boolean } {
+function statusText(query: string, state: MemberSearchState): string {
   switch (state.status) {
     case "idle":
-      return {
-        text: `Type at least ${String(MEMBER_SEARCH_MIN_LENGTH)} letters of a name.`,
-        visible: true,
-        error: false,
-      };
+      return `Type at least ${String(MEMBER_SEARCH_MIN_LENGTH)} letters of a name.`;
     case "loading":
-      return { text: "Searching members…", visible: true, error: false };
+      return "Searching members…";
     case "error":
-      return {
-        text: `Could not search members: ${state.error}`,
-        visible: true,
-        error: true,
-      };
+      return `Could not search members: ${state.error}`;
     case "ready": {
       const n = state.hits.length;
       return n === 0
-        ? {
-            text: `No members match “${query.trim()}”.`,
-            visible: true,
-            error: false,
-          }
-        : {
-            text: `${String(n)} member${n === 1 ? "" : "s"} found`,
-            visible: false,
-            error: false,
-          };
+        ? `No members match “${query.trim()}”.`
+        : `${String(n)} member${n === 1 ? "" : "s"} found`;
     }
   }
 }
@@ -150,22 +131,22 @@ export function MemberSearchResults({
   selectedCommitteeId: number | null;
   onOpen: (hit: MemberSearchHit) => void;
 }) {
-  const line = statusLine(query, state);
+  const listed = state.status === "ready" && state.hits.length > 0;
   return (
     <div id={id} aria-label="Member search results" role="region">
       <p
         className={
-          line.visible
-            ? `p-6 text-center text-sm ${
-                line.error ? "text-red-700" : "text-slate-500"
+          listed
+            ? "sr-only"
+            : `p-6 text-center text-sm ${
+                state.status === "error" ? "text-red-700" : "text-slate-500"
               }`
-            : "sr-only"
         }
         role="status"
       >
-        {line.text}
+        {statusText(query, state)}
       </p>
-      {state.status === "ready" && state.hits.length > 0 && (
+      {listed && (
         <>
           <ul aria-label="Members">
             {state.hits.map((hit) => {

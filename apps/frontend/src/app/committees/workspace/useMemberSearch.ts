@@ -8,7 +8,7 @@
  * still answers the current query, so a slow response can never replace a
  * newer one. `reload` refetches that same query after a roster mutation.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { useDebouncedValue } from "~/hooks/useDebouncedValue";
 import {
@@ -41,16 +41,13 @@ export function useMemberSearch(query: string): {
   reload: () => void;
 } {
   const normalized = memberSearchTerms(query).join(" ");
-  const active = isSearchableMemberQuery(normalized);
   const debounced = useDebouncedValue(normalized, MEMBER_SEARCH_DEBOUNCE_MS);
   const [generation, setGeneration] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
-  const requestId = useRef(0);
 
   useEffect(() => {
     if (!isSearchableMemberQuery(debounced)) return;
     const controller = new AbortController();
-    const id = ++requestId.current;
     void (async () => {
       try {
         const res = await fetch(memberSearchUrl(debounced), {
@@ -62,10 +59,10 @@ export function useMemberSearch(query: string): {
           throw new Error(`Search failed (status ${String(res.status)})`);
         }
         const body = memberSearchResponseSchema.parse(await res.json());
-        if (controller.signal.aborted || id !== requestId.current) return;
+        if (controller.signal.aborted) return;
         setResult({ q: debounced, ok: true, ...body });
       } catch (error) {
-        if (controller.signal.aborted || id !== requestId.current) return;
+        if (controller.signal.aborted) return;
         setResult({
           q: debounced,
           ok: false,
@@ -78,7 +75,7 @@ export function useMemberSearch(query: string): {
 
   const reload = useCallback(() => setGeneration((current) => current + 1), []);
 
-  const state: MemberSearchState = !active
+  const state: MemberSearchState = !isSearchableMemberQuery(normalized)
     ? { status: "idle" }
     : result === null || result.q !== normalized
       ? { status: "loading" }

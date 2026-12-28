@@ -4,7 +4,7 @@
  * notes. It focuses the date field when it opens; after a failed create it
  * focuses the first invalid field, or shows the server's error as an alert.
  */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import { MeetingType } from "@prisma/client";
 
 import { Button } from "~/components/ui/button";
@@ -42,11 +42,8 @@ export function NewMeetingStep({
   const [notes, setNotes] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const dateRef = useRef<HTMLInputElement | null>(null);
   const titleId = `${inputId("meetingDate")}-step-title`;
   const typeLabelId = `${inputId("meetingDate")}-type-label`;
-
-  useEffect(() => dateRef.current?.focus(), []);
 
   const submit = async () => {
     if (submitting) return;
@@ -72,8 +69,6 @@ export function NewMeetingStep({
     }
   };
 
-  const dateProps = fieldProps("meetingDate");
-
   return (
     <div
       role="group"
@@ -85,13 +80,10 @@ export function NewMeetingStep({
         New meeting
       </h4>
       <div className="grid gap-2">
-        <Label htmlFor={dateProps.id}>Meeting date</Label>
+        <Label htmlFor={inputId("meetingDate")}>Meeting date</Label>
         <Input
-          {...dateProps}
-          ref={(el) => {
-            dateRef.current = el;
-            dateProps.ref(el);
-          }}
+          {...fieldProps("meetingDate")}
+          autoFocus
           type="date"
           required
           value={meetingDate}

@@ -18,7 +18,6 @@ import {
   formatCalendarDate,
   type CalendarDate,
 } from "@voter-file-tool/shared-validators";
-import { createMeetingSchema, type CreateMeetingData } from "~/lib/validations/committee";
 import { errorMessage, firstFieldErrors, readJson } from "../apiJson";
 
 /** The newest meetings offered; older ones are a bulk-review job for Meetings. */
@@ -47,10 +46,6 @@ export type MeetingOption = { id: string; label: string; meetingDate: CalendarDa
 
 export type MeetingListStatus = "idle" | "loading" | "ready" | "error";
 
-/** A field of `POST /api/admin/meetings`. */
-export type NewMeetingField = keyof CreateMeetingData;
-const NEW_MEETING_FIELDS: readonly NewMeetingField[] = createMeetingSchema.keyof().options;
-
 /** What the create step sends. */
 export type NewMeetingInput = {
   /** `YYYY-MM-DD`. */
@@ -65,7 +60,7 @@ export type CreateMeetingResult =
       ok: false;
       message: string;
       /** A 422's per-field messages (first one per field). */
-      fieldErrors: Partial<Record<NewMeetingField, string>>;
+      fieldErrors: Partial<Record<string, string>>;
     };
 
 export type MeetingOptions = {
@@ -131,16 +126,10 @@ async function postMeeting(input: NewMeetingInput): Promise<CreateMeetingResult>
     if (parsed.success) return { ok: true, meeting: toOption(parsed.data.meeting) };
     return { ok: false, message: "The server sent an unexpected reply", fieldErrors: {} };
   }
-  const serverFieldErrors = firstFieldErrors(body);
-  const fieldErrors: Partial<Record<NewMeetingField, string>> = {};
-  for (const field of NEW_MEETING_FIELDS) {
-    const message = serverFieldErrors[field];
-    if (message) fieldErrors[field] = message;
-  }
   return {
     ok: false,
     message: errorMessage(body, `Request failed with status ${response.status}`),
-    fieldErrors,
+    fieldErrors: firstFieldErrors(body),
   };
 }
 
@@ -215,16 +204,13 @@ export function useMeetingOptions(): MeetingOptions {
   // `dispatch` never changes, so pickers can call `load` from a mount effect.
   const load = useCallback(() => dispatch({ type: "load" }), []);
 
-  const create = useCallback(async (input: NewMeetingInput) => {
+  const create = async (input: NewMeetingInput) => {
     const result = await postMeeting(input);
     if (result.ok) dispatch({ type: "created", meeting: result.meeting });
     return result;
-  }, []);
+  };
 
   const meetings = useMemo(() => mergeOptions(created, loaded), [created, loaded]);
 
-  return useMemo(
-    () => ({ status, error, meetings, load, create }),
-    [status, error, meetings, load, create],
-  );
+  return { status, error, meetings, load, create };
 }

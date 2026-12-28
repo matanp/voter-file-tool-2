@@ -35,7 +35,6 @@ const preview = (termId: string, missing = false) => ({
           cityTown: "GREECE",
           legDistrict: 5,
           electionDistrict: 7,
-          voterCount: 1,
         },
       ]
     : [],

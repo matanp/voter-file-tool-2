@@ -94,7 +94,6 @@ export function buildWorkspaceHref(
 ): string {
   const next = new URLSearchParams(current.toString());
   for (const key of PATCH_KEYS) {
-    if (!(key in patch)) continue;
     const value = patch[key];
     if (value === undefined) continue;
     if (value === null || value === "") next.delete(key);

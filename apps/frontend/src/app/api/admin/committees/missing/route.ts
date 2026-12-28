@@ -51,14 +51,7 @@ async function postHandler(req: NextRequest, session: PrivilegedSession) {
       if (!term || term.id !== termId) return null;
 
       const { maxSeatsPerLted } = await getGovernanceConfig();
-      const { missing } = await findMissingCommittees(term.id, tx);
-      const committees = missing.map(
-        ({ cityTown, legDistrict, electionDistrict }) => ({
-          cityTown,
-          legDistrict,
-          electionDistrict,
-        }),
-      );
+      const { missing: committees } = await findMissingCommittees(term.id, tx);
       const counts = await createCommittees(
         tx,
         term.id,

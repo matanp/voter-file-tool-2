@@ -19,6 +19,7 @@ import { CalendarX, Inbox } from "lucide-react";
 import { RequestRow } from "./RequestRow";
 import { ExitReportList } from "./ExitReportList";
 import { REQUESTS_HEADING_ID } from "./requestsHeading";
+import { pendingSubmissionMetadataSchema } from "~/app/api/lib/committeeDetail";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import {
   PENDING_EXIT_REPORT_INCLUDE,
@@ -44,9 +45,10 @@ type RequestVoterFields = Pick<VoterRecord, keyof typeof REQUEST_VOTER_SELECT>;
 // `ltedWeight` is a Decimal, which cannot cross the boundary); the group has it.
 export type MembershipRequestWithDetails = {
   id: string;
-  committeeListId: number;
   voterRecord: RequestVoterFields;
-  submissionMetadata: unknown;
+  requestNotes: string | undefined;
+  /** Untyped snapshots taken at submission. */
+  eligibilityWarnings: unknown[];
   seatNumber: number | null;
   submittedAt: Date;
   /**
@@ -135,23 +137,23 @@ const CommitteeRequests: React.FC = async () => {
     }),
   ]);
 
-  const groups = new Map<string, CommitteeGroup>();
+  const groups = new Map<number, CommitteeGroup>();
   const groupFor = (committeeList: CommitteeList) => {
-    const key = String(committeeList.id);
-    let group = groups.get(key);
+    let group = groups.get(committeeList.id);
     if (!group) {
       group = { committeeList, submissions: [], exitReports: [] };
-      groups.set(key, group);
+      groups.set(committeeList.id, group);
     }
     return group;
   };
 
   for (const m of pendingMemberships) {
+    const meta = pendingSubmissionMetadataSchema.parse(m.submissionMetadata ?? {});
     groupFor(m.committeeList).submissions.push({
       id: m.id,
-      committeeListId: m.committeeListId,
       voterRecord: m.voterRecord,
-      submissionMetadata: m.submissionMetadata,
+      requestNotes: meta.requestNotes,
+      eligibilityWarnings: meta.eligibilityWarnings ?? [],
       seatNumber: m.seatNumber,
       submittedAt: m.submittedAt,
       replaces: m.replacedMember
@@ -174,11 +176,11 @@ const CommitteeRequests: React.FC = async () => {
   }
 
   // By committee id; the queries return committees in no set order.
-  const committeeListIds = [...groups.keys()].sort(
-    (a, b) => Number(a) - Number(b),
+  const committeeGroups = [...groups.values()].sort(
+    (a, b) => a.committeeList.id - b.committeeList.id,
   );
   const submissionCount = pendingMemberships.length;
-  const exitCount = [...groups.values()].reduce(
+  const exitCount = committeeGroups.reduce(
     (n, g) => n + g.exitReports.length,
     0,
   );
@@ -197,23 +199,23 @@ const CommitteeRequests: React.FC = async () => {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             {heading}
-            {committeeListIds.length > 0 && (
+            {committeeGroups.length > 0 && (
               <p className="text-sm text-muted-foreground">
                 {[
-                  countLabel(committeeListIds.length, "committee", "committees"),
+                  countLabel(committeeGroups.length, "committee", "committees"),
                   countLabel(submissionCount, "submission", "submissions"),
                   countLabel(exitCount, "reported exit", "reported exits"),
                 ].join(" · ")}
               </p>
             )}
           </div>
-          {committeeListIds.length > 0 && (
+          {committeeGroups.length > 0 && (
             <Button variant="outline" size="sm" asChild>
               <Link href="/admin/meetings">Process in bulk via Meetings</Link>
             </Button>
           )}
         </div>
-        {committeeListIds.length === 0 ? (
+        {committeeGroups.length === 0 ? (
           <StatusPanel
             size="section"
             icon={Inbox}
@@ -228,13 +230,10 @@ const CommitteeRequests: React.FC = async () => {
               Review and reject individually below. Confirmations are processed
               via a meeting record.
             </p>
-            {committeeListIds.map((committeeListId) => {
-              const group = groups.get(committeeListId);
-              if (!group) return null;
-              const { committeeList, submissions, exitReports } = group;
-              const headingId = `committee-${committeeListId}-heading`;
+            {committeeGroups.map(({ committeeList, submissions, exitReports }) => {
+              const headingId = `committee-${committeeList.id}-heading`;
               return (
-                <section key={committeeListId} aria-labelledby={headingId}>
+                <section key={committeeList.id} aria-labelledby={headingId}>
                   <h2
                     id={headingId}
                     className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 px-1 text-sm font-medium"

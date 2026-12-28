@@ -10,15 +10,13 @@ import { Label } from "~/components/ui/label";
 export default function ContactInfoLabel({
   memberName,
 }: {
-  /** When known, names the member so the fields read as theirs. */
-  memberName?: string;
+  /** Names the member so the fields read as theirs. */
+  memberName: string;
 }) {
   return (
     <div className="flex items-center gap-1.5">
       <Label className="text-sm font-medium">
-        {memberName
-          ? `Contact info for ${memberName} (optional)`
-          : "Member's contact info (optional)"}
+        {`Contact info for ${memberName} (optional)`}
       </Label>
       <span className="group relative inline-flex">
         <button

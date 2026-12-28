@@ -56,7 +56,7 @@ import {
 } from "~/lib/validations/committee";
 import { VOTER_NAME_SELECT } from "~/lib/personName";
 
-/** The parts of `submissionMetadata` the pending lists (here and Meetings) read. */
+/** The parts of `submissionMetadata` the pending lists (here, Meetings and the requests page) read. */
 export const pendingSubmissionMetadataSchema = z
   .object({
     requestNotes: z.string().optional().catch(undefined),

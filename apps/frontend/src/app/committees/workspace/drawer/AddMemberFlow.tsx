@@ -114,28 +114,23 @@ type Details = {
   meetingRecordId: string;
   email: string;
   phone: string;
-  notes: string;
+  requestNotes: string;
   overrideReason: string;
 };
 
-/** The step-3 fields that can carry an error, in the order they appear. */
-type DetailField = "meetingRecordId" | "email" | "phone" | "notes" | "overrideReason";
+/** The step-3 fields that can carry an error, named as the endpoints name them. */
+type DetailField = Extract<
+  SubmissionBodyField,
+  "meetingRecordId" | "email" | "phone" | "requestNotes" | "overrideReason"
+>;
+/** In the order they appear. */
 const DETAIL_FIELDS: readonly DetailField[] = [
   "meetingRecordId",
   "email",
   "phone",
-  "notes",
+  "requestNotes",
   "overrideReason",
 ];
-
-/** The endpoints' body field for each step-3 field (`adapters.ts`). */
-const SERVER_FIELD: Record<DetailField, SubmissionBodyField> = {
-  meetingRecordId: "meetingRecordId",
-  email: "email",
-  phone: "phone",
-  notes: "requestNotes",
-  overrideReason: "overrideReason",
-};
 
 /** The server's field errors that belong to step-3 fields. */
 function detailFieldErrors(
@@ -143,7 +138,7 @@ function detailFieldErrors(
 ): Partial<Record<DetailField, string>> {
   const errors: Partial<Record<DetailField, string>> = {};
   for (const field of DETAIL_FIELDS) {
-    const message = serverErrors?.[SERVER_FIELD[field]];
+    const message = serverErrors?.[field];
     if (message) errors[field] = message;
   }
   return errors;
@@ -154,7 +149,7 @@ const EMPTY_DETAILS: Details = {
   meetingRecordId: "",
   email: "",
   phone: "",
-  notes: "",
+  requestNotes: "",
   overrideReason: "",
 };
 
@@ -252,10 +247,6 @@ export function AddMemberFlow({
     () => new Map(detail.pending.map((p) => [p.voterRecordId, p.submittedAt])),
     [detail.pending],
   );
-  const pendingCandidateIds = useMemo(
-    () => new Set(pendingSubmittedAt.keys()),
-    [pendingSubmittedAt],
-  );
   // Server counts: occupied seats plus unassigned active members.
   const committeeFull =
     action.kind === "add-member" &&
@@ -289,7 +280,7 @@ export function AddMemberFlow({
     const submitFailure = await run(() =>
       submitCandidate(action, mode, {
         candidateId: selected.VRCNUM,
-        ...(isAdd ? { membershipType: details.membershipType } : { notes: details.notes }),
+        ...(isAdd ? { membershipType: details.membershipType } : { notes: details.requestNotes }),
         ...(sentMeetingId ? { meetingRecordId: sentMeetingId } : {}),
         email: details.email,
         phone: details.phone,
@@ -342,7 +333,7 @@ export function AddMemberFlow({
         search={search}
         onSearchChange={setSearch}
         existingMemberIds={existingMemberIds}
-        pendingCandidateIds={pendingCandidateIds}
+        pendingSubmittedAt={pendingSubmittedAt}
         canSelectPending={isAdd}
         committeeFull={committeeFull}
         onSelect={(c) => {
@@ -510,15 +501,15 @@ export function AddMemberFlow({
         </div>
         {!isAdd && (
           <div className="grid gap-1">
-            <Label htmlFor={inputId("notes")}>Notes for the reviewer</Label>
+            <Label htmlFor={inputId("requestNotes")}>Notes for the reviewer</Label>
             <Textarea
-              {...fieldProps("notes")}
+              {...fieldProps("requestNotes")}
               rows={3}
               maxLength={NOTES_MAX}
-              value={details.notes}
-              onChange={(e) => setDetail({ notes: e.target.value })}
+              value={details.requestNotes}
+              onChange={(e) => setDetail({ requestNotes: e.target.value })}
             />
-            {fieldError("notes")}
+            {fieldError("requestNotes")}
           </div>
         )}
         {overriding && (
@@ -657,7 +648,7 @@ export function AddMemberFlow({
       if (meeting) rows.push(["Meeting", meeting.label]);
     }
     if (contact) rows.push(["Contact", contact]);
-    if (!isAdd && details.notes.trim()) rows.push(["Notes", details.notes.trim()]);
+    if (!isAdd && details.requestNotes.trim()) rows.push(["Notes", details.requestNotes.trim()]);
     if (overriding) rows.push(["Override reason", details.overrideReason.trim()]);
     if (replacementExit) {
       const kind =

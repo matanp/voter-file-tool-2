@@ -7,14 +7,13 @@
 import { useId, startTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { type SimpleApiResponse } from "@voter-file-tool/shared-validators";
+import { type SimpleSuccessResponse } from "@voter-file-tool/shared-validators";
 
 import { Button } from "~/components/ui/button";
 import { StatusBadge } from "~/components/ui/status-badge";
 import { toast } from "~/components/ui/use-toast";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { formatInstantDateForDisplay } from "~/lib/dateUtils";
-import type { CommitteeMembershipSubmissionMetadata } from "~/lib/validations/committee";
 import { PendingRow } from "~/app/committees/workspace/tabs/pending/PendingRow";
 import { EligibilityWarningsAlert } from "~/app/committees/workspace/tabs/pending/EligibilityWarningsAlert";
 import { personName } from "~/app/committees/workspace/tabs/pending/PendingSubmissionItem";
@@ -26,53 +25,32 @@ type RequestRowProps = {
   request: MembershipRequestWithDetails;
 };
 
-function getSubmissionMetadata(
-  meta: unknown,
-): CommitteeMembershipSubmissionMetadata | null {
-  if (meta && typeof meta === "object" && !Array.isArray(meta)) {
-    const m = meta as Record<string, unknown>;
-    const eligibilityWarnings = Array.isArray(m.eligibilityWarnings)
-      ? m.eligibilityWarnings
-      : undefined;
-    return {
-      ...(typeof m.requestNotes === "string" && {
-        requestNotes: m.requestNotes,
-      }),
-      ...(eligibilityWarnings?.length ? { eligibilityWarnings } : {}),
-    };
-  }
-  return null;
-}
-
 export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
   const router = useRouter();
   const ids = useId();
 
   const handleRequestMutation = useApiMutation<
-    SimpleApiResponse,
+    SimpleSuccessResponse,
     {
       membershipId: string;
       acceptOrReject: "reject";
     }
   >("/api/committee/handleRequest", "POST", {
-    onSuccess: (data, payload) => {
-      if (payload?.acceptOrReject && "message" in data) {
-        const successData = data as { message: string };
-        // The refresh removes this row and its focused button; move focus to
-        // the page heading, as Exit Report decisions do. The toast comes after
-        // the focus move so screen readers don't cut it off (accessibility/02).
-        document.getElementById(REQUESTS_HEADING_ID)?.focus();
-        setTimeout(() => {
-          toast({
-            variant: "success",
-            title: "Submission rejected",
-            description: successData.message,
-          });
-        }, 0);
-        startTransition(() => {
-          router.refresh();
+    onSuccess: ({ message }) => {
+      // The refresh removes this row and its focused button; move focus to
+      // the page heading, as Exit Report decisions do. The toast comes after
+      // the focus move so screen readers don't cut it off (accessibility/02).
+      document.getElementById(REQUESTS_HEADING_ID)?.focus();
+      setTimeout(() => {
+        toast({
+          variant: "success",
+          title: "Submission rejected",
+          description: message,
         });
-      }
+      }, 0);
+      startTransition(() => {
+        router.refresh();
+      });
     },
     onError: (error) => {
       toast({
@@ -83,19 +61,15 @@ export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
     },
   });
 
-  const handleReject = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.preventDefault();
+  const handleReject = () => {
     void handleRequestMutation.mutate({
       membershipId: request.id,
       acceptOrReject: "reject",
     });
   };
 
-  const submissionMeta = getSubmissionMetadata(request.submissionMetadata);
   const name = personName(request.voterRecord);
-  const notes = submissionMeta?.requestNotes;
-  const replaces = request.replaces;
-  const warnings = submissionMeta?.eligibilityWarnings ?? [];
+  const { requestNotes: notes, replaces, eligibilityWarnings: warnings } = request;
   const hasDetails = Boolean(notes) || Boolean(replaces) || warnings.length > 0;
 
   return (

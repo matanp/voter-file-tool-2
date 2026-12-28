@@ -1,5 +1,5 @@
 "use client";
-import React, { useRef } from "react";
+import React from "react";
 import { Plus } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
@@ -31,16 +31,14 @@ export function VacantSeatButton({
   item,
   onAction,
 }: VacantSeatButtonProps) {
-  const button = useRef<HTMLButtonElement>(null);
   return (
     <Button
-      ref={button}
       variant="ghost"
       size="sm"
       aria-label={label}
       data-row-action={rowKey}
       className="h-8 gap-1 px-2 text-foreground"
-      onClick={() => onAction(item.action, button.current)}
+      onClick={(e) => onAction(item.action, e.currentTarget)}
     >
       <Plus className="h-4 w-4" aria-hidden />
       {item.label}

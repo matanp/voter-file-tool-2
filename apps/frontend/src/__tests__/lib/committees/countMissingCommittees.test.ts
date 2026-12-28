@@ -27,7 +27,6 @@ const committee: MissingCommittee = {
   cityTown: "GATES",
   legDistrict: 1,
   electionDistrict: 2,
-  voterCount: 10,
 };
 
 function mockState(committeeCount: number, newestId: number, importedAt: string) {

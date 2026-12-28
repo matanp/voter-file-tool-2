@@ -68,12 +68,12 @@ export function ResignationLetterField({
   target,
   value,
   onChange,
-  disabled = false,
+  disabled,
 }: {
   target: { committee: CommitteeRef; memberId: string };
   value: LetterFieldState;
   onChange: (next: LetterFieldState) => void;
-  disabled?: boolean;
+  disabled: boolean;
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
