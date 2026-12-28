@@ -210,12 +210,15 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
 
       // A resubmission doesn't take the committee lock. Without this one, contact details
       // resubmitted between the read below and the write would be erased.
+      // An ACTIVE row isn't written here, and waiting for one can deadlock with a petition
+      // outcome, which locks the row before the committee.
       await tx.$queryRaw`
         SELECT id
         FROM "CommitteeMembership"
         WHERE "voterRecordId" = ${memberId}
           AND "committeeListId" = ${committee.id}
           AND "termId" = ${activeTermId}
+          AND "status" <> 'ACTIVE'
         FOR UPDATE
       `;
 

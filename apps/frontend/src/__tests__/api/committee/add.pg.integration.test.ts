@@ -1,6 +1,7 @@
 /**
  * PostgreSQL-backed proof of what a direct add keeps from the row it reuses: nothing from a
- * former member, and the details a Leader resubmits while the add is running.
+ * former member, and the details a Leader resubmits while the add is running. Also that it
+ * doesn't wait for a member who is already ACTIVE.
  *
  * Needs a database built by `prisma migrate deploy`. Run with
  * `pnpm --filter voter-file-tool test:pg`; skips without a local test URL.
@@ -148,5 +149,26 @@ describePg("Direct add of someone who already has a row (PostgreSQL)", () => {
       status: "ACTIVE",
       submissionMetadata: resubmitted,
     });
+  }, 30000);
+
+  it("answers without waiting when the member is already ACTIVE", async () => {
+    await prisma.committeeMembership.update({
+      where: { id: membershipId },
+      data: { status: "ACTIVE", seatNumber: 1 },
+    });
+
+    // The transaction ends only after the add answers, so an add that waits for the row times out.
+    const response = await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`
+          SELECT id FROM "CommitteeMembership" WHERE id = ${membershipId} FOR UPDATE
+        `;
+        return add();
+      },
+      { timeout: 5000 },
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ idempotent: true });
   }, 30000);
 });
