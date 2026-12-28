@@ -24,12 +24,15 @@ Each has `--help`. They run on Linux (including WSL2) and macOS, and need:
 
 `start` doesn't apply them. After `start` or `restore` says that the database lacks some of the code's migrations, and on a
 new database, run this from the repo's root. It needs the packages that the first `start` installs, and like the other
-commands it refuses a database that isn't on this computer:
+commands it refuses a database that isn't on this computer. The app has to be stopped: connections it opened before a
+migration can fail afterwards.
 
 ```sh
-scripts/local/backup --undo "Before the database migrations" &&
+scripts/local/stop &&
+  scripts/local/backup --undo "Before the database migrations" &&
   url=$(node scripts/local/database-url.mjs apps/frontend) &&
-  (cd apps/frontend && POSTGRES_PRISMA_URL=${url%%$'\n'*} pnpm exec prisma migrate deploy)
+  (cd apps/frontend && POSTGRES_PRISMA_URL=${url%%$'\n'*} pnpm exec prisma migrate deploy) &&
+  scripts/local/start
 ```
 
 If the database has migrations that the code doesn't, this won't remove them: update the code.

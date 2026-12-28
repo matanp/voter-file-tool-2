@@ -28,7 +28,6 @@
     "db:synthetic": "tsx scripts/synthetic/build.ts",
     "db:seed-lted-crosswalk": "tsx scripts/seedLtedCrosswalk.ts",
     "db:backfill-petitioned-seats": "tsx scripts/backfillPetitionedSeats.ts",
-    "db:backfill-voter-dates-utc": "tsx scripts/backfillVoterDatesToUtcMidnight.ts",
     "db:check-boundary-file": "tsx scripts/checkBoundaryFile.ts",
     "fixtures:roster": "tsx scripts/makeRosterFixtures.ts",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx",
