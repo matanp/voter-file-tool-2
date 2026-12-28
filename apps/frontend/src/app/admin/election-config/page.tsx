@@ -1,6 +1,7 @@
 import React from "react";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
+import { toElectionDay } from "~/lib/electionDateUtils";
 import prisma from "~/lib/prisma";
 import { ElectionConfigTab } from "./ElectionConfigTab";
 
@@ -23,7 +24,7 @@ const ElectionConfigPage = async () => {
     <div className="w-full p-6">
       <h1 className="primary-header mb-6">Election Config</h1>
       <ElectionConfigTab
-        electionDates={electionDates}
+        electionDates={electionDates.map(toElectionDay)}
         officeNames={officeNames}
       />
     </div>

@@ -4,6 +4,7 @@ import {
   searchedFieldDetails,
   telHref,
   voterRowLine,
+  voterDateText,
 } from "~/lib/voterSummary";
 import { createMockVoterRecord } from "../utils/testUtils";
 
@@ -131,4 +132,29 @@ describe("contact links", () => {
   it("builds mailto:", () => {
     expect(mailtoHref("alex@example.com")).toBe("mailto:alex@example.com");
   });
+});
+
+// jest.globalSetup.cjs pins TZ=America/New_York, where formatting a UTC-midnight date in local
+// time shows the previous day.
+describe("voterDateText", () => {
+  it("runs in a zone where local formatting would shift the day", () => {
+    expect(new Date("1972-03-05T00:00:00.000Z").getDate()).toBe(4);
+  });
+
+  it.each([
+    ["a UTC-midnight Date", new Date("1972-03-05T00:00:00.000Z"), "3/5/1972"],
+    ["a UTC-midnight ISO string", "1972-03-05T00:00:00.000Z", "3/5/1972"],
+    ["a plain day", "1972-03-05", "3/5/1972"],
+    ["a Pacific-midnight row", "2003-05-26T07:00:00.000Z", "5/26/2003"],
+    ["Pacific local mean time, before 1883", "1880-01-02T07:52:58.000Z", "1/2/1880"],
+  ])("shows %s on its own day", (_, date, expected) => {
+    expect(voterDateText(date)).toBe(expected);
+  });
+
+  it.each([null, undefined, "", "not a date", new Date(NaN)])(
+    "shows nothing for %p",
+    (date) => {
+      expect(voterDateText(date)).toBeNull();
+    },
+  );
 });

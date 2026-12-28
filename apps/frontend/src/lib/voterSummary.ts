@@ -5,12 +5,14 @@
  */
 import type { VoterRecord } from "@prisma/client";
 import {
+  calendarDateFromDb,
+  formatCalendarDate,
   formatHalfAddress,
   formatVoterStreetAddress,
+  readStoredCalendarDate,
 } from "@voter-file-tool/shared-validators";
 
 import type { FieldName } from "~/app/recordsearch/fieldsConfig";
-import { formatCalendarDateNumeric } from "~/lib/dateUtils";
 import { normalizeTownCode, parseDistrictValue } from "~/lib/lted/digitParsing";
 import { lookupCityTown } from "~/lib/lted/monroeTownCodes";
 
@@ -20,6 +22,22 @@ export function presentText(
 ): string | null {
   const text = String(value ?? "").trim();
   return text === "" ? null : text;
+}
+
+/**
+ * A voter's birth or registration date as "3/5/1972", or null when it's missing
+ * or invalid. A `VoterRecord` from an API holds the date as a string.
+ */
+export function voterDateText(
+  date: Date | string | null | undefined,
+): string | null {
+  if (!date) return null;
+  if (date instanceof Date && Number.isNaN(date.getTime())) return null;
+  const day =
+    typeof date === "string"
+      ? readStoredCalendarDate(date)
+      : calendarDateFromDb(date);
+  return day && formatCalendarDate(day, "numeric");
 }
 
 /**
@@ -66,10 +84,7 @@ const SEARCHED_FIELD_TEXT: Readonly<
   Record<FieldName, (record: VoterRecord) => string | null>
 > = {
   VRCNUM: (r) => labelled("ID", presentText(r.VRCNUM)),
-  DOB: (r) =>
-    r.DOB
-      ? labelled("Born", presentText(formatCalendarDateNumeric(r.DOB)))
-      : null,
+  DOB: (r) => labelled("Born", voterDateText(r.DOB)),
   // The street address includes it; a record with no street shows no address.
   halfAddress: (r) =>
     streetAddress(r) === null

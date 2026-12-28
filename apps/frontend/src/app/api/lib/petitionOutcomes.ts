@@ -8,6 +8,7 @@
  */
 
 import type { MembershipStatus, Prisma } from "@prisma/client";
+import { calendarDateFromDb } from "@voter-file-tool/shared-validators";
 import type { PetitionOutcomeContext } from "~/lib/validations/committee";
 import { VOTER_NAME_SELECT } from "~/lib/personName";
 
@@ -76,7 +77,9 @@ export function toPetitionOutcomeContext(
     seatNumber: m.seatNumber,
     petitionSeatNumber: m.petitionSeatNumber,
     status: m.status,
-    petitionPrimaryDate: m.petitionPrimaryDate?.toISOString() ?? null,
+    petitionPrimaryDate: m.petitionPrimaryDate
+      ? calendarDateFromDb(m.petitionPrimaryDate)
+      : null,
     petitionVoteCount: m.petitionVoteCount,
   };
 }

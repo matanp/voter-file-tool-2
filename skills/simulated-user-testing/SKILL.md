@@ -266,7 +266,7 @@ prerequisites (`claude-with ph ch`; DevTools docked: yes/no; stack command), the
 
 ## Known caveats
 
-- **Personas get project context.** Every persona receives the project `CLAUDE.md`, the auto-memory index and the git
+- **Personas get project context.** Every persona receives the root `AGENTS.md`, the auto-memory index and the git
   status, which name the skill, `ux-persona` and the "ROCHESTER LD 17 Leader". A grep of the 41 persona transcripts
   of the 2026-11-29 set found no use of any of it beyond what the brief and screen gave. Recheck if that context
   grows more specific.

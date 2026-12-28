@@ -31,6 +31,7 @@
  *   membership it questions.
  */
 
+import { calendarDateFromDb } from "@voter-file-tool/shared-validators";
 import {
   type CommitteeMembership,
   type ExitReportKind,
@@ -768,8 +769,7 @@ export function reportedExit(
       },
       afterValue: {
         status: "RESIGNED",
-        // "YYYY-MM-DD", as the Admin's Record resignation audit stores it.
-        resignationDateReceived: resignationDateReceived.toISOString().slice(0, 10),
+        resignationDateReceived: calendarDateFromDb(resignationDateReceived),
         resignationMethod,
         ...(notes ? { removalNotes: notes } : {}),
       },

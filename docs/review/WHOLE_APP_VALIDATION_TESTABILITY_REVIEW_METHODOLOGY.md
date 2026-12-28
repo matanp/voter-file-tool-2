@@ -55,7 +55,7 @@ Allowed format:
 **What & where.** `apps/frontend/src/app/api/committee/handleRequest/route.ts`
 **Why it hurts.** Illegible-bug checklist expects unauthenticated, insufficient privilege, and cross-scope cases; `pnpm review:test-map` shows no mirrored test file.
 **Opportunity.** Add route tests using shared testUtils matchers.
-**Evidence.** `<run-dir>/test-coverage-map.txt`; AGENTS.md negative auth item.
+**Evidence.** `<run-dir>/test-coverage-map.txt`; negative auth item of the illegible-bug checklist.
 ```
 
 Cite **product path** only in backticks. Mention test file in prose without backticks, or name it in Evidence uncited.
@@ -102,6 +102,6 @@ false positives on this repo's flat-named committee/report tests.)
 - [ ] `pnpm review:test-map` run and triaged
 - [ ] Every `MISSING_TEST`/`HIGH_RISK_MISSING` verdict confirmed by a `__tests__` **content** grep
       before it becomes a finding (path-name heuristic is not proof of absence)
-- [ ] High-risk surfaces from AGENTS.md checklist explicitly checked
+- [ ] High-risk surfaces from the checklist in `apps/frontend/src/app/api/AGENTS.md` explicitly checked
 - [ ] No test file paths inside backtick pairs in deliverable (now enforced by `pnpm review:gate` —
       it rejects backticked `__tests__`/`__mocks__`/`.test.*`/`.spec.*` path tokens; name tests in prose)

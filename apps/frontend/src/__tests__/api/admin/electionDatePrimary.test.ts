@@ -63,15 +63,15 @@ describe("PATCH /api/admin/electionDates/[id]", () => {
       where: { id: 9 },
       data: { isPrimary: true },
     });
-    const json = await parseJsonResponse<{ isPrimary: boolean }>(response);
-    expect(json.isPrimary).toBe(true);
+    const json = await parseJsonResponse<unknown>(response);
+    expect(json).toEqual({ id: 9, date: "2027-06-22", isPrimary: true });
     expect(prismaMock.auditLog.create).toHaveBeenCalledWith(
       expectAuditLogCreate({
         action: "ELECTION_DATE_UPDATED",
         entityType: "ElectionDate",
         entityId: "9",
-        beforeValue: { id: 9, date, isPrimary: false },
-        afterValue: { id: 9, date, isPrimary: true },
+        beforeValue: { id: 9, date: "2027-06-22", isPrimary: false },
+        afterValue: { id: 9, date: "2027-06-22", isPrimary: true },
       }),
     );
     expect(revalidatePath).toHaveBeenCalledWith("/petitions");

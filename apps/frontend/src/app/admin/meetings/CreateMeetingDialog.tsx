@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useState } from "react";
+import type { CalendarDate } from "@voter-file-tool/shared-validators";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -35,7 +36,7 @@ interface CreateMeetingDialogProps {
 type CreateMeetingResponse = {
   meeting: {
     id: string;
-    meetingDate: string;
+    meetingDate: CalendarDate;
     meetingType: string;
     notes: string | null;
   };

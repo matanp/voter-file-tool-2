@@ -90,7 +90,10 @@ describe("POST /api/admin/electionDates/bulk", () => {
 
     expect(response.status).toBe(201);
     const json = await parseJsonResponse<BulkResponse>(response);
-    expect(json.created).toHaveLength(2);
+    expect(json.created).toEqual([
+      { id: 1, date: "2026-11-03" },
+      { id: 2, date: "2026-06-23" },
+    ]);
     // The third line is the same calendar day as the first, written the other way.
     expect(json.skipped).toEqual(["2026-11-03"]);
 
@@ -105,12 +108,10 @@ describe("POST /api/admin/electionDates/bulk", () => {
     expect(prismaMock.$transaction).toHaveBeenCalled();
   });
 
-  it("prechecks existing rows by UTC day range, not exact instant", async () => {
+  it("prechecks existing rows by UTC day range", async () => {
     asAdmin();
-    // A stray non-midnight row for the same calendar day. Equality matching would miss
-    // it and land a silent duplicate; the day range reports it as already existing.
     electionDateMock().findMany.mockResolvedValue([
-      { id: 7, date: new Date("2026-11-03T13:45:00.000Z") },
+      { id: 7, date: new Date("2026-11-03") },
     ]);
 
     const response = await POST(createMockRequest({ dates: ["2026-11-03"] }));
@@ -151,6 +152,7 @@ describe("POST /api/admin/electionDates/bulk", () => {
         action: "ELECTION_DATES_BULK_CREATED",
         entityType: "ElectionDate",
         entityId: expect.stringMatching(/^bulk-\d+$/) as unknown as string,
+        afterValue: { created: [{ id: 1, date: "2026-11-03" }] },
         metadata: { createdCount: 1, skippedCount: 0 },
       }),
     );

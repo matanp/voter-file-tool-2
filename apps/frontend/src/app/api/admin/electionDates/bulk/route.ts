@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { PrivilegeLevel, type ElectionDate } from "@prisma/client";
+import { PrivilegeLevel } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import {
   calendarDateFromDb,
@@ -18,6 +18,7 @@ import {
   MAX_BULK_ROWS,
   utcDayRange,
 } from "~/lib/electionConfigParsing";
+import { toElectionDay, type ElectionDay } from "~/lib/electionDateUtils";
 import { readJson } from "~/app/api/lib/routeErrors";
 
 const bulkElectionDatesSchema = z.object({
@@ -62,9 +63,6 @@ async function bulkCreateElectionDatesHandler(
   }
 
   const { created } = await prisma.$transaction(async (tx) => {
-    // Match by UTC day, never by exact instant: a stray non-midnight row would be
-    // missed by an equality precheck, pass the `@unique` index (it is a different
-    // instant), and land as a silent duplicate — two Nov 3 entries in the dropdown.
     const existing = await tx.electionDate.findMany({
       where: {
         OR: candidates.map(({ date }) => ({
@@ -81,14 +79,17 @@ async function bulkCreateElectionDatesHandler(
     );
 
     // `skipDuplicates` keys off the DB unique index, so it is a backstop for the race
-    // between the precheck and the insert, not a replacement for the day-range
-    // precheck above.
-    const createdRecords: ElectionDate[] =
+    // between the precheck and the insert.
+    const createdRecords: ElectionDay[] =
       toCreate.length > 0
-        ? await tx.electionDate.createManyAndReturn({
-            data: toCreate.map(({ date }) => ({ date: calendarDateToDb(date) })),
-            skipDuplicates: true,
-          })
+        ? (
+            await tx.electionDate.createManyAndReturn({
+              data: toCreate.map(({ date }) => ({
+                date: calendarDateToDb(date),
+              })),
+              skipDuplicates: true,
+            })
+          ).map(toElectionDay)
         : [];
 
     return { created: createdRecords };
@@ -97,9 +98,7 @@ async function bulkCreateElectionDatesHandler(
   // Anything not in `created` is a skip: either it matched an existing row in the
   // precheck, or it passed the precheck and lost the race to a concurrent insert
   // (Postgres skipped it). Neither is a failure.
-  const createdKeys = new Set(
-    created.map((record) => calendarDateFromDb(record.date)),
-  );
+  const createdKeys = new Set(created.map((record) => record.date));
   for (const { input, date } of candidates) {
     if (!createdKeys.has(date)) {
       skipped.push(input);

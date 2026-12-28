@@ -263,6 +263,17 @@ describe("SearchRow Real Component Integration", () => {
   });
 
   describe("Component Validation", () => {
+    it("shows an empty input for a field without a value", () => {
+      const props = createMockSearchRowProps({
+        row: { ...testSearchFields.stringField, value: undefined },
+      });
+      render(<SearchRow {...props} />);
+
+      expect(
+        screen.getByRole("textbox", { name: /Enter Voter ID/ }),
+      ).toHaveValue("");
+    });
+
     it("validates checkbox accessibility attributes and label association", () => {
       const props = createMockSearchRowProps({
         row: testSearchFields.booleanField,

@@ -1,6 +1,7 @@
 // Jest can't load Puppeteer, which ships only ES modules. Nothing here launches it.
 jest.mock('puppeteer', () => ({ launch: jest.fn() }));
 
+import { calendarDateSchema } from '@voter-file-tool/shared-validators';
 import { generateHTML } from '../utils';
 
 test('the witness and notary statements leave the signature count blank, and five signature rows are printed', () => {
@@ -8,7 +9,7 @@ test('the witness and notary statements leave the signature count blank, and fiv
     [{ name: 'ALEX SAMPLE', address: '1 TEST ST', office: 'Sheriff' }],
     [],
     'Democratic',
-    '2027-06-22',
+    calendarDateSchema.parse('2027-06-22'),
     1
   );
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');

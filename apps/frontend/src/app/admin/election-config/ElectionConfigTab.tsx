@@ -3,10 +3,11 @@
 import React from "react";
 import { ElectionDates } from "./ElectionDates";
 import { ElectionOffices } from "./ElectionOffices";
-import type { ElectionDate, OfficeName } from "@prisma/client";
+import type { OfficeName } from "@prisma/client";
+import type { ElectionDay } from "~/lib/electionDateUtils";
 
 interface ElectionConfigTabProps {
-  electionDates: ElectionDate[];
+  electionDates: ElectionDay[];
   officeNames: OfficeName[];
 }
 

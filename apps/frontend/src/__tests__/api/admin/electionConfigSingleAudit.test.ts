@@ -155,7 +155,7 @@ describe("single-record election-config audit logging", () => {
           action: "ELECTION_DATE_DELETED",
           entityType: "ElectionDate",
           entityId: "9",
-          beforeValue: { id: 9, date },
+          beforeValue: { id: 9, date: "2026-11-03" },
         }),
       );
     });

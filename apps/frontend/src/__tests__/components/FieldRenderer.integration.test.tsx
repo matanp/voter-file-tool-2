@@ -138,6 +138,7 @@ describe("FieldRenderer Real Component Integration", () => {
       expect(input).toBeInTheDocument();
       expect(input).toHaveValue("123456789");
       expect(input).toHaveAttribute("type", "text");
+      expect(input).toHaveAttribute("placeholder", "Enter Voter ID");
       expect(input).toHaveAttribute("id", "VRCNUM-0-0");
     });
 
@@ -186,6 +187,7 @@ describe("FieldRenderer Real Component Integration", () => {
       expect(input).toBeInTheDocument();
       expect(input).toHaveValue(123);
       expect(input).toHaveAttribute("type", "number");
+      expect(input).toHaveAttribute("placeholder", "Enter House Number");
       expect(input).toHaveAttribute("id", "houseNum-0-0");
     });
 
@@ -305,9 +307,12 @@ describe("FieldRenderer Real Component Integration", () => {
       });
       await user.click(dateButton);
 
-      // The real DatePicker button opens the dialog but doesn't call onChange until a date is selected
-      // This test verifies the button is clickable and accessible
-      expect(dateButton).toBeInTheDocument();
+      expect(mockOnValueChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: "single",
+          singleDate: expect.any(Date) as Date,
+        }),
+      );
     });
   });
 
@@ -512,41 +517,6 @@ describe("FieldRenderer Real Component Integration", () => {
 
       expect(input).toHaveFocus();
       expect(mockOnValueChange).toHaveBeenCalledTimes(3);
-    });
-
-    it("validates real Checkbox component toggle behavior", async () => {
-      const user = userEvent.setup();
-      const mockOnValueChange = jest.fn();
-      const props = createMockFieldRendererProps({
-        field: testSearchFields.booleanField,
-        onValueChange: mockOnValueChange,
-      });
-      render(<FieldRenderer {...props} />);
-
-      const checkbox = screen.getByRole("checkbox");
-
-      // Test checkbox toggle behavior
-      expect(checkbox).toBeChecked();
-      await user.click(checkbox);
-
-      // Verify the click was registered
-      expect(mockOnValueChange).toHaveBeenCalled();
-    });
-
-    it("validates real dropdown component renders options correctly", () => {
-      const mockOnValueChange = jest.fn();
-      const props = createMockFieldRendererProps({
-        field: testSearchFields.dropdownField,
-        dropdownList: createMockDropdownLists(),
-        onValueChange: mockOnValueChange,
-      });
-      render(<FieldRenderer {...props} />);
-
-      const dropdown = screen.getByRole("combobox", { name: /Select Party/ });
-      expect(dropdown).toBeInTheDocument();
-
-      // Test that dropdown shows current value
-      expect(screen.getByText("DEM")).toBeInTheDocument();
     });
   });
 

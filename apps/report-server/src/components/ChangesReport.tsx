@@ -1,28 +1,16 @@
 import React from 'react';
+import {
+  formatCalendarDate,
+  type CalendarDate,
+} from '@voter-file-tool/shared-validators';
 import type { ChangesReportRow } from '../committeeMappingHelpers';
 import { formatGenerationDate } from '../generationDate';
 
 interface ChangesReportProps {
   rows: ChangesReportRow[];
-  dateFrom: string;
-  dateTo: string;
+  dateFrom: CalendarDate;
+  dateTo: CalendarDate;
   reportAuthor: string;
-}
-
-/** Formats a `YYYY-MM-DD` calendar date. UTC, so the day doesn't depend on the server's zone. */
-function formatDate(iso: string): string {
-  try {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return iso;
-    return d.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC',
-    });
-  } catch {
-    return iso;
-  }
 }
 
 /**
@@ -37,7 +25,7 @@ function formatDate(iso: string): string {
  * the name column until names break mid-token.
  */
 function ChangesReport({ rows, dateFrom, dateTo, reportAuthor }: ChangesReportProps) {
-    const byDate = new Map<string, ChangesReportRow[]>();
+    const byDate = new Map<CalendarDate, ChangesReportRow[]>();
     for (const r of rows) {
       const list = byDate.get(r.changeDate) ?? [];
       list.push(r);
@@ -45,8 +33,8 @@ function ChangesReport({ rows, dateFrom, dateTo, reportAuthor }: ChangesReportPr
     }
     const sortedDates = Array.from(byDate.keys()).sort((a, b) => (b > a ? 1 : -1));
 
-    const fromFmt = formatDate(dateFrom);
-    const toFmt = formatDate(dateTo);
+    const fromFmt = formatCalendarDate(dateFrom, 'medium');
+    const toFmt = formatCalendarDate(dateTo, 'medium');
     const generationDate = formatGenerationDate(new Date());
 
     return (
@@ -74,7 +62,7 @@ function ChangesReport({ rows, dateFrom, dateTo, reportAuthor }: ChangesReportPr
                   a.changeType.localeCompare(b.changeType) ||
                   a.memberName.localeCompare(b.memberName),
               );
-              const dateFmt = formatDate(dateStr);
+              const dateFmt = formatCalendarDate(dateStr, 'medium');
               return dateRows.map((r, i) => (
                 <tr key={`${dateStr}-${r.memberName}-${r.electionDistrict}-${i}`}>
                   <td className="border border-gray-400 px-2 py-1 whitespace-nowrap">{dateFmt}</td>

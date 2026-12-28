@@ -91,14 +91,25 @@ describe("/api/admin/terms", () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      const terms = [createMockTerm()];
+      // Terms saved before calendar dates went in at UTC midnight are at noon.
+      const terms = [
+        createMockTerm({
+          startDate: new Date("2026-01-01T12:00:00.000Z"),
+          endDate: new Date("2028-12-31T12:00:00.000Z"),
+        }),
+      ];
       committeeTermMock.findMany.mockResolvedValue(terms);
 
       const response = await GET(createMockRequest({}, {}, { method: "GET" }));
       expect(response.status).toBe(200);
-      const json = await parseJsonResponse<Array<{ id: string }>>(response);
+      const json = await parseJsonResponse<unknown[]>(response);
       expect(json).toHaveLength(1);
-      expect(json[0]?.id).toBe(TERM_ID);
+      expect(json[0]).toMatchObject({
+        id: TERM_ID,
+        startDate: "2026-01-01",
+        endDate: "2028-12-31",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      });
       expect(committeeTermMock.findMany).toHaveBeenCalledWith({
         orderBy: { startDate: "desc" },
       });
@@ -140,10 +151,12 @@ describe("/api/admin/terms", () => {
 
       const response = await POST(createMockRequest(validPayload));
       expect(response.status).toBe(201);
-      const json = await parseJsonResponse<{ id: string; label: string }>(
-        response,
-      );
-      expect(json.label).toBe("2026–2028");
+      const json = await parseJsonResponse<unknown>(response);
+      expect(json).toMatchObject({
+        label: "2026–2028",
+        startDate: "2026-01-01",
+        endDate: "2028-12-31",
+      });
       expect(committeeTermMock.create).toHaveBeenCalledWith({
         data: {
           label: "2026–2028",
@@ -153,7 +166,15 @@ describe("/api/admin/terms", () => {
         },
       });
       expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledWith(
-        expectAuditLogCreate({ action: "TERM_CREATED" }),
+        expectAuditLogCreate({
+          action: "TERM_CREATED",
+          afterValue: {
+            label: "2026–2028",
+            startDate: "2026-01-01",
+            endDate: "2028-12-31",
+            isActive: false,
+          },
+        }),
       );
     });
 
@@ -405,8 +426,8 @@ describe("/api/admin/terms/[id]", () => {
         routeContext(TERM_ID),
       );
       expect(response.status).toBe(200);
-      const json = await parseJsonResponse<{ label: string }>(response);
-      expect(json.label).toBe(updatedPayload.label);
+      const json = await parseJsonResponse<unknown>(response);
+      expect(json).toMatchObject(updatedPayload);
       expect(committeeTermMock.update).toHaveBeenCalledWith({
         where: { id: TERM_ID },
         data: {
@@ -416,7 +437,15 @@ describe("/api/admin/terms/[id]", () => {
         },
       });
       expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledWith(
-        expectAuditLogCreate({ action: "TERM_UPDATED" }),
+        expectAuditLogCreate({
+          action: "TERM_UPDATED",
+          beforeValue: {
+            label: existing.label,
+            startDate: "2026-01-01",
+            endDate: "2028-12-31",
+          },
+          afterValue: updatedPayload,
+        }),
       );
     });
 

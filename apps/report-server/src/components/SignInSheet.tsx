@@ -1,4 +1,5 @@
 import React from 'react';
+import type { CalendarDate } from '@voter-file-tool/shared-validators';
 import {
   formatMeetingLine,
   type SignInSheetPage,
@@ -88,7 +89,7 @@ const OnFileValue = ({
 interface SignInSheetProps {
   pages: SignInSheetPage[];
   meetingName?: string;
-  meetingDate?: string;
+  meetingDate?: CalendarDate;
   contactInfoDate: string;
 }
 

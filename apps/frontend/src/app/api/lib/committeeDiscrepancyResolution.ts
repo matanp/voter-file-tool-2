@@ -6,8 +6,10 @@ import {
   type Prisma,
 } from "@prisma/client";
 import {
+  calendarDateFromDb,
   calendarDateToDb,
   readStoredCalendarDate,
+  type CalendarDate,
 } from "@voter-file-tool/shared-validators";
 import type { MembershipExit } from "~/app/api/lib/membershipExit";
 
@@ -76,6 +78,10 @@ function toIsoString(value: Date | null | undefined): string | null {
   return value != null ? value.toISOString() : null;
 }
 
+function toCalendarDate(value: Date | null): CalendarDate | null {
+  return value ? calendarDateFromDb(value) : null;
+}
+
 /** Captures the full membership field set that accept/reactivate overwrites. */
 export function snapshotMembershipBefore(
   membership: CommitteeMembership,
@@ -90,12 +96,12 @@ export function snapshotMembershipBefore(
     removedAt: toIsoString(membership.removedAt),
     rejectedAt: toIsoString(membership.rejectedAt),
     rejectionNote: membership.rejectionNote,
-    resignationDateReceived: toIsoString(membership.resignationDateReceived),
+    resignationDateReceived: toCalendarDate(membership.resignationDateReceived),
     resignationMethod: membership.resignationMethod,
     removalReason: membership.removalReason,
     removalNotes: membership.removalNotes,
     petitionVoteCount: membership.petitionVoteCount,
-    petitionPrimaryDate: toIsoString(membership.petitionPrimaryDate),
+    petitionPrimaryDate: toCalendarDate(membership.petitionPrimaryDate),
   };
 }
 

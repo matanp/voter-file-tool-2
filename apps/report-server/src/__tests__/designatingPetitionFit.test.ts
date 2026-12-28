@@ -1,6 +1,7 @@
 // Jest can't load Puppeteer, which ships only ES modules. Nothing here launches it.
 jest.mock('puppeteer', () => ({ launch: jest.fn() }));
 
+import { calendarDateSchema } from '@voter-file-tool/shared-validators';
 import { generateHTML } from '../utils';
 import {
   PETITION_FIT_SCRIPT,
@@ -259,7 +260,7 @@ describe('generateHTML (designating petition)', () => {
     ],
     [{ name: 'PETV0001 TESTER', address: '1 ELM ST, ROCHESTER, NY 14604' }],
     'Democratic',
-    '2026-06-23',
+    calendarDateSchema.parse('2026-06-23'),
     3,
   );
   const count = (s: string) => html.split(s).length - 1;

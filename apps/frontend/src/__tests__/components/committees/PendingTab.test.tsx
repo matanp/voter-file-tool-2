@@ -3,6 +3,7 @@
  * date, eligibility status and warnings; Admin accept/reject through
  * `handleRequest` with in-flight, disabled and error states; Leaders read-only.
  */
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -117,8 +118,8 @@ function detailWith(pending: PendingMembership[]): CommitteeDetailResponse {
     term: {
       id: "term-1",
       label: "2024–2026",
-      startDate: "2024-01-01T00:00:00.000Z",
-      endDate: "2026-12-31T00:00:00.000Z",
+      startDate: calendarDateSchema.parse("2024-01-01"),
+      endDate: calendarDateSchema.parse("2026-12-31"),
     },
     maxSeatsPerLted: 4,
     requireAssemblyDistrictMatch: true,
@@ -158,7 +159,7 @@ const MEETINGS = {
   meetings: [
     {
       id: "meet-2",
-      meetingDate: "2026-05-01T00:00:00.000Z",
+      meetingDate: "2026-05-01",
       meetingType: "EXECUTIVE_COMMITTEE",
       notes: null,
       createdBy: null,
@@ -167,7 +168,7 @@ const MEETINGS = {
     },
     {
       id: "meet-1",
-      meetingDate: "2026-03-15T00:00:00.000Z",
+      meetingDate: "2026-03-15",
       meetingType: "OTHER",
       notes: null,
       createdBy: null,
@@ -383,7 +384,7 @@ describe("PendingTab (Admin)", () => {
   it("creates a meeting inline from an empty list and accepts at it", async () => {
     const created = {
       id: "meet-new",
-      meetingDate: "2026-06-03T00:00:00.000Z",
+      meetingDate: "2026-06-03",
       meetingType: "OTHER",
       notes: "Special session",
     };
@@ -551,7 +552,7 @@ const ADMIN_EXIT_REPORT: PendingExitReport = {
   reportedBy: { id: "u-1", name: "Lee Leader" },
   removalReason: null,
   removalNotes: "Moving to Ohio",
-  resignationDateReceived: "2026-10-29T00:00:00.000Z",
+  resignationDateReceived: calendarDateSchema.parse("2026-10-29"),
   resignationMethod: "EMAIL",
   letter: null,
 };

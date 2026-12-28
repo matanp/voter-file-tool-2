@@ -1,8 +1,9 @@
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import { upcomingPrimaries } from "~/lib/electionDateUtils";
 
 const day = (d: string, isPrimary: boolean, id = 1) => ({
   id,
-  date: new Date(`${d}T00:00:00Z`),
+  date: calendarDateSchema.parse(d),
   isPrimary,
 });
 
@@ -31,14 +32,5 @@ describe("upcomingPrimaries", () => {
     // 11:59pm and 12:01am Eastern Daylight Time, on either side of midnight.
     expect(offered("2026-06-24T03:59:00Z")).toBe(1);
     expect(offered("2026-06-24T04:01:00Z")).toBe(0);
-  });
-
-  it("reads dates that arrived as JSON strings", () => {
-    expect(
-      upcomingPrimaries(
-        [{ date: "2027-06-22T00:00:00.000Z", isPrimary: true }],
-        new Date("2026-12-25T12:00:00Z"),
-      ),
-    ).toHaveLength(1);
   });
 });

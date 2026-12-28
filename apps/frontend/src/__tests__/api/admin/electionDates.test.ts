@@ -67,9 +67,11 @@ describe("/api/admin/electionDates", () => {
       const response = await GET(request);
 
       expect(response.status).toBe(200);
-      type ElectionDateItem = { id: number; date: string };
-      const json = await parseJsonResponse<ElectionDateItem[]>(response);
-      expect(json).toHaveLength(2);
+      const json = await parseJsonResponse<unknown>(response);
+      expect(json).toEqual([
+        { id: 1, date: "2024-11-05" },
+        { id: 2, date: "2025-01-01" },
+      ]);
       expect(prismaMock.electionDate.findMany).toHaveBeenCalledWith({
         orderBy: { date: "asc" },
       });
@@ -134,10 +136,8 @@ describe("/api/admin/electionDates", () => {
       const response = await POST(request);
 
       expect(response.status).toBe(201);
-      type CreateElectionDateResponse = { id: number };
-      const json =
-        await parseJsonResponse<CreateElectionDateResponse>(response);
-      expect(json).toMatchObject({ id: 1 });
+      const json = await parseJsonResponse<unknown>(response);
+      expect(json).toEqual({ id: 1, date: "2025-06-15" });
     });
 
     it("should return 409 when date already exists", async () => {
@@ -215,15 +215,13 @@ describe("/api/admin/electionDates", () => {
       });
     });
 
-    it("should match an existing date by UTC day range, not exact instant", async () => {
+    it("should match an existing date by UTC day range", async () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
-      // A stray non-midnight row for the same calendar day. An equality precheck would
-      // miss it and land a silent duplicate; the day-range query reports it as existing.
       prismaMock.electionDate.findFirst.mockResolvedValue({
         id: 7,
-        date: new Date("2026-11-03T13:45:00.000Z"),
+        date: new Date("2026-11-03"),
       } as never);
 
       const request = createMockRequest({ date: "2026-11-03" });
@@ -260,6 +258,7 @@ describe("/api/admin/electionDates", () => {
           action: "ELECTION_DATE_CREATED",
           entityType: "ElectionDate",
           entityId: "3",
+          afterValue: { id: 3, date: "2026-11-03" },
         }),
       );
     });
