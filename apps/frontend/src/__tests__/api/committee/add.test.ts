@@ -341,13 +341,14 @@ describe("/api/committee/add", () => {
         expect(data.submissionMetadata).toEqual({ phone: "555-0199" });
       });
 
-      it("keeps only the email and phone of a pending submission", async () => {
+      it("keeps a pending submission's note, email and phone, but not its old warnings", async () => {
         const data = await readd({
           status: "SUBMITTED",
           submissionMetadata: oldMetadata,
         });
 
         expect(data.submissionMetadata).toEqual({
+          requestNotes: "Old note",
           email: "old@example.com",
           phone: "555-0100",
         });
@@ -360,15 +361,18 @@ describe("/api/committee/add", () => {
         );
 
         expect(data.submissionMetadata).toEqual({
+          requestNotes: "Old note",
           email: "new@example.com",
           phone: "555-0100",
         });
       });
 
-      it("writes no contact details for a pending submission without any", async () => {
+      it("clears a pending submission that has only old warnings", async () => {
         const data = await readd({
           status: "SUBMITTED",
-          submissionMetadata: { requestNotes: "Old note" },
+          submissionMetadata: {
+            eligibilityWarnings: oldMetadata.eligibilityWarnings,
+          },
         });
 
         expect(data.submissionMetadata).toBe(Prisma.DbNull);

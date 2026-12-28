@@ -37,15 +37,22 @@ function ineligible(reasons: IneligibilityReason[]): HttpError {
   return new HttpError(422, "INELIGIBLE", { reasons });
 }
 
-/** The email and phone on a Submission that is still pending; nothing for any other row. */
-function pendingSubmissionContact(
+/**
+ * What the Leader entered on a Submission that is still pending; nothing for any other row.
+ * The row is the only place their note is stored, so dropping it here would lose it for good.
+ */
+function pendingSubmissionDetails(
   row: Pick<CommitteeMembership, "status" | "submissionMetadata"> | null,
-): { email?: string; phone?: string } {
+): { requestNotes?: string; email?: string; phone?: string } {
   if (row?.status !== "SUBMITTED") return {};
-  const { email, phone } = pendingSubmissionMetadataSchema.parse(
+  const { requestNotes, email, phone } = pendingSubmissionMetadataSchema.parse(
     row.submissionMetadata ?? {},
   );
-  return { ...(email ? { email } : {}), ...(phone ? { phone } : {}) };
+  return {
+    ...(requestNotes ? { requestNotes } : {}),
+    ...(email ? { email } : {}),
+    ...(phone ? { phone } : {}),
+  };
 }
 
 async function addCommitteeHandler(req: NextRequest, session: Session) {
@@ -201,6 +208,17 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
         maxSeats: config.maxSeatsPerLted,
       });
 
+      // A resubmission doesn't take the committee lock. Without this one, contact details
+      // resubmitted between the read below and the write would be erased.
+      await tx.$queryRaw`
+        SELECT id
+        FROM "CommitteeMembership"
+        WHERE "voterRecordId" = ${memberId}
+          AND "committeeListId" = ${committee.id}
+          AND "termId" = ${activeTermId}
+        FOR UPDATE
+      `;
+
       // Check for existing CommitteeMembership (idempotent — any non-terminal status)
       const existingMembership = await tx.committeeMembership.findUnique({
         where: {
@@ -217,7 +235,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
       }
 
       const metadataForDb: Prisma.InputJsonObject = {
-        ...pendingSubmissionContact(existingMembership),
+        ...pendingSubmissionDetails(existingMembership),
         ...submissionMetadata,
         ...(eligibilityWarnings.length > 0
           ? {
