@@ -12,6 +12,7 @@ import {
   type Prisma,
   type PrismaClient,
 } from "@prisma/client";
+import { claimEmailLog } from "@voter-file-tool/shared-prisma";
 import { inspect } from "node:util";
 import type * as AppMailerModule from "~/lib/appMailer";
 import {
@@ -589,6 +590,45 @@ describePg("the mailer (PostgreSQL)", () => {
 
       expect(keys().sort()).toEqual(ids.map((id) => `${id}:1`));
     });
+
+    it.each([
+      ["that email", { id: LOG }],
+      ["the next email due", {}],
+    ])(
+      "never both claim an email when they ask for %s at once",
+      async (_, which) => {
+        await queue();
+        const waitingForLock = async () => {
+          const [row] = await prisma.$queryRaw<{ waiting: boolean }[]>`
+            SELECT EXISTS (
+              SELECT FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+            ) AS waiting`;
+          return row!.waiting;
+        };
+
+        // The second claim starts before the first commits, so it can't see it yet.
+        let second!: ReturnType<typeof claimEmailLog>;
+        const first = await prisma.$transaction(
+          async (tx) => {
+            const claim = await claimEmailLog(tx, which);
+            let answered = false;
+            second = claimEmailLog(prisma, which).finally(
+              () => (answered = true),
+            );
+            while (!answered && !(await waitingForLock())) {
+              await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+            return claim;
+          },
+          { timeout: 4000 },
+        );
+
+        expect(first).toMatchObject({ id: LOG, attempts: 1 });
+        expect(await second).toBeNull();
+        expect((await find()).attempts).toBe(1);
+      },
+    );
 
     it("leave a leased email alone until its 2 minutes are over", async () => {
       await queue();

@@ -149,6 +149,28 @@ describePg("emailing invites (PostgreSQL)", () => {
     expect(mockSendEmail).not.toHaveBeenCalled();
   });
 
+  it("queues no email when its invite can't be saved", async () => {
+    // Deferred, so it fails the commit, after both rows were written. Prisma doesn't
+    // report a failed commit here, so the reply still says 200.
+    await prisma.$executeRawUnsafe(
+      `CREATE FUNCTION pg_ie_refuse() RETURNS trigger LANGUAGE plpgsql
+       AS $$ BEGIN RAISE EXCEPTION 'pg_ie_refuse'; END $$`,
+    );
+    try {
+      await prisma.$executeRawUnsafe(
+        `CREATE CONSTRAINT TRIGGER pg_ie_refuse AFTER INSERT ON "Invite"
+         DEFERRABLE INITIALLY DEFERRED
+         FOR EACH ROW EXECUTE FUNCTION pg_ie_refuse()`,
+      );
+      await create();
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP FUNCTION pg_ie_refuse() CASCADE`);
+    }
+    expect(await prisma.invite.count()).toBe(0);
+    expect(await prisma.emailLog.count()).toBe(0);
+    expect(mockSendEmail).not.toHaveBeenCalled();
+  });
+
   it("queues no email for an invite that is refused", async () => {
     await create();
     mockSendEmail.mockClear();
