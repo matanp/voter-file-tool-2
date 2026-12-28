@@ -141,6 +141,122 @@ describe("scrubSentryEvent", () => {
     },
   );
 
+  it("keeps real stack frames and drops lines of the message", () => {
+    const frame = (filename: string, fn?: string) => ({
+      filename,
+      function: fn,
+      lineno: 1,
+    });
+    const real = [
+      frame("/var/task/.next/server/app/page.js", "async Module.load"),
+      frame("app:///_next/static/chunks/1.js", "Object.a [as b]"),
+      frame("webpack-internal:///(rsc)/./src/x.ts", "new Thing"),
+      frame("node:internal/process/task_queues", "process.processTicksAndRejections"),
+      frame("<anonymous>", "Array.map"),
+      frame("index 0", "async Promise.all"),
+      frame("C:\\app\\x.js", "?"),
+    ];
+    const scrubbed = scrubSentryEvent({
+      exception: {
+        values: [
+          {
+            type: "Jane Voterly",
+            value: "x",
+            stacktrace: {
+              frames: [
+                ...real,
+                { ...frame("/a.js", "f"), vars: { name: "Voterly" } },
+                frame("/b.js", "value is Jane Voterly"),
+                frame('or near "Voterly"'),
+                frame("Voterly", "line 1, value is Jane"),
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(scrubbed?.exception?.values).toEqual([
+      {
+        type: "Error",
+        value: "x",
+        stacktrace: { frames: [...real, frame("/a.js", "f"), frame("/b.js", "?")] },
+      },
+    ]);
+  });
+
+  it("cleans messages, console breadcrumbs and thrown values", () => {
+    const click = { category: "ui.click", message: "button.save" };
+    const scrubbed = scrubSentryEvent({
+      message: "Report job lost",
+      logentry: { message: 'bad row "Voterly"', params: ["Voterly"] },
+      exception: {
+        values: [
+          {
+            type: "UnhandledRejection",
+            value:
+              "Non-Error promise rejection captured with value: Jane\nVoterly",
+          },
+        ],
+      },
+      breadcrumbs: [
+        click,
+        {
+          category: "console",
+          level: "error",
+          message: 'Search failed: Error: no match for "Voterly"',
+          data: { logger: "console", arguments: [{ lastName: "Voterly" }] },
+        },
+        {
+          category: "console",
+          message: "getting presigned for  uploads/17-jane-voterly.csv",
+        },
+      ],
+      extra: {
+        reportId: "r1",
+        __serialized__: { lastName: "Voterly" },
+        arguments: ["Voterly"],
+      },
+    });
+    expect(scrubbed).toEqual({
+      message: "Report job lost",
+      logentry: { message: "bad row" },
+      exception: {
+        values: [
+          {
+            type: "UnhandledRejection",
+            value: "Non-Error promise rejection captured with value:",
+          },
+        ],
+      },
+      breadcrumbs: [
+        click,
+        {
+          category: "console",
+          level: "error",
+          message: "Search failed: Error: no match for",
+          data: { logger: "console" },
+        },
+        {
+          category: "console",
+          message: "getting presigned for  [file]",
+          data: {},
+        },
+      ],
+      extra: { reportId: "r1" },
+    });
+  });
+
+  it.each([
+    [{ code: "P2002" }, "P2002"],
+    [{ errorCode: "P1001" }, "P1001"],
+    [new Error("x", { cause: { code: "ECONNREFUSED" } }), "ECONNREFUSED"],
+    [{ code: "Jane Voterly" }, undefined],
+    ["Voterly", undefined],
+  ])("tags the code of %p", (originalException, code) => {
+    const scrubbed = scrubSentryEvent({ tags: { a: "b" } }, { originalException });
+    expect(scrubbed?.tags).toEqual({ a: "b", ...(code && { error_code: code }) });
+  });
+
   it("drops the event when scrubbing fails", () => {
     const event = {
       get request(): never {

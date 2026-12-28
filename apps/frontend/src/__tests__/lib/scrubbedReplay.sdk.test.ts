@@ -27,7 +27,7 @@ afterAll(() => {
   delete nodeProcess.type;
 });
 
-it("records an invite page without its token", async () => {
+it("records an invite page without its token, or values logged to the console", async () => {
   window.history.replaceState(null, "", `/auth/invite/${TOKEN}`);
   document.body.innerHTML = `<a href="/auth/invite/${TOKEN}">Claim</a>`;
 
@@ -56,6 +56,7 @@ it("records an invite page without its token", async () => {
   // Let the recorder take its first snapshot, then age the session past the
   // SDK's minimum length, below which it sends nothing.
   await new Promise((resolve) => setTimeout(resolve, 50));
+  console.warn('Search failed: no match for "Voterly"', { lastName: "Voterly" });
   const start = Date.now();
   const now = jest.spyOn(Date, "now").mockReturnValue(start + 10_000);
   await Sentry.getReplay()?.flush();
@@ -67,4 +68,6 @@ it("records an invite page without its token", async () => {
   expect(all).toContain('"href":"http://localhost/auth/invite/:token"');
   expect(all).toMatch(/"tagName":"a","attributes":\{"href":"[^"]*:token"/);
   expect(all).not.toContain(TOKEN);
+  expect(all).toContain("Search failed: no match for");
+  expect(all).not.toContain("Voterly");
 });

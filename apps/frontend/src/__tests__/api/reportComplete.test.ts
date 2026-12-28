@@ -286,7 +286,15 @@ describe("POST /api/reportComplete", () => {
     );
     expect(Sentry.captureException).toHaveBeenCalledWith(
       expect.objectContaining({ name: "ZodError" }),
-      { tags: { route: "POST /api/reportComplete" } },
+      {
+        tags: { route: "POST /api/reportComplete" },
+        extra: {
+          failedFields: [
+            "metadata.recordsProcessed (invalid_type)",
+            "metadata.warnings (invalid_type)",
+          ],
+        },
+      },
     );
   });
 

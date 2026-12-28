@@ -1,4 +1,11 @@
-import type { Event } from "@sentry/nextjs";
+import type {
+  Breadcrumb,
+  Event,
+  EventHint,
+  Exception,
+  StackFrame,
+} from "@sentry/nextjs";
+import { scrubMessage } from "@voter-file-tool/shared-validators/scrubMessage";
 
 const INVITE_TOKEN_PLACEHOLDER = ":token";
 
@@ -60,12 +67,98 @@ export function scrubInviteTokens<T>(value: T): T {
 const CREDENTIAL_HEADER =
   /cookie|auth|token|secret|signature|api-?key|sc-headers|^forwarded$/i;
 
+// Sentry's parsers also take lines of the error message for stack frames:
+// Postgres's `syntax error at or near "Smith"` gives the file `or near "Smith"`.
+const CODE_FILE =
+  /^(?:(?:[a-z-]+:)*\/|[A-Z]:[\\/]|node:|(?:<anonymous>|\[native code\]|native|index \d+)$)[^"'`]*$/;
+const CODE_FUNCTION =
+  /^(?:(?:async|new|get|set|static) )*[^\s"'`]+(?: \[as [^\s"'`]+\])?$/;
+
+function scrubFrames(frames: StackFrame[]): StackFrame[] {
+  return frames
+    .filter(({ filename }) => !filename || CODE_FILE.test(filename))
+    .map(({ vars: _vars, ...frame }) =>
+      frame.function && !CODE_FUNCTION.test(frame.function)
+        ? { ...frame, function: "?" }
+        : frame,
+    );
+}
+
+function scrubException(exception: Exception): Exception {
+  const { type, value, stacktrace } = exception;
+  return {
+    ...exception,
+    ...(type && { type: /^[\w$.]{1,60}$/.test(type) ? type : "Error" }),
+    ...(value && {
+      // The SDK's own wording for a rejection with a string or number.
+      value: scrubMessage(value.replace(/( captured with value:).*/s, "$1")),
+    }),
+    ...(stacktrace && {
+      stacktrace: {
+        ...stacktrace,
+        frames: stacktrace.frames && scrubFrames(stacktrace.frames),
+      },
+    }),
+  };
+}
+
 /**
- * Removes cookies, credential headers, the request body and invite tokens from
- * a Sentry event of any type. Returns null, which drops the event, if that
- * fails: Sentry would otherwise report the failure with the request attached.
+ * A console breadcrumb with its message cleaned like an error's, and without
+ * the logged arguments, which can be whole errors or records. Other
+ * breadcrumbs are returned as they are.
  */
-export function scrubSentryEvent<E extends Event>(event: E): E | null {
+export function scrubConsoleBreadcrumb<B extends Breadcrumb>(breadcrumb: B): B {
+  if (breadcrumb.category !== "console") return breadcrumb;
+  const { arguments: _arguments, ...data } = breadcrumb.data ?? {};
+  return {
+    ...breadcrumb,
+    data,
+    ...(breadcrumb.message && {
+      // An uploaded file keeps its name, which can be a person's, in its key.
+      message: scrubMessage(
+        breadcrumb.message.replace(/\S*\/\S*\.\w{2,5}\b/g, "[file]"),
+      ),
+    }),
+  };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * The first `code` (Prisma's P2002, Node's ECONNREFUSED) on the error or its
+ * causes. Prisma calls it `errorCode` when it can't connect.
+ */
+function errorCode(error: unknown): string | undefined {
+  let current = error;
+  for (let depth = 0; depth < 5 && isObject(current); depth++) {
+    const { code, errorCode, cause } = current;
+    for (const candidate of [code, errorCode]) {
+      if (
+        typeof candidate === "string" &&
+        /^[A-Z][A-Z0-9_]{1,39}$/.test(candidate)
+      ) {
+        return candidate;
+      }
+    }
+    current = cause;
+  }
+  return undefined;
+}
+
+/**
+ * Removes what could identify a voter or let someone in from a Sentry event of
+ * any type: cookies, credential headers, the request body, invite tokens, and
+ * the values that error messages and console output quote. Tags an error with
+ * its code, which the cleaned message no longer shows. Returns null, which
+ * drops the event, if that fails: Sentry would otherwise report the failure
+ * with the request attached.
+ */
+export function scrubSentryEvent<E extends Event>(
+  event: E,
+  hint?: EventHint,
+): E | null {
   try {
     // The SDK's own working data holds live class instances and isn't sent,
     // except the sampling context, which becomes the envelope header.
@@ -80,6 +173,26 @@ export function scrubSentryEvent<E extends Event>(event: E): E | null {
         ),
       );
     }
+    if (scrubbed.message) scrubbed.message = scrubMessage(scrubbed.message);
+    if (scrubbed.logentry) {
+      scrubbed.logentry = {
+        message: scrubMessage(scrubbed.logentry.message ?? ""),
+      };
+    }
+    if (scrubbed.exception?.values) {
+      scrubbed.exception.values = scrubbed.exception.values.map(scrubException);
+    }
+    if (scrubbed.breadcrumbs) {
+      scrubbed.breadcrumbs = scrubbed.breadcrumbs.map(scrubConsoleBreadcrumb);
+    }
+    if (scrubbed.extra) {
+      // The browser SDK adds these: a thrown object, and the arguments of the
+      // callback that threw.
+      delete scrubbed.extra.__serialized__;
+      delete scrubbed.extra.arguments;
+    }
+    const code = errorCode(hint?.originalException);
+    if (code) scrubbed.tags = { error_code: code, ...scrubbed.tags };
     if (sdkProcessingMetadata) {
       scrubbed.sdkProcessingMetadata = {
         ...sdkProcessingMetadata,
