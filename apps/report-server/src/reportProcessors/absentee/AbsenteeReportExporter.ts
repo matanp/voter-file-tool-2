@@ -450,29 +450,4 @@ export class AbsenteeReportExporter {
       columnWidths,
     });
   }
-
-  /**
-   * Gets export metadata for logging/debugging
-   */
-  getExportMetadata(statistics: AbsenteeStatisticsResult): {
-    totalRecords: number;
-    wardTownCount: number;
-    deliveryMethodCount: number;
-    stSenCount: number;
-    stLegCount: number;
-    countyLegCount: number;
-    columnCount: number;
-  } {
-    const columnCount = 5 + PARTY_TYPES.length * 3; // Base columns (5) + party columns (3 each: Req, Ret, %)
-
-    return {
-      totalRecords: statistics.totalRecords,
-      wardTownCount: statistics.wardTownCount,
-      deliveryMethodCount: statistics.deliveryMethodCount,
-      stSenCount: statistics.stSenCount,
-      stLegCount: statistics.stLegCount,
-      countyLegCount: statistics.countyLegCount,
-      columnCount,
-    };
-  }
 }

@@ -20,15 +20,6 @@ type BrowsersApi = {
   computeExecutablePath(options: { browser: string; buildId: string; cacheDir: string }): string;
 };
 
-/** @puppeteer/browsers doesn't export its package.json, so walk up from its entry point. */
-function packageJsonOf(entry: string, name: string): string {
-  for (let dir = path.dirname(entry); dir !== path.dirname(dir); dir = path.dirname(dir)) {
-    const pkg = path.join(dir, 'package.json');
-    if (fs.existsSync(pkg) && (JSON.parse(fs.readFileSync(pkg, 'utf8')) as { name?: string }).name === name) return pkg;
-  }
-  throw new Error(`Could not find ${name}'s package.json above ${entry}`);
-}
-
 /** The deployed Puppeteer's pinned browser builds, and @puppeteer/browsers from beside it. */
 export function deployedPuppeteer(deployedDistDir: string) {
   const fromDist = createRequire(path.join(deployedDistDir, 'utils.js'));
@@ -37,11 +28,8 @@ export function deployedPuppeteer(deployedDistDir: string) {
   const corePkg = fromPuppeteer.resolve('puppeteer-core/package.json');
   const fromCore = createRequire(corePkg);
   const revisions = fromCore('puppeteer-core/lib/puppeteer/revisions.js') as { PUPPETEER_REVISIONS: Record<string, string> };
-  const browsersPkg = packageJsonOf(fromCore.resolve('@puppeteer/browsers'), '@puppeteer/browsers');
   return {
     puppeteerVersion: (JSON.parse(fs.readFileSync(puppeteerPkg, 'utf8')) as { version: string }).version,
-    puppeteerCoreVersion: (JSON.parse(fs.readFileSync(corePkg, 'utf8')) as { version: string }).version,
-    browsersVersion: (JSON.parse(fs.readFileSync(browsersPkg, 'utf8')) as { version: string }).version,
     revisions: revisions.PUPPETEER_REVISIONS,
     browsersApi: fromCore('@puppeteer/browsers') as BrowsersApi,
     puppeteerBin: path.join(path.dirname(puppeteerPkg), 'lib/puppeteer/node/cli.js'),

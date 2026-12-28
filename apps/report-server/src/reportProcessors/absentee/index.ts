@@ -12,6 +12,5 @@ export type {
   BaseStatistics,
   Statistics,
   SummaryMetrics,
-  SummaryStatistics,
   DailyReturnEntry,
 } from './AbsenteeStatisticsCalculator';

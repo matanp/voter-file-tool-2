@@ -23,8 +23,6 @@ export type StorageConfig = {
    * from the service's .env (read-only) in both cases.
    */
   source: 'test-bucket' | 'service-bucket-prefix';
-  envFile: string;
-  envFileFound: boolean;
 };
 
 function readEnvFile(file: string): Record<string, string> {
@@ -41,7 +39,7 @@ export function loadStorageConfig(envFile: string): StorageConfig {
   if (missing.length) {
     throw new Error(`Storage is not configured: ${missing.join(', ')} missing from ${envFile} and apps/report-server/.env`);
   }
-  return { r2, source: harness.R2_BUCKET_NAME ? 'test-bucket' : 'service-bucket-prefix', envFile, envFileFound: fs.existsSync(envFile) };
+  return { r2, source: harness.R2_BUCKET_NAME ? 'test-bucket' : 'service-bucket-prefix' };
 }
 
 export class Storage {

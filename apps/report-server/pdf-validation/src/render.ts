@@ -46,7 +46,6 @@ import {
 import { ALL_FIXTURES, FIXTURE_MANIFEST_VERSION, fixturesFor, type ManifestFixture } from './fixtures';
 import { MANIFEST_VERSION, type RemoteObject, type RenderRecord, type RunManifest } from './manifest';
 import {
-  APPROXIMATE_NOTE,
   FAILURE_SCENARIOS_NAME,
   MEASUREMENTS_NAME,
   MEASURED_FIXTURES,
@@ -146,9 +145,7 @@ export async function render(opts: RenderOptions): Promise<number> {
   const missing = (opts.fixtures ?? []).filter((id) => !ALL_FIXTURES.some((f) => f.id === id));
   const startedAt = new Date();
   const serviceBefore = serviceState();
-  const outLog = isUnavailable(serviceBefore) ? null : serviceBefore.outLogPath;
-  const serviceLog = new ServiceLog(outLog); // per render
-  const runServiceLog = new ServiceLog(outLog); // the whole run
+  const serviceLog = new ServiceLog(isUnavailable(serviceBefore) ? null : serviceBefore.outLogPath);
   const build = deployedBuild(opts.deployedDistDir);
 
   const manifest: RunManifest = {
@@ -170,11 +167,11 @@ export async function render(opts: RenderOptions): Promise<number> {
       fixtureManifestVersion: FIXTURE_MANIFEST_VERSION,
     },
     deployed: { revision: gitRevision(), build },
-    versions: { node: process.version, puppeteer: '', puppeteerCore: '', puppeteerBrowsers: '', pinnedBuilds: {} },
+    versions: { node: process.version, puppeteer: '' },
     browsersResolved: [],
     instance: instanceResources(),
     css: { port: 0, sha256: '', unchangedAtEnd: null },
-    service: { before: serviceBefore, after: null, healthAfter: null, oomEvents: null, activityDuringRun: null },
+    service: { before: serviceBefore, after: null, healthAfter: null, oomEvents: null },
     fixtures: selected.map((f) => ({ id: f.id, hash: f.hash, family: f.family, jobType: f.input.jobType, tier: f.tier })),
     renders: [],
     objects: [],
@@ -349,7 +346,6 @@ export async function render(opts: RenderOptions): Promise<number> {
           record.browserVersion = m.browserVersion;
           track(child, m.pid);
         }
-        if (m.type === 'html') record.htmlBytes = m.bytes;
         if (m.type === 'done') done = m.ok ? { ok: true, detail: `rendered and uploaded in ${m.renderMs} ms` } : { ok: false, detail: m.error };
       });
       const timer = setTimeout(() => {
@@ -376,7 +372,6 @@ export async function render(opts: RenderOptions): Promise<number> {
       scenario: name,
       browser: resolved.browser,
       browserBuildId: resolved.buildId,
-      timeoutMs,
       status: 'ok',
       checks: [],
       scenarioMs: null,
@@ -478,11 +473,6 @@ export async function render(opts: RenderOptions): Promise<number> {
       const m: MeasurementsFile = {
         version: 1,
         runId,
-        repetitions: manifest.measured.repetitions,
-        intervalMs: manifest.measured.intervalMs,
-        idleMs: manifest.measured.idleMs,
-        approximate: APPROXIMATE_NOTE,
-        samplesFile: SAMPLES_NAME,
         harnessParentRssKb: Math.round(process.memoryUsage().rss / 1024),
         renders: measuredRenders,
       };
@@ -491,7 +481,7 @@ export async function render(opts: RenderOptions): Promise<number> {
       files.push(MEASUREMENTS_NAME, SAMPLES_NAME);
     }
     if (manifest.failureScenarios) {
-      const f: FailureScenariosFile = { version: 1, runId, timeoutMs: manifest.failureScenarios.timeoutMs, fixture: SCENARIO_FIXTURE, results: scenarioResults };
+      const f: FailureScenariosFile = { version: 1, runId, results: scenarioResults };
       writeJson(path.join(runDir, FAILURE_SCENARIOS_NAME), f);
       files.push(FAILURE_SCENARIOS_NAME);
     }
@@ -500,7 +490,6 @@ export async function render(opts: RenderOptions): Promise<number> {
 
   async function finishDiagnostics() {
     try {
-      manifest.service.activityDuringRun = runServiceLog.activitySince();
       manifest.service.after = serviceState();
       manifest.service.oomEvents = oomEvents(startedAt);
       const servicePort = readServicePort();
@@ -558,13 +547,7 @@ export async function render(opts: RenderOptions): Promise<number> {
     if (build.sourcesNewerThanDist.length) log.line(`warning: ${build.sourcesNewerThanDist.length} source file(s) newer than dist; dist may not match the checkout`);
 
     const pptr = deployedPuppeteer(opts.deployedDistDir);
-    manifest.versions = {
-      node: process.version,
-      puppeteer: pptr.puppeteerVersion,
-      puppeteerCore: pptr.puppeteerCoreVersion,
-      puppeteerBrowsers: pptr.browsersVersion,
-      pinnedBuilds: { chrome: pptr.revisions.chrome ?? '', 'chrome-headless-shell': pptr.revisions['chrome-headless-shell'] ?? '' },
-    };
+    manifest.versions.puppeteer = pptr.puppeteerVersion;
     const harnessCacheDir = path.join(opts.runsDir, 'browsers');
     for (const b of manifest.browsers) {
       try {
