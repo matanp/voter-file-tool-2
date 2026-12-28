@@ -78,7 +78,7 @@ A trust-boundary observation is either an architecture finding or an escalation 
 Escalation template:
 
 ```md
-- `path/to/route.ts` — what is missing or leaking. → illegible-bug checklist (apps/frontend/src/app/api/AGENTS.md)
+- `path/to/route.ts` — what is missing or leaking. → illegible-bug checklist
 ```
 
 ## Scan triage

@@ -1,13 +1,13 @@
 # Agent Guidance
 
-Keep this repo's agent guidance in `AGENTS.md` files. Claude Code stops reading this file if a `CLAUDE.md` or `CLAUDE.local.md` is added beside or above it.
+Keep this repo's agent guidance in `AGENTS.md` files. Claude Code stops reading this file if a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` is added beside or above it.
 
 ## Always
 
 - **Public repo.** Before committing docs, fixtures, screenshots, or PR and commit text drawn from real data, replace voters' names, birth dates, VRCNUMs, phones, emails and addresses with placeholders, and tell the user what you removed. Town, district and committee names are fine, and so is voter data in the private `.scratch` repo.
 - **Databases.** `apps/frontend/.env` can point at production. Never source a `.env`; pass a local `POSTGRES_PRISMA_URL` explicitly. Agents never connect to the production database. Ask before writing to any database, except a throwaway test copy you created.
 - **Production site.** Open each new tab's first URL with `?qa_agent=1`, and never run a voter import. Before browser QA on production or a preview, or generating a report in production, read [docs/agents/production-qa.md](docs/agents/production-qa.md).
-- **Checks.** Before committing code, run what CI runs, with `SKIP_ENV_VALIDATION=1` set: `pnpm test`, `pnpm check:test-types`, `pnpm check:api-routes` and `pnpm --filter voter-file-tool lint`. Tests use Jest, not Vitest.
+- **Checks.** With `SKIP_ENV_VALIDATION=1` set: `pnpm test`, `pnpm check:test-types`, `pnpm check:api-routes` and `pnpm --filter voter-file-tool lint`. CI also runs the build, migrations and Postgres tests. Tests use Jest, not Vitest.
 - **UI changes** stay minimal: change what was asked, and propose any wider refactor instead of doing it. Client toasts show `readableErrorMessage(error)`, never `error.message`.
 - **Shell.** Commands run in zsh: an unquoted `$VAR` isn't split into words, and a glob that matches nothing aborts the command. Quote paths such as `'[committeeListId]'`.
 

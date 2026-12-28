@@ -55,7 +55,7 @@ Allowed format:
 **What & where.** `apps/frontend/src/app/api/committee/handleRequest/route.ts`
 **Why it hurts.** Illegible-bug checklist expects unauthenticated, insufficient privilege, and cross-scope cases; `pnpm review:test-map` shows no mirrored test file.
 **Opportunity.** Add route tests using shared testUtils matchers.
-**Evidence.** `<run-dir>/test-coverage-map.txt`; negative auth item in apps/frontend/src/app/api/AGENTS.md.
+**Evidence.** `<run-dir>/test-coverage-map.txt`; negative auth item of the illegible-bug checklist.
 ```
 
 Cite **product path** only in backticks. Mention test file in prose without backticks, or name it in Evidence uncited.
