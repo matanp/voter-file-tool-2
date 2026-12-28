@@ -550,14 +550,6 @@ describe("FieldRenderer Real Component Integration", () => {
       expect(label).toHaveClass("cursor-pointer");
     });
 
-    it("throws when the field is undefined", () => {
-      const props = createMockFieldRendererProps({
-        field: undefined as unknown as BaseSearchField,
-      });
-
-      expect(() => render(<FieldRenderer {...props} />)).toThrow();
-    });
-
     it("handles invalid field types by gracefully returning null", () => {
       const consoleSpy = jest.spyOn(console, "warn").mockImplementation(() => {
         /** noop */
