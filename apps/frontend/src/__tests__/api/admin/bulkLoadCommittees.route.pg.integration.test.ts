@@ -349,6 +349,36 @@ describePg("POST /api/admin/bulkLoadCommittees (PostgreSQL)", () => {
     ]);
   });
 
+  it("audits a mover's removal under the committee they left when the destination runs first", async () => {
+    fs.writeFileSync(
+      path.join(workingDirectory, "data", FILE_NAME),
+      [
+        ROSTER.split("\r\n")[0],
+        rosterLine(VOTER.mover, OFFICE_B),
+        rosterLine(VOTER.stays, OFFICE_A),
+      ].join("\r\n"),
+    );
+    try {
+      await importRoster(false);
+    } finally {
+      fs.writeFileSync(path.join(workingDirectory, "data", FILE_NAME), ROSTER);
+    }
+
+    const removal = await prisma.auditLog.findFirstOrThrow({
+      where: { action: "MEMBER_REMOVED", entityId: `m-${VOTER.mover}` },
+      select: { metadata: true },
+    });
+    expect(removal.metadata).toMatchObject({
+      committeeId: committeeA,
+      subject: {
+        committeeListId: committeeA,
+        cityTown: "PG TOWN A",
+        legDistrict: 1,
+        electionDistrict: 1,
+      },
+    });
+  });
+
   it("changes no membership and audits nothing when the same file arrives again", async () => {
     await importRoster(false);
     const membershipsAfterFirst = await prisma.committeeMembership.findMany({

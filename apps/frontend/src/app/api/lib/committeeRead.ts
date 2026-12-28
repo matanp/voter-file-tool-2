@@ -1,9 +1,8 @@
 /**
  * Single-committee read helpers for the detail read model
  * (`committeeDetail.ts`): load one CommitteeList with its ACTIVE memberships
- * and seats, gate Leaders on jurisdiction (SRS 3.1), and compute the SRS 2.7
- * designation-weight summary from the loaded rows. `canAccessCommittee` also
- * gates Resignation Letters (`resignationLetterAccess.ts`).
+ * and seats, and gate Leaders on jurisdiction (SRS 3.1). `canAccessCommittee`
+ * also gates Resignation Letters (`resignationLetterAccess.ts`).
  *
  * Also holds the member contact policy (`canSeeMemberContact`), which the
  * roster route shares.
