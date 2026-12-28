@@ -91,7 +91,7 @@ describe("GET /api/auth/invite/[token]", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(response.cookies.get("pending_invite_token")).toBeUndefined();
+    expect(response.headers.get("set-cookie")).toBeNull();
     const body = await parseJsonResponse<{
       invite: { email: string; jurisdictions: unknown[] };
     }>(response);
