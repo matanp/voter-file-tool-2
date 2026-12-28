@@ -57,6 +57,9 @@ jobs:
           --health-retries 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A PR checks out as a merge commit; the lock check compares it with its first parent, the base.
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v4
         with:
@@ -71,6 +74,11 @@ jobs:
 
       - name: API route wrapper check
         run: pnpm check:api-routes
+
+      - name: New FOR UPDATE locks that can deadlock
+        run: |
+          node --test scripts/check-for-update-locks.test.mjs
+          pnpm check:locks HEAD^1 HEAD
 
       - name: Typecheck, including tests
         run: pnpm check:test-types
@@ -117,8 +125,25 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SKIP_ENV_VALIDATION: '1'
+    services:
+      postgres:
+        # Same major version as production and compose.yaml.
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A PR checks out as a merge commit; its first parent is the base.
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v4
         with:
@@ -140,6 +165,39 @@ jobs:
           R2_ACCESS_KEY_ID: dummy
           R2_SECRET_ACCESS_KEY: dummy
         run: pnpm --filter voter-file-tool build
+
+      - name: Build the synthetic database
+        env:
+          POSTGRES_PRISMA_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: pnpm db:synthetic --db ci_synthetic
+
+      - name: Load pages as each synthetic persona
+        working-directory: apps/frontend
+        env:
+          POSTGRES_PRISMA_URL: postgresql://postgres:postgres@localhost:5432/ci_synthetic
+          AUTH_URL: http://localhost:3000
+          AUTH_SECRET: dummy
+          AUTH_GOOGLE_ID: dummy
+          AUTH_GOOGLE_SECRET: dummy
+          R2_ACCESS_KEY_ID: dummy
+          R2_SECRET_ACCESS_KEY: dummy
+        run: |
+          pnpm exec next start >"$RUNNER_TEMP/app.log" 2>&1 &
+          pnpm db:synthetic:smoke || { cat "$RUNNER_TEMP/app.log"; exit 1; }
+
+      # The synthetic build migrates an empty database, so a migration that only
+      # fails on existing rows needs the base's data under it.
+      - name: New migrations apply to a database with rows in it
+        env:
+          POSTGRES_PRISMA_URL: postgresql://postgres:postgres@localhost:5432/ci_base_synthetic
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- apps/frontend/prisma/migrations; then
+            echo "No migration changes."
+            exit 0
+          fi
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          (cd "$RUNNER_TEMP/base" && pnpm install --frozen-lockfile && pnpm db:synthetic --db ci_base_synthetic)
+          cd apps/frontend && pnpm exec prisma migrate deploy
 
   scripts-local:
     needs: changes

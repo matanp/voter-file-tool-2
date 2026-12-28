@@ -26,6 +26,7 @@
     "db:setup": "../../scripts/setup-dev-db.sh",
     "db:seed": "prisma db seed",
     "db:synthetic": "tsx scripts/synthetic/build.ts",
+    "db:synthetic:smoke": "tsx scripts/synthetic/smoke.ts",
     "db:seed-lted-crosswalk": "tsx scripts/seedLtedCrosswalk.ts",
     "db:backfill-petitioned-seats": "tsx scripts/backfillPetitionedSeats.ts",
     "db:check-boundary-file": "tsx scripts/checkBoundaryFile.ts",
