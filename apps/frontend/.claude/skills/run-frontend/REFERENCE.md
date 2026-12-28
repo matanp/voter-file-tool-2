@@ -70,4 +70,5 @@ the production architecture.
 - An upload fails in the browser with a CORS error under `--local-storage`: the page's origin isn't the one
   `serve.sh` printed. Open the app on that exact host and port.
 - `serve.sh: port 3000 is in use`: often another worktree's `next dev`. Use `serve.sh --port 3100` and
-  pass `--base http://localhost:3100` to the driver.
+  pass `--base http://localhost:3100` to the driver. If that server runs from this same checkout, serve from another
+  worktree instead: two `next dev`s in one checkout share `.next`.

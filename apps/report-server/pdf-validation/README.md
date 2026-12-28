@@ -183,6 +183,24 @@ digest and Poppler `22.12.0-2+deb12u1` from a fixed snapshot.debian.org date. Th
 `--platform` overrides it and the override is recorded). It runs with `--network none` and sees only
 the run directory, the baseline cache and the compiled harness. Homebrew Poppler is never used.
 
+## Splitting the LLM pass
+
+A full run has more page images than one agent can review. Fan it out to parallel Sonnet subagents:
+
+- **At most about 140 images per reviewer, counting diffs.** A page with a diff is two images. Past about 200,
+  reviewers have lost pages to request limits, or restarted from page 1 at roughly ten times the cost per page.
+  Split a large fixture by page range.
+- **Tell each reviewer to:**
+  - write its findings as a JSON array to its own file with the Write tool, not a script;
+  - leave out any page it couldn't view, with no placeholder entry;
+  - follow a fixture's note in the request where it conflicts with the checklist.
+- **The main session merges** the arrays into `llm-review.json`. First check that every requested page has an entry,
+  reject findings that say a page wasn't viewed, and spot-check each `defect` and `question` against the page image or
+  `pdftotext -layout`.
+- **Run `verify` from the same commit as the box,** or the fixture hashes won't match. If your checkout is elsewhere, use
+  a worktree at that commit, with `--runs-dir` and `--env-file` pointing at the checkout that has them.
+- **Never run two `verify`s on one run at once.** Both rewrite its `inspect/` folder.
+
 ## Operator sequence
 
 ### Before #148 (this harness deployed, #148 not yet merged)
@@ -201,7 +219,8 @@ the run directory, the baseline cache and the compiled harness. Homebrew Poppler
    ```
    Read `runs/<run-id>/summary.md`. Then do the LLM pass: in Claude Code, ask it to follow
    `pdf-validation/llm-review-checklist.md` for `runs/<run-id>/llm-review-request.md`. It writes
-   `runs/<run-id>/llm-review.json`. Run `verify` again to merge it.
+   `runs/<run-id>/llm-review.json`. Run `verify` again to merge it. For more than about 140 images, see
+   [Splitting the LLM pass](#splitting-the-llm-pass).
 3. Inspect the images, diffs and findings yourself, then approve the full-Chrome reference baselines
    and the browser-paginated page counts (vacancy, changes, outcomes):
    ```bash
