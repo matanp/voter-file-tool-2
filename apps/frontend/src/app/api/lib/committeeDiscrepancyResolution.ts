@@ -146,7 +146,6 @@ export function buildDecisionMetadata(params: {
   discrepancy: Prisma.JsonValue;
   resolution: DiscrepancyResolution;
   resolutionMetadata: ResolutionMetadata;
-  addressRestoreSkipped?: boolean;
 }): DiscrepancyDecisionMetadata {
   const { resolutionMetadata, ...rest } = params;
   return {

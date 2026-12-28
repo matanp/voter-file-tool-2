@@ -541,18 +541,6 @@ export const committeeRequestDataSchema = z
     phone: data.phone === "" ? undefined : data.phone,
   }))
   .refine(
-    (data) => {
-      const hasAddMember = data.addMemberId && data.addMemberId.trim() !== "";
-      const hasRemoveMember =
-        data.removeMemberId && data.removeMemberId.trim() !== "";
-      return Boolean(hasAddMember) || Boolean(hasRemoveMember);
-    },
-    {
-      message:
-        "At least one action is required: either addMemberId or removeMemberId must be provided",
-    },
-  )
-  .refine(
     (data) => Boolean(data.addMemberId?.trim()),
     {
       message:

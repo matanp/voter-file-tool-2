@@ -623,6 +623,56 @@ describe("/api/committee/requestAdd", () => {
       expect(prismaMock.committeeMembership.update).not.toHaveBeenCalled();
     });
 
+    describe("a Leader's jurisdictions", () => {
+      const signInLeaderFor = (cityTown: string, legDistrict: number) => {
+        mockAuthSession(
+          createMockSession({ user: { privilegeLevel: PrivilegeLevel.Leader } }),
+        );
+        prismaMock.userJurisdiction.findMany.mockResolvedValue([
+          {
+            id: "jurisdiction-1",
+            userId: "test-user-id",
+            termId: DEFAULT_ACTIVE_TERM_ID,
+            cityTown,
+            legDistrict,
+            createdAt: new Date("2026-01-01"),
+            createdById: "admin-1",
+          },
+        ]);
+      };
+
+      it.each([
+        ["another town", "Elsewhere", 1],
+        ["another district of the same town", "Test City", 9],
+      ])("should return 403 for a Leader of %s", async (_label, cityTown, legDistrict) => {
+        setupHappyPath();
+        signInLeaderFor(cityTown, legDistrict);
+
+        const response = await POST(createMockRequest(createMockRequestData()));
+
+        await expectErrorResponse(
+          response,
+          403,
+          "You do not have jurisdiction access for this committee",
+        );
+        expect(prismaMock.committeeMembership.create).not.toHaveBeenCalled();
+      });
+
+      it("should accept a submission from a Leader of the committee's area", async () => {
+        setupHappyPath();
+        signInLeaderFor("Test City", 1);
+
+        const response = await POST(createMockRequest(createMockRequestData()));
+
+        expect(response.status).toBe(201);
+        expect(prismaMock.userJurisdiction.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { userId: "test-user-id", termId: DEFAULT_ACTIVE_TERM_ID },
+          }),
+        );
+      });
+    });
+
     it("should return 404 when committee is not found", async () => {
       const mockRequestData = createMockRequestData();
       mockAuthSession(

@@ -285,6 +285,41 @@ describe("boe-elected-list roster format", () => {
     ).toThrow(/boe-elected-list/);
   });
 
+  it.each([
+    "BRIGHTON/045/008-CC-Democratic/Working Families",
+    "BRIGHTON/045/008-CC-Demo\rcratic",
+    "BRIGHTON/045/008-CC-",
+    "BRIGHTON/045/008",
+    "BRIGHTON/045/000-CC-Democratic",
+    "/045/008-CC-Democratic",
+  ])("rejects the office name %j", (officeName) => {
+    const { entries, rejected } = parseWithFormat(
+      "boe-elected-list",
+      csvOf([dataRow({}), dataRow({ 1: "000000002", 26: officeName })]),
+    );
+
+    expect(entries).toHaveLength(1);
+    expect(rejected).toEqual([
+      {
+        sourceRow: 3,
+        reason: `Missing or invalid committee identity: office name "${officeName}"`,
+      },
+    ]);
+  });
+
+  it("reads the districts from an office name whose party repeats the -CC- marker", () => {
+    const { entries } = parseWithFormat(
+      "boe-elected-list",
+      csvOf([dataRow({ 26: " Brighton /045/008-CC-A-CC-B" })]),
+    );
+
+    expect(entries[0]?.committee).toEqual({
+      cityTown: "BRIGHTON",
+      legDistrict: 45,
+      electionDistrict: 8,
+    });
+  });
+
   it("rejects one row whose office name is not a committee identity and keeps the valid rows", () => {
     const { entries, rejected } = parseWithFormat(
       "boe-elected-list",
