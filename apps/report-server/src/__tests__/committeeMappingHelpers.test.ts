@@ -925,6 +925,51 @@ describe('fetchPetitionOutcomesData', () => {
     );
   });
 
+  it('orders rows by town, district, ED and seat, which the PDF relies on', async () => {
+    prismaMock.committeeTerm.findFirst.mockResolvedValue({ id: 'term-1' });
+    const candidate = (
+      cityTown: string,
+      legDistrict: number,
+      electionDistrict: number,
+      petitionSeatNumber: number,
+    ) => ({
+      termId: 'term-1',
+      status: 'ACTIVE',
+      membershipType: 'PETITIONED',
+      petitionSeatNumber,
+      petitionVoteCount: null,
+      petitionPrimaryDate: null,
+      committeeList: {
+        id: `${cityTown}-${legDistrict}-${electionDistrict}`,
+        cityTown,
+        legDistrict,
+        electionDistrict,
+      },
+      voterRecord: { VRCNUM: 'V1', firstName: 'ALEX', lastName: 'SAMPLE' },
+    });
+    prismaMock.committeeMembership.findMany
+      .mockResolvedValueOnce([
+        candidate('ROCHESTER', 21, 10, 1),
+        candidate('ROCHESTER', 21, 2, 2),
+        candidate('BRIGHTON', 16, 3, 1),
+        candidate('ROCHESTER', 3, 40, 1),
+        candidate('ROCHESTER', 21, 2, 1),
+      ])
+      .mockResolvedValueOnce([]);
+
+    const rows = await fetchPetitionOutcomesData('countywide');
+
+    expect(
+      rows.map((r) => [r.cityTown, r.legDistrict, r.electionDistrict, r.seatNumber]),
+    ).toEqual([
+      ['BRIGHTON', 16, 3, 1],
+      ['ROCHESTER', 3, 40, 1],
+      ['ROCHESTER', 21, 2, 1],
+      ['ROCHESTER', 21, 2, 2],
+      ['ROCHESTER', 21, 10, 1],
+    ]);
+  });
+
   it('tells a Jr. from a Sr. by the suffix', async () => {
     prismaMock.committeeTerm.findFirst.mockResolvedValue({ id: 'term-1' });
     const candidate = (suffixName: string) => ({
