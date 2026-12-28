@@ -286,7 +286,7 @@ authoritative post-provisioning and `PrivilegedUser` is seed-only, so no code tr
 latter as a live override after account creation.
 
 **Migration cost:** Low if kept + documented; Medium if unified with invites. **Verify with
-the auth owner before changing** — this is privilege-bearing; per `CLAUDE.md` /
+the auth owner before changing** — this is privilege-bearing; per `AGENTS.md` /
 `skills/auth-check-patterns`, read that skill before touching it. Flagged here as a modeling
 note, not a green-lit refactor.
 

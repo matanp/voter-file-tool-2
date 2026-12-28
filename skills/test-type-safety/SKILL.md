@@ -34,7 +34,7 @@ generateReportSchema.parse({ type: "voterList" });
 
 1. Look for an existing nearby test pattern.
 2. Tests live per-package. For frontend tests, prefer shared helpers in `apps/frontend/src/__tests__/utils/testUtils.ts` and `mocks.ts`. Report-payload and cross-package type/union contracts belong in `packages/shared-validators/src/__tests__/`, next to the schemas they exercise.
-3. For auth, authorization, role-gated UI, reports, uploads, invites, committee membership, or audit logs, also follow the relevant repo guidance in `AGENTS.md` and the skills linked from `CLAUDE.md`.
+3. For auth, authorization, role-gated UI, reports, uploads, invites, committee membership, or audit logs, also follow the relevant repo guidance in the root `AGENTS.md` and the skills it links.
 
 ## Fixtures
 
