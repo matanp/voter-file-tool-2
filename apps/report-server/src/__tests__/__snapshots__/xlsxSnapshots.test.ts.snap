@@ -111,14 +111,14 @@ exports[`Excel report snapshots committee roster with every column 1`] = `
 "## LD 04 (A1:F4)
 widths: 15, 25, 30, 40, 15, 30
 1: "Election District" | "Name" | "Address" | "Mailing Address" | "Phone" | "Email"
-2: "006" | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "PO BOX 101, SUITE 3, BRIGHTON, NY 05678-0009" | "(585)555-0101" | "full.tester@example.invalid"
+2: "006" | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "PO BOX 101, SUITE 3, FLOOR 8, ATTN TEST DESK, BRIGHTON, PA 05678-0009" | "(585)555-0101" | "full.tester@example.invalid"
 3: "006" | "ZOË \\"ZO\\" O'TEST & <SONS>" | "7 =SUM ST, ROCHESTER, NY 14604" | "1 RUE DE TEST, 75000 PARIS, FRANCE" | "" | ""
 4: "045" | "" | "" | "" | "" | ""
 
 ## LD 21 (A1:F2)
 widths: 15, 25, 30, 40, 15, 30
 1: "Election District" | "Name" | "Address" | "Mailing Address" | "Phone" | "Email"
-2: "101" | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "PO BOX 101, SUITE 3, BRIGHTON, NY 05678-0009" | "(585)555-0101" | "full.tester@example.invalid"
+2: "101" | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "PO BOX 101, SUITE 3, FLOOR 8, ATTN TEST DESK, BRIGHTON, PA 05678-0009" | "(585)555-0101" | "full.tester@example.invalid"
 
 ## EAST ROCHESTER (A1:F2)
 widths: 15, 25, 30, 40, 15, 30
@@ -187,7 +187,7 @@ exports[`Excel report snapshots voter list with every field 1`] = `
 "## Voter List (A1:AU4)
 widths: 15, 25, 30, 40, 20, 20, 20, 5, 10, 10, 25, 15, 20, 8, 10, 15, 30, 15, 8, 12, 20, 20, 20, 12, 30, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 20, 15, 15, 15, 15, 15
 1: "Election District" | "Name" | "Address" | "Mailing Address" | "Voter Registration Number" | "First Name" | "Last Name" | "Middle Initial" | "Suffix Name" | "House Number" | "Street" | "Apartment" | "City" | "State" | "ZIP Code" | "Phone" | "Email" | "Political Party" | "Gender" | "Date of Birth" | "County Legislative District" | "State Senate District" | "Congressional District" | "Original Registration Date" | "Address for Committee" | "committeeId" | "latestRecordEntryYear" | "latestRecordEntryNumber" | "halfAddress" | "resAddrLine2" | "resAddrLine3" | "zipSuffix" | "mailingAddress1" | "mailingAddress2" | "mailingAddress3" | "mailingAddress4" | "mailingCity" | "mailingState" | "mailingZip" | "mailingZipSuffix" | "L_T" | "State Assembly District" | "Village / Ward" | "townCode" | "lastUpdate" | "statevid" | "hasDiscrepancy"
-2: 6 | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "PO BOX 101, SUITE 3, BRIGHTON, NY 05678-0009" | "V00000001" | "FULL" | "TESTER" | "Q" | "JR" | 101 | "EXAMPLE ST" | "2B" | "ROCHESTER" | "NY" | "01234" | "(585)555-0101" | "full.tester@example.invalid" | "DEM" | "F" | 31120 (yyyy-mm-dd) | "21" | "56" | "25" | 37895 (yyyy-mm-dd) | "1 COMMITTEE WAY" | "" | 2026 | 1 | "1/2" | "BUILDING C" | "REAR" | "0056" | "PO BOX 101" | "SUITE 3" | "" | "" | "BRIGHTON" | "NY" | "05678" | "0009" | "17" | "137" | "WARD 4" | "026" | 46053 (yyyy-mm-dd) | "NY000000000000000001" | false
+2: 6 | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "PO BOX 101, SUITE 3, FLOOR 8, ATTN TEST DESK, BRIGHTON, PA 05678-0009" | "V00000001" | "FULL" | "TESTER" | "Q" | "JR" | 101 | "EXAMPLE ST" | "2B" | "ROCHESTER" | "NY" | "01234" | "(585)555-0101" | "full.tester@example.invalid" | "DEM" | "F" | 31120 (yyyy-mm-dd) | "21" | "56" | "25" | 37895 (yyyy-mm-dd) | "1 COMMITTEE WAY" | 9 | 2026 | 1 | "1/2" | "BUILDING C" | "REAR" | "0056" | "PO BOX 101" | "SUITE 3" | "FLOOR 8" | "ATTN TEST DESK" | "BRIGHTON" | "PA" | "05678" | "0009" | "17" | "137" | "WARD 4" | "026" | 46053 (yyyy-mm-dd) | "NY000000000000000001" | false
 3: 45 | "ZOË \\"ZO\\" O'TEST & <SONS>" | "7 =SUM ST, ROCHESTER, NY 14604" | "1 RUE DE TEST, 75000 PARIS, FRANCE" | "V00000002" | "ZOË \\"ZO\\"" | "O'TEST & <SONS>" | "" | "" | 7 | "  =SUM ST " | "" | "ROCHESTER" | "NY" | "14604" | "" | "" | "BLK" | "" | "1899-12-31" | "" | "" | "" | "" | "" | "" | 2026 | 1 | "" | "" | "" | "" | "1 RUE DE TEST" | "75000 PARIS" | "FRANCE" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | ""
 4: "" | "" | "" | "" | "V00000003" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | 2026 | 1 | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | """
 `;

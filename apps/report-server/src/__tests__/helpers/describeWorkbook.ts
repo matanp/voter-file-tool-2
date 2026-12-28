@@ -5,13 +5,15 @@ function describeCell(cell: XLSX.CellObject | undefined): string {
   const value = JSON.stringify(cell.v);
   const format = cell.z !== undefined && cell.z !== 'General' ? ` (${cell.z})` : '';
   const formula = cell.f !== undefined ? ` =${cell.f}` : '';
-  return `${value}${format}${formula}`;
+  const { fgColor } = (cell.s ?? {}) as { fgColor?: unknown };
+  const fill = fgColor !== undefined ? ` fill ${JSON.stringify(fgColor)}` : '';
+  return `${value}${format}${formula}${fill}`;
 }
 
 /**
  * An XLSX file as text, one line per row, so a snapshot diff shows the rows that changed. Text
  * cells are quoted and numbers aren't, so a number turning into text shows up. `·` is a missing
- * cell. Bold, colours and frozen panes are left out: SheetJS doesn't read them.
+ * cell. Bold, font colours and frozen panes are left out: SheetJS doesn't read them.
  */
 export function describeWorkbook(file: Buffer): string {
   // Column widths are only read with `cellStyles`.
