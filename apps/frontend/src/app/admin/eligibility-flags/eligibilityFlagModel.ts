@@ -142,7 +142,7 @@ export function decisionResult(
   };
 }
 
-export type CommitteeFlags = FlaggedCommittee & {
+type CommitteeFlags = FlaggedCommittee & {
   flags: EligibilityFlagListItem[];
 };
 export type TownFlags = {

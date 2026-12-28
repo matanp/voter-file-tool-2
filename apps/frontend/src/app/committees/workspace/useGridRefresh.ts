@@ -110,14 +110,12 @@ export function useGridRefresh(
     current.reload();
   }, []);
 
-  const failed = rawGrid.status === "error";
   const grid: CommitteeGridData =
     keepSnapshot && snapshot
       ? {
           ...rawGrid,
           ...snapshot,
-          status: failed ? "error" : "ready",
-          error: failed ? rawGrid.error : null,
+          status: rawGrid.status === "error" ? "error" : "ready",
         }
       : rawGrid;
 

@@ -6,8 +6,6 @@ import { instantYear } from "~/lib/dateUtils";
 import { getMostRecentImportVersion } from "@voter-file-tool/shared-prisma";
 import { VoterImport } from "./VoterImport";
 
-export const dynamic = "force-dynamic";
-
 const VoterImportPage = async () => {
   const access = await getAdminPageAccess();
   if (!access.ok) {

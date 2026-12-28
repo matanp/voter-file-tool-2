@@ -49,6 +49,3 @@ export const auditExportQuerySchema = z
     dateTo: optionalIsoDate,
   })
   .strict();
-
-export type AuditListQuery = z.infer<typeof auditListQuerySchema>;
-export type AuditExportQuery = z.infer<typeof auditExportQuerySchema>;

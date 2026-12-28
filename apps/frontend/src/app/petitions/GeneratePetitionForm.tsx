@@ -27,7 +27,6 @@ import { ReportStatusTracker } from "../components/ReportStatusTracker";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
 
 type GeneratePetitionFormProps = {
-  parties: string[];
   /** The upcoming primaries only: these are the dates the form offers. */
   electionDates: ElectionDay[];
   officeNames: OfficeName[];
