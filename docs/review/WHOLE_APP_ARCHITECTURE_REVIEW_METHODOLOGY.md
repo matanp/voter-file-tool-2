@@ -69,7 +69,8 @@ A trust-boundary observation is either an architecture finding or an escalation 
     `apps/frontend/src/app/api/lib/withPrivilege.ts` — inconsistent envelope, not a missing guard.
 - **Escalation:** Bare missing `withPrivilege`/`withBackendCheck`, unscoped query, or data/PII leak
   on a specific route. One line + backticked path in **Escalations**; no severity, no remediation.
-  Target: illegible-bug checklist in [`AGENTS.md`](../../AGENTS.md). Omit the section if none. Same
+  Target: illegible-bug checklist in
+  [`apps/frontend/src/app/api/AGENTS.md`](../../apps/frontend/src/app/api/AGENTS.md). Omit the section if none. Same
   triage for concrete bugs from any lane (often B or F).
   - *Example:* a product `route.ts` exports `POST` with no wrapper and no documented public
     exception — one line in **Escalations**.
@@ -77,7 +78,7 @@ A trust-boundary observation is either an architecture finding or an escalation 
 Escalation template:
 
 ```md
-- `path/to/route.ts` — what is missing or leaking. → illegible-bug checklist (AGENTS.md)
+- `path/to/route.ts` — what is missing or leaking. → illegible-bug checklist
 ```
 
 ## Scan triage

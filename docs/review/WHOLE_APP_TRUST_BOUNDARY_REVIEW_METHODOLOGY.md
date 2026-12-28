@@ -45,7 +45,8 @@ pnpm review:scans trust                            # writes trust scans into the
 - **E (medium):** Client gates vs server (`actingPermissions` never on API); permission UX leaks.
 - **F (high):** Unique constraints vs application-only checks; schema vs code guards.
 
-Apply `skills/auth-check-patterns/SKILL.md`. Checklist: `AGENTS.md` illegible-bug items.
+Apply `skills/auth-check-patterns/SKILL.md`. Checklist: the illegible-bug items in
+`apps/frontend/src/app/api/AGENTS.md`.
 
 ## Expected exceptions (not findings)
 

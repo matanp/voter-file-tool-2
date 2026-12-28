@@ -35,6 +35,7 @@
       "Bash(git push * -d *)",
       "Bash(git push *--no-verify*)",
 
+      "Bash(gh pr merge *)",
       "Bash(gh pr create *--repo*)",
       "Bash(gh pr create -R*)",
       "Bash(gh pr create * -R*)",

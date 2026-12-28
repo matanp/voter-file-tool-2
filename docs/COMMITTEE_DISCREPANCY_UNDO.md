@@ -210,7 +210,7 @@ Key facts that shape the design:
 
 ## API conventions (resolve + undo)
 
-Applies to §2 and §3. Follow project rules (`CLAUDE.md`, `AGENTS.md`).
+Applies to §2 and §3. Follow project rules (`AGENTS.md`).
 
 **Request validation.** Add Zod schemas in
 `packages/shared-validators/src/schemas/`. Read the body with
@@ -609,7 +609,8 @@ even though the backend may still permit undo. Do not file this as a bug in v1.
 
 ## 7. Tests
 
-Run the **illegible-bug checklist** (`AGENTS.md`) for both routes: unauthenticated
+Run the **illegible-bug checklist**
+(`apps/frontend/src/app/api/AGENTS.md`) for both routes: unauthenticated
 → 401; insufficient privilege → 403; missing row → 404; guard failures → 409
 with correct `reason`; no cross-scope leakage.
 

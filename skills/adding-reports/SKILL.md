@@ -162,7 +162,7 @@ pnpm --filter voter-file-tool test
 pnpm --filter node-pdf-generation test
 ```
 
-Before merge, run the illegible-bug checklist in [AGENTS.md](../../AGENTS.md).
+Before merge, run the illegible-bug checklist in [apps/frontend/src/app/api/AGENTS.md](../../apps/frontend/src/app/api/AGENTS.md).
 
 ---
 
