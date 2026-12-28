@@ -51,7 +51,6 @@ export type RosterParseResult = {
 export type RosterFormatStatus = "current" | "archived";
 
 export type RosterFormat = {
-  label: string;
   status: RosterFormatStatus;
   parse: (fileContents: Buffer) => RosterParseResult;
 };

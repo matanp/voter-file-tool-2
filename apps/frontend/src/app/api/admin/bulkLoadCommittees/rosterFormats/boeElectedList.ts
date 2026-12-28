@@ -234,7 +234,6 @@ export function parseBoeElectedList(fileContents: Buffer): RosterParseResult {
 }
 
 export const boeElectedListFormat: RosterFormat = {
-  label: "Board of Elections elected county committee list (2026–2028 term)",
   status: "current",
   parse: parseBoeElectedList,
 };

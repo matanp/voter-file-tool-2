@@ -162,8 +162,6 @@ export async function loadCommitteeDetail({
         id: true,
         voterRecordId: true,
         seatNumber: true,
-        petitionPrimaryDate: true,
-        petitionSeatNumber: true,
         submissionMetadata: true,
         status: true,
         resignationLetterKey: true,
