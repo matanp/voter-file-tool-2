@@ -106,7 +106,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Monitor|Read|Grep",
+        "matcher": "Bash|Monitor|Read",
         "hooks": [
           {
             "type": "command",
