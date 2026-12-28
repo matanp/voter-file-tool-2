@@ -3,9 +3,10 @@
  * PreToolUse hook: refuses a tool call that sources a .env file or prints more of one than named keys, because its
  * values (production URLs, dev secrets) would land in the shell or the transcript.
  *
- * It reads the command's text, so these get past it: a script, a variable holding the path, another interpreter
- * (`node -e`, `perl -pe`), `git diff --no-index`, and a recursive search that doesn't name the file. It guards against
- * habits and isn't a security boundary.
+ * It reads the command's text, so these get past it: a script, another interpreter (`node -e`, `perl -pe`), a path in a
+ * variable (except a `for` loop's), braces or `$'…'`, a file found by another command (`cat $(find …)`,
+ * `find … | sort | xargs cat`), `git diff --no-index`, and a recursive search that doesn't name the file. It guards
+ * against habits and isn't a security boundary.
  */
 
 import { readFileSync } from "node:fs";
@@ -170,7 +171,8 @@ function parseShell(src) {
         i += 2;
       } else if (c === "\n") {
         i++;
-        endPipeline();
+        const continuesPipe = pipeline.length > 0 && !command.words.length && !command.inputs.length;
+        if (!continuesPipe) endPipeline();
         skipHeredocs();
       } else if (/\s/.test(c)) {
         i++;
@@ -286,11 +288,11 @@ const RG_LONG_VALUED = [
 ];
 
 /** Drops what a sed `s` command writes, leaving its address and the pattern it looks for. */
-const withoutReplacement = (command) => command.replace(/\bs([^\w\s])((?:\\.|(?!\1).)*)\1.*$/, " $2");
+const withoutReplacement = (command) => command.replace(/\bs([^\w\s])((?:\\.|(?!\1)[^\\])*)\1.*$/, " $2");
 
 /** True when every awk rule that could print a line has a condition that names a key. */
 function awkNamesKeys(program, options) {
-  if (/!|\/\s*,/.test(program)) return false;
+  if (program.includes("!") || /\/\s*,/.test(program.replace(/\{[^{}]*\}/g, ""))) return false;
   let text = program
     .replace(/\[[^\]]*\]/g, "")
     .replace(/\b(NR|NF|FS|RS|FNR|OFS|ORS|ENVIRON|FILENAME|SUBSEP|RSTART|RLENGTH)\b/g, "")
@@ -303,9 +305,14 @@ function awkNamesKeys(program, options) {
   return (
     rules.length > 0 &&
     rules.every(([, condition, body = "print", bare]) => {
-      if (/^\s*(BEGIN|END)\s*$/.test(condition ?? "") || !/\$|print/.test(body)) return true;
-      const conditions = [bare ?? condition, ...(body.match(/\bif\s*\([^)]*\)/g) ?? [])];
-      return conditions.some(namesKeys);
+      if (/^\s*(BEGIN|END)\s*$/.test(condition ?? "")) return true;
+      if (namesKeys((bare ?? condition).trim())) return true;
+      // Without such a condition, each statement that reads or prints a field needs an `if` of its own.
+      return body
+        .replace(/\)\s*\n/g, ") ")
+        .split(/[;\n]/)
+        .filter((statement) => /\$|print/.test(statement))
+        .every((statement) => /^\s*if\b/.test(statement) && namesKeys(statement.split(/\bprint/)[0]));
     })
   );
 }
@@ -361,13 +368,14 @@ const FILTERS = {
     const { options, operands, has } = readOptions(args, "ef", ["expression", "file"]);
     const scripts = options.filter(([name]) => name === "e" || name === "expression").map(([, value]) => value);
     if (!scripts.length && !has("f", "file")) scripts.push(operands.shift() ?? "");
+    const isRange = (part) => /^\s*(\d+|\$|\/(\\.|[^/\\])*\/)\s*,/.test(part);
     const namesEachAddress = scripts.every(
       (script) =>
-        !/!|[/\d]\s*,/.test(script) &&
+        !script.includes("!") &&
         script
-          .replace(/\{[^{}]*\}/g, "{}")
+          .replace(/(?<![$\\])\{[^{}]*\}/g, "{}")
           .split(/[;\n]/)
-          .every((part) => !part.trim() || namesKeys(withoutReplacement(part))),
+          .every((part) => !part.trim() || (!isRange(part) && namesKeys(withoutReplacement(part)))),
     );
     return {
       files: operands,
@@ -397,7 +405,7 @@ const SUMMARIES = new Set("wc md5 md5sum shasum sha1sum sha256sum cksum".split("
 const SHELLS = new Set("sh bash zsh dash ksh".split(" "));
 /** Runs the command given in its own arguments. */
 const WRAPPERS = new Set(
-  "sudo doas env command builtin exec time nohup nice timeout gtimeout stdbuf xargs docker podman ssh".split(" "),
+  "sudo doas env command builtin exec time nohup nice timeout gtimeout stdbuf xargs docker podman".split(" "),
 );
 const PREFIX = /^([A-Za-z_]\w*\+?=.*|if|then|elif|else|while|until|do|!|\{|\})$/s;
 
@@ -454,14 +462,17 @@ function inspectCommand(allWords, { inputs, stdin }) {
     const exec = args.findIndex((arg) => /^-(exec|execdir|ok|okdir)$/.test(arg));
     return exec === -1 ? null : inspectCommand(withFoundFile(args.slice(exec + 1)), { inputs: [], stdin: "" });
   }
-  // ssh joins its arguments and has the remote shell parse them again.
   if (name === "ssh") {
-    const found = inspectShell(`env ${args.join(" ")}`, stdin);
-    if (found) return found;
+    let host = 0;
+    while (args[host]?.startsWith("-")) host += /^-[bcDEeFIiJLlmOopQRSWw]$/.test(args[host]) ? 2 : 1;
+    // ssh joins the rest and has the remote shell parse it again.
+    const remote = args.slice(host + 1).join(" ");
+    return remote ? inspectShell(remote, stdin) : inspectShell(stdin);
   }
   if (WRAPPERS.has(name)) {
     // Which arguments belong to the wrapper varies, so try the command at each position.
     for (let n = 0; n < args.length; n++) {
+      if (n > 0 && /^(\.|source)$/.test(args[n])) continue; // An argument, as in `sudo grep -c . .env`.
       const found = inspectCommand(args.slice(n), { inputs, stdin });
       if (found) return found;
     }
@@ -479,12 +490,19 @@ function narrowsPipe({ words: allWords }) {
 
 /** `stdin` is what the shell running the text is fed, if known. */
 function inspectShell(text, stdin = "") {
+  let loopVariable = null;
+  // In a loop over .env files, its variable stands for one.
+  const expand = (word) => (loopVariable ? word.replace(loopVariable, ".env") : word);
   for (const pipeline of parseShell(text)) {
+    const [keyword, variable, , ...items] = pipeline[0].words;
+    if (keyword === "for" && /^\w+$/.test(variable ?? "")) {
+      loopVariable = items.some(isEnvFile) ? new RegExp(`\\$(${variable}(?!\\w)|\\{${variable}\\})`, "g") : null;
+    }
     for (const [n, command] of pipeline.entries()) {
       const takesFoundFiles =
         commandName(withoutPrefix(command.words)) === "xargs" && n > 0 && listsEnvFiles(pipeline[n - 1].words);
-      const words = takesFoundFiles ? [...withFoundFile(command.words), ".env"] : command.words;
-      const found = inspectCommand(words, { inputs: command.inputs, stdin: command.stdin || stdin });
+      const words = takesFoundFiles ? [...withFoundFile(command.words), ".env"] : command.words.map(expand);
+      const found = inspectCommand(words, { inputs: command.inputs.map(expand), stdin: command.stdin || stdin });
       if (found === "load") return found;
       const later = pipeline.slice(n + 1);
       const copiesOut = later.some(
