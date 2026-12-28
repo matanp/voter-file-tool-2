@@ -102,5 +102,20 @@
       "Bash(security find-generic-password*)",
       "Bash(/usr/bin/security find-generic-password*)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|Read|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/env-guard.mjs"],
+            "timeout": 5
+          }
+        ]
+      }
+    ]
   }
 }
