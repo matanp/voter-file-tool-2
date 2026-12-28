@@ -35,6 +35,7 @@ REFUSED = [
     "export $(grep -v '^#' .env | xargs)",
     "grep -vE '^\\s*(#|$)' apps/frontend/.env",
     "FOO=1 cat .env",
+    "# Check what's in the env\nsource .env\npsql -c 'select 1'",
     "cat > note.txt <<'EOF'\nhello\nEOF\ncat .env",
 ]
 
@@ -63,6 +64,8 @@ ALLOWED = [
     "git commit -m \"$(cat <<'EOF'\nblock agents:\nsource .env\ncat .env\nEOF\n)\"",
     "cat > body.md <<'EOF'\nNever run:\nsource .env\nEOF",
     "echo hi # cat .env",
+    "cat README.md # then compare with .env",
+    "# don't worry\ngit commit -m 'x\nsource .env\n'",
     "",
 ]
 

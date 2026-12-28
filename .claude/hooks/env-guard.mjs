@@ -22,13 +22,14 @@ const PRINTS = new RegExp(
     String.raw`(?!\s*>\s*[^\s&])`,
 );
 
-/** Drops heredoc bodies and quoted text, which often only mention a .env, and keeps quoted paths and `"$(…)"`. */
+/** Drops comments, heredoc bodies and quoted text, which often only mention a .env, and keeps quoted paths and `"$(…)"`. */
 function withoutQuotedText(command) {
   return command
     .replace(/(?<!<)<<-?\s*(['"]?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)?\s*\2\b/g, " $3")
     .replace(/\\\n/g, " ")
-    .replace(/'([^']*)'|"((?:\\.|[^"\\])*)"/g, (_, single, double) => {
+    .replace(/(?<=^|\s)#[^\n]*|'([^']*)'|"((?:\\.|[^"\\])*)"/g, (_, single, double) => {
       const text = single ?? double;
+      if (text === undefined) return "";
       if (/^\S*\.env[\w.*-]*$/.test(text)) return text;
       return double !== undefined && /\$\(|^\)/.test(text) ? ` ${text} ` : "_";
     });
