@@ -5,7 +5,7 @@
  * becomes a type error.
  */
 import type { DeployedModules } from '../callShapes';
-import type { ChangesReportRow, CommitteeReportStructure, DesignationWeightSummary, PetitionOutcomeRow, SeatWeightBreakdown, VacancyReportRow } from '../../../src/committeeMappingHelpers';
+import type { ChangesReportRow, CommitteeReportStructure, DesignationWeightSummary, PetitionOutcomeRow, VacancyReportRow } from '../../../src/committeeMappingHelpers';
 import type { CalendarDate } from '@voter-file-tool/shared-validators';
 import type { CommitteeRosterColumn } from '../../../src/committeeRosterConfig';
 import type * as utils from '../../../src/utils';
@@ -26,7 +26,7 @@ describe('fixture types match the deployed inputs', () => {
 
   it('weight summaries differ only by the fields callShapes derives', () => {
     assertType<Same<WeightSummarySpec, Omit<DesignationWeightSummary, 'committeeListId' | 'totalContributingSeats' | 'seats'> & { seats: SeatSpec[] }>>();
-    assertType<Same<SeatSpec, Omit<SeatWeightBreakdown, 'contributes' | 'contributionWeight'>>>();
+    assertType<Same<SeatSpec, Omit<DesignationWeightSummary['seats'][number], 'contributes' | 'contributionWeight'>>>();
   });
 
   it('roster columns cover the production column set', () => {

@@ -46,7 +46,7 @@ async function approveCount(fixtureId: string, browser: BrowserName, pageCounts:
     renders: [{ fixtureId, fixtureHash: fixture.hash, browser, key: `pdf-validation/${RUN}/${relative}` }],
   });
   writeJson(path.join(runDir, 'inspect', item.id, 'inspection.json'), {});
-  await approve({ runId: RUN, runsDir, envFile: '', reviewer: 'Reviewer', baselines: false, pageCounts, fixtures: null, browser });
+  await approve({ runId: RUN, runsDir, envFile: '', reviewer: 'Reviewer', baselines: false, pageCounts, thresholds: false, headroomPct: 10, fixtures: null, browser });
 }
 
 it('replaces an approved browser-paginated count after an explicit Chrome approval', async () => {
@@ -91,7 +91,7 @@ describe.each([
     });
     writeJson(path.join(runDir, 'inspect', item.id, 'inspection.json'), { candidate: { fonts: [] } });
 
-    const result = approve({ runId: RUN, runsDir, envFile: '', reviewer: 'Reviewer', fixtures: null, browser: 'chrome', ...options });
+    const result = approve({ runId: RUN, runsDir, envFile: '', reviewer: 'Reviewer', thresholds: false, headroomPct: 10, fixtures: null, browser: 'chrome', ...options });
     if (stale) {
       await expect(result).rejects.toThrow('rendered fixture hash does not match the current definition');
       expect(saveApprovals).not.toHaveBeenCalled();

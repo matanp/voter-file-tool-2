@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { MANIFEST_NAME, assertKeyInRun, assertRunId, errorMessage, readJson, runPrefix, writeJson } from './common';
+import { MANIFEST_NAME, assertKeyInRun, errorMessage, readJson, runPrefix, writeJson } from './common';
 import type { RunManifest } from './manifest';
 import { Storage, loadStorageConfig } from './storage';
 
@@ -75,13 +75,12 @@ export async function cleanupVerifiedRun(
 
 /** `cleanup --run-id <id>`: for interrupted or abandoned runs. Works on the box or the operator machine. */
 export async function cleanup(opts: { runId: string; runsDir: string; envFile: string }): Promise<number> {
-  assertRunId(opts.runId);
   const storage = new Storage(loadStorageConfig(opts.envFile).r2, 60_000);
   const runDir = path.join(opts.runsDir, opts.runId);
   const readLocal = (file: string): RunManifest | null => (fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as RunManifest) : null);
   let remote: RunManifest | null = null;
   try {
-    remote = JSON.parse((await storage.get(`${runPrefix(opts.runId)}${MANIFEST_NAME}`, 60_000)).toString('utf8')) as RunManifest;
+    remote = JSON.parse((await storage.get(`${runPrefix(opts.runId)}${MANIFEST_NAME}`)).toString('utf8')) as RunManifest;
   } catch {
     // no remote manifest (interrupted before upload, or already cleaned)
   }

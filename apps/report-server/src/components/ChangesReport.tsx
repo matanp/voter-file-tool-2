@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   formatCalendarDate,
   type CalendarDate,
@@ -15,7 +14,7 @@ interface ChangesReportProps {
 
 /**
  * Changes report PDF — table with Date, Member Name, City/Town, LD, ED, Change Type, Details.
- * Grouped by date (descending).
+ * Newest date first, then by change type and member name.
  *
  * Printed on Letter landscape (`useLandscape: true`). The container fills the printable width
  * (`w-full`, so it still fits if page margins are added) and has no fixed height: the browser
@@ -25,13 +24,12 @@ interface ChangesReportProps {
  * the name column until names break mid-token.
  */
 function ChangesReport({ rows, dateFrom, dateTo, reportAuthor }: ChangesReportProps) {
-    const byDate = new Map<CalendarDate, ChangesReportRow[]>();
-    for (const r of rows) {
-      const list = byDate.get(r.changeDate) ?? [];
-      list.push(r);
-      byDate.set(r.changeDate, list);
-    }
-    const sortedDates = Array.from(byDate.keys()).sort((a, b) => (b > a ? 1 : -1));
+    const sortedRows = [...rows].sort(
+      (a, b) =>
+        b.changeDate.localeCompare(a.changeDate) ||
+        a.changeType.localeCompare(b.changeType) ||
+        a.memberName.localeCompare(b.memberName),
+    );
 
     const fromFmt = formatCalendarDate(dateFrom, 'medium');
     const toFmt = formatCalendarDate(dateTo, 'medium');
@@ -56,25 +54,17 @@ function ChangesReport({ rows, dateFrom, dateTo, reportAuthor }: ChangesReportPr
             </tr>
           </thead>
           <tbody>
-            {sortedDates.map((dateStr) => {
-              const dateRows = (byDate.get(dateStr) ?? []).sort(
-                (a, b) =>
-                  a.changeType.localeCompare(b.changeType) ||
-                  a.memberName.localeCompare(b.memberName),
-              );
-              const dateFmt = formatCalendarDate(dateStr, 'medium');
-              return dateRows.map((r, i) => (
-                <tr key={`${dateStr}-${r.memberName}-${r.electionDistrict}-${i}`}>
-                  <td className="border border-gray-400 px-2 py-1 whitespace-nowrap">{dateFmt}</td>
-                  <td className="border border-gray-400 px-2 py-1">{r.memberName}</td>
-                  <td className="border border-gray-400 px-2 py-1">{r.cityTown}</td>
-                  <td className="border border-gray-400 px-2 py-1 text-right">{r.legDistrict}</td>
-                  <td className="border border-gray-400 px-2 py-1 text-right">{r.electionDistrict}</td>
-                  <td className="border border-gray-400 px-2 py-1">{r.changeType}</td>
-                  <td className="border border-gray-400 px-2 py-1 [overflow-wrap:anywhere]">{r.details}</td>
-                </tr>
-              ));
-            })}
+            {sortedRows.map((r, i) => (
+              <tr key={i}>
+                <td className="border border-gray-400 px-2 py-1 whitespace-nowrap">{formatCalendarDate(r.changeDate, 'medium')}</td>
+                <td className="border border-gray-400 px-2 py-1">{r.memberName}</td>
+                <td className="border border-gray-400 px-2 py-1">{r.cityTown}</td>
+                <td className="border border-gray-400 px-2 py-1 text-right">{r.legDistrict}</td>
+                <td className="border border-gray-400 px-2 py-1 text-right">{r.electionDistrict}</td>
+                <td className="border border-gray-400 px-2 py-1">{r.changeType}</td>
+                <td className="border border-gray-400 px-2 py-1 [overflow-wrap:anywhere]">{r.details}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
         <div className="mt-4 flex justify-between text-xs">

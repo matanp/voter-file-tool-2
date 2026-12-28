@@ -74,10 +74,7 @@ export function buildPdfCall(input: FixtureInput, d: DeployedModules): PdfCall {
         useLandscape: false,
       };
     case 'signInSheet': {
-      const contactInfoDate = d.signInSheetHelpers.formatContactInfoDate(
-        input.latestImportCompletedAt ? new Date(input.latestImportCompletedAt) : null,
-        new Date(),
-      );
+      const contactInfoDate = d.signInSheetHelpers.formatContactInfoDate(new Date(input.latestImportCompletedAt), new Date());
       const html = d.utils.generateSignInSheetHTMLChunks(committeeRows(input.committees), {
         ...d.signInSheetHelpers.resolveSignInSheetTitleScope({ scope: input.scope, cityTown: input.cityTown, legDistrict: input.legDistrict }),
         meetingName: input.meetingName,

@@ -73,10 +73,9 @@ export type RenderOptions = {
   fixtures: string[] | null;
   allowInstall: boolean;
   /** `--measured`: repeated renders with RSS sampling. */
-  measured?: { repetitions: number; intervalMs: number; idleMs: number } | null;
+  measured: { repetitions: number; intervalMs: number; idleMs: number } | null;
   /** `--failure-scenarios`. */
-  failureScenarios?: { timeoutMs: number } | null;
-  runId?: string;
+  failureScenarios: { timeoutMs: number } | null;
 };
 
 type Step = { fixture: ManifestFixture; browser: BrowserName; orderInPair: number };
@@ -98,7 +97,7 @@ class Logger {
 }
 
 /** For `--browser both`, alternates which browser goes first from one fixture to the next. */
-export function renderPlan(fixtures: ManifestFixture[], browser: BrowserName | 'both'): { fixture: ManifestFixture; browser: BrowserName; orderInPair: number }[] {
+export function renderPlan(fixtures: ManifestFixture[], browser: BrowserName | 'both'): Step[] {
   return fixtures.flatMap((fixture, i) => {
     const order: BrowserName[] = browser === 'both' ? (i % 2 === 0 ? [...BROWSERS] : [...BROWSERS].reverse()) : [browser];
     return order.map((b, orderInPair) => ({ fixture, browser: b, orderInPair }));
@@ -129,7 +128,7 @@ export function boxChecks(pdf: Buffer): { id: string; ok: boolean; detail: strin
 }
 
 export async function render(opts: RenderOptions): Promise<number> {
-  const runId = opts.runId ?? newRunId();
+  const runId = newRunId();
   const runDir = path.join(opts.runsDir, runId);
   fs.mkdirSync(runDir, { recursive: true });
   const log = new Logger(path.join(runDir, 'render.log'));
@@ -142,12 +141,8 @@ export async function render(opts: RenderOptions): Promise<number> {
   };
   log.line(`run ${runId}: render ${opts.mode}, browser ${opts.browser}; evidence in ${runDir}`);
 
-  const measuredIds: readonly string[] | null = opts.measured ? (opts.fixtures ?? MEASURED_FIXTURES) : null;
-  const selected = measuredIds
-    ? ALL_FIXTURES.filter((f) => measuredIds.includes(f.id))
-    : opts.fixtures
-      ? ALL_FIXTURES.filter((f) => opts.fixtures!.includes(f.id))
-      : fixturesFor(opts.mode);
+  const ids: readonly string[] | null = opts.fixtures ?? (opts.measured ? MEASURED_FIXTURES : null);
+  const selected = ids ? ALL_FIXTURES.filter((f) => ids.includes(f.id)) : fixturesFor(opts.mode);
   const missing = (opts.fixtures ?? []).filter((id) => !ALL_FIXTURES.some((f) => f.id === id));
   const startedAt = new Date();
   const serviceBefore = serviceState();
@@ -166,11 +161,10 @@ export async function render(opts: RenderOptions): Promise<number> {
     failures: [],
     startedAt: startedAt.toISOString(),
     timeouts: { caseMs: opts.caseTimeoutMs, invocationMs: opts.invocationTimeoutMs, overridden: opts.overridden },
-    measured: opts.measured && measuredIds ? { fixtures: [...measuredIds], ...opts.measured } : null,
+    measured: opts.measured && ids ? { fixtures: [...ids], ...opts.measured } : null,
     failureScenarios: opts.failureScenarios ? { scenarios: [...SCENARIO_NAMES], timeoutMs: opts.failureScenarios.timeoutMs, fixture: SCENARIO_FIXTURE } : null,
     storage: { bucket: '', prefix, source: 'test-bucket' },
     harness: {
-      revision: gitRevision(),
       srcTree: treeHash(path.join(HARNESS_DIR, 'src')),
       distTree: treeHash(path.join(HARNESS_DIR, 'dist'), (rel) => rel.endsWith('.js')),
       fixtureManifestVersion: FIXTURE_MANIFEST_VERSION,
@@ -256,7 +250,6 @@ export async function render(opts: RenderOptions): Promise<number> {
       interference: { serviceActivity: {}, foreignChrome: [] },
       leftoverProcesses: [],
     };
-    const t0 = Date.now();
     const job: WorkerJob = {
       fixtureId: step.fixture.id,
       deployedDistDir: opts.deployedDistDir,
@@ -286,11 +279,11 @@ export async function render(opts: RenderOptions): Promise<number> {
     });
     sampler?.stop();
     current = null;
-    record.durationMs = Date.now() - (sampler ? workerStart : t0);
+    record.durationMs = Date.now() - workerStart;
     record.checks.push({ id: 'completed', ok: outcome.ok, detail: outcome.detail });
     if (!outcome.ok) record.error = outcome.detail;
 
-    record.cssRequests = cssServer!.between(t0, Date.now());
+    record.cssRequests = cssServer!.between(workerStart, Date.now());
     const cssOk = record.cssRequests.some((r) => r.path === '/tailwind.css' && r.status === 200);
     record.checks.push({ id: 'stylesheet-loaded', ok: cssOk, detail: `${record.cssRequests.length} request(s) to the harness CSS endpoint` });
 
@@ -312,7 +305,7 @@ export async function render(opts: RenderOptions): Promise<number> {
 
     if (outcome.ok && storage) {
       try {
-        const pdf = await storage.get(key, opts.caseTimeoutMs);
+        const pdf = await storage.get(key);
         record.bytes = pdf.length;
         record.sha256 = sha256(pdf);
         for (const c of boxChecks(pdf)) record.checks.push(c);
@@ -456,7 +449,7 @@ export async function render(opts: RenderOptions): Promise<number> {
     result.nextReport = { key: nextKey, ...outcome.next };
     if (result.nextReport.ok && storage) {
       try {
-        const pdf = await storage.get(nextKey, opts.caseTimeoutMs);
+        const pdf = await storage.get(nextKey);
         const bad = boxChecks(pdf).filter((c) => !c.ok);
         result.nextReport.bytes = pdf.length;
         result.nextReport.sha256 = sha256(pdf);
@@ -575,7 +568,7 @@ export async function render(opts: RenderOptions): Promise<number> {
     const harnessCacheDir = path.join(opts.runsDir, 'browsers');
     for (const b of manifest.browsers) {
       try {
-        const resolved = resolveBrowser(b, { deployedDistDir: opts.deployedDistDir, harnessCacheDir, allowInstall: opts.allowInstall, log: (l) => log.line(l) });
+        const resolved = resolveBrowser(b, pptr, { harnessCacheDir, allowInstall: opts.allowInstall, log: (l) => log.line(l) });
         browsers.push(resolved);
         log.line(`browser ${b}: ${resolved.product}@${resolved.buildId} at ${resolved.executablePath}${resolved.harnessInstalled ? ' (harness cache)' : ''}`);
       } catch (error) {
@@ -584,7 +577,7 @@ export async function render(opts: RenderOptions): Promise<number> {
     }
     manifest.browsersResolved = browsers;
 
-    await storageProbe(storage, prefix, journal, opts.caseTimeoutMs).catch((error: unknown) => fail(`preflight: storage permissions: ${errorMessage(error)}`));
+    await storageProbe(storage, prefix, journal).catch((error: unknown) => fail(`preflight: storage permissions: ${errorMessage(error)}`));
     save();
     if (manifest.failures.length) throw new PreflightFailed();
 
@@ -752,12 +745,12 @@ function readServicePort(): number {
 }
 
 /** Put, get, list and delete one probe object: the permissions verify and cleanup need. */
-async function storageProbe(store: Storage, prefix: string, journal: (key: string) => void, timeoutMs: number) {
+async function storageProbe(store: Storage, prefix: string, journal: (key: string) => void) {
   const key = `${prefix}preflight-probe.txt`;
   journal(key);
   const body = `pdf-validation probe ${new Date().toISOString()}`;
   await store.put(key, body, 'text/plain');
-  if ((await store.get(key, timeoutMs)).toString('utf8') !== body) throw new Error('read back a different probe body');
+  if ((await store.get(key)).toString('utf8') !== body) throw new Error('read back a different probe body');
   if (!(await store.exists(key))) throw new Error('ListObjectsV2 does not show the probe');
   await store.delete(key);
   if (await store.exists(key)) throw new Error('DeleteObject did not remove the probe');

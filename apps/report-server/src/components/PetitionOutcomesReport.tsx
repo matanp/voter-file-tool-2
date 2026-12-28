@@ -1,4 +1,3 @@
-import React from 'react';
 import type { PetitionOutcomeRow } from '../committeeMappingHelpers';
 import { formatGenerationDate } from '../generationDate';
 
@@ -29,12 +28,7 @@ function groupByCommittee(
       });
     }
   }
-  return Array.from(map.values()).sort(
-    (a, b) =>
-      a.cityTown.localeCompare(b.cityTown) ||
-      a.legDistrict - b.legDistrict ||
-      a.electionDistrict - b.electionDistrict,
-  );
+  return Array.from(map.values());
 }
 
 function rowBgClass(outcome: PetitionOutcomeRow['outcome']): string {

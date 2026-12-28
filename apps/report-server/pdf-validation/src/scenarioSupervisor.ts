@@ -37,9 +37,9 @@ export type SuperviseOptions = {
   /** Finds, kills and returns Chrome left behind by the failing call. */
   afterFailure: (chromePids: number[]) => Promise<LeftoverProcess[]>;
   /** Called for every Chrome the worker launches, so a halt can kill its group. */
-  onLaunched?: (pid: number) => void;
+  onLaunched: (pid: number) => void;
   /** Why the run is stopping, if it is. */
-  haltReason?: () => string | null;
+  haltReason: () => string | null;
 };
 
 export type SupervisedScenario = {
@@ -98,7 +98,7 @@ export function superviseScenario(child: ScenarioChild, job: WorkerJob, opts: Su
       }
       if (m.type === 'launched' && m.pid) {
         result.chromePids.push(m.pid);
-        opts.onLaunched?.(m.pid);
+        opts.onLaunched(m.pid);
       }
       if (m.type === 'scenario-done') {
         result.settled = { error: m.error, ms: m.ms };
@@ -111,7 +111,7 @@ export function superviseScenario(child: ScenarioChild, job: WorkerJob, opts: Su
             result.leftoversAfterFailure = leftovers;
             // A halt kills the worker, and its channel can close before 'exit' fires. Sending on a
             // closed channel raises 'error' on the child, so check first and route errors to the callback.
-            if (exited || opts.haltReason?.()) return; // a halt kills the worker itself
+            if (exited || opts.haltReason()) return; // a halt kills the worker itself
             if (!child.connected) {
               // The worker is alive but can't be told to go on: don't wait forever for it.
               next ??= { ok: false, detail: 'not run: the worker disconnected during the after-failure check' };
@@ -128,7 +128,7 @@ export function superviseScenario(child: ScenarioChild, job: WorkerJob, opts: Su
       exited = true;
       disarm();
       const finish = () => {
-        const halt = opts.haltReason?.() ?? null;
+        const halt = opts.haltReason();
         if (halt && !next) next = { ok: false, detail: `stopped: ${halt}` };
         result.next = next ?? { ok: false, detail: `worker exited (${signal ?? code}) without a result` };
         resolve(result);

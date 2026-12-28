@@ -58,9 +58,9 @@ export const serviceCacheDir = (): string => process.env.PUPPETEER_CACHE_DIR || 
  */
 export function resolveBrowser(
   browser: BrowserName,
-  opts: { deployedDistDir: string; harnessCacheDir: string; allowInstall: boolean; log: (line: string) => void },
+  pptr: ReturnType<typeof deployedPuppeteer>,
+  opts: { harnessCacheDir: string; allowInstall: boolean; log: (line: string) => void },
 ): ResolvedBrowser {
-  const pptr = deployedPuppeteer(opts.deployedDistDir);
   const product = BROWSER_PRODUCT[browser];
   const buildId = pptr.revisions[product];
   if (!buildId) throw new Error(`Deployed Puppeteer ${pptr.puppeteerVersion} pins no ${product} build`);

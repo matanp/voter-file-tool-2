@@ -116,10 +116,10 @@ export type FixtureInput =
       scope: Scope;
       cityTown?: string;
       legDistrict?: number;
-      meetingName?: string;
+      meetingName: string;
       meetingDate?: string;
-      /** ISO timestamp of the latest voter import, or null to fall back to the frozen clock. */
-      latestImportCompletedAt: string | null;
+      /** ISO timestamp of the latest voter import. */
+      latestImportCompletedAt: string;
     }
   | {
       jobType: 'designationWeightSummary';

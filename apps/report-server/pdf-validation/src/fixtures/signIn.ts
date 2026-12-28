@@ -40,7 +40,6 @@ function sheetsOf(input: SignInInput) {
 }
 
 function signInExpectations(input: SignInInput, extra: Partial<Expectations> = {}): Expectations {
-  const reportName = input.meetingName ? `${input.meetingName} Sign-In Sheet` : 'Sign-In Sheet';
   const pages: { tokens: string[]; text: string[] }[] = [];
   for (const sheet of sheetsOf(input)) {
     // Every fixture member has last name TESTER and a token first name, so order is by token.
@@ -52,7 +51,7 @@ function signInExpectations(input: SignInInput, extra: Partial<Expectations> = {
         tokens: chunk,
         text: [
           ...(i === 0 ? [`${sheet.label} Committee`] : []),
-          `${sheet.label} Democratic Committee | ${reportName} | ${tokens.length} eligible members | Contact info as of ${CONTACT_DATE}`,
+          `${sheet.label} Democratic Committee | ${input.meetingName} Sign-In Sheet | ${tokens.length} eligible members | Contact info as of ${CONTACT_DATE}`,
           `Page ${i + 1}`,
         ],
       });

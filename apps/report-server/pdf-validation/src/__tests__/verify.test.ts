@@ -26,7 +26,7 @@ it.each(['missing', 'corrupt'] as const)('fails evidence checks for a %s render 
       return Buffer.from('corrupt log');
     },
   };
-  const { downloaded, checks } = await downloadObjects(storage, objects, RUN, dir, 1000);
+  const { downloaded, checks } = await downloadObjects(storage, objects, RUN, dir);
   expect(downloaded.get(objects[0]!.key)?.ok).toBe(true);
   expect(downloaded.get(objects[1]!.key)?.ok).toBe(false);
   expect(worstStatus(checks.map((c) => c.status))).toBe('fail');
@@ -37,8 +37,8 @@ it('accepts matching evidence and reuses verified local files', async () => {
   const body = Buffer.from('render completed');
   const object: RemoteObject = { key: `pdf-validation/${RUN}/render.log`, kind: 'log', bytes: body.length, sha256: sha256(body) };
   const get = jest.fn<ReturnType<Storage['get']>, Parameters<Storage['get']>>().mockResolvedValue(body);
-  expect((await downloadObjects({ get }, [object], RUN, dir, 1000)).checks).toEqual([]);
-  expect((await downloadObjects({ get }, [object], RUN, dir, 1000)).checks).toEqual([]);
+  expect((await downloadObjects({ get }, [object], RUN, dir)).checks).toEqual([]);
+  expect((await downloadObjects({ get }, [object], RUN, dir)).checks).toEqual([]);
   expect(get).toHaveBeenCalledTimes(1);
 });
 

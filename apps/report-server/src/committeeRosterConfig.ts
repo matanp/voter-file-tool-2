@@ -30,17 +30,13 @@ export const COMMITTEE_ROSTER_COLUMN_ORDER: readonly CommitteeRosterColumn[] = [
 export function buildCommitteeRosterReportConfig(
   jobData: Extract<EnrichedReportData, { type: 'committeeRoster' }>,
 ): { xlsx: XLSXGenerationConfig; pdfColumns: CommitteeRosterColumn[] } {
-  const compound = jobData.xlsxConfig?.includeCompoundFields ?? {
-    name: true,
-    address: true,
-    mailingAddress: false,
-  };
-  const picked = new Set<string>(jobData.includeFields ?? []);
+  const compound = jobData.xlsxConfig?.includeCompoundFields;
+  const picked = new Set<string>(jobData.includeFields);
 
   const enabled: Record<CommitteeRosterColumn, boolean> = {
     name: true,
-    address: compound.address === true,
-    mailingAddress: compound.mailingAddress === true,
+    address: compound?.address ?? true,
+    mailingAddress: compound?.mailingAddress ?? false,
     telephone: picked.has('telephone'),
     email: picked.has('email'),
   };

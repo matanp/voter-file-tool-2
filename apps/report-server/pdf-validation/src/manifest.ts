@@ -63,7 +63,7 @@ export type RunManifest = {
   /** `--failure-scenarios` (manifest v2). */
   failureScenarios?: { scenarios: ScenarioName[]; timeoutMs: number; fixture: string } | null;
   storage: { bucket: string; prefix: string; source: StorageConfig['source'] };
-  harness: { revision: Maybe<GitRevision>; srcTree: Maybe<{ sha256: string; files: number }>; distTree: Maybe<{ sha256: string; files: number }>; fixtureManifestVersion: number };
+  harness: { srcTree: Maybe<{ sha256: string; files: number }>; distTree: Maybe<{ sha256: string; files: number }>; fixtureManifestVersion: number };
   deployed: { revision: Maybe<GitRevision>; build: DeployedBuild };
   versions: { node: string; puppeteer: string; puppeteerCore: string; puppeteerBrowsers: string; pinnedBuilds: Record<string, string> };
   browsersResolved: ResolvedBrowser[];

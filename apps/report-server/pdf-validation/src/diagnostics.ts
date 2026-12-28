@@ -10,8 +10,8 @@ export type Maybe<T> = T | Unavailable;
 export const isUnavailable = (v: unknown): v is Unavailable =>
   typeof v === 'object' && v !== null && 'unavailable' in v && Object.keys(v).length === 1;
 
-function run(cmd: string, args: string[], cwd = REPO_DIR): { ok: boolean; out: string; err: string } {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 30_000 });
+function run(cmd: string, args: string[]): { ok: boolean; out: string; err: string } {
+  const r = spawnSync(cmd, args, { cwd: REPO_DIR, encoding: 'utf8', timeout: 30_000 });
   return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? r.error?.message ?? '').trim() };
 }
 
@@ -25,14 +25,14 @@ export type GitRevision = {
   dirty: string[];
 };
 
-export function gitRevision(dir = REPO_DIR): Maybe<GitRevision> {
-  const commit = run('git', ['rev-parse', 'HEAD'], dir);
+export function gitRevision(): Maybe<GitRevision> {
+  const commit = run('git', ['rev-parse', 'HEAD']);
   if (!commit.ok) return { unavailable: `git rev-parse failed: ${commit.err}` };
   return {
     commit: commit.out,
-    commitTime: run('git', ['log', '-1', '--format=%cI'], dir).out,
-    branch: run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], dir).out,
-    dirty: run('git', ['status', '--porcelain'], dir).out.split('\n').filter(Boolean),
+    commitTime: run('git', ['log', '-1', '--format=%cI']).out,
+    branch: run('git', ['rev-parse', '--abbrev-ref', 'HEAD']).out,
+    dirty: run('git', ['status', '--porcelain']).out.split('\n').filter(Boolean),
   };
 }
 
@@ -146,7 +146,7 @@ type Pm2Entry = {
   pm2_env?: { status?: string; restart_time?: number; unstable_restarts?: number; pm_uptime?: number; pm_out_log_path?: string };
 };
 
-export function serviceState(name = 'report-server'): Maybe<ServiceState> {
+export function serviceState(): Maybe<ServiceState> {
   const r = run('pm2', ['jlist']);
   if (!r.ok) return { unavailable: `pm2 jlist failed: ${r.err || 'pm2 not on PATH'}` };
   let list: Pm2Entry[];
@@ -155,8 +155,8 @@ export function serviceState(name = 'report-server'): Maybe<ServiceState> {
   } catch {
     return { unavailable: 'pm2 jlist output was not JSON' };
   }
-  const app = list.find((p) => p.name === name);
-  if (!app) return { unavailable: `PM2 has no process named ${name}` };
+  const app = list.find((p) => p.name === 'report-server');
+  if (!app) return { unavailable: 'PM2 has no process named report-server' };
   const env = app.pm2_env ?? {};
   return {
     pid: app.pid || null,
@@ -264,9 +264,9 @@ export function leftoversIn(table: ProcessInfo[], pgids: number[], marker: strin
   return table.filter((p) => p.pid !== self && (pgids.includes(p.pgid) || p.command.includes(marker)));
 }
 
-export async function httpOk(url: string, timeoutMs = 5_000): Promise<Maybe<{ status: number }>> {
+export async function httpOk(url: string): Promise<Maybe<{ status: number }>> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(5_000) });
     await res.arrayBuffer();
     return { status: res.status };
   } catch (error) {

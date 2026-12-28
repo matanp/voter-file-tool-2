@@ -28,7 +28,7 @@ export function writeSummary(runDir: string, manifest: RunManifest, results: Ver
   row('Rendered', `${manifest.startedAt} → ${manifest.finishedAt ?? '?'}`);
   row('Deployed commit', isUnavailable(rev) ? rev.unavailable : `${rev.commit} (${rev.branch})${rev.dirty.length ? `, ${rev.dirty.length} local change(s)` : ''}`);
   row('Deployed dist / CSS', `${isUnavailable(manifest.deployed.build.distTree) ? 'unavailable' : manifest.deployed.build.distTree.sha256.slice(0, 12)} / ${manifest.css.sha256.slice(0, 12)}`);
-  row('Harness (box)', isUnavailable(manifest.harness.revision) ? manifest.harness.revision.unavailable : `${manifest.harness.revision.commit.slice(0, 12)}, src ${isUnavailable(manifest.harness.srcTree) ? '?' : manifest.harness.srcTree.sha256.slice(0, 12)}, fixtures v${manifest.harness.fixtureManifestVersion}`);
+  row('Harness (box)', isUnavailable(rev) ? rev.unavailable : `${rev.commit.slice(0, 12)}, src ${isUnavailable(manifest.harness.srcTree) ? '?' : manifest.harness.srcTree.sha256.slice(0, 12)}, fixtures v${manifest.harness.fixtureManifestVersion}`);
   row('Harness (verify)', isUnavailable(results.verifier.revision) ? results.verifier.revision.unavailable : results.verifier.revision.commit.slice(0, 12));
   row('Node / Puppeteer', `${manifest.versions.node} / ${manifest.versions.puppeteer}`);
   row(
