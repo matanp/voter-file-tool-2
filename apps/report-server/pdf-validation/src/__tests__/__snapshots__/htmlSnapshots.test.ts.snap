@@ -1,0 +1,1020 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`changesReport HTML 1`] = `
+[
+  [
+    "<!DOCTYPE html>
+      <html>
+        <head>
+          <title>Committee Changes</title>
+          <link href="http://localhost:8080/tailwind.css" rel="stylesheet">
+          <style>
+          @page { margin: 0.5in 0; }
+          thead { display: table-header-group; }
+          tr { break-inside: avoid; }
+          .print-keep-with-next { break-after: avoid; }
+          .print-keep-with-previous { break-before: avoid; }
+          .print-keep-together { break-inside: avoid; }
+        </style>
+        </head>
+        <body>
+          <div class="w-full p-6 font-sans bg-white" style="font-family:Arial, sans-serif">",
+    "<h1 class="text-xl font-bold mb-2">Committee Changes</h1>",
+    "<p class="text-sm mb-4">Feb 1, 2026 — Feb 28, 2026</p>",
+    "<table class="w-full text-sm border-collapse">",
+    "<thead>",
+    "<tr class="bg-gray-100">",
+    "<th class="border border-gray-400 px-2 py-1 text-left whitespace-nowrap">Date</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Member Name</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">City/Town</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-right">LD</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-right">ED</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Change Type</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Details</th>",
+    "</tr>",
+    "</thead>",
+    "<tbody>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-1 whitespace-nowrap">Feb 23, 2026</td>",
+    "<td class="border border-gray-400 px-2 py-1">CHG00004 TESTER</td>",
+    "<td class="border border-gray-400 px-2 py-1">BRIGHTON</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">16</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-1">Confirmed</td>",
+    "<td class="border border-gray-400 px-2 py-1 [overflow-wrap:anywhere]">Detail 4</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-1 whitespace-nowrap">Feb 16, 2026</td>",
+    "<td class="border border-gray-400 px-2 py-1">CHG00003 TESTER</td>",
+    "<td class="border border-gray-400 px-2 py-1">ROCHESTER</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">18</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">3</td>",
+    "<td class="border border-gray-400 px-2 py-1">Removed</td>",
+    "<td class="border border-gray-400 px-2 py-1 [overflow-wrap:anywhere]">Detail 3</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-1 whitespace-nowrap">Feb 9, 2026</td>",
+    "<td class="border border-gray-400 px-2 py-1">CHG00002 TESTER</td>",
+    "<td class="border border-gray-400 px-2 py-1">BRIGHTON</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">17</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-1">Resigned</td>",
+    "<td class="border border-gray-400 px-2 py-1 [overflow-wrap:anywhere]">Detail 2</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-1 whitespace-nowrap">Feb 2, 2026</td>",
+    "<td class="border border-gray-400 px-2 py-1">CHG00001 TESTER</td>",
+    "<td class="border border-gray-400 px-2 py-1">ROCHESTER</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">16</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-1">Added</td>",
+    "<td class="border border-gray-400 px-2 py-1 [overflow-wrap:anywhere]">Detail 1</td>",
+    "</tr>",
+    "</tbody>",
+    "</table>",
+    "<div class="mt-4 flex justify-between text-xs">",
+    "<span>Monday, March 2, 2026</span>",
+    "<span>Validation Author</span>",
+    "</div>",
+    "</div>
+        </body>
+      </html>",
+  ],
+]
+`;
+
+exports[`committeeRoster HTML 1`] = `
+[
+  [
+    "<!DOCTYPE html>
+      <html>
+        <head>
+          <title>Committee Report</title>
+          <link href="http://localhost:8080/tailwind.css" rel="stylesheet">
+        </head>
+        <body>
+          <div>",
+    "<div data-committee-page="" class="w-[11in] h-[8.5in] p-8 font-sans bg-white mx-auto overflow-hidden break-after-page" style="font-family:Arial, sans-serif">",
+    "<div class="flex flex-col h-full">",
+    "<div>",
+    "<h2 data-committee-title="" class="text-center text-xl font-black">Monroe County Democratic Committee List as of March 2, 2026</h2>",
+    "<h3 class="text-lg font-semibold mt-6 mb-1 ml-2">LD 01</h3>",
+    "<table data-committee-table="" class="w-full text-sm table-fixed">",
+    "<colgroup>",
+    "<col style="width:80px"/>",
+    "<col style="width:37.50%"/>",
+    "<col style="width:62.50%"/>",
+    "<col style="width:110px"/>",
+    "</colgroup>",
+    "<thead>",
+    "<tr data-committee-header="">",
+    "<th class="border border-gray-400 px-2 py-1 text-left truncate">Serve ED</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left truncate">Name</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left truncate">Address</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left truncate">Phone</th>",
+    "</tr>",
+    "</thead>",
+    "<tbody>",
+    "<tr data-committee-row="" class="align-top">",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">005</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">MEMBER00001 TESTER</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">1 MAIN ST, ROCHESTER, NY 14604</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">(585)555-0001</td>",
+    "</tr>",
+    "<tr data-committee-row="" class="align-top">",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">005</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">MEMBER00002 TESTER</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">2 MAIN ST, ROCHESTER, NY 14604</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">(585)555-0002</td>",
+    "</tr>",
+    "<tr data-committee-row="" class="align-top">",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">005</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">MEMBER00003 TESTER</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">3 MAIN ST, ROCHESTER, NY 14604</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">(585)555-0003</td>",
+    "</tr>",
+    "<tr data-committee-row="" class="align-top">",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">005</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">MEMBER00004 TESTER</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">4 MAIN ST, ROCHESTER, NY 14604</td>",
+    "<td class="pl-2 py-0 h-5 leading-5 truncate">(585)555-0004</td>",
+    "</tr>",
+    "<tr class="h-2">",
+    "</tr>",
+    "</tbody>",
+    "</table>",
+    "<div class="ml-6 font-lg font-semibold">Committee Subtotal: 4</div>",
+    "</div>",
+    "<div data-committee-footer="" class="mt-auto mb-4 flex w-full text-sm">",
+    "<p data-committee-footer-text="" class="ml-4">Monday, March 2, 2026</p>",
+    "<p data-committee-page-number="" class="ml-auto mr-4">Page 1 of 1</p>",
+    "</div>",
+    "</div>",
+    "<div class="page-break">",
+    "</div>",
+    "</div>",
+    "</div>
+        </body>
+      </html>",
+  ],
+]
+`;
+
+exports[`designatedPetition HTML 1`] = `
+[
+  [
+    "<!DOCTYPE html>
+      <html>
+        <head>
+          <title>PDF Content</title>
+          <link href="http://localhost:8080/tailwind.css" rel="stylesheet">
+        </head>
+        <body>
+          <div class="w-[8.5in] h-[14in] p-8 font-sans bg-white" style="font-family:Arial, sans-serif" data-petition-sheet="">",
+    "<div data-petition-content="">",
+    "<div class="flex justify-center gap-1 items-center">",
+    "<h2 class="text-center text-2xl font-black pt-4">Designating Petition</h2>",
+    "<p class="text-center text-xs font-semibold pt-6 pl-2">Sec. 6-132, Election Law</p>",
+    "</div>",
+    "<p class="text-xs leading-snug pb-4 pt-2">I, the undersigned, do hereby state that I am a duly enrolled voter of the Democratic Party and entitled to vote at the next primary election of such party, to be held on June 23rd, 2026; that my place of residence is truly stated opposite my signature hereto, and I do hereby designate the following named person (or persons) as a candidate (or candidates) for the nomination of such party for public office or for election to a party position of such party.</p>",
+    "<table class="w-full border-collapse mt-1 text-xs">",
+    "<thead>",
+    "<tr class="h-2">",
+    "<th class="border border-black pl-2 w-1/3 text-left align-top">Name(s) of Candidate(s)</th>",
+    "<th class="border border-black w-1/3 pl-2 text-left align-top">Public Office or Party Position<br/>",
+    "<span class="text-[9px] font-[400]">(Include district number, if applicable)</span>",
+    "</th>",
+    "<th class="border border-black pl-2 w-1/3 text-left align-top">Residence Address<br/>",
+    "<span class="text-[9px] leading-none font-[400]">(Also post office address if not identical)</span>",
+    "</th>",
+    "</tr>",
+    "</thead>",
+    "<tbody>",
+    "<tr>",
+    "<td class="border border-black h-8 p-1" data-petition-fit="">PETC0001 TESTER</td>",
+    "<td class="border border-black h-8 p-1" data-petition-fit="">County Committee</td>",
+    "<td class="border border-black h-8 p-1 text-[9px]" data-petition-fit="">1 MAIN ST, ROCHESTER, NY 14604</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-black h-8 p-1" data-petition-fit="">PETC0002 TESTER</td>",
+    "<td class="border border-black h-8 p-1" data-petition-fit="">County Committee</td>",
+    "<td class="border border-black h-8 p-1 text-[9px]" data-petition-fit="">2 MAIN ST, ROCHESTER, NY 14604</td>",
+    "</tr>",
+    "</tbody>",
+    "</table>",
+    "<p class="text-[11px] my-2">I do hereby appoint as a committee to fill vacancies in accordance with the provisions of the election law <i>(here insert the names and addresses of at least three persons, all of whom shall be enrolled voters of said party):</i>",
+    "</p>",
+    "<div class="border border-black min-h-16 mt-1 text-[11px] p-1" data-petition-fit="">PETV0001 TESTER, 1 ELM ST, ROCHESTER, NY 14604; PETV0002 TESTER, 2 ELM ST, ROCHESTER, NY 14604; PETV0003 TESTER, 3 ELM ST, ROCHESTER, NY 14604</div>",
+    "<p class="text-xs mt-2">In witness whereof, I have hereunto set my hand, the day and year placed opposite my signature.</p>",
+    "<table class="w-full mt-1 text-xs border-2 border-black">",
+    "<thead>",
+    "<tr class="border-b-2 border-black text-left align-top">",
+    "<th class="border border-black w-[12%] pl-2 font-bold">Date</th>",
+    "<th class="border border-black w-1/3 pl-2 pb-2 font-bold">Name of Signer<br/>",
+    "<span class="text-[9px] font-[400]">(Signature required. Printed name may be added)</span>",
+    "</th>",
+    "<th class="border border-black w-1/3 pl-2 font-bold">Residence</th>",
+    "<th class="border border-black w-[18%] border-l-2 pl-2 font-bold">Enter Town or City<br/>",
+    "<span class="text-[9px] font-[400]">(Except in NYC enter county)</span>",
+    "</th>",
+    "</tr>",
+    "</thead>",
+    "<tbody>",
+    "<tr class="">",
+    "<td class="border border-black h-5 p-1">1. __/__/2026</td>",
+    "<td class="border border-black h-8 p-1">",
+    "</td>",
+    "<td class="border border-black h-16 p-1" rowspan="2">",
+    "</td>",
+    "<td class="border border-black h-16 p-1 border-l-2" rowspan="2">",
+    "</td>",
+    "</tr>",
+    "<tr class="">",
+    "<td class="border-r border-black h-8 p-1 text-[9px] text-right flex gap-1 items-center justify-end">Printed Name  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">",
+    "<path fill-rule="evenodd" d="M2 10a.75.75 0 0 1 .75-.75h12.59l-2.1-1.95a.75.75 0 1 1 1.02-1.1l3.5 3.25a.75.75 0 0 1 0 1.1l-3.5 3.25a.75.75 0 1 1-1.02-1.1l2.1-1.95H2.75A.75.75 0 0 1 2 10Z" clip-rule="evenodd">",
+    "</path>",
+    "</svg>",
+    "</td>",
+    "</tr>",
+    "<tr class="border-t-2 border-black">",
+    "<td class="border border-black h-5 p-1">2. __/__/2026</td>",
+    "<td class="border border-black h-8 p-1">",
+    "</td>",
+    "<td class="border border-black h-16 p-1" rowspan="2">",
+    "</td>",
+    "<td class="border border-black h-16 p-1 border-l-2" rowspan="2">",
+    "</td>",
+    "</tr>",
+    "<tr class="border-b-2 border-black">",
+    "<td class="border-r border-black h-8 p-1 text-[9px] text-right flex gap-1 items-center justify-end">Printed Name  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">",
+    "<path fill-rule="evenodd" d="M2 10a.75.75 0 0 1 .75-.75h12.59l-2.1-1.95a.75.75 0 1 1 1.02-1.1l3.5 3.25a.75.75 0 0 1 0 1.1l-3.5 3.25a.75.75 0 1 1-1.02-1.1l2.1-1.95H2.75A.75.75 0 0 1 2 10Z" clip-rule="evenodd">",
+    "</path>",
+    "</svg>",
+    "</td>",
+    "</tr>",
+    "<tr class="">",
+    "<td class="border border-black h-5 p-1">3. __/__/2026</td>",
+    "<td class="border border-black h-8 p-1">",
+    "</td>",
+    "<td class="border border-black h-16 p-1" rowspan="2">",
+    "</td>",
+    "<td class="border border-black h-16 p-1 border-l-2" rowspan="2">",
+    "</td>",
+    "</tr>",
+    "<tr class="">",
+    "<td class="border-r border-black h-8 p-1 text-[9px] text-right flex gap-1 items-center justify-end">Printed Name  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">",
+    "<path fill-rule="evenodd" d="M2 10a.75.75 0 0 1 .75-.75h12.59l-2.1-1.95a.75.75 0 1 1 1.02-1.1l3.5 3.25a.75.75 0 0 1 0 1.1l-3.5 3.25a.75.75 0 1 1-1.02-1.1l2.1-1.95H2.75A.75.75 0 0 1 2 10Z" clip-rule="evenodd">",
+    "</path>",
+    "</svg>",
+    "</td>",
+    "</tr>",
+    "<tr class="border-t-2 border-black">",
+    "<td class="border border-black h-5 p-1">4. __/__/2026</td>",
+    "<td class="border border-black h-8 p-1">",
+    "</td>",
+    "<td class="border border-black h-16 p-1" rowspan="2">",
+    "</td>",
+    "<td class="border border-black h-16 p-1 border-l-2" rowspan="2">",
+    "</td>",
+    "</tr>",
+    "<tr class="border-b-2 border-black">",
+    "<td class="border-r border-black h-8 p-1 text-[9px] text-right flex gap-1 items-center justify-end">Printed Name  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">",
+    "<path fill-rule="evenodd" d="M2 10a.75.75 0 0 1 .75-.75h12.59l-2.1-1.95a.75.75 0 1 1 1.02-1.1l3.5 3.25a.75.75 0 0 1 0 1.1l-3.5 3.25a.75.75 0 1 1-1.02-1.1l2.1-1.95H2.75A.75.75 0 0 1 2 10Z" clip-rule="evenodd">",
+    "</path>",
+    "</svg>",
+    "</td>",
+    "</tr>",
+    "<tr class="">",
+    "<td class="border border-black h-5 p-1">5. __/__/2026</td>",
+    "<td class="border border-black h-8 p-1">",
+    "</td>",
+    "<td class="border border-black h-16 p-1" rowspan="2">",
+    "</td>",
+    "<td class="border border-black h-16 p-1 border-l-2" rowspan="2">",
+    "</td>",
+    "</tr>",
+    "<tr class="">",
+    "<td class="border-r border-black h-8 p-1 text-[9px] text-right flex gap-1 items-center justify-end">Printed Name  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">",
+    "<path fill-rule="evenodd" d="M2 10a.75.75 0 0 1 .75-.75h12.59l-2.1-1.95a.75.75 0 1 1 1.02-1.1l3.5 3.25a.75.75 0 0 1 0 1.1l-3.5 3.25a.75.75 0 1 1-1.02-1.1l2.1-1.95H2.75A.75.75 0 0 1 2 10Z" clip-rule="evenodd">",
+    "</path>",
+    "</svg>",
+    "</td>",
+    "</tr>",
+    "</tbody>",
+    "</table>",
+    "<h4 class="text-center text-xs mt-3 py-1 border border-black border-b-0 font-bold italic">Complete <u>ONE</u> of the following</h4>",
+    "<div class="border border-black p-2 flex">",
+    "<p class="text-xs leading-4 pr-1">",
+    "<b>1. </b>",
+    "</p>",
+    "<div>",
+    "<p class="text-xs leading-4">",
+    "<b>",
+    "<u>Statement of Witness:</u>",
+    "</b> I <i>(name of witness)</i> ____________________ state: I am a duly qualified voter of the State of New York and am an enrolled voter of the Democratic Party.</p>",
+    "<p class="text-xs leading-5 py-2">I now reside at (residence address) ________________________________________________________________________.</p>",
+    "<p class="text-xs leading-5 py-1">Each of the individuals whose names are subscribed to this petition sheet containing (fill in number) __________ signatures, subscribed the same in my presence on the dates above indicated and identified himself or herself to be the individual who signed this sheet.</p>",
+    "<p class="text-xs leading-5 py-2">I understand that this statement will be accepted for all purposes as the equivalent of an affidavit and, if it contains a material false statement, shall subject me to the same penalties as if I had been duly sworn.</p>",
+    "<div class="flex pt-2 text-xs gap-4">",
+    "<div>",
+    "<div>________________</div>",
+    "<div class="italic">Date</div>",
+    "</div>",
+    "<div class="pl-8">",
+    "<div>________________________________________________</div>",
+    "<div class="italic">Signature of Witness</div>",
+    "</div>",
+    "</div>",
+    "<div class="text-xs my-2">",
+    "<p>",
+    "<b>",
+    "<u>Witness Identification Information:</u>",
+    "</b>The following information for the witness named above must be completed prior to filing with the board of elections in order for this petition to be valid.</p>",
+    "</div>",
+    "<div class="flex gap-20 w-full">",
+    "<div class="text-xs pt-1 pb-2">",
+    "<div>________________________________</div>",
+    "<div class="italic">Town or City Where Witness Resides</div>",
+    "</div>",
+    "<div class="text-xs pt-1 pb-2 ml-32">",
+    "<div>________________________________</div>",
+    "<div class="italic">County Where Witness Resides</div>",
+    "</div>",
+    "</div>",
+    "</div>",
+    "</div>",
+    "<div class="border border-black p-1 border-t-0 flex">",
+    "<p class="text-xs leading-5 pr-1">",
+    "<b>2. </b>",
+    "</p>",
+    "<div>",
+    "<p class="text-xs leading-5">",
+    "<b>",
+    "<u>Notary Public or Commissioner of Deeds:</u>",
+    "</b> On the dates above indicated before me personally came each of the voters whose signatures appear on this petition sheet containing (fill in number) __________ signatures, who signed same in my presence and who, being by me duly sworn, each for himself or herself, said that the foregoing statement made and subscribed by him or her was true.</p>",
+    "<div class="flex mt-3 text-xs gap-4">",
+    "<div>",
+    "<div>________________</div>",
+    "<div class="italic">Date</div>",
+    "</div>",
+    "<div>",
+    "<div>________________________________________________________</div>",
+    "<div class="italic">Signature and Official Title of Officer Administering Oath</div>",
+    "</div>",
+    "</div>",
+    "</div>",
+    "</div>",
+    "<p class="text-[9px] text-right mt-3" data-petition-sheet-no="">Sheet No. 1</p>",
+    "</div>",
+    "</div>
+          <script>(function () {
+  var MIN_ZOOM_PCT = 90;
+  var MIN_PX = 8;
+  function overflows(sheet) {
+    var sheetNo = sheet.querySelector('[data-petition-sheet-no]');
+    if (!sheetNo) return false;
+    // 24px = 0.25in: keep "Sheet No." clear of a printer's unprintable edge.
+    return sheetNo.getBoundingClientRect().bottom > sheet.getBoundingClientRect().bottom - 24;
+  }
+  // Levels from least to most compact. Each one fully describes the variable blocks.
+  var levels = [{ px: null, zoom: 100, squeeze: false }];
+  for (var p = 11; p >= MIN_PX; p--) levels.push({ px: p, zoom: 100, squeeze: false });
+  for (var z = 98; z >= MIN_ZOOM_PCT; z -= 2) {
+    // Scale the font up to compensate, so px * zoom stays at MIN_PX.
+    levels.push({ px: Math.ceil((MIN_PX * 100 / z) * 100) / 100, zoom: z, squeeze: false });
+  }
+  var last = levels[levels.length - 1];
+  levels.push({ px: last.px, zoom: last.zoom, squeeze: true });
+
+  function apply(sheet, cells, sizes, level) {
+    for (var k = 0; k < cells.length; k++) {
+      var cell = cells[k];
+      cell.style.lineHeight = level.squeeze ? '1' : '1.2';
+      cell.style.paddingTop = level.squeeze ? '0px' : '2px';
+      cell.style.paddingBottom = level.squeeze ? '0px' : '2px';
+      if (cell.tagName === 'TD') cell.style.height = 'auto';
+      else cell.style.minHeight = level.squeeze ? '0px' : '';
+      cell.style.fontSize = level.px !== null && sizes[k] > level.px ? level.px + 'px' : '';
+    }
+    var content = sheet.querySelector('[data-petition-content]');
+    if (content) content.style.zoom = level.zoom < 100 ? String(level.zoom / 100) : '';
+  }
+
+  var start = 0;
+  var sheets = document.querySelectorAll('[data-petition-sheet]');
+  for (var i = 0; i < sheets.length; i++) {
+    var sheet = sheets[i];
+    if (!overflows(sheet)) continue;
+    var cells = sheet.querySelectorAll('[data-petition-fit]');
+    var sizes = [];
+    for (var c = 0; c < cells.length; c++) {
+      sizes.push(parseFloat(getComputedStyle(cells[c]).fontSize));
+    }
+    var n = start;
+    apply(sheet, cells, sizes, levels[n]);
+    while (n < levels.length - 1 && overflows(sheet)) {
+      n++;
+      apply(sheet, cells, sizes, levels[n]);
+    }
+    start = n;
+    if (overflows(sheet)) {
+      // Let the sheet grow onto a second page and start the next sheet on a fresh
+      // page, instead of painting its overflow over the next sheet.
+      sheet.style.height = 'auto';
+      sheet.style.minHeight = '14in';
+      sheet.style.breakAfter = 'page';
+      sheet.setAttribute('data-petition-overflow', '');
+      document.body.setAttribute('data-petition-overflow', '');
+    }
+  }
+})();</script>
+        </body>
+      </html>",
+  ],
+]
+`;
+
+exports[`designationWeightSummary HTML 1`] = `
+[
+  [
+    "<!DOCTYPE html>
+      <html>
+        <head>
+          <title>Designation Weight Summary</title>
+          <link href="http://localhost:8080/tailwind.css" rel="stylesheet">
+        </head>
+        <body>
+          <div>",
+    "<div class="w-[11in] h-[8.5in] p-8 font-sans bg-white mx-auto" style="font-family:Arial, sans-serif">",
+    "<div class="flex flex-col h-full">",
+    "<div>",
+    "<h2 class="text-center text-lg font-black pt-4">Designation Weight Summary — BRIGHTON — Monday, March 2, 2026</h2>",
+    "<h3 class="text-base font-semibold mt-4 mb-2">City/Town: BRIGHTON, Legislative District: 16</h3>",
+    "<table class="w-full text-sm border-collapse">",
+    "<thead>",
+    "<tr class="bg-gray-100">",
+    "<th class="border border-gray-400 px-2 py-0.5 text-left">ED</th>",
+    "<th class="border border-gray-400 px-2 py-0.5 text-left">Total Seats</th>",
+    "<th class="border border-gray-400 px-2 py-0.5 text-left">Petitioned Seats</th>",
+    "<th class="border border-gray-400 px-2 py-0.5 text-left">Occupied Petitioned</th>",
+    "<th class="border border-gray-400 px-2 py-0.5 text-left">Vacant Petitioned</th>",
+    "<th class="border border-gray-400 px-2 py-0.5 text-left">Appointed</th>",
+    "<th class="border border-gray-400 px-2 py-0.5 text-left">LTED Weight</th>",
+    "<th class="border border-gray-400 px-2 py-0.5 text-left">Base Weight</th>",
+    "<th class="border border-gray-400 px-2 py-0.5 text-left">Designation Weight</th>",
+    "<th class="border border-gray-400 px-2 py-0.5 text-left">Missing Weights</th>",
+    "</tr>",
+    "</thead>",
+    "<tbody>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-0.5">001</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">3</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">—</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">—</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">7000.25</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 whitespace-nowrap">1, 2, 3</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-0.5">002</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">0</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">0.25</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">0.50</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">7001.25</td>",
+    "<td class="border border-gray-400 px-2 py-0.5">—</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-0.5">003</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">0.25</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">0.50</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">7002.25</td>",
+    "<td class="border border-gray-400 px-2 py-0.5">—</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-0.5">004</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">3</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">0</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">0.25</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">0.75</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">7003.25</td>",
+    "<td class="border border-gray-400 px-2 py-0.5">—</td>",
+    "</tr>",
+    "<tr class="bg-gray-50 font-semibold">",
+    "<td colSpan="7" class="border border-gray-400 px-2 py-0.5 text-right">Subtotal (incomplete)</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">1.75</td>",
+    "<td class="border border-gray-400 px-2 py-0.5 text-right">28007.00</td>",
+    "<td class="border border-gray-400 px-2 py-0.5">",
+    "</td>",
+    "</tr>",
+    "</tbody>",
+    "</table>",
+    "<div class="mt-2">",
+    "<div class="text-sm font-semibold">Grand Total (incomplete): Base Weight 1.75, Designation Weight 28007.00</div>",
+    "<div class="mt-4 text-xs text-gray-600">",
+    "<p>— indicates weight data not available for one or more seats</p>",
+    "<p class="mt-1">Committees with missing weights: BRIGHTON LD16 ED001</p>",
+    "</div>",
+    "</div>",
+    "</div>",
+    "<div class="mt-auto pt-4 flex w-full text-xs justify-between">",
+    "<span>Monday, March 2, 2026</span>",
+    "<span>Validation Author</span>",
+    "<span>Page 1 of 1</span>",
+    "</div>",
+    "</div>",
+    "<div class="page-break">",
+    "</div>",
+    "</div>",
+    "</div>
+        </body>
+      </html>",
+  ],
+]
+`;
+
+exports[`ldCommittees HTML 1`] = `
+[
+  [
+    "<!DOCTYPE html>
+      <html>
+        <head>
+          <title>Committee Report</title>
+          <link href="http://localhost:8080/tailwind.css" rel="stylesheet">
+        </head>
+        <body>
+          <div>",
+    "<div class="w-[11in] h-[8.5in] p-8 font-sans bg-white mx-auto" style="font-family:Arial, sans-serif">",
+    "<div class="flex flex-col h-full">",
+    "<div>",
+    "<h2 class="text-center text-xl font-black pt-4">Monroe County Democratic Committee List as of March 2, 2026</h2>",
+    "<h3 class="text-lg font-semibold mt-6 mb-1 ml-2">LD 01</h3>",
+    "<table class="w-full text-sm">",
+    "<thead>",
+    "<tr class="">",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Serve ED</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Name</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Address</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">City</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">State</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Zip</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Phone</th>",
+    "</tr>",
+    "</thead>",
+    "<tbody>",
+    "<tr class="align-top">",
+    "<td class="pl-2">005</td>",
+    "<td class="pl-2">MEMBER00001 TESTER</td>",
+    "<td class="pl-2">1 MAIN ST, ROCHESTER, NY 14604</td>",
+    "<td class="pl-2">ROCHESTER</td>",
+    "<td class="pl-2">NY</td>",
+    "<td class="pl-2">14604</td>",
+    "<td class="pl-2">(585)555-0001</td>",
+    "</tr>",
+    "<tr class="align-top">",
+    "<td class="pl-2">005</td>",
+    "<td class="pl-2">MEMBER00002 TESTER</td>",
+    "<td class="pl-2">2 MAIN ST, ROCHESTER, NY 14604</td>",
+    "<td class="pl-2">ROCHESTER</td>",
+    "<td class="pl-2">NY</td>",
+    "<td class="pl-2">14604</td>",
+    "<td class="pl-2">(585)555-0002</td>",
+    "</tr>",
+    "<tr class="align-top">",
+    "<td class="pl-2">005</td>",
+    "<td class="pl-2">MEMBER00003 TESTER</td>",
+    "<td class="pl-2">3 MAIN ST, ROCHESTER, NY 14604</td>",
+    "<td class="pl-2">ROCHESTER</td>",
+    "<td class="pl-2">NY</td>",
+    "<td class="pl-2">14604</td>",
+    "<td class="pl-2">(585)555-0003</td>",
+    "</tr>",
+    "<tr class="align-top">",
+    "<td class="pl-2">005</td>",
+    "<td class="pl-2">MEMBER00004 TESTER</td>",
+    "<td class="pl-2">4 MAIN ST, ROCHESTER, NY 14604</td>",
+    "<td class="pl-2">ROCHESTER</td>",
+    "<td class="pl-2">NY</td>",
+    "<td class="pl-2">14604</td>",
+    "<td class="pl-2">(585)555-0004</td>",
+    "</tr>",
+    "<tr class="h-2">",
+    "</tr>",
+    "</tbody>",
+    "</table>",
+    "<div class="ml-6 font-lg font-semibold">Committee Subtotal: 4</div>",
+    "</div>",
+    "<div class="mt-auto mb-4 flex w-full text-sm">",
+    "<p class="ml-4">Monday, March 2, 2026</p>",
+    "<p class="ml-auto mr-4">Page 1 of 1</p>",
+    "</div>",
+    "</div>",
+    "<div class="page-break">",
+    "</div>",
+    "</div>",
+    "</div>
+        </body>
+      </html>",
+  ],
+]
+`;
+
+exports[`petitionOutcomesReport HTML 1`] = `
+[
+  [
+    "<!DOCTYPE html>
+      <html>
+        <head>
+          <title>Petition Outcomes Report</title>
+          <link href="http://localhost:8080/tailwind.css" rel="stylesheet">
+          <style>
+          @page { margin: 0.5in 0; }
+          thead { display: table-header-group; }
+          tr { break-inside: avoid; }
+          .print-keep-with-next { break-after: avoid; }
+          .print-keep-with-previous { break-before: avoid; }
+          .print-keep-together { break-inside: avoid; }
+        </style>
+        </head>
+        <body>
+          <div class="w-[11in] p-6 font-sans bg-white" style="font-family:Arial, sans-serif">",
+    "<h1 class="text-xl font-bold mb-4">Petition Outcomes Report</h1>",
+    "<div class="mb-6 print-keep-together">",
+    "<h2 class="text-sm font-semibold mb-2 print-keep-with-next">City/Town: BRIGHTON, LD 16, ED 1</h2>",
+    "<table class="w-full table-fixed text-sm border-collapse">",
+    "<colgroup>",
+    "<col class="w-[8%]"/>",
+    "<col class="w-[52%]"/>",
+    "<col class="w-[11%]"/>",
+    "<col class="w-[12%]"/>",
+    "<col class="w-[17%]"/>",
+    "</colgroup>",
+    "<thead>",
+    "<tr class="bg-gray-100">",
+    "<th class="border border-gray-400 px-2 py-1 text-right">Seat #</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Candidate Name</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-right">Vote Count</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Outcome</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-left">Primary Date</th>",
+    "</tr>",
+    "</thead>",
+    "<tbody>",
+    "<tr class="bg-green-100">",
+    "<td class="border border-gray-400 px-2 py-1 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-1">CAND00001 TESTER</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">—</td>",
+    "<td class="border border-gray-400 px-2 py-1">Won</td>",
+    "<td class="border border-gray-400 px-2 py-1">—</td>",
+    "</tr>",
+    "<tr class="bg-green-100">",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-1">CAND00002 TESTER</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">101</td>",
+    "<td class="border border-gray-400 px-2 py-1">Unopposed</td>",
+    "<td class="border border-gray-400 px-2 py-1">2026-06-23</td>",
+    "</tr>",
+    "<tr class="bg-amber-100">",
+    "<td class="border border-gray-400 px-2 py-1 text-right">3</td>",
+    "<td class="border border-gray-400 px-2 py-1">CAND00003 TESTER</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">102</td>",
+    "<td class="border border-gray-400 px-2 py-1">Tie</td>",
+    "<td class="border border-gray-400 px-2 py-1">2026-06-23</td>",
+    "</tr>",
+    "<tr class="">",
+    "<td class="border border-gray-400 px-2 py-1 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-1">CAND00004 TESTER</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">103</td>",
+    "<td class="border border-gray-400 px-2 py-1">Lost</td>",
+    "<td class="border border-gray-400 px-2 py-1">2026-06-23</td>",
+    "</tr>",
+    "</tbody>",
+    "</table>",
+    "</div>",
+    "<div class="mt-4 flex justify-between text-xs print-keep-with-previous">",
+    "<span>Monday, March 2, 2026</span>",
+    "<span>Validation Author</span>",
+    "</div>",
+    "</div>
+        </body>
+      </html>",
+  ],
+]
+`;
+
+exports[`signInSheet HTML 1`] = `
+[
+  [
+    "<!DOCTYPE html>
+      <html>
+        <head>
+          <title>Sign-In Sheet</title>
+          <link href="http://localhost:8080/tailwind.css" rel="stylesheet">
+        </head>
+        <body>
+          <div>",
+    "<div data-sign-in-page="true" class="overflow-hidden bg-white" style="width:14in;height:8.5in;padding-left:0.65in;padding-right:0.65in;padding-top:0.7in;padding-bottom:0.35in;font-family:Arial, sans-serif">",
+    "<div class="flex h-full flex-col">",
+    "<div data-sign-in-title="true" class="pb-2 text-center">",
+    "<h1 class="text-[26px] font-bold leading-[1.167]">Brighton Committee</h1>",
+    "<p class="text-[19px] font-bold leading-[1.25] text-gray-600">MCDC Reorganization Meeting</p>",
+    "</div>",
+    "<table data-sign-in-table="true" class="w-full table-fixed border-collapse border-[#0057a6] text-[15.5px] leading-[1.143]" style="border-width:2px">",
+    "<colgroup>",
+    "<col style="width:4%"/>",
+    "<col style="width:20.8%"/>",
+    "<col style="width:25.7%"/>",
+    "<col style="width:12.9%"/>",
+    "<col style="width:16.8%"/>",
+    "<col style="width:9.9%"/>",
+    "<col style="width:9.9%"/>",
+    "</colgroup>",
+    "<thead>",
+    "<tr data-sign-in-header="true" class="bg-[#0057a6] text-[15px] uppercase leading-[1.231] text-white">",
+    "<th class="border-[#0057a6] py-2 text-center align-middle font-bold" style="border-width:1px;padding-left:8px;padding-right:8px">ED</th>",
+    "<th class="border-[#0057a6] py-2 text-center align-middle font-bold" style="border-width:1px;padding-left:8px;padding-right:8px">Member name</th>",
+    "<th class="border-[#0057a6] py-2 text-center align-middle font-bold" style="border-width:1px;padding-left:8px;padding-right:8px">Email on file</th>",
+    "<th class="border-[#0057a6] py-2 text-center align-middle font-bold" style="border-width:1px;padding-left:8px;padding-right:8px">Phone on file</th>",
+    "<th class="border-[#0057a6] py-2 text-center align-middle font-bold" style="border-width:1px;padding-left:8px;padding-right:8px">Member signature</th>",
+    "<th class="border-[#0057a6] py-2 text-center align-middle font-bold" style="border-width:1px;border-left-width:2px;border-left-color:#0057a6;padding-left:8px;padding-right:8px">Proxy name (print)</th>",
+    "<th class="border-[#0057a6] py-2 text-center align-middle font-bold" style="border-width:1px;padding-left:8px;padding-right:8px">Proxy signature</th>",
+    "</tr>",
+    "</thead>",
+    "<tbody>",
+    "<tr data-sign-in-row="true" class="h-[0.75in]">",
+    "<td class="border-gray-300 text-center align-middle" style="border-width:1px;padding-left:8px;padding-right:8px">1</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-words font-bold">TESTER, MEMBER00001</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">[ ] Info correct</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">member00001@example.invalid</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New email:</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">(585) 555-0001</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New phone:</div>",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;border-left-width:2px;border-left-color:#0057a6;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "</tr>",
+    "<tr data-sign-in-row="true" class="h-[0.75in]">",
+    "<td class="border-gray-300 text-center align-middle" style="border-width:1px;padding-left:8px;padding-right:8px">1</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-words font-bold">TESTER, MEMBER00002</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">[ ] Info correct</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">member00002@example.invalid</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New email:</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">(585) 555-0002</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New phone:</div>",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;border-left-width:2px;border-left-color:#0057a6;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "</tr>",
+    "<tr data-sign-in-row="true" class="h-[0.75in]">",
+    "<td class="border-gray-300 text-center align-middle" style="border-width:1px;padding-left:8px;padding-right:8px">1</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-words font-bold">TESTER, MEMBER00003</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">[ ] Info correct</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">member00003@example.invalid</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New email:</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">(585) 555-0003</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New phone:</div>",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;border-left-width:2px;border-left-color:#0057a6;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "</tr>",
+    "<tr data-sign-in-row="true" class="h-[0.75in]">",
+    "<td class="border-gray-300 text-center align-middle" style="border-width:1px;padding-left:8px;padding-right:8px">1</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-words font-bold">TESTER, MEMBER00004</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">[ ] Info correct</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">member00004@example.invalid</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New email:</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">(585) 555-0004</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New phone:</div>",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;border-left-width:2px;border-left-color:#0057a6;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "</tr>",
+    "<tr data-sign-in-row="true" class="h-[0.75in]">",
+    "<td class="border-gray-300 text-center align-middle" style="border-width:1px;padding-left:8px;padding-right:8px">1</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-words font-bold">TESTER, MEMBER00005</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">[ ] Info correct</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">member00005@example.invalid</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New email:</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">(585) 555-0005</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New phone:</div>",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;border-left-width:2px;border-left-color:#0057a6;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "</tr>",
+    "<tr data-sign-in-row="true" class="h-[0.75in]">",
+    "<td class="border-gray-300 text-center align-middle" style="border-width:1px;padding-left:8px;padding-right:8px">1</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-words font-bold">TESTER, MEMBER00006</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">[ ] Info correct</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">member00006@example.invalid</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New email:</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">(585) 555-0006</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New phone:</div>",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;border-left-width:2px;border-left-color:#0057a6;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "</tr>",
+    "<tr data-sign-in-row="true" class="h-[0.75in]">",
+    "<td class="border-gray-300 text-center align-middle" style="border-width:1px;padding-left:8px;padding-right:8px">1</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-words font-bold">TESTER, MEMBER00007</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">[ ] Info correct</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">member00007@example.invalid</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New email:</div>",
+    "</td>",
+    "<td class="border-gray-300 pt-1 align-top" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "<div data-sign-in-text-size="15.5" class="text-[15.5px] leading-[1.143] break-all">(585) 555-0007</div>",
+    "<div class="mt-0.5 text-[15.5px] leading-[1.154] text-gray-600">New phone:</div>",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;border-left-width:2px;border-left-color:#0057a6;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "<td class="border-gray-300" style="border-width:1px;padding-left:8px;padding-right:8px">",
+    "</td>",
+    "</tr>",
+    "</tbody>",
+    "</table>",
+    "<div data-sign-in-footer="true" class="mt-auto flex w-full justify-between gap-6 pt-1 text-[12px] text-gray-500">",
+    "<span data-sign-in-footer-text="true" class="min-w-0">Brighton Democratic Committee | MCDC Reorganization Meeting Sign-In Sheet | 7 eligible members | Contact info as of 2/20/2026</span>",
+    "<span data-sign-in-page-number="true" class="shrink-0">Page 1</span>",
+    "</div>",
+    "</div>",
+    "</div>",
+    "</div>
+        </body>
+      </html>",
+  ],
+]
+`;
+
+exports[`vacancyReport HTML 1`] = `
+[
+  [
+    "<!DOCTYPE html>
+      <html>
+        <head>
+          <title>Vacancy Report</title>
+          <link href="http://localhost:8080/tailwind.css" rel="stylesheet">
+          <style>
+          @page { margin: 0.5in 0; }
+          thead { display: table-header-group; }
+          tr { break-inside: avoid; }
+          .print-keep-with-next { break-after: avoid; }
+          .print-keep-with-previous { break-before: avoid; }
+          .print-keep-together { break-inside: avoid; }
+        </style>
+        </head>
+        <body>
+          <div class="w-[11in] p-6 font-sans bg-white" style="font-family:Arial, sans-serif">",
+    "<h1 class="text-xl font-bold mb-4">Vacancy Report</h1>",
+    "<table class="w-full text-sm border-collapse">",
+    "<thead>",
+    "<tr class="bg-gray-100">",
+    "<th class="border border-gray-400 px-2 py-1 text-left">ED</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-right">Total Seats</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-right">Filled</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-right">Vacant</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-right">Petitioned (Filled)</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-right">Petitioned (Vacant)</th>",
+    "<th class="border border-gray-400 px-2 py-1 text-right">Non-Petitioned</th>",
+    "</tr>",
+    "</thead>",
+    "<tbody>",
+    "<tr class="bg-gray-50 font-medium print-keep-with-next">",
+    "<td colSpan="7" class="border border-gray-400 px-2 py-1">BRIGHTON, LD 16</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-1">9001</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">0</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">0</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-1">9002</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">3</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">1</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-1">9003</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">0</td>",
+    "</tr>",
+    "<tr>",
+    "<td class="border border-gray-400 px-2 py-1">9004</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">4</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">3</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">1</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">0</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">2</td>",
+    "</tr>",
+    "<tr class="bg-gray-100 font-medium print-keep-with-previous">",
+    "<td class="border border-gray-400 px-2 py-1">Subtotal</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">16</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">6</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">10</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">5</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">6</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">5</td>",
+    "</tr>",
+    "<tr class="bg-gray-200 font-bold print-keep-with-previous">",
+    "<td class="border border-gray-400 px-2 py-1">Grand Total</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">16</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">6</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">10</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">5</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">6</td>",
+    "<td class="border border-gray-400 px-2 py-1 text-right">5</td>",
+    "</tr>",
+    "</tbody>",
+    "</table>",
+    "<div class="mt-4 flex justify-between text-xs print-keep-with-previous">",
+    "<span>Monday, March 2, 2026</span>",
+    "<span>Validation Author</span>",
+    "</div>",
+    "</div>
+        </body>
+      </html>",
+  ],
+]
+`;

@@ -1,0 +1,202 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`Excel report snapshots LD committees 1`] = `
+"## LD 04 (A1:F4)
+widths: 15, 25, 30, 20, 15, 12
+1: "Election District" | "Name" | "Address" | "Voter Registration Number" | "Phone" | "Date of Birth"
+2: "006" | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "V00000001" | "(585)555-0101" | 31120 (yyyy-mm-dd)
+3: "006" | "ZOË \\"ZO\\" O'TEST & <SONS>" | "7 =SUM ST, ROCHESTER, NY 14604" | "V00000002" | "" | "1899-12-31"
+4: "045" | "" | "" | "V00000003" | "" | ""
+
+## LD 21 (A1:F2)
+widths: 15, 25, 30, 20, 15, 12
+1: "Election District" | "Name" | "Address" | "Voter Registration Number" | "Phone" | "Date of Birth"
+2: "101" | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "V00000001" | "(585)555-0101" | 31120 (yyyy-mm-dd)
+
+## EAST ROCHESTER (A1:F2)
+widths: 15, 25, 30, 20, 15, 12
+1: "Election District" | "Name" | "Address" | "Voter Registration Number" | "Phone" | "Date of Birth"
+2: "001" | "ZOË \\"ZO\\" O'TEST & <SONS>" | "7 =SUM ST, ROCHESTER, NY 14604" | "V00000002" | "" | "1899-12-31""
+`;
+
+exports[`Excel report snapshots absentee report from an uploaded CSV 1`] = `
+"## Diagnostics (A1:B15)
+widths: 30, 15
+1: · | ·
+2: "Diagnostics" | ·
+3: "Metric" | "Value"
+4: "Data Tab" | "ALL Countywide"
+5: "Source File" | "absentee.csv"
+6: "Raw Rows Read" | "16"
+7: "Rows After Dedupe" | "16"
+8: "Rows After Filters" | "16"
+9: · | ·
+10: "Universe Totals" | ·
+11: "Metric" | "Value"
+12: "Ballots Requested" | "16"
+13: "Ballots Sent (have date)" | "15"
+14: "Ballots Returned (date/status)" | "10"
+15: "Return Rate" | "66.67%"
+
+## WardTown Details (A1:Z6)
+widths: 20, 12, 12, 12, 12, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10
+1: "Ward / Town" | "Requested" | "Ballots Sent" | "Returned" | "Return %" | "DEM Req" | "DEM Ret" | "DEM %" | "REP Req" | "REP Ret" | "REP %" | "BLK Req" | "BLK Ret" | "BLK %" | "CON Req" | "CON Ret" | "CON %" | "WOR Req" | "WOR Ret" | "WOR %" | "OTH Req" | "OTH Ret" | "OTH %" | "IND Req" | "IND Ret" | "IND %"
+2: "Rochester (16)" | 3 | 3 | 2 | "66.67%" | 2 | 2 | "100%" | 1 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+3: "Rochester (22)" | 3 | 2 | 1 | "50%" | 2 | 1 | "50%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 1 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+4: "Brighton (45)" | 6 | 6 | 5 | "83.33%" | 2 | 2 | "100%" | 0 | 0 | "0%" | 1 | 1 | "100%" | 1 | 1 | "100%" | 0 | 0 | "0%" | 1 | 1 | "100%" | 1 | 0 | "0%"
+5: "Wheatland (64)" | 3 | 3 | 1 | "33.33%" | 0 | 0 | "0%" | 3 | 1 | "33.33%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+6: "Unknown Town (99)" | 1 | 1 | 1 | "100%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+
+## Delivery Method Details (A1:Y7)
+widths: 20, 12, 12, 12, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10
+1: "Delivery Method — Requested, Returned & Party Detail" | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ·
+2: · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ·
+3: "Delivery Method" | "Requested" | "Returned" | "Return %" | "DEM Req" | "DEM Ret" | "DEM %" | "REP Req" | "REP Ret" | "REP %" | "BLK Req" | "BLK Ret" | "BLK %" | "CON Req" | "CON Ret" | "CON %" | "WOR Req" | "WOR Ret" | "WOR %" | "OTH Req" | "OTH Ret" | "OTH %" | "IND Req" | "IND Ret" | "IND %"
+4: "Email" | 1 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 1 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+5: "In Person" | 2 | 2 | "100%" | 1 | 1 | "100%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 1 | 1 | "100%" | 0 | 0 | "0%"
+6: "Mail" | 12 | 7 | "58.33%" | 5 | 4 | "80%" | 4 | 1 | "25%" | 1 | 1 | "100%" | 1 | 1 | "100%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 1 | 0 | "0%"
+7: "Unknown" | 1 | 1 | "100%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+
+## State Senate Details (A1:Y7)
+widths: 15, 12, 12, 12, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10
+1: "State Senate — Requested, Returned & Party Detail" | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ·
+2: · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ·
+3: "St.Sen" | "Requested" | "Returned" | "Return %" | "DEM Req" | "DEM Ret" | "DEM %" | "REP Req" | "REP Ret" | "REP %" | "BLK Req" | "BLK Ret" | "BLK %" | "CON Req" | "CON Ret" | "CON %" | "WOR Req" | "WOR Ret" | "WOR %" | "OTH Req" | "OTH Ret" | "OTH %" | "IND Req" | "IND Ret" | "IND %"
+4: "54" | 3 | 1 | "33.33%" | 0 | 0 | "0%" | 3 | 1 | "33.33%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+5: "55" | 3 | 2 | "66.67%" | 2 | 2 | "100%" | 1 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+6: "56" | 9 | 6 | "75%" | 4 | 3 | "75%" | 0 | 0 | "0%" | 1 | 1 | "100%" | 1 | 1 | "100%" | 1 | 0 | "0%" | 1 | 1 | "100%" | 1 | 0 | "0%"
+7: "Unknown" | 1 | 1 | "100%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+
+## State Legislature Details (A1:Y7)
+widths: 15, 12, 12, 12, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10
+1: "State Legislature — Requested, Returned & Party Detail" | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ·
+2: · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ·
+3: "St.Leg" | "Requested" | "Returned" | "Return %" | "DEM Req" | "DEM Ret" | "DEM %" | "REP Req" | "REP Ret" | "REP %" | "BLK Req" | "BLK Ret" | "BLK %" | "CON Req" | "CON Ret" | "CON %" | "WOR Req" | "WOR Ret" | "WOR %" | "OTH Req" | "OTH Ret" | "OTH %" | "IND Req" | "IND Ret" | "IND %"
+4: "133" | 3 | 1 | "33.33%" | 0 | 0 | "0%" | 3 | 1 | "33.33%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+5: "136" | 9 | 7 | "77.78%" | 4 | 4 | "100%" | 1 | 0 | "0%" | 1 | 1 | "100%" | 1 | 1 | "100%" | 0 | 0 | "0%" | 1 | 1 | "100%" | 1 | 0 | "0%"
+6: "137" | 3 | 1 | "50%" | 2 | 1 | "50%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 1 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+7: "Unknown" | 1 | 1 | "100%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+
+## County Legislature Details (A1:Y8)
+widths: 15, 12, 12, 12, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10
+1: "County Legislature — Requested, Returned & Party Detail" | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ·
+2: · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ·
+3: "County Leg" | "Requested" | "Returned" | "Return %" | "DEM Req" | "DEM Ret" | "DEM %" | "REP Req" | "REP Ret" | "REP %" | "BLK Req" | "BLK Ret" | "BLK %" | "CON Req" | "CON Ret" | "CON %" | "WOR Req" | "WOR Ret" | "WOR %" | "OTH Req" | "OTH Ret" | "OTH %" | "IND Req" | "IND Ret" | "IND %"
+4: "016" | 3 | 2 | "66.67%" | 2 | 2 | "100%" | 1 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+5: "022" | 3 | 1 | "50%" | 2 | 1 | "50%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 1 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+6: "045" | 6 | 5 | "83.33%" | 2 | 2 | "100%" | 0 | 0 | "0%" | 1 | 1 | "100%" | 1 | 1 | "100%" | 0 | 0 | "0%" | 1 | 1 | "100%" | 1 | 0 | "0%"
+7: "064" | 3 | 1 | "33.33%" | 0 | 0 | "0%" | 3 | 1 | "33.33%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+8: "Unknown" | 1 | 1 | "100%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%" | 0 | 0 | "0%"
+
+## Daily Return Curve (A1:Q7)
+widths: 15, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12
+1: "Daily Return Curve" | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ·
+2: · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ·
+3: "Date" | "Returned" | "Cumulative" | "DEM Returned" | "DEM Cumulative" | "REP Returned" | "REP Cumulative" | "BLK Returned" | "BLK Cumulative" | "CON Returned" | "CON Cumulative" | "WOR Returned" | "WOR Cumulative" | "OTH Returned" | "OTH Cumulative" | "IND Returned" | "IND Cumulative"
+4: "2026-06-01" | 3 | 3 | 2 | 2 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+5: "2026-06-02" | 1 | 4 | 1 | 3 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+6: "2026-06-03" | 3 | 7 | 0 | 3 | 0 | 1 | 1 | 1 | 1 | 1 | 0 | 0 | 1 | 1 | 0 | 0
+7: "2026-06-04" | 1 | 8 | 0 | 3 | 0 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | 1 | 2 | 0 | 0"
+`;
+
+exports[`Excel report snapshots changes report 1`] = `
+"## Changes (A1:G3)
+widths: 15, 25, 15, 15, 15, 15, 25
+1: "Date" | "Member Name" | "City/Town" | "LD" | "ED" | "Change Type" | "Details"
+2: "2026-02-09" | "ZOË O'TEST" | "ROCHESTER" | 17 | 6 | "Added" | "Seat 2, \\"appointed\\""
+3: "2026-02-23" | "FULL TESTER" | "BRIGHTON" | 45 | 12 | "Resigned" | """
+`;
+
+exports[`Excel report snapshots committee roster with every column 1`] = `
+"## LD 04 (A1:F4)
+widths: 15, 25, 30, 40, 15, 30
+1: "Election District" | "Name" | "Address" | "Mailing Address" | "Phone" | "Email"
+2: "006" | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "PO BOX 101, SUITE 3, BRIGHTON, NY 05678-0009" | "(585)555-0101" | "full.tester@example.invalid"
+3: "006" | "ZOË \\"ZO\\" O'TEST & <SONS>" | "7 =SUM ST, ROCHESTER, NY 14604" | "1 RUE DE TEST, 75000 PARIS, FRANCE" | "" | ""
+4: "045" | "" | "" | "" | "" | ""
+
+## LD 21 (A1:F2)
+widths: 15, 25, 30, 40, 15, 30
+1: "Election District" | "Name" | "Address" | "Mailing Address" | "Phone" | "Email"
+2: "101" | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "PO BOX 101, SUITE 3, BRIGHTON, NY 05678-0009" | "(585)555-0101" | "full.tester@example.invalid"
+
+## EAST ROCHESTER (A1:F2)
+widths: 15, 25, 30, 40, 15, 30
+1: "Election District" | "Name" | "Address" | "Mailing Address" | "Phone" | "Email"
+2: "001" | "ZOË \\"ZO\\" O'TEST & <SONS>" | "7 =SUM ST, ROCHESTER, NY 14604" | "1 RUE DE TEST, 75000 PARIS, FRANCE" | "" | """
+`;
+
+exports[`Excel report snapshots designation weight summary, countywide 1`] = `
+"## Weight by LT-Town (A1:D4)
+widths: 24, 18, 18, 48
+1: "LT/Town" | "Base Weight" | "Current Weight" | "Notes"
+2: "LD 017" | "514.00" | "385.50" | "Incomplete: some petitioned seats have no weight"
+3: "GREECE" | "161.50" | "80.75" | ""
+4: "Committee Grand Total" | "675.50" | "466.25" | "Incomplete: some petitioned seats have no weight"
+
+## Weight Summary (A1:L7)
+widths: 15, 12, 12, 12, 12, 18, 18, 12, 18, 18, 18, 25
+1: "City/Town" | "Leg District" | "Election District" | "Total Seats" | "Petitioned Seats" | "Occupied Petitioned" | "Vacant Petitioned" | "Appointed" | "LTED Weight" | "Base Weight" | "Designation Weight" | "Notes"
+2: "GREECE" | 50 | "012" | 4 | 2 | 1 | 1 | 1 | "80.75" | "161.50" | "80.75" | ""
+3: "Subtotal" | "" | "" | "" | "" | "" | "" | "" | "" | "161.50" | "80.75" | ""
+4: "ROCHESTER" | 17 | "002" | 2 | 2 | 2 | 0 | 1 | "" | "" | "0.00" | "1, 2"
+5: "ROCHESTER" | 17 | "001" | 4 | 4 | 3 | 1 | 1 | "128.50" | "514.00" | "385.50" | ""
+6: "Subtotal" | "" | "" | "" | "" | "" | "" | "" | "" | "514.00" | "385.50" | "Incomplete: some petitioned seats have no weight"
+7: "Grand Total" | "" | "" | "" | "" | "" | "" | "" | "" | "675.50" | "466.25" | "Incomplete: some petitioned seats have no weight""
+`;
+
+exports[`Excel report snapshots designation weight summary, jurisdiction 1`] = `
+"## Weight Summary (A1:L7)
+widths: 15, 12, 12, 12, 12, 18, 18, 12, 18, 18, 18, 25
+1: "City/Town" | "Leg District" | "Election District" | "Total Seats" | "Petitioned Seats" | "Occupied Petitioned" | "Vacant Petitioned" | "Appointed" | "LTED Weight" | "Base Weight" | "Designation Weight" | "Notes"
+2: "GREECE" | 50 | "012" | 4 | 2 | 1 | 1 | 1 | "80.75" | "161.50" | "80.75" | ""
+3: "Subtotal" | "" | "" | "" | "" | "" | "" | "" | "" | "161.50" | "80.75" | ""
+4: "ROCHESTER" | 17 | "002" | 2 | 2 | 2 | 0 | 1 | "" | "" | "0.00" | "1, 2"
+5: "ROCHESTER" | 17 | "001" | 4 | 4 | 3 | 1 | 1 | "128.50" | "514.00" | "385.50" | ""
+6: "Subtotal" | "" | "" | "" | "" | "" | "" | "" | "" | "514.00" | "385.50" | "Incomplete: some petitioned seats have no weight"
+7: "Grand Total" | "" | "" | "" | "" | "" | "" | "" | "" | "675.50" | "466.25" | "Incomplete: some petitioned seats have no weight""
+`;
+
+exports[`Excel report snapshots petition outcomes report 1`] = `
+"## Petition Outcomes (A1:H4)
+widths: 15, 15, 15, 15, 25, 15, 15, 15
+1: "City/Town" | "LD" | "ED" | "Seat #" | "Candidate Name" | "Vote Count" | "Outcome" | "Primary Date"
+2: "ROCHESTER" | 17 | 6 | 1 | "FULL TESTER" | 120 | "Won" | "2026-06-23"
+3: "ROCHESTER" | 17 | 6 | 2 | "ZOË O'TEST" | 0 | "Lost" | "2026-06-23"
+4: "BRIGHTON" | 45 | 12 | 1 | "SOLE TESTER" | "" | "Unopposed" | """
+`;
+
+exports[`Excel report snapshots vacancy report 1`] = `
+"## Vacancy Report (A1:G3)
+widths: 18, 18, 18, 18, 18, 18, 18
+1: "ED" | "Total Seats" | "Filled" | "Vacant" | "Petitioned (Filled)" | "Petitioned (Vacant)" | "Non-Petitioned"
+2: 3 | 4 | 1 | 3 | 1 | 2 | 1
+3: 12 | 2 | 2 | 0 | 2 | 0 | 0"
+`;
+
+exports[`Excel report snapshots voter list with a chosen column order and headers 1`] = `
+"## Voter List (A1:E4)
+widths: 12, 25, 15, 15, 20
+1: "Date of Birth" | "Voter" | "Phone" | "Political Party" | "City"
+2: 31120 (yyyy-mm-dd) | "FULL Q TESTER JR" | "(585)555-0101" | "DEM" | "ROCHESTER"
+3: "1899-12-31" | "ZOË \\"ZO\\" O'TEST & <SONS>" | "" | "BLK" | "ROCHESTER"
+4: "" | "" | "" | "" | """
+`;
+
+exports[`Excel report snapshots voter list with every field 1`] = `
+"## Voter List (A1:AU4)
+widths: 15, 25, 30, 40, 20, 20, 20, 5, 10, 10, 25, 15, 20, 8, 10, 15, 30, 15, 8, 12, 20, 20, 20, 12, 30, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 20, 15, 15, 15, 15, 15
+1: "Election District" | "Name" | "Address" | "Mailing Address" | "Voter Registration Number" | "First Name" | "Last Name" | "Middle Initial" | "Suffix Name" | "House Number" | "Street" | "Apartment" | "City" | "State" | "ZIP Code" | "Phone" | "Email" | "Political Party" | "Gender" | "Date of Birth" | "County Legislative District" | "State Senate District" | "Congressional District" | "Original Registration Date" | "Address for Committee" | "committeeId" | "latestRecordEntryYear" | "latestRecordEntryNumber" | "halfAddress" | "resAddrLine2" | "resAddrLine3" | "zipSuffix" | "mailingAddress1" | "mailingAddress2" | "mailingAddress3" | "mailingAddress4" | "mailingCity" | "mailingState" | "mailingZip" | "mailingZipSuffix" | "L_T" | "State Assembly District" | "Village / Ward" | "townCode" | "lastUpdate" | "statevid" | "hasDiscrepancy"
+2: 6 | "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056" | "PO BOX 101, SUITE 3, BRIGHTON, NY 05678-0009" | "V00000001" | "FULL" | "TESTER" | "Q" | "JR" | 101 | "EXAMPLE ST" | "2B" | "ROCHESTER" | "NY" | "01234" | "(585)555-0101" | "full.tester@example.invalid" | "DEM" | "F" | 31120 (yyyy-mm-dd) | "21" | "56" | "25" | 37895 (yyyy-mm-dd) | "1 COMMITTEE WAY" | "" | 2026 | 1 | "1/2" | "BUILDING C" | "REAR" | "0056" | "PO BOX 101" | "SUITE 3" | "" | "" | "BRIGHTON" | "NY" | "05678" | "0009" | "17" | "137" | "WARD 4" | "026" | 46053 (yyyy-mm-dd) | "NY000000000000000001" | false
+3: 45 | "ZOË \\"ZO\\" O'TEST & <SONS>" | "7 =SUM ST, ROCHESTER, NY 14604" | "1 RUE DE TEST, 75000 PARIS, FRANCE" | "V00000002" | "ZOË \\"ZO\\"" | "O'TEST & <SONS>" | "" | "" | 7 | "  =SUM ST " | "" | "ROCHESTER" | "NY" | "14604" | "" | "" | "BLK" | "" | "1899-12-31" | "" | "" | "" | "" | "" | "" | 2026 | 1 | "" | "" | "" | "" | "1 RUE DE TEST" | "75000 PARIS" | "FRANCE" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | ""
+4: "" | "" | "" | "" | "V00000003" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | 2026 | 1 | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | "" | """
+`;
+
+exports[`Excel report snapshots voter list with the default columns 1`] = `
+"## Voter List (A1:B4)
+widths: 25, 30
+1: "Name" | "Address"
+2: "FULL Q TESTER JR" | "101 1/2 EXAMPLE ST APT 2B BUILDING C REAR, ROCHESTER, NY 01234-0056"
+3: "ZOË \\"ZO\\" O'TEST & <SONS>" | "7 =SUM ST, ROCHESTER, NY 14604"
+4: "" | """
+`;
