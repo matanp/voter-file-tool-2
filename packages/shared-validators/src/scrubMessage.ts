@@ -1,4 +1,6 @@
 const MAX_MESSAGE_LENGTH = 200;
+// The replacements below slow down sharply on long text without spaces.
+const MAX_SCANNED_LENGTH = 1000;
 
 /**
  * The part of an error message that is safe to send: its first line, up to the first quoted
@@ -18,7 +20,8 @@ export function scrubMessage(message: string): string {
   const firstLine = message.trim().split(/[\r\n]/, 1)[0] ?? '';
   // An apostrophe inside a word ("can't") doesn't open a quote. No lookbehind: this runs in the
   // browser too, and Safari before 16.4 can't load a script that contains one.
-  const beforeQuote = firstLine.split(/["“”‘`]|(?:^|\W)'/, 1)[0] ?? '';
+  const beforeQuote =
+    firstLine.slice(0, MAX_SCANNED_LENGTH).split(/["“”‘`]|(?:^|\W)'/, 1)[0] ?? '';
   const safe = beforeQuote
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[url]')
     .replace(/\S+@\S+/g, '[email]')

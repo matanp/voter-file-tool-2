@@ -21,6 +21,7 @@ describe('scrubMessage', () => {
     ['Report callback refused with HTTP 401', 'Report callback refused with HTTP 401'],
     [`no voter ('Voterly')`, 'no voter'],
     [`'Voterly' isn't a town`, '(message withheld)'],
+    ['x'.repeat(100_000), 'x'.repeat(200)],
     ['"Voterly"', '(message withheld)'],
     ['', '(message withheld)'],
   ])('%j becomes %j', (message, expected) => {

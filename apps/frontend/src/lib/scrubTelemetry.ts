@@ -76,7 +76,13 @@ const CODE_FUNCTION =
 
 function scrubFrames(frames: StackFrame[]): StackFrame[] {
   return frames
-    .filter(({ filename }) => !filename || CODE_FILE.test(filename))
+    .filter(
+      ({ filename, lineno }) =>
+        !filename ||
+        (CODE_FILE.test(filename) &&
+          // `c/o Jane Smith` gives the file `/o Jane Smith`, without a line.
+          (lineno !== undefined || !filename.includes("/"))),
+    )
     .map(({ vars: _vars, ...frame }) =>
       frame.function && !CODE_FUNCTION.test(frame.function)
         ? { ...frame, function: "?" }
@@ -115,8 +121,12 @@ export function scrubConsoleBreadcrumb<B extends Breadcrumb>(breadcrumb: B): B {
     data,
     ...(breadcrumb.message && {
       // An uploaded file keeps its name, which can be a person's, in its key.
-      message: scrubMessage(
-        breadcrumb.message.replace(/\S*\/\S*\.\w{2,5}\b/g, "[file]"),
+      // A key at the very end may have been cut before its extension; a route
+      // label there ends in `]`. Cleaned first, or a URL would lose its scheme
+      // and keep its query.
+      message: scrubMessage(breadcrumb.message).replace(
+        /\S*\/\S*(?:\.\w{2,5}\b|[^\]\s]$)/g,
+        "[file]",
       ),
     }),
   };
@@ -148,9 +158,9 @@ function errorCode(error: unknown): string | undefined {
 }
 
 /**
- * Removes what could identify a voter or let someone in from a Sentry event of
- * any type: cookies, credential headers, the request body, invite tokens, and
- * the values that error messages and console output quote. Tags an error with
+ * Removes from a Sentry event of any type: cookies, credential headers, the
+ * request body, invite tokens, and the values that error messages and console
+ * output quote. Click breadcrumbs keep the labels of what was clicked. Tags an error with
  * its code, which the cleaned message no longer shows. Returns null, which
  * drops the event, if that fails: Sentry would otherwise report the failure
  * with the request attached.

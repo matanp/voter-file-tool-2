@@ -59,7 +59,8 @@ async function reportCompleteHandler(
     console.error("Report callback failed validation:", parsed.error);
     Sentry.captureException(parsed.error, {
       tags: { route: routeLabel(req) },
-      // The error's own message quotes the payload, so it's cut from the event.
+      // The error's own message is JSON over many lines, and an event keeps
+      // only the first line of a message.
       extra: { failedFields: failedFields(parsed.error.issues) },
     });
     throw new HttpError(422, "Invalid request data", {

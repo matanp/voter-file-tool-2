@@ -168,6 +168,8 @@ describe("scrubSentryEvent", () => {
                 { ...frame("/a.js", "f"), vars: { name: "Voterly" } },
                 frame("/b.js", "value is Jane Voterly"),
                 frame('or near "Voterly"'),
+                { filename: "/o Jane Voterly" },
+                { filename: "/02/1950", function: "born" },
                 frame("Voterly", "line 1, value is Jane"),
               ],
             },
@@ -244,6 +246,25 @@ describe("scrubSentryEvent", () => {
       ],
       extra: { reportId: "r1" },
     });
+  });
+
+  it("cleans a captured message", () => {
+    expect(scrubSentryEvent({ message: 'no voter "Voterly"' })).toEqual({
+      message: "no voter",
+    });
+  });
+
+  it.each([
+    [
+      "Failed to fetch https://site.example.app/recordsearch?lastName=Voterly. Falling back",
+      "Failed to fetch [url] Falling back",
+    ],
+    ['bad row "P/O.Box Voterly"', "bad row"],
+    [`getting presigned for  uploads/${"voterly-".repeat(40)}.csv`, "getting presigned for  [file]"],
+    ['[POST /api/example] "Voterly"', "[POST /api/example]"],
+  ])("cleans the console output %j", (message, expected) => {
+    const event = { breadcrumbs: [{ category: "console", message }] };
+    expect(scrubSentryEvent(event)?.breadcrumbs?.[0]?.message).toBe(expected);
   });
 
   it.each([

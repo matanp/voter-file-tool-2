@@ -54,11 +54,15 @@ describePg("Postgres errors in Sentry events (PostgreSQL)", () => {
 
     const request = { method: "POST", url: "https://site.test/api/example" };
     routeErrorResponse(error, request);
-    // The second event carries the first one's console output.
-    routeErrorResponse(error, request);
+    // Its event carries the first one's console output. The SDK skips an error
+    // it has already sent, so this is a new one.
+    routeErrorResponse(new Error("Saving failed", { cause: error }), request);
 
     const events = await sentry.takeEvents();
-    expect(events.length).toBeGreaterThan(0);
+    expect(events).toHaveLength(2);
+    expect(events[1]?.breadcrumbs).toContainEqual(
+      expect.objectContaining({ category: "console" }),
+    );
     expect(JSON.stringify(events)).not.toMatch(VOTER_VALUES);
     expect(events[0]).toMatchObject({
       tags: { route: "POST /api/example", error_code: "P2010" },
