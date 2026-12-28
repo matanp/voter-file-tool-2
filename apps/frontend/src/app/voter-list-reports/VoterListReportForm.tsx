@@ -22,7 +22,11 @@ import type {
   VoterRecordField,
   VoterRecordAPI,
 } from "@voter-file-tool/shared-validators";
-import { voterRecordSchema } from "@voter-file-tool/shared-validators";
+import {
+  calendarDateToDb,
+  readStoredCalendarDate,
+  voterRecordSchema,
+} from "@voter-file-tool/shared-validators";
 import type { VoterRecord } from "@prisma/client";
 import type { XLSXConfigFormData } from "../committee-reports/types";
 import { useToast } from "~/components/ui/use-toast";
@@ -41,7 +45,6 @@ import { ReportFormFailure } from "~/components/reports/ReportFormFailure";
 import Link from "next/link";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { ZodError } from "zod";
-import { parseCalendarDate } from "~/lib/dateUtils";
 import { SearchQueryDisplay } from "~/components/search/SearchQueryDisplay";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
 
@@ -68,16 +71,14 @@ const convertAPIToPrismaRecord = (apiRecord: VoterRecordAPI): VoterRecord => {
   const convertDateString = (
     dateString: string | null | undefined,
   ): Date | null => {
-    if (!dateString) return null;
-
-    const date = parseCalendarDate(dateString);
-    if (!date) return null;
+    const day = readStoredCalendarDate(dateString);
+    if (!day) return null;
 
     const currentYear = new Date().getFullYear();
     const minYear = 1900; // Reasonable minimum year for voter records
     const maxYear = currentYear + 1; // Allow up to next year for future registrations
 
-    const year = date.getFullYear();
+    const year = Number(day.slice(0, 4));
     if (year < minYear || year > maxYear) {
       console.warn(
         `Date ${dateString} is outside reasonable bounds (${minYear}-${maxYear})`,
@@ -85,7 +86,7 @@ const convertAPIToPrismaRecord = (apiRecord: VoterRecordAPI): VoterRecord => {
       return null;
     }
 
-    return date;
+    return calendarDateToDb(day);
   };
 
   // First validate the API record structure using Zod schema

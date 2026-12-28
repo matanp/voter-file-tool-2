@@ -101,10 +101,6 @@ export function hasMeaningfulValue(field: BaseSearchField): boolean {
     return field.value.length > 0;
   }
 
-  if (field.value instanceof Date) {
-    return Number.isFinite(field.value.getTime());
-  }
-
   return true;
 }
 

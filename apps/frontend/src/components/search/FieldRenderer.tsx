@@ -1,3 +1,4 @@
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import { ComboboxDropdown } from "~/components/ui/ComboBox";
 import { MultiSelectCombobox } from "~/components/ui/MultiSelectCombobox";
 import { MultiStringInput } from "~/components/ui/MultiStringInput";
@@ -143,7 +144,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
       return (
         <DatePicker
           key={`date-${field.name}-${index ?? 0}`}
-          initialValue={field.value instanceof Date ? field.value : undefined}
+          initialValue={calendarDateSchema.safeParse(field.value).data}
           onChange={inputHandlers.handleDateChange}
           ariaLabel={`Select ${fieldLabel}`}
         />

@@ -3,13 +3,13 @@ import { DateModeSelector } from "./DateModeSelector";
 import { SingleDatePicker } from "./SingleDatePicker";
 import { DateRangeWithExtensions } from "./DateRangeWithExtensions";
 import type { DateRange } from "~/types/searchFields";
-import { EARLIEST_DATE, LATEST_DATE } from "~/lib/constants/dateBoundaries";
+import type { CalendarDate } from "@voter-file-tool/shared-validators";
 
 export type DateOfBirthMode = "single" | "range";
 
 export interface DateOfBirthValue {
   mode: DateOfBirthMode;
-  singleDate?: Date;
+  singleDate?: CalendarDate;
   range?: DateRange;
   extendBefore?: boolean;
   extendAfter?: boolean;
@@ -27,7 +27,7 @@ interface DateOfBirthPickerProps {
  * - Date range selection
  *
  * Both modes support optional "extend before" and "extend after" toggles
- * that automatically extend the search range to implementation-defined boundaries
+ * that leave that end of the search range open
  */
 
 export const DateOfBirthPicker: React.FC<DateOfBirthPickerProps> = ({
@@ -63,32 +63,36 @@ export const DateOfBirthPicker: React.FC<DateOfBirthPickerProps> = ({
     });
   }, []);
 
-  const handleSingleDateChange = useCallback((date: Date | undefined) => {
-    setCurrentValue((prevValue) => {
-      const newValue: DateOfBirthValue = {
-        ...prevValue,
-        singleDate: date,
-      };
+  const handleSingleDateChange = useCallback(
+    (date: CalendarDate | undefined) => {
+      setCurrentValue((prevValue) => {
+        const newValue: DateOfBirthValue = {
+          ...prevValue,
+          singleDate: date,
+        };
 
-      // If we're in range mode with extension toggles enabled, update the range
-      if (
-        prevValue.mode === "range" &&
-        ((prevValue.extendBefore ?? false) || (prevValue.extendAfter ?? false))
-      ) {
-        if (date) {
-          newValue.range = {
-            startDate: prevValue.extendBefore ? EARLIEST_DATE : date,
-            endDate: prevValue.extendAfter ? LATEST_DATE : date,
-          };
-        } else {
-          // Clear range if date is cleared
-          newValue.range = undefined;
+        // If we're in range mode with extension toggles enabled, update the range
+        if (
+          prevValue.mode === "range" &&
+          ((prevValue.extendBefore ?? false) ||
+            (prevValue.extendAfter ?? false))
+        ) {
+          if (date) {
+            newValue.range = {
+              startDate: prevValue.extendBefore ? undefined : date,
+              endDate: prevValue.extendAfter ? undefined : date,
+            };
+          } else {
+            // Clear range if date is cleared
+            newValue.range = undefined;
+          }
         }
-      }
 
-      return newValue;
-    });
-  }, []);
+        return newValue;
+      });
+    },
+    [],
+  );
 
   const handleRangeChange = useCallback((range: DateRange) => {
     setCurrentValue((prevValue) => {
@@ -118,7 +122,7 @@ export const DateOfBirthPicker: React.FC<DateOfBirthPickerProps> = ({
             (newValue.extendAfter ?? false)
           ) {
             // Switching to extension mode - preserve existing date values
-            let preservedDate: Date | undefined;
+            let preservedDate: CalendarDate | undefined;
 
             if (prevValue.singleDate) {
               // Already in extension mode, use the singleDate
@@ -143,27 +147,14 @@ export const DateOfBirthPicker: React.FC<DateOfBirthPickerProps> = ({
             if (preservedDate) {
               newValue.singleDate = preservedDate;
               newValue.range = {
-                startDate: newValue.extendBefore
-                  ? EARLIEST_DATE
-                  : preservedDate,
-                endDate: newValue.extendAfter ? LATEST_DATE : preservedDate,
+                startDate: newValue.extendBefore ? undefined : preservedDate,
+                endDate: newValue.extendAfter ? undefined : preservedDate,
               };
             }
           } else {
-            // Switching back to regular range mode - clear extension-specific data
+            // Switching back to regular range mode - clear extension-specific data.
+            // The range keeps its chosen end; the extended end is already open.
             newValue.singleDate = undefined;
-
-            // The extended end holds a placeholder the user never chose; keep the other end.
-            const kept = {
-              startDate: prevValue.extendBefore
-                ? undefined
-                : prevValue.range?.startDate,
-              endDate: prevValue.extendAfter
-                ? undefined
-                : prevValue.range?.endDate,
-            };
-            newValue.range =
-              (kept.startDate ?? kept.endDate) ? kept : undefined;
           }
         }
 

@@ -1,9 +1,10 @@
 import React from "react";
+import type { CalendarDate } from "@voter-file-tool/shared-validators";
 import { DatePicker } from "~/components/ui/datePicker";
 
 interface SingleDatePickerProps {
-  singleDate?: Date;
-  onDateChange: (date: Date | undefined) => void;
+  singleDate?: CalendarDate;
+  onDateChange: (date: CalendarDate | undefined) => void;
   ariaLabel?: string;
 }
 

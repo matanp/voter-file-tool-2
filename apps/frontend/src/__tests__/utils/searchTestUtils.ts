@@ -1,3 +1,4 @@
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import type { QuickName } from "~/lib/quickNameSearch";
 import type { SearchMode } from "~/lib/useSearchModePreference";
 import type { ReactElement } from "react";
@@ -14,6 +15,9 @@ import { VoterSearchProvider } from "~/contexts/VoterSearchContext";
 import { SEARCH_FIELDS } from "~/lib/constants/searchFields";
 
 // Utility functions to extract fields from real SEARCH_FIELDS constant
+/** A `CalendarDate` from `YYYY-MM-DD`; throws for an impossible day. */
+export const day = (text: string) => calendarDateSchema.parse(text);
+
 export const findSearchFieldByName = (
   name: string,
 ): SearchField | undefined => {
@@ -160,7 +164,7 @@ export const testSearchFields: {
   },
   dateField: {
     ...findBaseSearchFieldByName("DOB")!,
-    value: new Date("1990-01-01"),
+    value: day("1990-01-01"),
     id: "test-dob-1",
   },
   booleanField: {

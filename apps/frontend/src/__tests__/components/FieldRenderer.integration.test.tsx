@@ -9,6 +9,7 @@ import {
   cleanupMocks,
   testSearchFields,
 } from "~/__tests__/utils/searchTestUtils";
+import type { CalendarDate } from "@voter-file-tool/shared-validators";
 import type { DatePickerProps } from "~/components/ui/datePicker";
 import type { StreetSearchProps } from "~/app/recordsearch/StreetSearch";
 import type { CityTownSearchProps } from "~/app/recordsearch/CityTownSearch";
@@ -20,10 +21,10 @@ import type { BaseSearchField } from "~/types/searchFields";
 jest.mock("~/components/ui/datePicker", () => ({
   DatePicker: ({ initialValue, onChange, ariaLabel }: DatePickerProps) => (
     <button
-      onClick={() => onChange(new Date("2023-01-01"))}
+      onClick={() => onChange("2023-01-01" as CalendarDate)}
       aria-label={ariaLabel}
     >
-      {initialValue ? initialValue.toISOString().split("T")[0] : "Select Date"}
+      {initialValue ?? "Select Date"}
     </button>
   ),
 }));
@@ -310,7 +311,7 @@ describe("FieldRenderer Real Component Integration", () => {
       expect(mockOnValueChange).toHaveBeenCalledWith(
         expect.objectContaining({
           mode: "single",
-          singleDate: expect.any(Date) as Date,
+          singleDate: "2023-01-01",
         }),
       );
     });

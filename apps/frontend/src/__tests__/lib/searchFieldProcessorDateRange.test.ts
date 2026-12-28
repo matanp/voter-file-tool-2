@@ -1,3 +1,4 @@
+import { day } from "~/__tests__/utils/searchTestUtils";
 import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 import type { BaseSearchField, DateRange } from "~/types/searchFields";
 import type { DATE_FIELDS } from "@voter-file-tool/shared-validators";
@@ -13,8 +14,8 @@ describe("SearchFieldProcessor - DateRange", () => {
   describe("normalizeForStorage", () => {
     it("validates valid DateRange object", () => {
       const validRange: DateRange = {
-        startDate: new Date("2023-01-01"),
-        endDate: new Date("2023-12-31"),
+        startDate: day("2023-01-01"),
+        endDate: day("2023-12-31"),
       };
 
       const result = SearchFieldProcessor.normalizeForStorage(
@@ -27,7 +28,7 @@ describe("SearchFieldProcessor - DateRange", () => {
 
     it("validates DateRange with only startDate", () => {
       const rangeWithStartOnly: DateRange = {
-        startDate: new Date("2023-01-01"),
+        startDate: day("2023-01-01"),
       };
 
       const result = SearchFieldProcessor.normalizeForStorage(
@@ -40,7 +41,7 @@ describe("SearchFieldProcessor - DateRange", () => {
 
     it("validates DateRange with only endDate", () => {
       const rangeWithEndOnly: DateRange = {
-        endDate: new Date("2023-12-31"),
+        endDate: day("2023-12-31"),
       };
 
       const result = SearchFieldProcessor.normalizeForStorage(
@@ -54,7 +55,7 @@ describe("SearchFieldProcessor - DateRange", () => {
     it("handles invalid dates in DateRange", () => {
       const invalidRange = {
         startDate: "invalid-date",
-        endDate: new Date("2023-12-31"),
+        endDate: day("2023-12-31"),
       };
 
       const result = SearchFieldProcessor.normalizeForStorage(
@@ -63,7 +64,7 @@ describe("SearchFieldProcessor - DateRange", () => {
       );
 
       expect(result).toEqual({
-        endDate: new Date("2023-12-31"),
+        endDate: day("2023-12-31"),
       });
     });
 
@@ -96,8 +97,8 @@ describe("SearchFieldProcessor - DateRange", () => {
       const field: BaseSearchField = {
         ...mockDateField,
         value: {
-          startDate: new Date(2023, 0, 1, 18, 30),
-          endDate: new Date(2023, 11, 31, 18, 30),
+          startDate: day("2023-01-01"),
+          endDate: day("2023-12-31"),
         },
       };
 
@@ -106,8 +107,8 @@ describe("SearchFieldProcessor - DateRange", () => {
       expect(result).toEqual({
         field: "DOB",
         range: {
-          startDate: "2023-01-01T00:00:00.000Z",
-          endDate: "2023-12-31T00:00:00.000Z",
+          startDate: "2023-01-01",
+          endDate: "2023-12-31",
         },
       });
     });
@@ -116,7 +117,7 @@ describe("SearchFieldProcessor - DateRange", () => {
       const field: BaseSearchField = {
         ...mockDateField,
         value: {
-          startDate: new Date(2023, 0, 1, 18, 30),
+          startDate: day("2023-01-01"),
         },
       };
 
@@ -125,7 +126,7 @@ describe("SearchFieldProcessor - DateRange", () => {
       expect(result).toEqual({
         field: "DOB",
         range: {
-          startDate: "2023-01-01T00:00:00.000Z",
+          startDate: "2023-01-01",
           endDate: null,
         },
       });
@@ -135,7 +136,7 @@ describe("SearchFieldProcessor - DateRange", () => {
       const field: BaseSearchField = {
         ...mockDateField,
         value: {
-          endDate: new Date(2023, 11, 31, 18, 30),
+          endDate: day("2023-12-31"),
         },
       };
 
@@ -145,7 +146,7 @@ describe("SearchFieldProcessor - DateRange", () => {
         field: "DOB",
         range: {
           startDate: null,
-          endDate: "2023-12-31T00:00:00.000Z",
+          endDate: "2023-12-31",
         },
       });
     });

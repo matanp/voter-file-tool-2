@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { DateOfBirthPicker } from "~/components/search/DateOfBirthPicker";
 import type { DateOfBirthValue } from "~/components/search/DateOfBirthPicker";
-import { EARLIEST_DATE, LATEST_DATE } from "~/lib/constants/dateBoundaries";
+import type { CalendarDate } from "@voter-file-tool/shared-validators";
+import { day } from "~/__tests__/utils/searchTestUtils";
 
 // Type definitions for mock components
 interface DateModeSelectorProps {
@@ -14,21 +15,23 @@ interface DateModeSelectorProps {
 }
 
 interface SingleDatePickerProps {
-  singleDate: Date | undefined;
-  onDateChange: (date: Date | undefined) => void;
+  singleDate: CalendarDate | undefined;
+  onDateChange: (date: CalendarDate | undefined) => void;
   ariaLabel: string;
 }
 
 interface DateRangeWithExtensionsProps {
-  range: { startDate: Date | undefined; endDate: Date | undefined } | undefined;
-  singleDate: Date | undefined;
+  range:
+    | { startDate: CalendarDate | undefined; endDate: CalendarDate | undefined }
+    | undefined;
+  singleDate: CalendarDate | undefined;
   extendBefore: boolean;
   extendAfter: boolean;
   onRangeChange: (range: {
-    startDate: Date | undefined;
-    endDate: Date | undefined;
+    startDate: CalendarDate | undefined;
+    endDate: CalendarDate | undefined;
   }) => void;
-  onSingleDateChange: (date: Date | undefined) => void;
+  onSingleDateChange: (date: CalendarDate | undefined) => void;
   onToggleChange: (
     toggle: "extendBefore" | "extendAfter",
     checked: boolean,
@@ -71,9 +74,9 @@ jest.mock("~/components/search/SingleDatePicker", () => ({
       data-testid="single-date-picker"
       aria-label={ariaLabel}
       type="date"
-      value={singleDate ? singleDate.toISOString().split("T")[0] : ""}
+      value={singleDate ?? ""}
       onChange={(e) => {
-        const date = e.target.value ? new Date(e.target.value) : undefined;
+        const date = e.target.value ? day(e.target.value) : undefined;
         onDateChange(date);
       }}
     />
@@ -96,11 +99,9 @@ jest.mock("~/components/search/DateRangeWithExtensions", () => ({
           <input
             data-testid="extension-date-picker"
             type="date"
-            value={singleDate ? singleDate.toISOString().split("T")[0] : ""}
+            value={singleDate ?? ""}
             onChange={(e) => {
-              const date = e.target.value
-                ? new Date(e.target.value)
-                : undefined;
+              const date = e.target.value ? day(e.target.value) : undefined;
               onSingleDateChange(date);
             }}
           />
@@ -134,15 +135,9 @@ jest.mock("~/components/search/DateRangeWithExtensions", () => ({
           <input
             data-testid="range-start-picker"
             type="date"
-            value={
-              range?.startDate
-                ? range.startDate.toISOString().split("T")[0]
-                : ""
-            }
+            value={range?.startDate ?? ""}
             onChange={(e) => {
-              const date = e.target.value
-                ? new Date(e.target.value)
-                : undefined;
+              const date = e.target.value ? day(e.target.value) : undefined;
               onRangeChange({
                 startDate: date,
                 endDate: range?.endDate,
@@ -152,13 +147,9 @@ jest.mock("~/components/search/DateRangeWithExtensions", () => ({
           <input
             data-testid="range-end-picker"
             type="date"
-            value={
-              range?.endDate ? range.endDate.toISOString().split("T")[0] : ""
-            }
+            value={range?.endDate ?? ""}
             onChange={(e) => {
-              const date = e.target.value
-                ? new Date(e.target.value)
-                : undefined;
+              const date = e.target.value ? day(e.target.value) : undefined;
               onRangeChange({
                 startDate: range?.startDate,
                 endDate: date,
@@ -231,8 +222,8 @@ describe("DateOfBirthPicker", () => {
       const initialValue: DateOfBirthValue = {
         mode: "range",
         range: {
-          startDate: new Date("1990-01-01"),
-          endDate: new Date("1990-12-31"),
+          startDate: day("1990-01-01"),
+          endDate: day("1990-12-31"),
         },
         extendBefore: false,
         extendAfter: false,
@@ -260,7 +251,7 @@ describe("DateOfBirthPicker", () => {
       const user = userEvent.setup();
       const initialValue: DateOfBirthValue = {
         mode: "single",
-        singleDate: new Date("1990-06-15"),
+        singleDate: day("1990-06-15"),
         extendBefore: false,
         extendAfter: false,
       };
@@ -294,8 +285,8 @@ describe("DateOfBirthPicker", () => {
       const initialValue: DateOfBirthValue = {
         mode: "range",
         range: {
-          startDate: new Date("1990-01-01"),
-          endDate: new Date("1990-12-31"),
+          startDate: day("1990-01-01"),
+          endDate: day("1990-12-31"),
         },
         extendBefore: false,
         extendAfter: false,
@@ -329,7 +320,7 @@ describe("DateOfBirthPicker", () => {
       const user = userEvent.setup();
       const initialValue: DateOfBirthValue = {
         mode: "single",
-        singleDate: new Date("1990-06-15"),
+        singleDate: day("1990-06-15"),
         extendBefore: true,
         extendAfter: false,
       };
@@ -394,7 +385,7 @@ describe("DateOfBirthPicker", () => {
       const user = userEvent.setup();
       const initialValue: DateOfBirthValue = {
         mode: "range",
-        singleDate: new Date("1990-06-15"),
+        singleDate: day("1990-06-15"),
         extendBefore: true,
         extendAfter: false,
       };
@@ -414,24 +405,24 @@ describe("DateOfBirthPicker", () => {
           expect.objectContaining({
             extendBefore: false,
             extendAfter: true,
-            singleDate: new Date("1990-06-15"),
+            singleDate: day("1990-06-15"),
             range: {
-              startDate: new Date("1990-06-15"),
-              endDate: LATEST_DATE,
+              startDate: day("1990-06-15"),
+              endDate: undefined,
             },
           }),
         );
       });
     });
 
-    it("clears only the placeholder date when switching back to regular range mode", async () => {
+    it("keeps the chosen end when switching back to regular range mode", async () => {
       const user = userEvent.setup();
       const initialValue: DateOfBirthValue = {
         mode: "range",
-        singleDate: new Date("1990-06-15"),
+        singleDate: day("1990-06-15"),
         range: {
-          startDate: EARLIEST_DATE,
-          endDate: new Date("1990-06-15"),
+          startDate: undefined,
+          endDate: day("1990-06-15"),
         },
         extendBefore: true,
         extendAfter: false,
@@ -455,7 +446,7 @@ describe("DateOfBirthPicker", () => {
             singleDate: undefined,
             range: {
               startDate: undefined,
-              endDate: new Date("1990-06-15"),
+              endDate: day("1990-06-15"),
             },
           }),
         );
@@ -463,13 +454,13 @@ describe("DateOfBirthPicker", () => {
     });
   });
 
-  it("keeps the typed start date and drops the far-off end when later dates are turned off", async () => {
+  it("keeps the typed start date and leaves the end open when later dates are turned off", async () => {
     const user = userEvent.setup();
     render(
       <DateOfBirthPicker
         initialValue={{
           mode: "range",
-          range: { startDate: new Date("1990-06-15"), endDate: undefined },
+          range: { startDate: day("1990-06-15"), endDate: undefined },
           extendBefore: false,
           extendAfter: false,
         }}
@@ -480,7 +471,7 @@ describe("DateOfBirthPicker", () => {
     await user.click(screen.getByTestId("extend-after-toggle"));
     expect(mockOnChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        range: { startDate: new Date("1990-06-15"), endDate: undefined },
+        range: { startDate: day("1990-06-15"), endDate: undefined },
       }),
     );
   });
@@ -489,7 +480,7 @@ describe("DateOfBirthPicker", () => {
     it("should not call onChange on initial mount", () => {
       const initialValue: DateOfBirthValue = {
         mode: "single",
-        singleDate: new Date("1990-06-15"),
+        singleDate: day("1990-06-15"),
         extendBefore: false,
         extendAfter: false,
       };
@@ -554,7 +545,7 @@ describe("DateOfBirthPicker", () => {
         expect(mockOnChange).toHaveBeenCalledWith(
           expect.objectContaining({
             mode: "single",
-            singleDate: new Date("1990-06-15"),
+            singleDate: day("1990-06-15"),
           }),
         );
       });
@@ -576,7 +567,7 @@ describe("DateOfBirthPicker", () => {
           expect.objectContaining({
             mode: "range",
             range: {
-              startDate: new Date("1990-01-01"),
+              startDate: day("1990-01-01"),
               endDate: undefined,
             },
           }),
@@ -588,7 +579,7 @@ describe("DateOfBirthPicker", () => {
       const user = userEvent.setup();
       const initialValue: DateOfBirthValue = {
         mode: "single",
-        singleDate: new Date("1990-06-15"),
+        singleDate: day("1990-06-15"),
         extendBefore: false,
         extendAfter: false,
       };

@@ -1,19 +1,23 @@
 import type {
+  DateOfBirthValue,
+  DateRange,
   SearchFieldValue,
   BaseFieldType,
   BaseSearchField,
   SearchField,
 } from "~/types/searchFields";
-import type { SearchQueryField } from "@voter-file-tool/shared-validators";
+import type {
+  CalendarDate,
+  SearchQueryField,
+} from "@voter-file-tool/shared-validators";
 import { VALIDATION_CONFIG, SEARCH_CONFIG } from "./searchConfiguration";
 import {
+  calendarDateSchema,
   NUMBER_FIELDS,
   COMPUTED_BOOLEAN_FIELDS,
   DATE_FIELDS,
   STRING_FIELDS,
 } from "@voter-file-tool/shared-validators";
-import { EARLIEST_DATE, LATEST_DATE } from "~/lib/constants/dateBoundaries";
-import { pickedDayToUtcIso } from "~/lib/dateUtils";
 
 export class SearchFieldProcessor {
   static normalizeForStorage(
@@ -52,7 +56,7 @@ export class SearchFieldProcessor {
 
     // Handle DateOfBirth fields specially
     if (field.type === "DateOfBirth") {
-      return this.convertDateOfBirthToQuery(fieldName, normalizedValue);
+      return this.convertDateOfBirthToQuery(normalizedValue);
     }
 
     // Handle DateRange fields specially
@@ -103,7 +107,8 @@ export class SearchFieldProcessor {
   }
 
   /**
-   * Formats field values for display.
+   * Formats field values for display. A `DateTime` field's value is a string here, so format
+   * its date first.
    */
   static formatForDisplay(value: SearchFieldValue): string {
     if (value === undefined || value === null) {
@@ -124,10 +129,6 @@ export class SearchFieldProcessor {
 
     if (Array.isArray(value)) {
       return value.join(", ");
-    }
-
-    if (value instanceof Date) {
-      return value.toLocaleDateString();
     }
 
     return String(value);
@@ -155,10 +156,6 @@ export class SearchFieldProcessor {
 
     if (Array.isArray(value)) {
       return value.length > 0;
-    }
-
-    if (value instanceof Date) {
-      return Number.isFinite(value.getTime());
     }
 
     return true;
@@ -341,38 +338,18 @@ export class SearchFieldProcessor {
     return stringValue;
   }
 
-  private static validateDateTime(value: unknown): Date | undefined {
-    if (value === null || value === undefined) {
-      return undefined;
-    }
-
-    if (value instanceof Date) {
-      return Number.isFinite(value.getTime()) ? value : undefined;
-    }
-
-    if (typeof value === "string") {
-      const date = new Date(value);
-      return Number.isFinite(date.getTime()) ? date : undefined;
-    }
-
-    if (typeof value === "number") {
-      const date = new Date(value);
-      return Number.isFinite(date.getTime()) ? date : undefined;
-    }
-
-    return undefined;
+  private static validateDateTime(value: unknown): CalendarDate | undefined {
+    return calendarDateSchema.safeParse(value).data;
   }
 
-  private static validateDateRange(
-    value: unknown,
-  ): { startDate?: Date; endDate?: Date } | undefined {
+  private static validateDateRange(value: unknown): DateRange | undefined {
     if (value === null || value === undefined) {
       return undefined;
     }
 
     if (typeof value === "object" && value !== null) {
       const range = value as { startDate?: unknown; endDate?: unknown };
-      const result: { startDate?: Date; endDate?: Date } = {};
+      const result: DateRange = {};
 
       if (range.startDate !== undefined && range.startDate !== null) {
         const startDate = this.validateDateTime(range.startDate);
@@ -397,15 +374,9 @@ export class SearchFieldProcessor {
     return undefined;
   }
 
-  private static validateDateOfBirth(value: unknown):
-    | {
-        mode: "single" | "range";
-        singleDate?: Date;
-        range?: { startDate?: Date; endDate?: Date };
-        extendBefore?: boolean;
-        extendAfter?: boolean;
-      }
-    | undefined {
+  private static validateDateOfBirth(
+    value: unknown,
+  ): DateOfBirthValue | undefined {
     if (value === null || value === undefined) {
       return undefined;
     }
@@ -427,13 +398,7 @@ export class SearchFieldProcessor {
           ? (dobValue.mode as "single" | "range")
           : "single";
 
-      const result: {
-        mode: "single" | "range";
-        singleDate?: Date;
-        range?: { startDate?: Date; endDate?: Date };
-        extendBefore?: boolean;
-        extendAfter?: boolean;
-      } = {
+      const result: DateOfBirthValue = {
         mode,
       };
 
@@ -606,159 +571,44 @@ export class SearchFieldProcessor {
     fieldName: (typeof DATE_FIELDS)[number],
     value: SearchFieldValue,
   ): SearchQueryField | null {
-    // Handle DateRange objects
     if (
       typeof value === "object" &&
-      value !== null &&
       ("startDate" in value || "endDate" in value)
     ) {
-      const range = value as { startDate?: Date; endDate?: Date };
-      const rangeData: { startDate: string | null; endDate: string | null } = {
-        startDate: null,
-        endDate: null,
-      };
-
-      if (range.startDate) {
-        rangeData.startDate = pickedDayToUtcIso(range.startDate);
-      }
-
-      if (range.endDate) {
-        rangeData.endDate = pickedDayToUtcIso(range.endDate);
-      }
-
-      // Only return if at least one date is provided
-      if (rangeData.startDate ?? rangeData.endDate) {
-        return {
-          field: fieldName,
-          range: rangeData,
-        } as unknown as SearchQueryField;
-      }
-
-      return null;
+      return this.dateRangeQuery(fieldName, value);
     }
 
-    // Handle single Date values (existing logic)
-    if (value instanceof Date) {
-      return {
-        field: fieldName,
-        values: [pickedDayToUtcIso(value)],
-      };
-    }
+    const day = this.validateDateTime(value);
+    return day ? { field: fieldName, values: [day] } : null;
+  }
 
-    if (typeof value === "string" && value.trim() !== "") {
-      // Validate the date string
-      const date = new Date(value);
-      if (Number.isFinite(date.getTime())) {
-        return {
-          field: fieldName,
-          values: [value],
-        };
-      }
-    }
-
-    return null;
+  /** Both ends are included; a missing one leaves that side open. Null with neither. */
+  private static dateRangeQuery(
+    fieldName: (typeof DATE_FIELDS)[number],
+    { startDate, endDate }: DateRange,
+  ): SearchQueryField | null {
+    if (!startDate && !endDate) return null;
+    return {
+      field: fieldName,
+      range: { startDate: startDate ?? null, endDate: endDate ?? null },
+    };
   }
 
   private static convertDateOfBirthToQuery(
-    fieldName: string,
     value: SearchFieldValue,
   ): SearchQueryField | null {
-    if (typeof value === "object" && value !== null && "mode" in value) {
-      const dobValue = value as {
-        mode: "single" | "range";
-        singleDate?: Date;
-        range?: { startDate?: Date; endDate?: Date };
-        extendBefore?: boolean;
-        extendAfter?: boolean;
-      };
+    if (typeof value !== "object" || !("mode" in value)) return null;
+    const { mode, singleDate, range, extendBefore, extendAfter } = value;
 
-      // Map DOB field name to the corresponding database field
-      const dbFieldName = "DOB" as (typeof DATE_FIELDS)[number];
-
-      switch (dobValue.mode) {
-        case "single":
-          if (dobValue.singleDate) {
-            // If extendBefore or extendAfter is enabled, convert to range
-            if (
-              (dobValue.extendBefore ?? false) ||
-              (dobValue.extendAfter ?? false)
-            ) {
-              const rangeData: {
-                startDate: string | null;
-                endDate: string | null;
-              } = {
-                startDate: dobValue.extendBefore
-                  ? EARLIEST_DATE.toISOString()
-                  : pickedDayToUtcIso(dobValue.singleDate),
-                endDate: dobValue.extendAfter
-                  ? LATEST_DATE.toISOString()
-                  : pickedDayToUtcIso(dobValue.singleDate),
-              };
-
-              return {
-                field: dbFieldName,
-                range: rangeData,
-              } as unknown as SearchQueryField;
-            } else {
-              // Regular single date
-              return {
-                field: dbFieldName,
-                values: [pickedDayToUtcIso(dobValue.singleDate)],
-              };
-            }
-          }
-          break;
-
-        case "range":
-          // If extension is enabled, use singleDate for the range
-          if (
-            (dobValue.extendBefore ?? false) ||
-            (dobValue.extendAfter ?? false)
-          ) {
-            if (dobValue.singleDate) {
-              const rangeData: {
-                startDate: string | null;
-                endDate: string | null;
-              } = {
-                startDate: dobValue.extendBefore
-                  ? EARLIEST_DATE.toISOString()
-                  : pickedDayToUtcIso(dobValue.singleDate),
-                endDate: dobValue.extendAfter
-                  ? LATEST_DATE.toISOString()
-                  : pickedDayToUtcIso(dobValue.singleDate),
-              };
-
-              return {
-                field: dbFieldName,
-                range: rangeData,
-              } as unknown as SearchQueryField;
-            }
-          } else if (dobValue.range) {
-            // Regular range mode
-            const rangeData: {
-              startDate: string | null;
-              endDate: string | null;
-            } = {
-              startDate: dobValue.range.startDate
-                ? pickedDayToUtcIso(dobValue.range.startDate)
-                : null,
-              endDate: dobValue.range.endDate
-                ? pickedDayToUtcIso(dobValue.range.endDate)
-                : null,
-            };
-
-            if (rangeData.startDate ?? rangeData.endDate) {
-              return {
-                field: dbFieldName,
-                range: rangeData,
-              } as unknown as SearchQueryField;
-            }
-          }
-          break;
-      }
+    if ((extendBefore ?? false) || (extendAfter ?? false)) {
+      return this.dateRangeQuery("DOB", {
+        startDate: extendBefore ? undefined : singleDate,
+        endDate: extendAfter ? undefined : singleDate,
+      });
     }
-
-    return null;
+    if (mode === "range")
+      return range ? this.dateRangeQuery("DOB", range) : null;
+    return singleDate ? { field: "DOB", values: [singleDate] } : null;
   }
 
   private static convertStringToQuery(

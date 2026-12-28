@@ -1,10 +1,14 @@
+import {
+  calendarDateSchema,
+  formatCalendarDate,
+  type CalendarDate,
+} from "@voter-file-tool/shared-validators";
 import type {
   BaseSearchField,
   DateOfBirthValue,
   DateRange,
   SearchField,
 } from "~/types/searchFields";
-import { EARLIEST_DATE, LATEST_DATE } from "~/lib/constants/dateBoundaries";
 import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 
 /** "First Name" → "First name"; acronyms such as "ID" stay. */
@@ -16,14 +20,9 @@ const sentenceCase = (label: string) =>
     )
     .join(" ");
 
-// Pickers return the local day the user clicked, so format it locally.
-const day = (date: Date) => new Date(date).toLocaleDateString("en-US");
-const isDay = (date: Date | undefined, bound: Date) =>
-  date !== undefined && new Date(date).getTime() === bound.getTime();
+const day = (date: CalendarDate) => formatCalendarDate(date, "numeric");
 
-function formatRange({ startDate, endDate }: DateRange): string {
-  const start = isDay(startDate, EARLIEST_DATE) ? undefined : startDate;
-  const end = isDay(endDate, LATEST_DATE) ? undefined : endDate;
+function formatRange({ startDate: start, endDate: end }: DateRange): string {
   if (start && end) return `${day(start)} – ${day(end)}`;
   if (start) return `${day(start)} or later`;
   if (end) return `${day(end)} or earlier`;
@@ -47,11 +46,10 @@ function criterion(field: BaseSearchField): string | null {
   if (value === true) return label;
 
   let text: string;
-  if (
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    !(value instanceof Date)
-  ) {
+  if (field.type === "DateTime") {
+    const date = calendarDateSchema.safeParse(value).data;
+    text = date ? day(date) : "";
+  } else if (typeof value === "object" && !Array.isArray(value)) {
     text = "mode" in value ? formatDateOfBirth(value) : formatRange(value);
   } else {
     text = SearchFieldProcessor.formatForDisplay(value);

@@ -1,16 +1,17 @@
 import React from "react";
 import { Calendar } from "lucide-react";
+import type { CalendarDate } from "@voter-file-tool/shared-validators";
 import { DatePicker } from "~/components/ui/datePicker";
 import { ExtensionToggles } from "./ExtensionToggles";
 import type { DateRange } from "~/types/searchFields";
 
 interface DateRangeWithExtensionsProps {
   range?: DateRange;
-  singleDate?: Date;
+  singleDate?: CalendarDate;
   extendBefore: boolean;
   extendAfter: boolean;
   onRangeChange: (range: DateRange) => void;
-  onSingleDateChange: (date: Date | undefined) => void;
+  onSingleDateChange: (date: CalendarDate | undefined) => void;
   onToggleChange: (
     field: "extendBefore" | "extendAfter",
     value: boolean,

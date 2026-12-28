@@ -1,4 +1,5 @@
 import type {
+  CalendarDate,
   NUMBER_FIELDS,
   COMPUTED_BOOLEAN_FIELDS,
   DATE_FIELDS,
@@ -17,21 +18,21 @@ export type BaseFieldType =
   | "CityTown";
 
 export type DateRange = {
-  startDate?: Date;
-  endDate?: Date;
+  startDate?: CalendarDate;
+  endDate?: CalendarDate;
 };
 
 export type DateOfBirthValue = {
   mode: "single" | "range";
-  singleDate?: Date;
+  singleDate?: CalendarDate;
   range?: DateRange;
   extendBefore?: boolean;
   extendAfter?: boolean;
 };
 
+/** A `DateTime` field's value is a `CalendarDate`; only the field's type tells it from text. */
 export type SearchFieldValue =
   | string
-  | Date
   | DateRange
   | DateOfBirthValue
   | number

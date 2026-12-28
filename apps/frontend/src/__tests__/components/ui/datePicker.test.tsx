@@ -7,10 +7,12 @@ import {
   frames,
   parkPopovers,
 } from "~/__tests__/utils/parkPopovers";
+import type { CalendarDate } from "@voter-file-tool/shared-validators";
+import { day } from "~/__tests__/utils/searchTestUtils";
 import { DatePicker, type DatePickerProps } from "~/components/ui/datePicker";
 
 const setup = (props: Partial<DatePickerProps> = {}) => {
-  const onChange = jest.fn<void, [Date | undefined]>();
+  const onChange = jest.fn<void, [CalendarDate | undefined]>();
   render(<DatePicker onChange={onChange} {...props} />);
   return { user: userEvent.setup(), onChange };
 };
@@ -35,22 +37,22 @@ const pick = async (
   await user.click(await screen.findByRole("option", { name: option }));
 };
 
-const lastChosen = (onChange: jest.Mock<void, [Date | undefined]>) =>
+const lastChosen = (onChange: jest.Mock<void, [CalendarDate | undefined]>) =>
   onChange.mock.calls.at(-1)?.[0];
 
 describe("DatePicker", () => {
   it("clamps the day when the new month is shorter", async () => {
-    const { user, onChange } = setup({ initialValue: new Date(2025, 0, 31) });
+    const { user, onChange } = setup({ initialValue: day("2025-01-31") });
     await open(user);
     await pick(user, "Month", "February");
-    expect(lastChosen(onChange)).toEqual(new Date(2025, 1, 28));
+    expect(lastChosen(onChange)).toEqual(day("2025-02-28"));
   });
 
   it("clamps 29 February when the new year is not a leap year", async () => {
-    const { user, onChange } = setup({ initialValue: new Date(2024, 1, 29) });
+    const { user, onChange } = setup({ initialValue: day("2024-02-29") });
     await open(user);
     await pick(user, "Year", "2023");
-    expect(lastChosen(onChange)).toEqual(new Date(2023, 1, 28));
+    expect(lastChosen(onChange)).toEqual(day("2023-02-28"));
   });
 
   it("chooses a month, year and day in a picker with no date", async () => {
@@ -58,13 +60,13 @@ describe("DatePicker", () => {
     await open(user);
     await pick(user, "Month", "December");
     await pick(user, "Year", "1960");
-    expect(lastChosen(onChange)).toEqual(new Date(1960, 11, 1));
+    expect(lastChosen(onChange)).toEqual(day("1960-12-01"));
     await user.click(screen.getByRole("gridcell", { name: "31" }));
-    expect(lastChosen(onChange)).toEqual(new Date(1960, 11, 31));
+    expect(lastChosen(onChange)).toEqual(day("1960-12-31"));
   });
 
   it("shows only the days of the month on view", async () => {
-    const { user } = setup({ initialValue: new Date(2025, 4, 15) });
+    const { user } = setup({ initialValue: day("2025-05-15") });
     await open(user);
     const days = within(screen.getByRole("grid", { name: "May 2025" }))
       .getAllByRole("gridcell")
@@ -74,7 +76,7 @@ describe("DatePicker", () => {
   });
 
   it("keeps the date when its day is clicked again", async () => {
-    const { user, onChange } = setup({ initialValue: new Date(2025, 4, 15) });
+    const { user, onChange } = setup({ initialValue: day("2025-05-15") });
     await open(user);
     await user.click(screen.getByRole("gridcell", { name: "15" }));
     expect(onChange).not.toHaveBeenCalled();
@@ -83,7 +85,7 @@ describe("DatePicker", () => {
   });
 
   it("follows the arrow keys into the next month", async () => {
-    const { user, onChange } = setup({ initialValue: new Date(2025, 4, 31) });
+    const { user, onChange } = setup({ initialValue: day("2025-05-31") });
     await open(user);
     await waitFor(() =>
       expect(screen.getByRole("gridcell", { name: "31" })).toHaveFocus(),
@@ -96,11 +98,11 @@ describe("DatePicker", () => {
       expect(screen.getByRole("gridcell", { name: "1" })).toHaveFocus(),
     );
     await user.keyboard("{Enter}");
-    expect(lastChosen(onChange)).toEqual(new Date(2025, 5, 1));
+    expect(lastChosen(onChange)).toEqual(day("2025-06-01"));
   });
 
   it.each([
-    ["the chosen day", new Date(2007, 11, 31), "31"],
+    ["the chosen day", day("2007-12-31"), "31"],
     ["today when no day is chosen", undefined, String(new Date().getDate())],
   ])(
     "focuses %s when it opens, without scrollIntoView",
@@ -121,7 +123,7 @@ describe("DatePicker", () => {
   ] as const)(
     "keeps focus on the %s select after changing it by keyboard",
     async (name, option) => {
-      const { user } = setup({ initialValue: new Date(2025, 0, 15) });
+      const { user } = setup({ initialValue: day("2025-01-15") });
       await open(user);
       const select = screen.getByRole("combobox", { name });
       select.focus();
@@ -155,8 +157,8 @@ describe("DatePicker", () => {
     const { user, onChange } = setup();
     await user.type(field(), typed);
     expect(field()).toHaveValue(shown);
-    const [m = 0, d = 0, y = 0] = shown.split("/").map(Number);
-    expect(lastChosen(onChange)).toEqual(new Date(y, m - 1, d));
+    const [m, d, y] = shown.split("/");
+    expect(lastChosen(onChange)).toBe(`${y}-${m}-${d}`);
   });
 
   it("shows the day of the week under a whole date", async () => {
@@ -168,14 +170,14 @@ describe("DatePicker", () => {
   it("reads a two-digit year at once, and writes it out when the field is left", async () => {
     const { user, onChange } = setup();
     await user.type(field(), "11/3/26");
-    expect(lastChosen(onChange)).toEqual(new Date(2026, 10, 3));
+    expect(lastChosen(onChange)).toEqual(day("2026-11-03"));
     expect(field()).toHaveValue("11/03/26");
     // It may be the start of another year, so the day isn't shown yet.
     expect(screen.queryByText(/November/)).not.toBeInTheDocument();
     await user.tab();
     expect(field()).toHaveValue("11/03/2026");
     expect(screen.getByText("Tuesday, November 3, 2026")).toBeInTheDocument();
-    expect(onChange.mock.calls).toEqual([[new Date(2026, 10, 3)]]);
+    expect(onChange.mock.calls).toEqual([[day("2026-11-03")]]);
   });
 
   it.each([
@@ -196,7 +198,7 @@ describe("DatePicker", () => {
   );
 
   it("reports no date once a whole one is edited into a half one", async () => {
-    const { user, onChange } = setup({ initialValue: new Date(2026, 10, 3) });
+    const { user, onChange } = setup({ initialValue: day("2026-11-03") });
     await user.click(field());
     await user.keyboard("{Backspace}");
     expect(field()).toHaveValue("11/03/202");
@@ -204,7 +206,7 @@ describe("DatePicker", () => {
   });
 
   it("reports an emptied field as no date", async () => {
-    const { user, onChange } = setup({ initialValue: new Date(2026, 10, 3) });
+    const { user, onChange } = setup({ initialValue: day("2026-11-03") });
     await user.clear(field());
     expect(onChange.mock.calls).toEqual([[undefined]]);
   });
@@ -212,11 +214,11 @@ describe("DatePicker", () => {
   it("takes a new date, or no date, from its caller", () => {
     const onChange = jest.fn();
     const { rerender } = render(
-      <DatePicker initialValue={new Date(2026, 10, 3)} onChange={onChange} />,
+      <DatePicker initialValue={day("2026-11-03")} onChange={onChange} />,
     );
     expect(field()).toHaveValue("11/03/2026");
     rerender(
-      <DatePicker initialValue={new Date(2025, 0, 2)} onChange={onChange} />,
+      <DatePicker initialValue={day("2025-01-02")} onChange={onChange} />,
     );
     expect(field()).toHaveValue("01/02/2025");
     rerender(<DatePicker initialValue={undefined} onChange={onChange} />);
@@ -226,8 +228,8 @@ describe("DatePicker", () => {
 
   it("keeps half-typed text when its caller echoes the no-date it was sent", async () => {
     function Echo() {
-      const [date, setDate] = React.useState<Date | undefined>(
-        new Date(2026, 10, 3),
+      const [date, setDate] = React.useState<CalendarDate | undefined>(
+        day("2026-11-03"),
       );
       return <DatePicker initialValue={date} onChange={setDate} />;
     }
@@ -239,11 +241,11 @@ describe("DatePicker", () => {
   });
 
   it("formats a date pasted over the one in the field", async () => {
-    const { user, onChange } = setup({ initialValue: new Date(2025, 10, 3) });
+    const { user, onChange } = setup({ initialValue: day("2025-11-03") });
     await user.tripleClick(field());
     await user.paste("11032026");
     expect(field()).toHaveValue("11/03/2026");
-    expect(lastChosen(onChange)).toEqual(new Date(2026, 10, 3));
+    expect(lastChosen(onChange)).toEqual(day("2026-11-03"));
   });
 
   it("reads a two-digit year as the latest one in range", async () => {
@@ -251,12 +253,12 @@ describe("DatePicker", () => {
     await user.type(field(), "1/1/45");
     await user.tab();
     expect(field()).toHaveValue("01/01/1945");
-    expect(lastChosen(onChange)).toEqual(new Date(1945, 0, 1));
+    expect(lastChosen(onChange)).toEqual(day("1945-01-01"));
   });
 
   it("waits until the calendar is beside its field to take the focus, without scrolling", async () => {
     const layout = parkPopovers();
-    const { user } = setup({ initialValue: new Date(2025, 4, 15) });
+    const { user } = setup({ initialValue: day("2025-05-15") });
     const focus = jest.spyOn(HTMLElement.prototype, "focus");
     try {
       const button = screen.getByRole("button", { name: /open calendar$/ });
@@ -287,7 +289,7 @@ describe("DatePicker", () => {
   it("gives the focus back to its button when a day is picked after a quick reopen", async () => {
     animatePopovers();
     try {
-      const { user } = setup({ initialValue: new Date(2025, 4, 15) });
+      const { user } = setup({ initialValue: day("2025-05-15") });
       const button = screen.getByRole("button", { name: /open calendar$/ });
       await open(user);
       await user.click(button);

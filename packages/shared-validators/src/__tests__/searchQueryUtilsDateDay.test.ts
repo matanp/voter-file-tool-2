@@ -92,7 +92,7 @@ describe('buildPrismaWhereClause - date fields match whole UTC days', () => {
   });
 
   it('includes the whole end day when the end carries a time of day', () => {
-    // LATEST_DATE (extend after) is "now + 100 years", time of day included.
+    // An older page's "extend after" sends "now + 100 years", time of day included.
     const searchQuery: SearchQueryField[] = [
       {
         field: 'DOB',

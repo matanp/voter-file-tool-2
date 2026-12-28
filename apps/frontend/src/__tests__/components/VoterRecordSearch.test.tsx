@@ -975,7 +975,7 @@ describe("VoterRecordSearch criteria builder", () => {
           expect.objectContaining({
             name: "DOB",
             value: expect.objectContaining({
-              singleDate: new Date(1980, 0, 5),
+              singleDate: "1980-01-05",
             }) as unknown,
           }),
         ]);
@@ -989,7 +989,7 @@ describe("VoterRecordSearch criteria builder", () => {
         expect(submittedRows()).toEqual([
           expect.objectContaining({
             value: expect.objectContaining({
-              singleDate: new Date(1980, 0, 5),
+              singleDate: "1980-01-05",
             }) as unknown,
           }),
         ]);

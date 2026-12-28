@@ -18,7 +18,7 @@ import { useVoterSearch } from "~/contexts/VoterSearchContext";
 
 /**
  * Helper function to compare SearchFieldValue objects for equality.
- * Handles Date objects and other complex types properly.
+ * Compares date ranges and arrays by their contents.
  */
 function isValueEqual(a: SearchFieldValue, b: SearchFieldValue): boolean {
   // Handle undefined/null cases
@@ -26,12 +26,6 @@ function isValueEqual(a: SearchFieldValue, b: SearchFieldValue): boolean {
   if (a === null && b === null) return true;
   if (a === undefined || b === undefined) return false;
   if (a === null || b === null) return false;
-
-  // Handle Date objects
-  if (a instanceof Date && b instanceof Date) {
-    return a.getTime() === b.getTime();
-  }
-  if (a instanceof Date || b instanceof Date) return false;
 
   // Handle DateRange objects
   if (
@@ -45,25 +39,7 @@ function isValueEqual(a: SearchFieldValue, b: SearchFieldValue): boolean {
     const bIsDateRange = "startDate" in b || "endDate" in b;
 
     if (aIsDateRange && bIsDateRange) {
-      const aRange = a as { startDate?: Date; endDate?: Date };
-      const bRange = b as { startDate?: Date; endDate?: Date };
-
-      // Compare startDate
-      if (aRange.startDate && bRange.startDate) {
-        if (aRange.startDate.getTime() !== bRange.startDate.getTime())
-          return false;
-      } else if (aRange.startDate ?? bRange.startDate) {
-        return false;
-      }
-
-      // Compare endDate
-      if (aRange.endDate && bRange.endDate) {
-        if (aRange.endDate.getTime() !== bRange.endDate.getTime()) return false;
-      } else if (aRange.endDate ?? bRange.endDate) {
-        return false;
-      }
-
-      return true;
+      return a.startDate === b.startDate && a.endDate === b.endDate;
     }
 
     // If one is DateRange and the other isn't, they're not equal
@@ -215,7 +191,7 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
             }
           : withValue(updatedRow);
 
-        // The other rows keep their values as they are, Dates included.
+        // The other rows keep their values as they are.
         return prev.map((row, i) => (i === index ? newRow : row));
       });
     },
