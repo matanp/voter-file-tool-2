@@ -33,7 +33,8 @@ After setup, verify:
 1. DNS: `<your-domain>` resolves to `<your-server-ip>`
 2. SSL: `https://<your-domain>` works with valid certificate
 3. Backend: Server responds on port 8080 (via nginx on 80/443)
-4. Frontend: Can communicate with backend; reports complete successfully (WEBHOOK_SECRET and START_JOB_SECRET match)
+4. Version: `curl https://<your-domain>/version` returns the commit the running server was built from, and when it started
+5. Frontend: Can communicate with backend; reports complete successfully (WEBHOOK_SECRET and START_JOB_SECRET match)
 
 ## Troubleshooting
 

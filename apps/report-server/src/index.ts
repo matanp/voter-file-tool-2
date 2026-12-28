@@ -33,6 +33,7 @@ import {
   postReportCallback,
 } from './webhookUtils';
 import { MAX_JOB_JSON_BYTES, gunzipJob, isTooLarge } from './jobBody';
+import { version } from './version';
 import {
   formatContactInfoDate,
   resolveSignInSheetTitleScope,
@@ -141,6 +142,11 @@ if (!process.env.START_JOB_SECRET) {
 }
 
 app.use(express.static(path.join(__dirname, '../public')));
+
+// Public: anyone can read this, so it holds nothing but the commit and the start time.
+app.get('/version', (_req: Request, res: Response) => {
+  res.json(version);
+});
 
 app.post(
   '/start-job',

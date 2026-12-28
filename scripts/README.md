@@ -13,7 +13,7 @@ Scripts live in two places:
 | **`scripts/`** (report server deploy) | Deploy `origin/main`, not your local checkout, to the report server; needs a `report-server` host in your `~/.ssh/config` | `pnpm deploy:report-server` (runs `deploy-lightsail.sh` on the server) |
 | **`scripts/`** (tracker) | Link a worktree's `.scratch` to the live issue tracker; see `docs/agents/issue-tracker.md` | `link-scratch.sh`, `git-hooks/post-checkout` and `git-hooks/pre-push` (copy into `.git/hooks/`) |
 | **`scripts/`** (production database) | Apply pending migrations to production; maintainer only, see [docs/LOCAL_DEVELOPMENT.md](../docs/LOCAL_DEVELOPMENT.md#migrating-production) | `db-deploy-prod.mjs` (`pnpm db:deploy:prod`) |
-| **`scripts/`** (after a merge) | Wait until production serves a commit; `--help` lists the exit codes | `wait-for-deploy.sh <sha>` |
+| **`scripts/`** (after a merge) | Wait until production, or the report server, runs a commit; `--help` lists the exit codes | `wait-for-deploy.sh <sha>`, `wait-for-deploy.sh <sha> --report-server` |
 | **`scripts/`** (local file storage) | Shell functions that run `rclone serve s3` over a folder in place of R2; sourced, not run | `local-storage.sh` (used by `serve.sh --local-storage`) |
 | **`scripts/local/`** | Run the app day to day on one computer: a production build that keeps running, with backups; see [its README](local/README.md) | `start`, `stop`, `backup`, `restore` |
 | **`scripts/review/`** | Whole-app review tooling | `pnpm review:freeze`, `review:scans`, `review:gate`, `review:doctor` |
