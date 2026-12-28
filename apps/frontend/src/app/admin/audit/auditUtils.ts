@@ -1,5 +1,14 @@
 import { AuditAction } from "@prisma/client";
+import {
+  formatCalendarDate,
+  readStoredCalendarDate,
+} from "@voter-file-tool/shared-validators";
 import type { AuditMembershipSubject } from "~/lib/auditMembershipSubject";
+
+function electionDay(value: unknown): string | null {
+  const day = typeof value === "string" ? readStoredCalendarDate(value) : null;
+  return day && formatCalendarDate(day, "medium");
+}
 
 /** Human-readable labels for AuditAction enum. */
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
@@ -411,9 +420,7 @@ export function buildSummary(entry: AuditEntryForSummary): string {
     case AuditAction.ELECTION_DATE_CREATED:
     case AuditAction.ELECTION_DATE_DELETED: {
       const created = action === AuditAction.ELECTION_DATE_CREATED;
-      const raw = created ? after.date : before.date;
-      // Older rows hold a full ISO string; its first ten characters are the day.
-      const label = typeof raw === "string" ? raw.slice(0, 10) : null;
+      const label = electionDay(created ? after.date : before.date);
       const verb = created ? "added" : "deleted";
       return label
         ? `Election date ${verb}: ${label}`
@@ -424,9 +431,8 @@ export function buildSummary(entry: AuditEntryForSummary): string {
         after.isPrimary === true
           ? "Election date marked as a primary"
           : "Election date no longer marked as a primary";
-      return typeof after.date === "string"
-        ? `${summary}: ${after.date.slice(0, 10)}`
-        : summary;
+      const label = electionDay(after.date);
+      return label ? `${summary}: ${label}` : summary;
     }
     case AuditAction.VALUE_ALIAS_CREATED:
     case AuditAction.VALUE_ALIAS_DELETED: {
