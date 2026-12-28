@@ -14,7 +14,7 @@
  * designation-weight engine). After a weight save, `onRefresh` refetches the
  * detail and the grid row.
  */
-import React, { useCallback, useContext, useId, useState } from "react";
+import React, { useContext, useId, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
 import { GlobalContext } from "~/components/providers/GlobalContext";
@@ -34,13 +34,10 @@ export function SeatsWeightTab({ detail, onRefresh }: CommitteeTabProps) {
   const [announcement, setAnnouncement] = useState("");
   const breakdownHeadingId = useId();
 
-  const onSaved = useCallback(
-    (value: number | null) => {
-      setAnnouncement(value === null ? "LTED weight cleared." : "LTED weight saved.");
-      onRefresh();
-    },
-    [onRefresh],
-  );
+  const onSaved = (value: number | null) => {
+    setAnnouncement(value === null ? "LTED weight cleared." : "LTED weight saved.");
+    onRefresh();
+  };
 
   const { committee, rollup } = detail;
   const open = openSeats(rollup);

@@ -280,7 +280,6 @@ export function ReportExitForm({
       <ExitFormLayout
         problems={problems}
         failure={failure}
-        failureTitle="Could not send the report"
         submitting={submitting}
         primaryLabel="Report"
         busyLabel="Sending…"

@@ -37,8 +37,7 @@ export function LtedWeightEditor({
   const inputId = `${ids}-input`;
   const hintId = `${ids}-hint`;
   const errorId = `${ids}-error`;
-  const saved = ltedWeight ?? "";
-  const [draft, setDraft] = useState(saved);
+  const [draft, setDraft] = useState(ltedWeight ?? "");
   const [error, setError] = useState<string | null>(null);
 
   const mutation = useApiMutation<{ success: boolean }, UpdateLtedWeightPayload>(
@@ -49,8 +48,7 @@ export function LtedWeightEditor({
   // Numerically equal to the saved value ("100.0" vs "100"): nothing to save.
   const current = parseLtedWeightInput(draft);
   const unchanged =
-    current.ok &&
-    (current.value === null ? saved === "" : saved !== "" && current.value === Number(saved));
+    current.ok && current.value === (ltedWeight === null ? null : Number(ltedWeight));
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();

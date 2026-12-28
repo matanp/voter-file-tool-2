@@ -76,11 +76,10 @@ async function fetchGridPage(cursor: number | null, signal: AbortSignal) {
   return rosterResponseSchema.parse(await response.json());
 }
 
-/** @param seed the grid sent with the page; only its first value is used. */
+/** @param seed the grid sent with the page. Pass the same object every render: after a `reload`, a new one refetches. */
 export function useCommitteeGridData(
-  seed: SeededGrid | null = null,
+  seed: SeededGrid | null,
 ): CommitteeGridData {
-  const [seeded] = useState(seed !== null);
   const [rollups, setRollups] = useState<EdRollup[]>(seed?.rollups ?? []);
   const [summary, setSummary] = useState<RosterSummary | null>(
     seed?.summary ?? null,
@@ -95,7 +94,7 @@ export function useCommitteeGridData(
   const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
-    if (seeded && generation === 0) return;
+    if (seed !== null && generation === 0) return;
     const controller = new AbortController();
     const { signal } = controller;
 
@@ -129,7 +128,7 @@ export function useCommitteeGridData(
 
     void drain();
     return () => controller.abort();
-  }, [seeded, generation]);
+  }, [seed, generation]);
 
   const reload = useCallback(() => setGeneration((g) => g + 1), []);
 

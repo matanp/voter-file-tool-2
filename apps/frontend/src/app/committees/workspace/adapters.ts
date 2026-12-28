@@ -626,11 +626,10 @@ export async function rejectExitReport(
 }
 
 /** The Admin-set instructions shown before a Leader files a report; null when none. */
-export async function fetchExitInstructions(signal?: AbortSignal): Promise<string | null> {
+export async function fetchExitInstructions(): Promise<string | null> {
   const response = await fetch("/api/committee/exit-instructions", {
     method: "GET",
     headers: { Accept: "application/json" },
-    signal,
   });
   const body = await readJson(response);
   if (!response.ok) throw new Error(errorMessage(body, "Could not load the instructions"));

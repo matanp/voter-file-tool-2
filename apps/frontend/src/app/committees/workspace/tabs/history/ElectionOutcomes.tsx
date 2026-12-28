@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 
 import type { PetitionOutcomeContext } from "~/lib/validations/committee";
-import { electionOutcomeCounts, electionOutcomeRows } from "./historyModel";
+import { electionOutcomeRows } from "./historyModel";
 
 export type ElectionOutcomesProps = {
   committeeListId: number;
@@ -23,7 +23,7 @@ export function ElectionOutcomes({
   petitionContext,
 }: ElectionOutcomesProps) {
   const rows = electionOutcomeRows(petitionContext);
-  const counts = electionOutcomeCounts(rows);
+  const count = (outcome: string) => rows.filter((r) => r.outcome === outcome).length;
   const href = `/admin/petition-outcomes?${new URLSearchParams({
     committeeListId: String(committeeListId),
     termId,
@@ -46,7 +46,7 @@ export function ElectionOutcomes({
       ) : (
         <>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            {counts.won} won · {counts.lost} lost · {counts.tie} tied
+            {count("Won")} won · {count("Lost")} lost · {count("Tie")} tied
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">

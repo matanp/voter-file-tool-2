@@ -53,8 +53,8 @@ export type CandidateSearchStepProps = {
   onSearchChange: (next: CandidateSearchState) => void;
   /** VRCNUMs already on this committee. */
   existingMemberIds: ReadonlySet<string>;
-  /** VRCNUMs with a pending submission for this committee. */
-  pendingCandidateIds: ReadonlySet<string>;
+  /** Pending submissions for this committee: VRCNUM -> when submitted. */
+  pendingSubmittedAt: ReadonlyMap<string, string>;
   /** Whether a pending voter can be selected (an Admin add accepts them directly). */
   canSelectPending: boolean;
   /** Add to a full committee: nothing is selectable. */
@@ -68,7 +68,7 @@ export function CandidateSearchStep({
   search,
   onSearchChange,
   existingMemberIds,
-  pendingCandidateIds,
+  pendingSubmittedAt,
   canSelectPending,
   committeeFull,
   onSelect,
@@ -207,7 +207,7 @@ export function CandidateSearchStep({
                 {result.candidates.map((candidate) => {
                   const name = personName(candidate) || candidate.VRCNUM;
                   const isMember = existingMemberIds.has(candidate.VRCNUM);
-                  const isPending = !isMember && pendingCandidateIds.has(candidate.VRCNUM);
+                  const isPending = !isMember && pendingSubmittedAt.has(candidate.VRCNUM);
                   const selectable = !isMember && (!isPending || canSelectPending);
                   return (
                     <li

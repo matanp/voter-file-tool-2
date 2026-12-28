@@ -17,7 +17,6 @@ import type {
   MembershipStatus,
   MembershipType,
   PrivilegeLevel,
-  ResignationMethod,
 } from "@prisma/client";
 
 import { formatCalendarDate } from "@voter-file-tool/shared-validators";
@@ -44,19 +43,9 @@ const ROLE_LABELS: Record<PrivilegeLevel, string> = {
   ReadAccess: "Read Access user",
 };
 
-const RESIGNATION_METHOD_LABELS: Record<ResignationMethod, string> = {
-  EMAIL: "email",
-  MAIL: "mail",
-};
-
 const MEETING_TYPE_LABELS: Record<MeetingType, string> = {
   EXECUTIVE_COMMITTEE: "Executive Committee meeting",
   OTHER: "Meeting",
-};
-
-const MEMBERSHIP_TYPE_LABELS: Record<MembershipType, string> = {
-  PETITIONED: "petitioned",
-  APPOINTED: "appointed",
 };
 
 /** "by Admin Jane Doe", or "by a Leader" when the name is withheld. */
@@ -64,7 +53,7 @@ export function describeActor(
   actor: HistoryEvent["actor"],
   showAdminDetail: boolean,
 ): string {
-  const role = ROLE_LABELS[actor.role] ?? actor.role;
+  const role = ROLE_LABELS[actor.role];
   if (showAdminDetail && actor.name) return `by ${role} ${actor.name}`;
   return `by ${/^[AEIOU]/.test(role) ? "an" : "a"} ${role}`;
 }
@@ -83,7 +72,7 @@ function describeMeeting(
   showAdminDetail: boolean,
 ): string[] {
   const lines = [
-    `At the ${MEETING_TYPE_LABELS[meeting.meetingType] ?? "meeting"} of ${formatCalendarDate(meeting.meetingDate, "medium")}`,
+    `At the ${MEETING_TYPE_LABELS[meeting.meetingType]} of ${formatCalendarDate(meeting.meetingDate, "medium")}`,
   ];
   if (showAdminDetail && meeting.notes) lines.push(`Meeting notes: ${meeting.notes}`);
   return lines;
@@ -99,7 +88,7 @@ function membershipTypeSuffix(
   showAdminDetail: boolean,
 ): string {
   if (!showAdminDetail || !type) return "";
-  return ` as ${MEMBERSHIP_TYPE_LABELS[type] ?? type.toLowerCase()} member`;
+  return ` as ${type.toLowerCase()} member`;
 }
 
 /** Describes one event. `petition_outcome` events reach here only for Admins. */
@@ -157,19 +146,9 @@ export function describeHistoryEvent(
     }
     case "resigned": {
       if (admin && event.replacedBy) details.push(`Replaced by ${describeMember(event.replacedBy)}`);
-      if (event.effectiveDate) {
-        details.push(
-          `Resignation received ${formatCalendarDate(event.effectiveDate, "medium")}${
-            admin && event.method
-              ? ` by ${RESIGNATION_METHOD_LABELS[event.method] ?? event.method.toLowerCase()}`
-              : ""
-          }`,
-        );
-      } else if (admin && event.method) {
-        details.push(
-          `Resignation received by ${RESIGNATION_METHOD_LABELS[event.method] ?? event.method.toLowerCase()}`,
-        );
-      }
+      const on = event.effectiveDate ? ` ${formatCalendarDate(event.effectiveDate, "medium")}` : "";
+      const by = admin && event.method ? ` by ${event.method.toLowerCase()}` : "";
+      if (on || by) details.push(`Resignation received${on}${by}`);
       if (admin && event.reason) details.push(`Reason: ${REMOVAL_REASON_LABELS[event.reason] ?? event.reason}`);
       if (admin && event.notes) details.push(`Notes: ${event.notes}`);
       return {
@@ -271,14 +250,6 @@ const OUTCOME_STATUS_LABELS: Partial<Record<MembershipStatus, string>> = {
   PETITIONED_TIE: "Tie",
 };
 
-const LATER_STATUS_LABELS: Partial<Record<MembershipStatus, string>> = {
-  RESIGNED: "resigned",
-  REMOVED: "removed",
-  SUBMITTED: "submitted for review",
-  REJECTED: "rejected",
-  CONFIRMED: "confirmed",
-};
-
 /**
  * One row per candidate, ordered by petition seat then candidate. A candidate
  * whose membership has since moved on shows its current status ("Now
@@ -295,7 +266,7 @@ export function electionOutcomeRows(
         : row.voterRecordId;
       const outcome =
         OUTCOME_STATUS_LABELS[row.status] ??
-        `Now ${LATER_STATUS_LABELS[row.status] ?? row.status.toLowerCase()}`;
+        `Now ${row.status === "SUBMITTED" ? "submitted for review" : row.status.toLowerCase()}`;
       return {
         id: row.id,
         candidate,
@@ -312,21 +283,4 @@ export function electionOutcomeRows(
         (a.seat ?? Number.MAX_SAFE_INTEGER) - (b.seat ?? Number.MAX_SAFE_INTEGER) ||
         a.candidate.localeCompare(b.candidate),
     );
-}
-
-/** "2 won · 1 lost · 0 tied", counted from the outcome labels. */
-export function electionOutcomeCounts(rows: readonly ElectionOutcomeRow[]): {
-  won: number;
-  lost: number;
-  tie: number;
-} {
-  return rows.reduce(
-    (acc, r) => {
-      if (r.outcome === "Won") acc.won += 1;
-      else if (r.outcome === "Lost") acc.lost += 1;
-      else if (r.outcome === "Tie") acc.tie += 1;
-      return acc;
-    },
-    { won: 0, lost: 0, tie: 0 },
-  );
 }

@@ -11,7 +11,6 @@ import { PrivilegeLevel } from "@prisma/client";
 import { HistoryTab } from "~/app/committees/workspace/tabs/HistoryTab";
 import {
   describeHistoryEvent,
-  electionOutcomeCounts,
   electionOutcomeRows,
 } from "~/app/committees/workspace/tabs/history/historyModel";
 import { GlobalContext } from "~/components/providers/GlobalContext";
@@ -566,7 +565,7 @@ describe("electionOutcomeRows", () => {
   });
 
 
-  it("falls back to the voter id and counts only real results", () => {
+  it("falls back to the voter id", () => {
     const rows = electionOutcomeRows([
       { ...PETITION_CONTEXT[0]!, voter: null },
       PETITION_CONTEXT[1]!,
@@ -577,6 +576,5 @@ describe("electionOutcomeRows", () => {
       ["Pat Pender", "Won"],
       ["V-LOU", "Lost"],
     ]);
-    expect(electionOutcomeCounts(rows)).toEqual({ won: 1, lost: 1, tie: 1 });
   });
 });

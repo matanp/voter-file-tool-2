@@ -1,9 +1,6 @@
-import React, { Suspense } from "react";
-
 import { getServerSession } from "~/lib/serverSession";
 import { getActiveTerm } from "~/app/api/lib/committeeValidation";
 import { CommitteeWorkspace } from "./workspace/CommitteeWorkspace";
-import { CommitteeWorkspaceSkeleton } from "./workspace/CommitteeWorkspaceSkeleton";
 import { loadWorkspaceSeed } from "./workspace/loadWorkspaceSeed";
 import { parseWorkspaceUrlState } from "./workspace/workspaceUrlState";
 
@@ -13,9 +10,9 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 /**
  * The committees workspace with its first view's data: waits for the grid, and
- * streams the first committee's detail after it.
+ * streams the first committee's detail after it. `loading.tsx` shows meanwhile.
  */
-const SeededCommitteeWorkspace = async ({
+const CommitteesPage = async ({
   searchParams,
 }: {
   searchParams: Promise<SearchParams>;
@@ -41,15 +38,5 @@ const SeededCommitteeWorkspace = async ({
     />
   );
 };
-
-const CommitteesPage = ({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) => (
-  <Suspense fallback={<CommitteeWorkspaceSkeleton />}>
-    <SeededCommitteeWorkspace searchParams={searchParams} />
-  </Suspense>
-);
 
 export default CommitteesPage;

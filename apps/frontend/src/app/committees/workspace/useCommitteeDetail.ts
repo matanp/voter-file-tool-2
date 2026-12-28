@@ -22,11 +22,11 @@ import {
   committeeDetailResponseSchema,
   type CommitteeDetailResponse,
 } from "~/lib/validations/committee";
+import { errorMessage, readJson } from "./apiJson";
 import type { SeededDetail } from "./workspaceSeed";
 
 export type CommitteeDetailState =
-  /** No committee selected. */
-  | { status: "idle" }
+  /** Also the state while no committee is selected. */
   | { status: "loading" }
   | { status: "ready"; detail: CommitteeDetailResponse; refreshing: boolean }
   | {
@@ -70,13 +70,10 @@ export async function fetchCommitteeDetail(
     signal,
   });
   if (!response.ok) {
-    let message = `Failed to load committee (status ${response.status})`;
-    try {
-      const body = (await response.json()) as { error?: unknown };
-      if (typeof body.error === "string") message = body.error;
-    } catch {
-      // keep the status message
-    }
+    const message = errorMessage(
+      await readJson(response),
+      `Failed to load committee (status ${response.status})`,
+    );
     throw response.status === 403 || response.status === 404
       ? new CommitteeUnavailableError(message)
       : new Error(message);
@@ -86,7 +83,7 @@ export async function fetchCommitteeDetail(
 
 export function useCommitteeDetail(
   committeeId: number | null,
-  initialSeed: SeededDetail | null = null,
+  initialSeed: SeededDetail | null,
 ): CommitteeDetailData {
   const [seed, setSeed] = useState(initialSeed);
   const [generation, setGeneration] = useState(0);
@@ -144,7 +141,6 @@ function deriveState(
   generation: number,
   result: Result | null,
 ): CommitteeDetailState {
-  if (committeeId === null) return { status: "idle" };
   if (!result || result.committeeId !== committeeId) return { status: "loading" };
   const current = result.generation === generation;
   if (result.ok) {
