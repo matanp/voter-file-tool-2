@@ -14,9 +14,7 @@ import {
   EXIT_CODE,
   HARNESS_DIR,
   MANIFEST_NAME,
-  REPO_DIR,
   assertKeyInRun,
-  assertRunId,
   errorMessage,
   readJson,
   runPrefix,
@@ -97,7 +95,6 @@ export async function downloadObjects(
   objects: RemoteObject[],
   runId: string,
   downloadDir: string,
-  timeoutMs: number,
 ) {
   const prefix = runPrefix(runId);
   const downloaded = new Map<string, { ok: boolean; detail: string; file: string }>();
@@ -108,7 +105,7 @@ export async function downloadObjects(
     try {
       if (!fs.existsSync(file) || sha256File(file) !== object.sha256) {
         console.log(`downloading ${object.key}`);
-        fs.writeFileSync(file, await storage.get(object.key, timeoutMs));
+        fs.writeFileSync(file, await storage.get(object.key));
       }
       const got = sha256File(file);
       downloaded.set(object.key, got === object.sha256 ? { ok: true, detail: `sha256 ${got.slice(0, 12)} matches the manifest`, file } : { ok: false, detail: `sha256 ${got.slice(0, 12)}, manifest says ${object.sha256.slice(0, 12)}`, file });
@@ -129,7 +126,6 @@ export function inspectionJobKey(job: InspectJob, imageId: string, distDir = pat
 }
 
 export async function verify(opts: VerifyOptions): Promise<number> {
-  assertRunId(opts.runId);
   const runDir = path.join(opts.runsDir, opts.runId);
   const downloadDir = path.join(runDir, 'downloaded');
   const baselineCache = path.join(opts.runsDir, '.baseline-cache');
@@ -145,7 +141,7 @@ export async function verify(opts: VerifyOptions): Promise<number> {
   if (!fs.existsSync(manifestFile)) {
     console.log(`downloading ${prefix}${MANIFEST_NAME} from ${storage.bucket}`);
     try {
-      fs.writeFileSync(manifestFile, await storage.get(`${prefix}${MANIFEST_NAME}`, opts.downloadTimeoutMs));
+      fs.writeFileSync(manifestFile, await storage.get(`${prefix}${MANIFEST_NAME}`));
     } catch (error) {
       console.error(`Could not download the run manifest: ${errorMessage(error)}\nIs the harness env file pointing at the bucket render used?`);
       return EXIT_CODE.fail;
@@ -162,7 +158,7 @@ export async function verify(opts: VerifyOptions): Promise<number> {
     manifest.storage.bucket === storage.bucket ? pass('bucket', `${storage.bucket}, ${manifest.storage.source}`) : fail('bucket', `render used ${manifest.storage.bucket}, verify is configured for ${storage.bucket}`),
   );
 
-  const { downloaded, checks: downloadChecks } = await downloadObjects(storage, manifest.objects, opts.runId, downloadDir, opts.downloadTimeoutMs);
+  const { downloaded, checks: downloadChecks } = await downloadObjects(storage, manifest.objects, opts.runId, downloadDir);
   runChecks.push(...downloadChecks);
 
   // ------------------------------------------------------------ references
@@ -185,7 +181,7 @@ export async function verify(opts: VerifyOptions): Promise<number> {
     const file = path.join(baselineCache, `${ref.baseline.pdfSha256}.pdf`);
     if (!fs.existsSync(file) || sha256File(file) !== ref.baseline.pdfSha256) {
       try {
-        fs.writeFileSync(file, await storage.get(ref.baseline.key, opts.downloadTimeoutMs));
+        fs.writeFileSync(file, await storage.get(ref.baseline.key));
       } catch (error) {
         console.log(`could not download baseline ${ref.baseline.key}: ${errorMessage(error)}`);
         return null;
@@ -295,7 +291,7 @@ export async function verify(opts: VerifyOptions): Promise<number> {
     runId: opts.runId,
     status,
     verifiedAt: new Date().toISOString(),
-    verifier: { revision: gitRevision(REPO_DIR), node: process.version },
+    verifier: { revision: gitRevision(), node: process.version },
     image,
     tools,
     approvalsSha256: fs.existsSync(approvalsFile) ? sha256File(approvalsFile) : null,
@@ -347,7 +343,7 @@ export function runLevelChecks(manifest: RunManifest, llm: LoadedReview): Check[
   // Same fixtures are enforced by fixture hashes; this catches other harness edits on the box (callShapes, worker).
   const boxHarness = manifest.harness.srcTree;
   const here = treeHash(path.join(HARNESS_DIR, 'src'));
-  const boxDirty = isUnavailable(manifest.harness.revision) ? [] : manifest.harness.revision.dirty.filter((l) => l.includes('pdf-validation/src'));
+  const boxDirty = isUnavailable(rev) ? [] : rev.dirty.filter((l) => l.includes('pdf-validation/src'));
   if (isUnavailable(boxHarness) || isUnavailable(here)) checks.push(review('harness-revision', 'harness source hash unavailable'));
   else if (boxHarness.sha256 !== here.sha256 || boxDirty.length) {
     checks.push(review('harness-revision', `box harness src ${boxHarness.sha256.slice(0, 12)}${boxDirty.length ? ` (local edits: ${boxDirty.join('; ')})` : ''}, verify harness ${here.sha256.slice(0, 12)}`));

@@ -49,9 +49,9 @@ export type Inspection = {
 
 export type ToolVersions = { poppler: string; popplerPackage: string; node: string; os: string };
 
-function tool(cmd: string, args: string[]): { status: number | null; out: string; err: string; buf: Buffer } {
+function tool(cmd: string, args: string[]): { status: number | null; out: string; err: string } {
   const r = spawnSync(cmd, args, { maxBuffer: 512 * 2 ** 20 });
-  return { status: r.status, out: r.stdout?.toString('utf8') ?? '', err: r.stderr?.toString('utf8') ?? '', buf: r.stdout ?? Buffer.alloc(0) };
+  return { status: r.status, out: r.stdout?.toString('utf8') ?? '', err: r.stderr?.toString('utf8') ?? '' };
 }
 
 export function toolVersions(): ToolVersions {
@@ -64,8 +64,9 @@ export function toolVersions(): ToolVersions {
   };
 }
 
+const empty: PdfFacts = { readable: false, pages: 0, pageSizes: [], fonts: [], normalizedPages: [], normalizedRawOrderPages: [] };
+
 function facts(pdf: string, rawTextOut: string | null): PdfFacts {
-  const empty: PdfFacts = { readable: false, pages: 0, pageSizes: [], fonts: [], normalizedPages: [], normalizedRawOrderPages: [] };
   if (!fs.existsSync(pdf)) return { ...empty, error: `missing: ${pdf}` };
   const info = tool('pdfinfo', [pdf]);
   const pages = Number(/^Pages:\s+(\d+)/m.exec(info.out)?.[1] ?? NaN);
@@ -106,7 +107,7 @@ function rasterize(pdf: string, page: number, tmpPrefix: string): Rgb {
   if (r.status !== 0 || !fs.existsSync(file)) throw new Error(`pdftoppm page ${page} failed: ${r.err.trim()}`);
   const img = readPpm(fs.readFileSync(file));
   fs.rmSync(file);
-  return { width: img.width, height: img.height, data: Buffer.from(img.data) };
+  return img;
 }
 
 /** Words on one page with their boxes in points, from pdftotext -bbox. */
@@ -131,12 +132,11 @@ export function inspectItem(item: InspectItem): Inspection {
   const tmp = path.join(item.outDir, '.raster');
   for (let page = 1; page <= candidate.pages; page++) {
     const name = `page-${String(page).padStart(3, '0')}.png`;
-    let img: Rgb | null = rasterize(item.pdf, page, tmp);
+    const img = rasterize(item.pdf, page, tmp);
     fs.writeFileSync(path.join(item.outDir, 'pages', name), encodePng(img));
     const pageResult: PageResult = { page, png: path.join('pages', name), diff: null };
     if (reference?.readable && page <= reference.pages) {
-      let ref: Rgb | null = rasterize(item.reference!, page, `${tmp}-ref`);
-      const { metrics, image } = diffImages(img, ref);
+      const { metrics, image } = diffImages(img, rasterize(item.reference!, page, `${tmp}-ref`));
       let png: string | null = null;
       if (image) {
         fs.mkdirSync(path.join(item.outDir, 'diff'), { recursive: true });
@@ -144,7 +144,6 @@ export function inspectItem(item: InspectItem): Inspection {
         fs.writeFileSync(path.join(item.outDir, png), encodePng(image));
       }
       pageResult.diff = { ...metrics, png };
-      ref = null;
     }
     if (item.colorWords.length) {
       for (const box of wordBoxes(item.pdf, page).filter((b) => item.colorWords.includes(b.word))) {
@@ -154,7 +153,6 @@ export function inspectItem(item: InspectItem): Inspection {
       }
     }
     result.pages.push(pageResult);
-    img = null;
   }
   return result;
 }
@@ -173,7 +171,7 @@ if (require.main === module) {
     } catch (error) {
       inspection = {
         id: item.id,
-        candidate: { readable: false, error: error instanceof Error ? error.message : String(error), pages: 0, pageSizes: [], fonts: [], normalizedPages: [], normalizedRawOrderPages: [] },
+        candidate: { ...empty, error: error instanceof Error ? error.message : String(error) },
         reference: null,
         pages: [],
         colorSamples: [],

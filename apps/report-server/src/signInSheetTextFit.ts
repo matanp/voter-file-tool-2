@@ -67,19 +67,18 @@ const breakSegments = (text: string): { text: string; afterSpace: boolean }[] =>
  * than a whole line breaks by character (`overflow-wrap: break-word`).
  */
 function wrappedLineCount(
-  f: Font,
   text: string,
   sizePx: number,
   maxWidth: number,
 ): number {
-  const space = textWidth(f, ' ', sizePx);
+  const space = textWidth(BOLD, ' ', sizePx);
   let lines = 1;
   let lineWidth = 0;
 
   for (const segment of breakSegments(text)) {
     const word = segment.text;
     const gap = segment.afterSpace ? space : 0;
-    const wordWidth = textWidth(f, word, sizePx);
+    const wordWidth = textWidth(BOLD, word, sizePx);
     if (lineWidth > 0 && lineWidth + gap + wordWidth <= maxWidth) {
       lineWidth += gap + wordWidth;
       continue;
@@ -92,7 +91,7 @@ function wrappedLineCount(
     }
     lineWidth = 0;
     for (const char of word) {
-      const width = textWidth(f, char, sizePx);
+      const width = textWidth(BOLD, char, sizePx);
       if (lineWidth > 0 && lineWidth + width > maxWidth) {
         lines += 1;
         lineWidth = 0;
@@ -105,11 +104,10 @@ function wrappedLineCount(
 
 /** `break-all` text breaks anywhere, so only its total width matters. */
 const breakAllLineCount = (
-  f: Font,
   text: string,
   sizePx: number,
   maxWidth: number,
-): number => Math.max(1, Math.ceil(textWidth(f, text, sizePx) / maxWidth));
+): number => Math.ceil(textWidth(REGULAR, text, sizePx) / maxWidth);
 
 const largestFitting = (
   lineCount: (sizePx: number) => number,
@@ -119,14 +117,14 @@ const largestFitting = (
 /** Bold member name in the Member name column. */
 export function fitMemberNameSize(name: string): SignInTextSize {
   const maxWidth = usableColumnWidthPx('name');
-  return largestFitting((size) => wrappedLineCount(BOLD, name, size, maxWidth));
+  return largestFitting((size) => wrappedLineCount(name, size, maxWidth));
 }
 
 /** Email on file (`break-all`). */
 export function fitEmailSize(email: string): SignInTextSize {
   const maxWidth = usableColumnWidthPx('email');
   return largestFitting((size) =>
-    breakAllLineCount(REGULAR, email, size, maxWidth),
+    breakAllLineCount(email, size, maxWidth),
   );
 }
 
@@ -137,6 +135,6 @@ export function fitEmailSize(email: string): SignInTextSize {
 export function fitPhoneSize(phone: string): SignInTextSize {
   const maxWidth = usableColumnWidthPx('phone');
   return largestFitting((size) =>
-    breakAllLineCount(REGULAR, phone, size, maxWidth),
+    breakAllLineCount(phone, size, maxWidth),
   );
 }

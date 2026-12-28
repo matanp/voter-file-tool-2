@@ -10,15 +10,15 @@ interface VacancyReportProps {
 /** Groups vacancy rows by cityTown + legDistrict for subtotals */
 function groupByCityLd(
   rows: VacancyReportRow[],
-): { key: string; cityTown: string; legDistrict: number; rows: VacancyReportRow[] }[] {
-  const map = new Map<string, { key: string; cityTown: string; legDistrict: number; rows: VacancyReportRow[] }>();
+): { cityTown: string; legDistrict: number; rows: VacancyReportRow[] }[] {
+  const map = new Map<string, { cityTown: string; legDistrict: number; rows: VacancyReportRow[] }>();
   for (const r of rows) {
     const key = `${r.cityTown}|${r.legDistrict}`;
     const existing = map.get(key);
     if (existing) {
       existing.rows.push(r);
     } else {
-      map.set(key, { key, cityTown: r.cityTown, legDistrict: r.legDistrict, rows: [r] });
+      map.set(key, { cityTown: r.cityTown, legDistrict: r.legDistrict, rows: [r] });
     }
   }
   return Array.from(map.values()).sort(
@@ -27,28 +27,28 @@ function groupByCityLd(
   );
 }
 
+/** The six count cells, summed over `rows`: one committee, a group or the whole report. */
+function countCells(rows: VacancyReportRow[]) {
+  const sum = (count: (r: VacancyReportRow) => number) =>
+    rows.reduce((total, r) => total + count(r), 0);
+  return [
+    sum((r) => r.totalSeats),
+    sum((r) => r.filledSeats),
+    sum((r) => r.vacantSeats),
+    sum((r) => r.petitionedSeats - r.vacantPetitionedSeats),
+    sum((r) => r.vacantPetitionedSeats),
+    sum((r) => r.nonPetitionedSeats),
+  ].map((count, i) => (
+    <td key={i} className="border border-gray-400 px-2 py-1 text-right">{count}</td>
+  ));
+}
+
 /**
  * Vacancy report PDF — landscape table grouped by city/LD with subtotals and grand total.
  */
 function VacancyReport({ rows, reportAuthor }: VacancyReportProps) {
     const groups = groupByCityLd(rows);
     const generationDate = formatGenerationDate(new Date());
-
-    let grandTotalSeats = 0;
-    let grandFilled = 0;
-    let grandVacant = 0;
-    let grandPetitioned = 0;
-    let grandVacantPetitioned = 0;
-    let grandNonPetitioned = 0;
-
-    for (const r of rows) {
-      grandTotalSeats += r.totalSeats;
-      grandFilled += r.filledSeats;
-      grandVacant += r.vacantSeats;
-      grandPetitioned += r.petitionedSeats;
-      grandVacantPetitioned += r.vacantPetitionedSeats;
-      grandNonPetitioned += r.nonPetitionedSeats;
-    }
 
     return (
       <div className="w-[11in] p-6 font-sans bg-white" style={{ fontFamily: 'Arial, sans-serif' }}>
@@ -66,65 +66,28 @@ function VacancyReport({ rows, reportAuthor }: VacancyReportProps) {
             </tr>
           </thead>
           <tbody>
-            {groups.map((g) => {
-              let subTotal = 0;
-              let subFilled = 0;
-              let subVacant = 0;
-              let subPetitioned = 0;
-              let subVacantPetitioned = 0;
-              let subNonPetitioned = 0;
-              for (const r of g.rows) {
-                subTotal += r.totalSeats;
-                subFilled += r.filledSeats;
-                subVacant += r.vacantSeats;
-                subPetitioned += r.petitionedSeats;
-                subVacantPetitioned += r.vacantPetitionedSeats;
-                subNonPetitioned += r.nonPetitionedSeats;
-              }
-              return (
-                <React.Fragment key={`${g.cityTown}-${g.legDistrict}`}>
-                  <tr className="bg-gray-50 font-medium print-keep-with-next">
-                    <td colSpan={7} className="border border-gray-400 px-2 py-1">
-                      {g.cityTown}, LD {g.legDistrict}
-                    </td>
+            {groups.map((g) => (
+              <React.Fragment key={`${g.cityTown}-${g.legDistrict}`}>
+                <tr className="bg-gray-50 font-medium print-keep-with-next">
+                  <td colSpan={7} className="border border-gray-400 px-2 py-1">
+                    {g.cityTown}, LD {g.legDistrict}
+                  </td>
+                </tr>
+                {g.rows.map((r) => (
+                  <tr key={`${r.cityTown}-${r.legDistrict}-${r.electionDistrict}`}>
+                    <td className="border border-gray-400 px-2 py-1">{r.electionDistrict}</td>
+                    {countCells([r])}
                   </tr>
-                  {g.rows.map((r) => (
-                    <tr key={`${r.cityTown}-${r.legDistrict}-${r.electionDistrict}`}>
-                      <td className="border border-gray-400 px-2 py-1">{r.electionDistrict}</td>
-                      <td className="border border-gray-400 px-2 py-1 text-right">{r.totalSeats}</td>
-                      <td className="border border-gray-400 px-2 py-1 text-right">{r.filledSeats}</td>
-                      <td className="border border-gray-400 px-2 py-1 text-right">{r.vacantSeats}</td>
-                      <td className="border border-gray-400 px-2 py-1 text-right">
-                        {r.petitionedSeats - r.vacantPetitionedSeats}
-                      </td>
-                      <td className="border border-gray-400 px-2 py-1 text-right">{r.vacantPetitionedSeats}</td>
-                      <td className="border border-gray-400 px-2 py-1 text-right">{r.nonPetitionedSeats}</td>
-                    </tr>
-                  ))}
-                  <tr className="bg-gray-100 font-medium print-keep-with-previous">
-                    <td className="border border-gray-400 px-2 py-1">Subtotal</td>
-                    <td className="border border-gray-400 px-2 py-1 text-right">{subTotal}</td>
-                    <td className="border border-gray-400 px-2 py-1 text-right">{subFilled}</td>
-                    <td className="border border-gray-400 px-2 py-1 text-right">{subVacant}</td>
-                    <td className="border border-gray-400 px-2 py-1 text-right">
-                      {subPetitioned - subVacantPetitioned}
-                    </td>
-                    <td className="border border-gray-400 px-2 py-1 text-right">{subVacantPetitioned}</td>
-                    <td className="border border-gray-400 px-2 py-1 text-right">{subNonPetitioned}</td>
-                  </tr>
-                </React.Fragment>
-              );
-            })}
+                ))}
+                <tr className="bg-gray-100 font-medium print-keep-with-previous">
+                  <td className="border border-gray-400 px-2 py-1">Subtotal</td>
+                  {countCells(g.rows)}
+                </tr>
+              </React.Fragment>
+            ))}
             <tr className="bg-gray-200 font-bold print-keep-with-previous">
               <td className="border border-gray-400 px-2 py-1">Grand Total</td>
-              <td className="border border-gray-400 px-2 py-1 text-right">{grandTotalSeats}</td>
-              <td className="border border-gray-400 px-2 py-1 text-right">{grandFilled}</td>
-              <td className="border border-gray-400 px-2 py-1 text-right">{grandVacant}</td>
-              <td className="border border-gray-400 px-2 py-1 text-right">
-                {grandPetitioned - grandVacantPetitioned}
-              </td>
-              <td className="border border-gray-400 px-2 py-1 text-right">{grandVacantPetitioned}</td>
-              <td className="border border-gray-400 px-2 py-1 text-right">{grandNonPetitioned}</td>
+              {countCells(rows)}
             </tr>
           </tbody>
         </table>

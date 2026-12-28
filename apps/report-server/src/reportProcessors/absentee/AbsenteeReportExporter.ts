@@ -5,7 +5,6 @@ import * as XLSX from 'xlsx';
 import { AbsenteeStatisticsResult } from './AbsenteeStatisticsCalculator';
 import { PARTY_TYPES } from '../../utils/absenteeDataUtils';
 import {
-  sanitizeWorksheetName,
   uploadXLSXBuffer,
   createWorksheet,
   generateXLSXBuffer,
@@ -111,7 +110,7 @@ export class AbsenteeReportExporter {
       addWorksheetToWorkbook(
         workbook,
         diagnosticsSheet,
-        sanitizeWorksheetName('Diagnostics')
+        'Diagnostics'
       );
 
       // Create ward/town details sheet
@@ -119,7 +118,7 @@ export class AbsenteeReportExporter {
       addWorksheetToWorkbook(
         workbook,
         wardTownSheet,
-        sanitizeWorksheetName('Ward/Town Details')
+        'Ward/Town Details'
       );
 
       // Create delivery method details sheet
@@ -127,7 +126,7 @@ export class AbsenteeReportExporter {
       addWorksheetToWorkbook(
         workbook,
         deliveryMethodSheet,
-        sanitizeWorksheetName('Delivery Method Details')
+        'Delivery Method Details'
       );
 
       // Create State Senate details sheet
@@ -135,7 +134,7 @@ export class AbsenteeReportExporter {
       addWorksheetToWorkbook(
         workbook,
         stSenSheet,
-        sanitizeWorksheetName('State Senate Details')
+        'State Senate Details'
       );
 
       // Create State Legislature details sheet
@@ -143,7 +142,7 @@ export class AbsenteeReportExporter {
       addWorksheetToWorkbook(
         workbook,
         stLegSheet,
-        sanitizeWorksheetName('State Legislature Details')
+        'State Legislature Details'
       );
 
       // Create County Legislature details sheet
@@ -151,7 +150,7 @@ export class AbsenteeReportExporter {
       addWorksheetToWorkbook(
         workbook,
         countyLegSheet,
-        sanitizeWorksheetName('County Legislature Details')
+        'County Legislature Details'
       );
 
       // Create Daily Return Curve sheet
@@ -160,7 +159,7 @@ export class AbsenteeReportExporter {
       addWorksheetToWorkbook(
         workbook,
         dailyReturnCurveSheet,
-        sanitizeWorksheetName('Daily Return Curve')
+        'Daily Return Curve'
       );
 
       // Generate buffer and upload

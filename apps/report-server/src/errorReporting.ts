@@ -62,11 +62,10 @@ export function captureFailure(
   options: {
     failure: FailureKind;
     job?: JobRef;
-    level?: Sentry.SeverityLevel;
   }
 ): void {
   try {
-    const { failure, job, level = 'error' } = options;
+    const { failure, job } = options;
     const isScan = job?.type === 'boeEligibilityFlagging';
     Sentry.captureException(
       isError(error) ? error : new Error('A non-Error value was thrown'),
@@ -76,7 +75,7 @@ export function captureFailure(
             ? { type: 'uncaught', handled: false }
             : undefined,
         captureContext: {
-          level,
+          level: failure === 'uncaught' ? 'fatal' : 'error',
           tags: {
             failure,
             job_type: job?.type,
@@ -155,7 +154,7 @@ export function exitOnUncaughtException(): void {
     console.error('Uncaught exception:', error);
     if (exiting) return;
     exiting = true;
-    captureFailure(error, { failure: 'uncaught', level: 'fatal' });
+    captureFailure(error, { failure: 'uncaught' });
     const exit = () => process.exit(1);
     Sentry.close(FLUSH_TIMEOUT_MS).then(exit, exit);
   };

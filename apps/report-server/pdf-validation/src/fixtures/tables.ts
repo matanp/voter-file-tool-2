@@ -149,11 +149,8 @@ function outcomeRows(count: number, opts: { long?: boolean } = {}): OutcomeRowSp
 }
 
 function outcomesExpectations(rows: OutcomeRowSpec[]): Expectations {
-  const ordered = [...rows].sort(
-    (a, b) => (a.cityTown < b.cityTown ? -1 : a.cityTown > b.cityTown ? 1 : 0) || a.legDistrict - b.legDistrict || a.electionDistrict - b.electionDistrict,
-  );
-  const headings = [...new Set(ordered.map((r) => `City/Town: ${r.cityTown}, LD ${r.legDistrict}, ED ${r.electionDistrict}`))];
-  return flowing(['Petition Outcomes Report', ...headings], ordered.map((r) => r.candidateName.split(' ')[0]!), {
+  const headings = [...new Set(rows.map((r) => `City/Town: ${r.cityTown}, LD ${r.legDistrict}, ED ${r.electionDistrict}`))];
+  return flowing(['Petition Outcomes Report', ...headings], rows.map((r) => r.candidateName.split(' ')[0]!), {
     colorSamples: OUTCOMES.map((word) => ({ word, expected: COLOR[word], occurrences: rows.filter((r) => r.outcome === word).length })).filter((s) => s.occurrences > 0),
   });
 }

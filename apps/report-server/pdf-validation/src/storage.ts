@@ -63,9 +63,8 @@ export class Storage {
     await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }), this.signal());
   }
 
-  async get(key: string, timeoutMs: number): Promise<Buffer> {
-    const signal = AbortSignal.timeout(timeoutMs);
-    const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }), { abortSignal: signal });
+  async get(key: string): Promise<Buffer> {
+    const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }), this.signal());
     if (!response.Body) throw new Error(`No body for ${key}`);
     const chunks: Uint8Array[] = [];
     for await (const chunk of response.Body as AsyncIterable<Uint8Array>) chunks.push(chunk);

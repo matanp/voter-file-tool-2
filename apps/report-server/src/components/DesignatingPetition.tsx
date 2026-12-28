@@ -16,8 +16,8 @@ const PetitionForm = React.forwardRef<
     sheetNumber: number;
     candidates: { name: string; address: string; office: string }[];
     vacancyAppointments: { name: string; address: string }[];
-    party?: string;
-    electionDate?: CalendarDate;
+    party: string;
+    electionDate: CalendarDate;
   }
 >(
   (
@@ -26,27 +26,19 @@ const PetitionForm = React.forwardRef<
   ) => {
     const title = 'Designating Petition';
     const subtitle = 'Sec. 6-132, Election Law';
-    const introduction = `I, the undersigned, do hereby state that I am a duly enrolled voter of the ${
-      party ? party : '__________________'
-    } Party and entitled to vote at the next primary election of such party, to be held on ${
-      electionDate
-        ? formatCalendarDate(electionDate, 'ordinal')
-        : '________________, 20____'
-    }; that my place of residence is truly stated opposite my signature hereto, and I do hereby designate the following named person (or persons) as a candidate (or candidates) for the nomination of such party for public office or for election to a party position of such party.`;
+    const introduction = `I, the undersigned, do hereby state that I am a duly enrolled voter of the ${party} Party and entitled to vote at the next primary election of such party, to be held on ${formatCalendarDate(electionDate, 'ordinal')}; that my place of residence is truly stated opposite my signature hereto, and I do hereby designate the following named person (or persons) as a candidate (or candidates) for the nomination of such party for public office or for election to a party position of such party.`;
 
     const committeeAppointment = `I do hereby appoint as a committee to fill vacancies in accordance with the provisions of the election law`;
     const committeeAppointment2 = `(here insert the names and addresses of at least three persons, all of whom shall be enrolled voters of said party):`;
     const witnessStatementIntro = `In witness whereof, I have hereunto set my hand, the day and year placed opposite my signature.`;
-    const witnessStatement = `____________________ state: I am a duly qualified voter of the State of New York and am an enrolled voter of the ${
-      party ? party : '____________________'
-    } Party.`;
+    const witnessStatement = `____________________ state: I am a duly qualified voter of the State of New York and am an enrolled voter of the ${party} Party.`;
     const witnessResidence = `I now reside at (residence address) ________________________________________________________________________.`;
     const witnessResidences2 = `Each of the individuals whose names are subscribed to this petition sheet containing ${SIGNATURE_COUNT_BLANK} signatures, subscribed the same in my presence on the dates above indicated and identified himself or herself to be the individual who signed this sheet.`;
     const witnessUnderstanding = `I understand that this statement will be accepted for all purposes as the equivalent of an affidavit and, if it contains a material false statement, shall subject me to the same penalties as if I had been duly sworn.`;
     const witnessIdHeader = `Witness Identification Information:`;
     const witnessIdInfo = `The following information for the witness named above must be completed prior to filing with the board of elections in order for this petition to be valid.`;
     const notaryStatement = `On the dates above indicated before me personally came each of the voters whose signatures appear on this petition sheet containing ${SIGNATURE_COUNT_BLANK} signatures, who signed same in my presence and who, being by me duly sworn, each for himself or herself, said that the foregoing statement made and subscribed by him or her was true.`;
-    const sheetNoText = `Sheet No. ${sheetNumber ? sheetNumber : '__________'}`;
+    const sheetNoText = `Sheet No. ${sheetNumber}`;
 
     const repeatUnderscore = (count: number) => '_'.repeat(count);
 
@@ -163,7 +155,7 @@ const PetitionForm = React.forwardRef<
                     >
                       <td className="border border-black h-5 p-1">
                         {i + 1}. __/__/
-                        {electionDate?.slice(0, 4) ?? '____'}
+                        {electionDate.slice(0, 4)}
                       </td>
                       <td className="border border-black h-8 p-1"></td>
                       <td

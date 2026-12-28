@@ -16,7 +16,6 @@ import {
   generateXLSXBuffer,
   createWorkbook,
   addWorksheetToWorkbook,
-  sanitizeWorksheetName,
   generateAndUploadXLSX,
 } from './utils/xlsxUtils';
 import type { WorksheetData, WorksheetRow, WorksheetCell } from './types';
@@ -411,7 +410,7 @@ export async function generateVacancyReportXLSXAndUpload(
   const worksheet = XLSX.utils.aoa_to_sheet(data);
   worksheet['!cols'] = headers.map(() => ({ wch: 18 }));
   const workbook = createWorkbook();
-  addWorksheetToWorkbook(workbook, worksheet, sanitizeWorksheetName('Vacancy Report'));
+  addWorksheetToWorkbook(workbook, worksheet, 'Vacancy Report');
   await generateAndUploadXLSX(workbook, fileName);
 }
 
@@ -438,7 +437,7 @@ export async function generateChangesReportXLSXAndUpload(
   const worksheet = XLSX.utils.aoa_to_sheet(data);
   worksheet['!cols'] = headers.map((_, i) => ({ wch: i === 1 || i === 6 ? 25 : 15 }));
   const workbook = createWorkbook();
-  addWorksheetToWorkbook(workbook, worksheet, sanitizeWorksheetName('Changes'));
+  addWorksheetToWorkbook(workbook, worksheet, 'Changes');
   await generateAndUploadXLSX(workbook, fileName);
 }
 
@@ -466,6 +465,6 @@ export async function generatePetitionOutcomesReportXLSXAndUpload(
   const worksheet = XLSX.utils.aoa_to_sheet(data);
   worksheet['!cols'] = headers.map((_, i) => ({ wch: i === 4 ? 25 : 15 }));
   const workbook = createWorkbook();
-  addWorksheetToWorkbook(workbook, worksheet, sanitizeWorksheetName('Petition Outcomes'));
+  addWorksheetToWorkbook(workbook, worksheet, 'Petition Outcomes');
   await generateAndUploadXLSX(workbook, fileName);
 }

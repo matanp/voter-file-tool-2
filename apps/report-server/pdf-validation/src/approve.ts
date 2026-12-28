@@ -9,7 +9,6 @@
 import fs from 'fs';
 import path from 'path';
 import {
-  DEFAULT_HEADROOM_PCT,
   MEMORY_METRICS,
   loadApprovals,
   saveApprovals,
@@ -51,8 +50,8 @@ export async function approve(opts: {
   reviewer: string;
   baselines: boolean;
   pageCounts: boolean;
-  thresholds?: boolean;
-  headroomPct?: number;
+  thresholds: boolean;
+  headroomPct: number;
   fixtures: string[] | null;
   browser: BrowserName | null;
 }): Promise<number> {
@@ -60,7 +59,7 @@ export async function approve(opts: {
   const { runDir, results, manifest } = load(opts.runsDir, opts.runId);
   const approvals = loadApprovals();
   let thresholdChanges = 0;
-  if (opts.thresholds) thresholdChanges = approveThresholds(approvals, results, manifest, { ...opts, headroomPct: opts.headroomPct ?? DEFAULT_HEADROOM_PCT });
+  if (opts.thresholds) thresholdChanges = approveThresholds(approvals, results, manifest, opts);
   if (!opts.baselines && !opts.pageCounts) {
     saveApprovals(approvals);
     console.log(`${thresholdChanges} threshold(s) recorded in baselines/approvals.json; commit it, then verify again.`);
@@ -99,7 +98,7 @@ export async function approve(opts: {
       console.log(`page count ${fixture.id}: ${item.pages} (from full Chrome)`);
       changed++;
     }
-    if (opts.baselines && storage) {
+    if (storage) {
       const key = baselineKey(item.candidateSha256);
       if (!(await storage.exists(key))) await storage.put(key, fs.readFileSync(pdf), 'application/pdf');
       const entry: BaselineEntry = {

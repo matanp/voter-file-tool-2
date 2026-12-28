@@ -13,7 +13,7 @@ import {
 } from '@voter-file-tool/shared-validators';
 import {
   computeDesignationWeight as computeDesignationWeightCore,
-  type SeatContribution,
+  type DesignationWeightResult,
 } from '@voter-file-tool/shared-prisma';
 import { prisma } from './lib/prisma';
 import { resolveMemberContact } from './memberContact';
@@ -267,45 +267,27 @@ export async function fetchLatestVoterImportCompletedAt(): Promise<Date | null> 
 // SRS 2.7 — Designation-weight helpers for report generation (§3.3/§3.4)
 // ---------------------------------------------------------------------------
 
-// Per-seat breakdown shape is owned by the shared weight engine.
-export type SeatWeightBreakdown = SeatContribution;
-
-export type DesignationWeightSummary = {
+/** The shared weight engine's result, plus what identifies the committee. */
+export type DesignationWeightSummary = DesignationWeightResult & {
   committeeListId: number;
   cityTown: string;
   legDistrict: number;
   electionDistrict: number;
   /** The committee's LTED weight: the weight of each seat. Null until known. */
   ltedWeight: number | null;
-  totalWeight: number;
-  totalContributingSeats: number;
-  seats: SeatWeightBreakdown[];
-  missingWeightSeatNumbers: number[];
 };
 
 /**
  * Computes designation-weight breakdown for a single committee.
  * Designed for batch use in report generation — accepts pre-fetched data
- * to avoid N+1 queries.
+ * to avoid N+1 queries. Pass only active memberships: each one counts as holding its seat.
  */
 export function computeDesignationWeight(
   committee: CommitteeWithMembersAndSeats,
 ): DesignationWeightSummary {
-  const seats = committee.seats ?? [];
-  const activeMemberships = (committee.memberships ?? []).filter(
-    (m) => m.status === 'ACTIVE' && m.seatNumber != null,
-  );
-
   const core = computeDesignationWeightCore({
-    seats: seats.map((s) => ({
-      seatNumber: s.seatNumber,
-      isPetitioned: s.isPetitioned,
-      weight: s.weight,
-    })),
-    memberships: activeMemberships.map((m) => ({
-      seatNumber: m.seatNumber,
-      membershipType: m.membershipType,
-    })),
+    seats: committee.seats ?? [],
+    memberships: committee.memberships ?? [],
     context: { committeeListId: committee.id, termId: committee.termId },
   });
 
@@ -318,10 +300,7 @@ export function computeDesignationWeight(
       committee.ltedWeight != null
         ? new Prisma.Decimal(committee.ltedWeight).toNumber()
         : null,
-    totalWeight: core.totalWeight,
-    totalContributingSeats: core.totalContributingSeats,
-    seats: core.seats,
-    missingWeightSeatNumbers: core.missingWeightSeatNumbers,
+    ...core,
   };
 }
 
