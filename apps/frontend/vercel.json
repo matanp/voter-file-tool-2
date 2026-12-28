@@ -3,5 +3,12 @@
   "git": {
     "deploymentEnabled": { "**": false, "main": true, "preview/**": true }
   },
-  "crons": [{ "path": "/api/cron/email", "schedule": "0 13 * * *" }]
+  "schedules": {
+    "email-retries": {
+      "schedule": "0 * * * *",
+      "path": "/api/cron/email",
+      "requestMethod": "GET"
+    }
+  },
+  "crons": [{ "path": "/api/cron/email", "schedule": "30 13 * * *" }]
 }

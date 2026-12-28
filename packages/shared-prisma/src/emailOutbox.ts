@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 
 type OutboxClient = PrismaClient | Prisma.TransactionClient;
 
-export const EMAIL_MAX_ATTEMPTS = 3;
+export const EMAIL_MAX_ATTEMPTS = 4;
 
 /** Longer than any one send can take, so only a crashed sender loses its lease. */
 const LEASE_MINUTES = 2;

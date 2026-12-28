@@ -81,11 +81,11 @@ describePg("emailing invites (PostgreSQL)", () => {
   const create = () =>
     invites.POST(request({ email: TO, privilegeLevel: "ReadAccess" }));
   const createdBody = async () => (await (await create()).json()) as Created;
-  const listedEmails = async () => {
-    const response = await invites.GET(request());
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as { invites: { email: string }[] };
-    return body.invites.map(({ email }) => email);
+  const listedStates = async () => {
+    const body = (await (await invites.GET(request())).json()) as {
+      invites: { emailState: { status: EmailStatus } }[];
+    };
+    return body.invites.map(({ emailState }) => emailState.status);
   };
   const resend = (id: string) =>
     resendRoute.POST(request(), { params: Promise.resolve({ id }) });
@@ -177,20 +177,81 @@ describePg("emailing invites (PostgreSQL)", () => {
     ]);
   });
 
-  it("sends a stuck email when the list is opened, and shows the result", async () => {
-    const { invite } = await createdBody();
+  it("doesn't send a waiting email when the list is opened", async () => {
+    await create();
     await prisma.emailLog.updateMany({
-      data: { status: EmailStatus.SENDING, leaseUntil: new Date(0) },
+      data: { status: EmailStatus.QUEUED, nextAttemptAt: new Date(0) },
     });
+    mockSendEmail.mockClear();
 
-    const list = (await (await invites.GET(request())).json()) as {
-      invites: { id: string; emailState: { status: EmailStatus } }[];
+    expect(await listedStates()).toEqual([EmailStatus.QUEUED]);
+    expect(mockSendEmail).not.toHaveBeenCalled();
+  });
+
+  describe("the second try, a minute after the reply", () => {
+    const TIMED_OUT = {
+      data: null,
+      error: { name: "application_error", statusCode: null, message: "" },
+    };
+    /** Runs what was left for after the reply, without the wait. */
+    const runAfterReply = async () => {
+      const work = jest.mocked(after).mock.calls[0]![0] as () => Promise<void>;
+      const waits: unknown[] = [];
+      const timer = jest.spyOn(global, "setTimeout").mockImplementationOnce(((
+        run: () => void,
+        ms: number,
+      ) => {
+        waits.push(ms);
+        run();
+      }) as unknown as typeof setTimeout);
+      const done = work();
+      timer.mockRestore();
+      await done;
+      return waits;
     };
 
-    expect(mockSendEmail).toHaveBeenCalledTimes(2);
-    expect(list.invites).toMatchObject([
-      { id: invite.id, emailState: { status: EmailStatus.SENT } },
-    ]);
+    beforeEach(() => jest.mocked(after).mockClear());
+
+    it("sends an email whose first try timed out, with the same key", async () => {
+      mockSendEmail.mockResolvedValueOnce(TIMED_OUT);
+      expect((await createdBody()).emailState.status).toBe(EmailStatus.QUEUED);
+      expect(mockSendEmail).toHaveBeenCalledTimes(1);
+
+      const log = await prisma.emailLog.findFirstOrThrow();
+      const dueIn = log.nextAttemptAt!.getTime() - Date.now();
+      await prisma.emailLog.updateMany({
+        data: { nextAttemptAt: new Date(0) },
+      });
+      const [wait] = await runAfterReply();
+
+      expect(wait).toBeGreaterThan(dueIn);
+      expect(await listedStates()).toEqual([EmailStatus.SENT]);
+      const keys = mockSendEmail.mock.calls.map(
+        ([, options]) => (options as { idempotencyKey: string }).idempotencyKey,
+      );
+      expect(keys).toEqual([`${log.id}:1`, `${log.id}:1`]);
+    });
+
+    it("follows a resend that timed out too", async () => {
+      mockSendEmail.mockResolvedValueOnce(REFUSED);
+      const { invite } = await createdBody();
+      expect(after).not.toHaveBeenCalled();
+      mockSendEmail.mockResolvedValueOnce(TIMED_OUT);
+
+      expect((await resend(invite.id)).status).toBe(200);
+      await prisma.emailLog.updateMany({
+        data: { nextAttemptAt: new Date(0) },
+      });
+      await runAfterReply();
+
+      expect(await listedStates()).toEqual([EmailStatus.SENT]);
+    });
+
+    it("isn't planned for an email that was sent", async () => {
+      await create();
+
+      expect(after).not.toHaveBeenCalled();
+    });
   });
 
   it("still creates the invite when sending throws", async () => {
@@ -204,34 +265,6 @@ describePg("emailing invites (PostgreSQL)", () => {
     );
     expect(await prisma.invite.count()).toBe(1);
   });
-
-  it("still lists invites when sending stuck emails throws", async () => {
-    await create();
-    jest.spyOn(mailer, "sweep").mockRejectedValue(new Error("db is down"));
-
-    expect(await listedEmails()).toEqual([TO]);
-  });
-
-  it("lists invites without waiting for a slow send, which goes on after the reply", async () => {
-    await create();
-    let finish!: () => void;
-    jest
-      .spyOn(mailer, "sweep")
-      .mockReturnValue(
-        new Promise((resolve) => (finish = () => resolve({ tried: 1 }))),
-      );
-    jest.mocked(after).mockClear();
-
-    expect(await listedEmails()).toEqual([TO]);
-
-    const afterReply = jest.mocked(after).mock.calls[0]?.[0] as () => unknown;
-    const done = jest.fn();
-    const work = Promise.resolve(afterReply()).then(done);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(done).not.toHaveBeenCalled();
-    finish();
-    await work;
-  }, 10_000);
 
   it.each([true, false])(
     "tells the list whether everyone is emailed (%p)",

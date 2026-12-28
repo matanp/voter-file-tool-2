@@ -416,7 +416,7 @@ describePg("the mailer (PostgreSQL)", () => {
         refused("concurrent_idempotent_requests", 409),
       ],
     ])(
-      "tries again after %s: same key, 3 times at most",
+      "tries again after %s: same key, 4 times at most",
       async (_n, answer) => {
         await queue();
         sendEmail.mockResolvedValue(answer);
@@ -427,22 +427,26 @@ describePg("the mailer (PostgreSQL)", () => {
         expect(await mailer.sweep(soon())).toEqual({ tried: 0 });
 
         await update({ nextAttemptAt: new Date(Date.now() - 1000) });
-        await mailer.sweep(soon());
+        // One run tries it once, however long the run has left.
+        expect(await mailer.sweep(soon())).toEqual({ tried: 1 });
+        expect((await find()).status).toBe(EmailStatus.QUEUED);
+
+        await update({ nextAttemptAt: new Date(Date.now() - 1000) });
+        expect(await mailer.sweep(soon())).toEqual({ tried: 1 });
         expect((await find()).status).toBe(EmailStatus.QUEUED);
 
         await update({ nextAttemptAt: new Date(Date.now() - 1000) });
         await mailer.sweep(soon());
         expect(await find()).toMatchObject({
           status: EmailStatus.FAILED,
-          attempts: 3,
+          attempts: 4,
         });
 
         await mailer.sweep(soon());
-        expect(keys()).toEqual([`${LOG}:1`, `${LOG}:1`, `${LOG}:1`]);
+        expect(keys()).toEqual(Array(4).fill(`${LOG}:1`));
         // The provider refuses a repeated key with different contents.
-        const [first, second, third] = sendEmail.mock.calls.map(([p]) => p);
-        expect(second).toEqual(first);
-        expect(third).toEqual(first);
+        const [first, ...later] = sendEmail.mock.calls.map(([p]) => p);
+        expect(later).toEqual([first, first, first]);
       },
     );
 
@@ -650,10 +654,10 @@ describePg("the mailer (PostgreSQL)", () => {
       });
     });
 
-    it("fail an email whose third sender crashed", async () => {
+    it("fail an email whose last sender crashed", async () => {
       await queue({
         status: EmailStatus.SENDING,
-        attempts: 3,
+        attempts: 4,
         firstAttemptAt: new Date(Date.now() - HOUR_MS),
         leaseUntil: new Date(Date.now() - 1000),
         errorMessage: "earlier error",

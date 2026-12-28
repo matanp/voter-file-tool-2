@@ -17,7 +17,7 @@ export function inviteEmailDisplay({
         label: "Email may not have gone out yet",
         tone: "warning",
         detail:
-          "It's tried again when this list is opened, and once a day. You can also copy the invite link and send it yourself.",
+          "It's tried again after about a minute, and then about once an hour. You can also copy the invite link and send it yourself.",
       };
     case "SENDING":
       return { label: "Sending email", tone: "info" };

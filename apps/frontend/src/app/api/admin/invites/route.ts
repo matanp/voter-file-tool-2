@@ -1,5 +1,4 @@
-import { after, type NextRequest, NextResponse } from "next/server";
-import * as Sentry from "@sentry/nextjs";
+import { type NextRequest, NextResponse } from "next/server";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { PrivilegeLevel } from "@prisma/client";
 import { NoActiveTermError } from "@voter-file-tool/shared-prisma";
@@ -27,11 +26,8 @@ import {
   unusedInviteWhere,
 } from "~/lib/invites/validity";
 
-/** Seconds. Leaves room for a slow email provider. */
-export const maxDuration = 60;
-
-/** How long the invite list waits for stuck emails before it loads without them. */
-const SWEEP_WAIT_MS = 4000;
+/** Seconds. Covers two slow sends and the minute between them. */
+export const maxDuration = 180;
 
 const createInviteSchema = z
   .object({
@@ -216,30 +212,7 @@ async function createInviteHandler(req: NextRequest, session: Session) {
   });
 }
 
-/**
- * Sends emails left behind by a crash or waiting for a retry. The daily cron is
- * often too late for a retry, so opening the list is the main way they go out.
- */
-async function sendStuckEmails(): Promise<void> {
-  const sweep = mailer
-    .sweep(Date.now() + (maxDuration - 10) * 1000)
-    .catch((error: unknown) => {
-      console.error("Couldn't send stuck emails:", error);
-      Sentry.captureException(error, { tags: { email: "sweep" } });
-    });
-  // Vercel can freeze the function once it answers.
-  after(() => sweep);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const waited = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, SWEEP_WAIT_MS);
-  });
-  await Promise.race([sweep, waited]);
-  clearTimeout(timer);
-}
-
 async function getInvitesHandler(_req: NextRequest, _session: Session) {
-  await sendStuckEmails();
-
   const invites = await prisma.invite.findMany({
     where: {
       deleted: false,

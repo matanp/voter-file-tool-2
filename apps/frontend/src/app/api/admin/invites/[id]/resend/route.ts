@@ -10,7 +10,8 @@ import { deliverInviteEmail } from "~/lib/invites/deliverInviteEmail";
 import { openInviteWhere } from "~/lib/invites/validity";
 import prisma from "~/lib/prisma";
 
-export const maxDuration = 60;
+/** Seconds. Covers two slow sends and the minute between them. */
+export const maxDuration = 180;
 
 type RouteContext = { params?: Promise<{ id: string }> };
 

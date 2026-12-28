@@ -26,8 +26,12 @@ export const DEFAULT_FROM =
 const SEND_TIMEOUT_MS = 15_000;
 /** Time one email needs, with its database calls. A sweep starts none with less left. */
 const TIME_PER_EMAIL_MS = 20_000;
-/** Wait after the first and second failed attempts. */
-const RETRY_DELAYS_MS = [60_000, 5 * 60_000];
+export const FIRST_RETRY_DELAY_MS = 60_000;
+/**
+ * Longer than a sweep runs, so that one sweep can't use up an email's attempts
+ * during a single outage.
+ */
+const LATER_RETRY_DELAY_MS = 5 * 60_000;
 const MAX_SUBJECT_LENGTH = 200;
 
 type SendEmail = Resend["emails"]["send"];
@@ -202,7 +206,10 @@ export function createMailer({
             ...(mayRetry
               ? {
                   nextAttemptAt: new Date(
-                    Date.now() + (RETRY_DELAYS_MS[row.attempts - 1] ?? 0),
+                    Date.now() +
+                      (row.attempts === 1
+                        ? FIRST_RETRY_DELAY_MS
+                        : LATER_RETRY_DELAY_MS),
                   ),
                 }
               : {}),
