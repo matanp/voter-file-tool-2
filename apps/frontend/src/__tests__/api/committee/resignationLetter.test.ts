@@ -191,6 +191,13 @@ describe("POST /api/committee/resignation-letter/upload-url", () => {
     const response = await uploadUrl(createMockRequest(body()));
     expect(response.status).toBe(409);
   });
+
+  it("should let an Admin upload for a member who already has a pending report", async () => {
+    signIn(PrivilegeLevel.Admin);
+    resolveMembership(reportedWithLetter());
+    const response = await uploadUrl(createMockRequest(body()));
+    expect(response.status).toBe(200);
+  });
 });
 
 // --- Viewing -----------------------------------------------------------------------
