@@ -14,7 +14,7 @@ import type { SearchField } from "~/types/searchFields";
  */
 export type SavedRecordSearch = {
   id: string;
-  /** The submitted form rows, as they are: JSON would turn their dates into strings. */
+  /** The submitted form rows. */
   rows: SearchField[];
   query: SearchQueryField[];
   mode: SearchMode;
