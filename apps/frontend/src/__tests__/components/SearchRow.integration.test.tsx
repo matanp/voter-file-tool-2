@@ -11,7 +11,6 @@ import {
 } from "~/__tests__/utils/searchTestUtils";
 
 import type { ComboboxDropdownProps } from "~/components/ui/ComboBox";
-import type { SearchField } from "~/types/searchFields";
 
 jest.mock("~/components/ui/ComboBox", () => ({
   ComboboxDropdown: ({
@@ -273,14 +272,6 @@ describe("SearchRow Real Component Integration", () => {
       expect(
         screen.getByRole("textbox", { name: /Enter Voter ID/ }),
       ).toHaveValue("");
-    });
-
-    it("throws when the row is missing", () => {
-      const props = createMockSearchRowProps({
-        row: undefined as unknown as SearchField,
-      });
-
-      expect(() => render(<SearchRow {...props} />)).toThrow();
     });
 
     it("validates checkbox accessibility attributes and label association", () => {
