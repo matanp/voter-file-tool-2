@@ -208,30 +208,35 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
         maxSeats: config.maxSeatsPerLted,
       });
 
-      // A resubmission doesn't take the committee lock. Without this one, contact details
-      // resubmitted between the read below and the write would be erased.
-      // An ACTIVE row isn't written here, and waiting for one can deadlock with a petition
-      // outcome, which locks the row before the committee.
-      await tx.$queryRaw`
-        SELECT id
-        FROM "CommitteeMembership"
-        WHERE "voterRecordId" = ${memberId}
-          AND "committeeListId" = ${committee.id}
-          AND "termId" = ${activeTermId}
-          AND "status" <> 'ACTIVE'
-        FOR UPDATE
-      `;
-
       // Check for existing CommitteeMembership (idempotent — any non-terminal status)
-      const existingMembership = await tx.committeeMembership.findUnique({
-        where: {
-          voterRecordId_committeeListId_termId: {
-            voterRecordId: memberId,
-            committeeListId: committee.id,
-            termId: activeTermId,
+      const readExisting = () =>
+        tx.committeeMembership.findUnique({
+          where: {
+            voterRecordId_committeeListId_termId: {
+              voterRecordId: memberId,
+              committeeListId: committee.id,
+              termId: activeTermId,
+            },
           },
-        },
-      });
+        });
+      let existingMembership = await readExisting();
+
+      // Only a row that will be reused is locked: waiting for an ACTIVE one can deadlock
+      // with a petition outcome, which locks the row before the committee.
+      if (
+        existingMembership &&
+        existingMembership.status !== ACTIVE_MEMBERSHIP_STATUS
+      ) {
+        await tx.$queryRaw`
+          SELECT id
+          FROM "CommitteeMembership"
+          WHERE id = ${existingMembership.id}
+          FOR UPDATE
+        `;
+        // A resubmission doesn't take the committee lock, so one may have landed since the
+        // first read. Writing from that read would erase its contact details.
+        existingMembership = await readExisting();
+      }
 
       if (existingMembership?.status === ACTIVE_MEMBERSHIP_STATUS) {
         return { kind: "idempotent" } as const;
