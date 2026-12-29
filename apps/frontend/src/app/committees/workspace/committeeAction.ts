@@ -36,8 +36,6 @@ export type CommitteeAction =
   | { kind: "report-exit"; committee: CommitteeRef; memberId: string }
   | { kind: "view-voter-details"; committee: CommitteeRef; memberId: string };
 
-export type CommitteeActionKind = CommitteeAction["kind"];
-
 /**
  * Dispatches an action. `returnFocusTo` is the control the action came from
  * (a row's menu trigger); the drawer puts focus back on it when it closes.

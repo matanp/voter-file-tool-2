@@ -6,8 +6,6 @@ import type { CommitteeTerm } from "@prisma/client";
 import { toCommitteeTermResponse } from "~/lib/committeeTerm";
 import { TermsManagement } from "./TermsManagement";
 
-export const dynamic = "force-dynamic";
-
 export default async function TermsPage() {
   const access = await getAdminPageAccess();
   if (!access.ok) {

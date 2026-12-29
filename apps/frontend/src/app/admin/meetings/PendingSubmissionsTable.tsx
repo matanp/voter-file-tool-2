@@ -111,7 +111,6 @@ function failureSummary(
 
 interface PendingSubmissionsTableProps {
   meetingId: string;
-  activeTermId: string;
 }
 
 export function PendingSubmissionsTable({

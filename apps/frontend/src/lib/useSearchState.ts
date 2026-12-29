@@ -247,11 +247,6 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
 };
 
 /**
- * Type for the return value of useLocalSearchState hook.
- */
-export type LocalSearchState = ReturnType<typeof useLocalSearchState>;
-
-/**
  * Converts a SearchField to SearchQueryField using the unified processor.
  */
 const convertSearchFieldToQueryField = (

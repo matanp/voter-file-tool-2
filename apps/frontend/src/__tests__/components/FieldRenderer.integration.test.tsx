@@ -11,7 +11,6 @@ import {
 } from "~/__tests__/utils/searchTestUtils";
 import type { CalendarDate } from "@voter-file-tool/shared-validators";
 import type { DatePickerProps } from "~/components/ui/datePicker";
-import type { StreetSearchProps } from "~/app/recordsearch/StreetSearch";
 import type { CityTownSearchProps } from "~/app/recordsearch/CityTownSearch";
 import type { MultiSelectComboboxProps } from "~/components/ui/MultiSelectCombobox";
 import type { MultiStringInputProps } from "~/components/ui/MultiStringInput";
@@ -26,21 +25,6 @@ jest.mock("~/components/ui/datePicker", () => ({
     >
       {initialValue ?? "Select Date"}
     </button>
-  ),
-}));
-
-jest.mock("~/app/recordsearch/StreetSearch", () => ({
-  StreetSearch: ({
-    streets: _streets,
-    initialValue,
-    onChange,
-  }: StreetSearchProps) => (
-    <input
-      list="streets"
-      value={initialValue}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder="Enter street"
-    />
   ),
 }));
 
@@ -366,26 +350,9 @@ describe("FieldRenderer Real Component Integration", () => {
   });
 
   describe("Street Field Integration", () => {
-    it("renders real StreetSearch component with proper accessibility", () => {
+    it("renders real MultiStreetSearch for multiple streets", () => {
       const props = createMockFieldRendererProps({
         field: testSearchFields.streetField,
-        dropdownList: createMockDropdownLists(),
-      });
-      render(<FieldRenderer {...props} />);
-
-      // StreetSearch renders as an input with datalist (combobox role)
-      const streetInput = screen.getByRole("combobox");
-      expect(streetInput).toBeInTheDocument();
-      expect(streetInput).toHaveAttribute("placeholder", "Enter street");
-    });
-
-    it("renders real MultiStreetSearch for multiple streets", () => {
-      const multiStreetField = {
-        ...testSearchFields.streetField,
-        allowMultiple: true,
-      };
-      const props = createMockFieldRendererProps({
-        field: multiStreetField,
         dropdownList: createMockDropdownLists(),
       });
       render(<FieldRenderer {...props} />);

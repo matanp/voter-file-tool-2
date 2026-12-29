@@ -368,11 +368,6 @@ export type MembershipActivation = {
   seatPetitioned: boolean;
   /** True when a returning PETITIONED member was put back in their previous seat. */
   reusedPreviousSeat: boolean;
-  /**
-   * The outgoing member whose pending Exit Report was paired with `existing` as a
-   * replacement candidate, now unpaired (writeMembershipLeavingSubmitted). Null otherwise.
-   */
-  unpairedReport: CommitteeMembership | null;
 };
 
 /**
@@ -393,7 +388,7 @@ export async function activateMembershipInSeat(
     seatNumber: choice.seatNumber,
     membershipType: input.membershipType,
   };
-  const { membership, unpairedReport } =
+  const { membership } =
     input.existing !== null
       ? await writeMembershipLeavingSubmitted(tx, input.existing, {
           ...input.data,
@@ -408,7 +403,6 @@ export async function activateMembershipInSeat(
               ...owned,
             },
           }),
-          unpairedReport: null,
         };
   const seatPetitioned = choice.mayFlag
     ? await markSeatPetitioned(tx, membership)
@@ -418,7 +412,6 @@ export async function activateMembershipInSeat(
     seatNumber: choice.seatNumber,
     seatPetitioned,
     reusedPreviousSeat: choice.reusedPreviousSeat,
-    unpairedReport,
   };
 }
 

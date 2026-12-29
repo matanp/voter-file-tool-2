@@ -4,25 +4,9 @@ import type { Config } from "tailwindcss";
 
 const config = {
   darkMode: ["class"],
-  content: [
-    "./pages/**/*.{ts,tsx}",
-    "./components/**/*.{ts,tsx}",
-    "./app/**/*.{ts,tsx}",
-    "./src/**/*.{ts,tsx}",
-  ],
-  prefix: "",
+  content: ["./src/**/*.{ts,tsx}"],
   theme: {
-    container: {
-      center: true,
-      padding: "2rem",
-      screens: {
-        "2xl": "1400px",
-      },
-    },
     extend: {
-      gridTemplateColumns: {
-        header: "150px 1fr 150px",
-      },
       colors: {
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
@@ -64,9 +48,6 @@ const config = {
           fg: "hsl(var(--info-fg))",
           solid: "hsl(var(--info-solid))",
         },
-      },
-      borderRadius: {
-        custom: "var(--radius)",
       },
       boxShadow: {
         "button-select": "0px 0px 4px rgba(0, 0, 0, 0.25)",

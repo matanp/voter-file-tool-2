@@ -54,11 +54,3 @@ export const reviewEligibilityFlagSchema = z
     notes: z.string().trim().max(1000).optional(),
   })
   .strict();
-
-export type RunEligibilityFlaggingData = z.infer<
-  typeof runEligibilityFlaggingSchema
->;
-export type EligibilityFlagsQuery = z.infer<typeof eligibilityFlagsQuerySchema>;
-export type ReviewEligibilityFlagData = z.infer<
-  typeof reviewEligibilityFlagSchema
->;

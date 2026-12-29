@@ -5,11 +5,8 @@
  * than treat it as an unexpected failure.
  */
 export class RosterFormatError extends Error {
-  readonly formatId: string;
-
   constructor(formatId: string, reason: string) {
     super(`File is not the ${formatId} format: ${reason}`);
     this.name = "RosterFormatError";
-    this.formatId = formatId;
   }
 }

@@ -5,10 +5,8 @@ import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
 import prisma from "~/lib/prisma";
 import { PetitionOutcomesClient } from "./PetitionOutcomesClient";
 
-export const dynamic = "force-dynamic";
-
 interface PetitionOutcomesPageProps {
-  searchParams?: Promise<{
+  searchParams: Promise<{
     committeeListId?: string;
   }>;
 }
@@ -50,11 +48,10 @@ export default async function PetitionOutcomesPage({
       cityTown: true,
       legDistrict: true,
       electionDistrict: true,
-      termId: true,
       seats: { orderBy: { seatNumber: "asc" }, select: { id: true, seatNumber: true, petitionOutcomeRecordedAt: true } },
     },
   });
-  const params = (await Promise.resolve(searchParams)) ?? {};
+  const params = await searchParams;
   const parsedCommitteeListId = Number(params.committeeListId);
   const initialCommitteeListId = Number.isInteger(parsedCommitteeListId)
     ? parsedCommitteeListId

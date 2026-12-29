@@ -31,7 +31,6 @@ const renderForm = (
 ) =>
   render(
     <GeneratePetitionForm
-      parties={[]}
       officeNames={[]}
       electionDates={electionDates}
     />,

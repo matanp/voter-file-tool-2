@@ -114,7 +114,6 @@ it("sends full names and half addresses, and never prints null", async () => {
   });
   render(
     <GeneratePetitionForm
-      parties={[]}
       officeNames={OFFICES}
       electionDates={DATES}
     />,
@@ -173,7 +172,6 @@ describe("how the form says its petition ended", () => {
     );
     const view = render(
       <GeneratePetitionForm
-        parties={[]}
         officeNames={OFFICES}
         electionDates={DATES}
       />,

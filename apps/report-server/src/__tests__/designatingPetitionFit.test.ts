@@ -93,10 +93,8 @@ function runFit(
       measurements: () => measurements,
     };
   });
-  const body = fakeElement();
   const document = {
     querySelectorAll: () => sheets.map((s) => s.sheet),
-    body,
   };
   const getComputedStyle = (el: FakeCell) => ({ fontSize: `${el.base}px` });
   new Function('document', 'getComputedStyle', PETITION_FIT_SCRIPT)(
@@ -109,7 +107,6 @@ function runFit(
     zoom: first.zoom(),
     sheetNoBottom: first.sheetNoBottom(),
     sheets,
-    bodyMarked: body.attributes.has('data-petition-overflow'),
   };
 }
 
@@ -125,7 +122,6 @@ describe('petition fit script', () => {
     expect(r.cells.every((c) => Object.keys(c.style).length === 0)).toBe(true);
     expect(r.sheets[0]!.sheet.style).toEqual({});
     expect(r.zoom).toBe(1);
-    expect(r.bodyMarked).toBe(false);
   });
 
   it('stops after tightening when that is enough', () => {
@@ -168,7 +164,6 @@ describe('petition fit script', () => {
       expect(size).toBeGreaterThanOrEqual(PETITION_MIN_VARIABLE_PX - 1e-9);
     }
     expect(r.sheetNoBottom).toBeLessThanOrEqual(LIMIT);
-    expect(r.bodyMarked).toBe(false);
   });
 
   it('squeezes only the variable blocks once the sheet is at the zoom cap', () => {
@@ -180,7 +175,6 @@ describe('petition fit script', () => {
       paddingBottom: '0px',
     });
     expect(r.cells[2]!.style.minHeight).toBe('0px');
-    expect(r.bodyMarked).toBe(false);
   });
 
   it('never goes below the zoom cap or the font floor, and marks a sheet that still overflows', () => {
@@ -197,7 +191,6 @@ describe('petition fit script', () => {
       minHeight: '14in',
       breakAfter: 'page',
     });
-    expect(r.bodyMarked).toBe(true);
   });
 
   it('starts later sheets from the level the previous sheet needed', () => {

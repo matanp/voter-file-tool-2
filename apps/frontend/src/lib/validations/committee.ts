@@ -464,8 +464,6 @@ export const replacementExitReportSchema = z
   .strict()
   .superRefine(refineExitReportFields);
 
-export type ReportExitData = z.infer<typeof reportExitDataSchema>;
-
 export const REPLACEMENT_NEEDS_OUTGOING_EXIT_MESSAGE =
   "A replacement needs the outgoing member's exit: whether they resigned or should be removed";
 
@@ -576,8 +574,6 @@ export const rejectExitReportSchema = z
   })
   .strict();
 
-export type RejectExitReportData = z.infer<typeof rejectExitReportSchema>;
-
 /** Admin confirms the pending Exit Report they saw, exactly as reported; the note is optional. */
 export const confirmExitReportSchema = z
   .object({
@@ -586,8 +582,6 @@ export const confirmExitReportSchema = z
     note: z.string().trim().max(1000).optional(),
   })
   .strict();
-
-export type ConfirmExitReportData = z.infer<typeof confirmExitReportSchema>;
 
 /** `GET /api/committee/exit-instructions`: only the Admin-set text. */
 export const exitInstructionsResponseSchema = z.object({
@@ -602,9 +596,6 @@ export type ExitInstructionsResponse = z.infer<
 export type CommitteeData = z.infer<typeof committeeDataSchema>;
 export type RemoveCommitteeData = z.infer<typeof removeCommitteeDataSchema>;
 export type ResignCommitteeData = z.infer<typeof resignCommitteeDataSchema>;
-export type HandleCommitteeRequestData = z.infer<
-  typeof handleCommitteeRequestDataSchema
->;
 
 // ---------------------------------------------------------------------------
 // SRS 2.4 — Meeting Record + Bulk Decision schemas
@@ -660,8 +651,6 @@ export const bulkDecisionSchema = z
     }
   });
 
-export type BulkDecisionData = z.infer<typeof bulkDecisionSchema>;
-
 // SRS 3.1 — Assign jurisdiction (POST body)
 export const assignJurisdictionSchema = z
   .object({
@@ -677,8 +666,6 @@ export const assignJurisdictionSchema = z
     termId: z.string().trim().min(1, "termId is required"),
   })
   .strict();
-
-export type AssignJurisdictionData = z.infer<typeof assignJurisdictionSchema>;
 
 // SRS 3.1 — A single jurisdiction captured at Leader invite time (no userId yet —
 // the user does not exist until they accept the invite and sign in for the first time).
@@ -696,8 +683,6 @@ export const inviteJurisdictionSchema = z
   })
   .strict();
 
-export type InviteJurisdictionData = z.infer<typeof inviteJurisdictionSchema>;
-
 // SRS 3.1 — List jurisdictions query (GET ?userId=&termId=). Requires at least one filter.
 export const listJurisdictionsQuerySchema = z
   .object({
@@ -709,9 +694,6 @@ export const listJurisdictionsQuerySchema = z
     message: "At least one of userId or termId is required",
   });
 
-export type ListJurisdictionsQuery = z.infer<
-  typeof listJurisdictionsQuerySchema
->;
 // ---------------------------------------------------------------------------
 // Committee Roster View — seat roster + grid read model (GET /api/committee/roster)
 // See docs/COMMITTEE_ROSTER_VIEW.md and
@@ -799,8 +781,6 @@ export const rosterQuerySchema = z
     }
   });
 
-export type RosterQuery = z.infer<typeof rosterQuerySchema>;
-
 /** Present iff Admin (the policy is `canSeeMemberContact` in `api/lib/committeeRead.ts`). */
 export const rosterContactSchema = z.object({
   email: z.string().nullable(),
@@ -815,10 +795,6 @@ export const pendingExitReportSummarySchema = z.object({
   /** `exitReportedAt`, ISO. */
   reportedAt: z.string(),
 });
-
-export type PendingExitReportSummary = z.infer<
-  typeof pendingExitReportSummarySchema
->;
 
 /** One row per seat (occupied or vacant) plus extra rows for unassigned members. */
 export const seatRosterRowSchema = z.object({
@@ -941,8 +917,6 @@ export const committeeDetailParamsSchema = z
       .pipe(z.number().int().positive("committeeListId must be a positive integer")),
   })
   .strict();
-
-export type CommitteeDetailParams = z.infer<typeof committeeDetailParamsSchema>;
 
 /** How many history events the detail response carries; `hasMore` flags overflow. */
 export const COMMITTEE_DETAIL_HISTORY_LIMIT = 50;
@@ -1274,7 +1248,6 @@ export const historyEventSchema = z.discriminatedUnion("kind", [
 ]);
 
 export type HistoryEvent = z.infer<typeof historyEventSchema>;
-export type HistoryEventKind = HistoryEvent["kind"];
 
 export const committeeDetailResponseSchema = z.object({
   /** Identity: `committeeListId` for URLs/actions plus the composite key for adapters (plan §3.11). */
@@ -1370,7 +1343,6 @@ export const memberSearchQuerySchema = z.object({
 
 /** `active` is ACTIVE; `pending` is SUBMITTED or CONFIRMED. */
 export const memberSearchStatusSchema = z.enum(["active", "pending"]);
-export type MemberSearchStatus = z.infer<typeof memberSearchStatusSchema>;
 
 export const memberSearchHitSchema = z.object({
   membershipId: z.string(),

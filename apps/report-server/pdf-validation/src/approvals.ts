@@ -120,16 +120,14 @@ export function isAccepted(
   a: Approvals,
   kind: Acceptance['kind'],
   q: { fixtureId: string; browser: BrowserName; page: number; candidateSha256: string; referenceSha256: string | null; finding?: string },
-): Acceptance | null {
-  return (
-    a.acceptances.find(
-      (x) =>
-        x.kind === kind &&
-        x.fixtureId === q.fixtureId &&
-        x.browser === q.browser &&
-        x.page === q.page &&
-        x.candidateSha256 === q.candidateSha256 &&
-        (kind === 'layout-finding' ? x.finding === q.finding : x.referenceSha256 === q.referenceSha256),
-    ) ?? null
+): boolean {
+  return a.acceptances.some(
+    (x) =>
+      x.kind === kind &&
+      x.fixtureId === q.fixtureId &&
+      x.browser === q.browser &&
+      x.page === q.page &&
+      x.candidateSha256 === q.candidateSha256 &&
+      (kind === 'layout-finding' ? x.finding === q.finding : x.referenceSha256 === q.referenceSha256),
   );
 }

@@ -123,7 +123,6 @@ jest.mock("~/lib/s3Utils", () => ({
   getPresignedReadUrl: jest.fn(async () => "https://r2.test/read"),
   getPresignedUploadUrl: jest.fn(async () => "https://r2.test/upload"),
   getPresignedSizedUploadUrl: jest.fn(async () => "https://r2.test/upload"),
-  getFileMetadata: jest.fn(async () => null),
   headObject: jest.fn(async () => null),
   readObjectPrefix: jest.fn(async () => new Uint8Array()),
   copyObject: jest.fn(async () => "copied"),

@@ -37,7 +37,6 @@ type CommitteeListWithSeats = {
   cityTown: string;
   legDistrict: number;
   electionDistrict: number;
-  termId: string;
   seats: Array<{
     id: string;
     seatNumber: number;
@@ -258,7 +257,7 @@ export function PetitionOutcomesClient({
               {committeeLists.map((c) => (
                 <SelectItem key={c.id} value={String(c.id)}>
                   {c.cityTown} · ED {c.electionDistrict}
-                  {c.legDistrict != null ? ` · Leg ${c.legDistrict}` : ""}
+                  {` · Leg ${c.legDistrict}`}
                 </SelectItem>
               ))}
             </SelectContent>

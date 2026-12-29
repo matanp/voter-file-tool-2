@@ -1,10 +1,5 @@
-import {
-  S3Client,
-  GetObjectCommand,
-  PutObjectCommand,
-} from '@aws-sdk/client-s3';
+import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { config } from 'dotenv';
 import { Readable } from 'stream';
 
@@ -29,45 +24,7 @@ const s3 = new S3Client({
   requestHandler: { socketTimeout: 5 * 60 * 1000 },
 });
 
-/**
- * Generate a presigned URL for reading a file from R2.
- *
- * @param key - The object key (filename) in the bucket
- * @param expiresIn - Expiration time in seconds (default 1 hour)
- */
-export async function getPresignedReadUrl(
-  key: string,
-  expiresIn: number = 3600
-): Promise<string> {
-  const command = new GetObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME!,
-    Key: key,
-  });
-
-  return await getSignedUrl(s3, command, { expiresIn });
-}
-
 export type FileType = 'pdf' | 'xlsx';
-
-/**
- * Generate a presigned URL for uploading a file to R2
- * @param key - The object key (filename) in the bucket
- * @param contentType - MIME type of the file
- * @param expiresIn - Expiration time in seconds (default 1 hour)
- */
-export async function getPresignedUploadUrl(
-  key: string,
-  contentType: string,
-  expiresIn: number = 3600
-): Promise<string> {
-  const command = new PutObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME!,
-    Key: key,
-    ContentType: contentType,
-  });
-
-  return await getSignedUrl(s3, command, { expiresIn });
-}
 
 /**
  * Stream file from R2

@@ -23,8 +23,6 @@ const nextConfig: NextConfig = {
       ? "tsconfig.next-ust.json"
       : "tsconfig.json",
   },
-  // :OHNO: look into this
-  output: "standalone" /* for docker hosting */,
   reactStrictMode: true,
   // posthog-js posts to trailing-slash paths (`/ingest/e/`). Without this,
   // Next 308-redirects them, and beacon / keepalive sends don't survive the

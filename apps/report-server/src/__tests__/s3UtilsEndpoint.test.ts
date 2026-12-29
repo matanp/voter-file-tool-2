@@ -17,7 +17,6 @@ jest.mock('@aws-sdk/client-s3', () => ({
   },
 }));
 jest.mock('@aws-sdk/lib-storage', () => ({ Upload: class {} }));
-jest.mock('@aws-sdk/s3-request-presigner', () => ({ getSignedUrl: jest.fn() }));
 
 function endpointWith(r2Endpoint: string | undefined): string | undefined {
   const saved = { ...process.env };

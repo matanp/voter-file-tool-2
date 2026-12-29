@@ -71,7 +71,6 @@ export function CreateMeetingDialog({
         meetingType: m.meetingType,
         notes: m.notes,
         createdBy: { name: "You", email: "" },
-        createdAt: new Date().toISOString(),
         membershipCount: 0,
       });
       setMeetingDate("");

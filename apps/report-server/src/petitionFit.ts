@@ -95,7 +95,6 @@ export const PETITION_FIT_SCRIPT = `(function () {
       sheet.style.minHeight = '14in';
       sheet.style.breakAfter = 'page';
       sheet.setAttribute('data-petition-overflow', '');
-      document.body.setAttribute('data-petition-overflow', '');
     }
   }
 })();`;

@@ -20,7 +20,7 @@ beforeEach(() => {
   jest.mocked(saveApprovals).mockClear();
   jest.mocked(loadStorageConfig).mockReturnValue({
     r2: { R2_ACCOUNT_ID: 'test', R2_ACCESS_KEY_ID: 'test', R2_SECRET_ACCESS_KEY: 'test', R2_BUCKET_NAME: 'test' },
-    source: 'test-bucket', envFile: '', envFileFound: true,
+    source: 'test-bucket',
   });
   jest.mocked(Storage.prototype.exists).mockReset().mockResolvedValue(false);
   jest.mocked(Storage.prototype.put).mockReset().mockResolvedValue(undefined);
