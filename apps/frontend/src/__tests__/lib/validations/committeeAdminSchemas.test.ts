@@ -200,6 +200,21 @@ describe("committeeDataSchema legDistrict", () => {
       electionDistrict: 3,
       memberId: "NY000001",
     });
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        path: ["legDistrict"],
+        message: "Legislative District cannot be empty when provided",
+      }),
+    ]);
+  });
+
+  it("rejects legDistrict 0", () => {
+    const result = committeeDataSchema.safeParse({
+      cityTown: "ROCHESTER",
+      legDistrict: 0,
+      electionDistrict: 3,
+      memberId: "NY000001",
+    });
     expect(issuePaths(result)).toEqual(["legDistrict"]);
   });
 });
