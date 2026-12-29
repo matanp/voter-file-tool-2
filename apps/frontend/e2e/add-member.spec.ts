@@ -65,9 +65,7 @@ test("a Leader submits a candidate and an Admin accepts them onto the roster", a
   await admin.getByLabel("Meeting date").fill("2026-12-01");
   await admin.getByRole("button", { name: "Create meeting" }).click();
   await admin.getByRole("button", { name: "Confirm accept" }).click();
-  await expect(
-    admin.getByText("No pending submissions for this committee."),
-  ).toBeVisible();
+  await expect(admin.getByText(`Accepted ${name}.`)).toBeVisible();
 
   await admin.getByRole("tab", { name: /^Roster/ }).click();
   await expect(seatRow(admin, seat.seatNumber)).toContainText(name);

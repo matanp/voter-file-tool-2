@@ -56,7 +56,7 @@ test("a Leader reports an exit and an Admin's confirmation opens the seat", asyn
     .getByRole("button", { name: "Confirm resignation" })
     .click();
   await expect(
-    admin.getByText("No reported exits for this committee."),
+    admin.getByText(`Confirmed the resignation of ${name}.`),
   ).toBeVisible();
 
   await admin.getByRole("tab", { name: /^Roster/ }).click();
