@@ -124,6 +124,27 @@ describe("seatReconciliation", () => {
       );
     });
 
+    it("4 -> 6 only reconciles the given term's committees", async () => {
+      setupCommitteeListMock([{ id: 1, cityTown: "GREECE", legDistrict: 1, electionDistrict: 1 }]);
+      (prismaMock.seat as { findMany: jest.Mock }).findMany = jest.fn().mockResolvedValue([]);
+      (prismaMock.seat as { createMany: jest.Mock }).createMany = jest
+        .fn()
+        .mockResolvedValue({ count: 6 });
+
+      await reconcileSeatsForMaxSeatsChange(prismaMock, {
+        termId: DEFAULT_ACTIVE_TERM_ID,
+        oldMaxSeats: 4,
+        newMaxSeats: 6,
+      });
+
+      expect(
+        (prismaMock.committeeList as { findMany: jest.Mock }).findMany,
+      ).toHaveBeenCalledWith({
+        where: { termId: DEFAULT_ACTIVE_TERM_ID },
+        select: { id: true },
+      });
+    });
+
     it("4 -> 6 fills gaps when seats 1, 2, and 4 exist", async () => {
       setupCommitteeListMock([
         { id: 1, cityTown: "GREECE", legDistrict: 1, electionDistrict: 1 },
@@ -326,6 +347,78 @@ describe("seatReconciliation", () => {
 
       expect(summary.direction).toBe("decrease");
       expect(summary.deletedSeatCount).toBe(2);
+    });
+
+    function activeMemberships(
+      termId: string,
+      seatNumbers: (number | null)[],
+    ): MembershipRow[] {
+      return seatNumbers.map((seatNumber) => ({
+        committeeListId: 1,
+        termId,
+        status: MembershipStatus.ACTIVE,
+        seatNumber,
+        committeeList: { id: 1, cityTown: "GREECE", legDistrict: 1, electionDistrict: 1 },
+      }));
+    }
+
+    it("4 -> 2 rejects when a committee has 3 active members, even with no seat over 2", async () => {
+      setupDecreaseMocks(activeMemberships(DEFAULT_ACTIVE_TERM_ID, [null, null, 1]));
+      (prismaMock.seat as { deleteMany: jest.Mock }).deleteMany = jest
+        .fn()
+        .mockResolvedValue({ count: 0 });
+
+      const error = await reconcileSeatsForMaxSeatsChange(prismaMock, {
+        termId: DEFAULT_ACTIVE_TERM_ID,
+        oldMaxSeats: 4,
+        newMaxSeats: 2,
+      }).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(SeatDecreaseConflictError);
+      expect(
+        (prismaMock.committeeList as { findMany: jest.Mock }).findMany,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { termId: DEFAULT_ACTIVE_TERM_ID, id: { in: [1] } },
+        }),
+      );
+    });
+
+    it("4 -> 2 allows a committee with exactly 2 active members", async () => {
+      setupDecreaseMocks(activeMemberships(DEFAULT_ACTIVE_TERM_ID, [1, 2]));
+      (prismaMock.seat as { deleteMany: jest.Mock }).deleteMany = jest
+        .fn()
+        .mockResolvedValue({ count: 0 });
+
+      const summary = await reconcileSeatsForMaxSeatsChange(prismaMock, {
+        termId: DEFAULT_ACTIVE_TERM_ID,
+        oldMaxSeats: 4,
+        newMaxSeats: 2,
+      });
+
+      expect(summary.direction).toBe("decrease");
+      // Only the active term's committees get their seats and weights reconciled.
+      expect(
+        (prismaMock.committeeList as { findMany: jest.Mock }).findMany,
+      ).toHaveBeenCalledWith({
+        where: { termId: DEFAULT_ACTIVE_TERM_ID },
+        select: { id: true },
+      });
+    });
+
+    it("4 -> 2 ignores active members of another term when counting capacity", async () => {
+      setupDecreaseMocks(activeMemberships(HISTORICAL_TERM_ID, [null, null, null]));
+      (prismaMock.seat as { deleteMany: jest.Mock }).deleteMany = jest
+        .fn()
+        .mockResolvedValue({ count: 0 });
+
+      const summary = await reconcileSeatsForMaxSeatsChange(prismaMock, {
+        termId: DEFAULT_ACTIVE_TERM_ID,
+        oldMaxSeats: 4,
+        newMaxSeats: 2,
+      });
+
+      expect(summary.direction).toBe("decrease");
     });
 
     it("4 -> 2 rejects when an active-term seat 3 or 4 is petitioned", async () => {
@@ -537,6 +630,31 @@ describe("seatReconciliation", () => {
           data: { weight: expectedWeight },
         }),
       );
+    });
+  });
+
+  describe("reconcileSeatsForMaxSeatsChange unchanged", () => {
+    it("does nothing when the seat count doesn't change", async () => {
+      (prismaMock.seat as { findMany: jest.Mock }).findMany = jest.fn();
+      (prismaMock.committeeList as { findMany: jest.Mock }).findMany = jest.fn();
+
+      const summary = await reconcileSeatsForMaxSeatsChange(prismaMock, {
+        termId: DEFAULT_ACTIVE_TERM_ID,
+        oldMaxSeats: 4,
+        newMaxSeats: 4,
+      });
+
+      expect(summary).toEqual({
+        direction: "unchanged",
+        committeeCount: 0,
+        createdSeatCount: 0,
+        deletedSeatCount: 0,
+        recomputedCommitteeCount: 0,
+      });
+      expect((prismaMock.seat as { findMany: jest.Mock }).findMany).not.toHaveBeenCalled();
+      expect(
+        (prismaMock.committeeList as { findMany: jest.Mock }).findMany,
+      ).not.toHaveBeenCalled();
     });
   });
 });
