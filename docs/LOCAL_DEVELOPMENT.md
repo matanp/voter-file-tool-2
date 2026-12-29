@@ -66,6 +66,7 @@ apps/frontend/.claude/skills/run-frontend/session.sh --db vft_synthetic --user s
 
 - Set `POSTGRES_PRISMA_URL` in both `apps/frontend/.env` and `apps/report-server/.env` to the connection string of a remote dev copy, not production.
 - No Docker required.
+- `setup-dev-db.sh` and `pnpm db_migrate` refuse a remote database, so neither can migrate it.
 
 ### Migrating production
 

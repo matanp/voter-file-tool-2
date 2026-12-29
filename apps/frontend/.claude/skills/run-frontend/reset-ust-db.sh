@@ -45,7 +45,7 @@ docker ps --format '{{.Names}}' | grep -qx "$C" || die "$C is not running"
 
 U=$(docker exec "$C" printenv POSTGRES_USER) || die "$C has no POSTGRES_USER"
 SRC=$(docker exec "$C" printenv POSTGRES_DB) || die "$C has no POSTGRES_DB"
-# The name check alone can't tell this project's container from another compose project's "frontend" one.
+# The container's name alone doesn't prove it holds this project's database.
 [[ $SRC == postgres1 ]] || die "$C has POSTGRES_DB '$SRC', expected postgres1; is it this project's container?"
 # Every DROP/CREATE goes through this, so it can only ever name vft_ust or vft_ust_base.
 guard() { [[ $1 == vft_ust || $1 == vft_ust_base ]] || die "refusing to drop/create '$1'"; }
