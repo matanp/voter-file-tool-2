@@ -18,7 +18,6 @@ const config = {
     "<rootDir>/dist/",
     "<rootDir>/src/__tests__/utils/",
     "<rootDir>/src/__tests__/types/",
-    "<rootDir>/src/__tests__/__mocks__/",
     "\\.pg\\.integration\\.test\\.ts$",
   ],
   modulePathIgnorePatterns: ["<rootDir>/\\.next[^/]*/"],
@@ -28,20 +27,10 @@ const config = {
       "<rootDir>/node_modules/@react-email/render/dist/node/index.mjs",
     // TypeScript path aliases
     "^~/(.*)$": "<rootDir>/src/$1",
-    "^@/(.*)$": "<rootDir>/src/$1",
-
-    // CSS modules and stylesheets
-    "\\.module\\.(css|scss|sass)$": "identity-obj-proxy",
-    "\\.(css|scss|sass)$": "identity-obj-proxy",
-
-    // Static assets
-    "\\.(png|jpg|jpeg|gif|svg|woff|woff2|eot|ttf|otf)$":
-      "<rootDir>/__mocks__/fileMock.cjs",
   },
   collectCoverageFrom: [
     "src/**/*.{js,jsx,ts,tsx}",
     "!src/**/*.d.ts",
-    "!src/**/*.stories.{js,jsx,ts,tsx}",
     "!src/**/index.{js,jsx,ts,tsx}",
   ],
   coverageDirectory: "coverage",

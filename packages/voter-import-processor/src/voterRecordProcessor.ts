@@ -1,10 +1,7 @@
 // Voter record transformation and validation
 
 import type { Prisma, PrismaClient, VoterRecord } from '@prisma/client';
-import {
-  calendarDateFromDb,
-  searchableFieldEnum,
-} from '@voter-file-tool/shared-validators';
+import { calendarDateFromDb } from '@voter-file-tool/shared-validators';
 import type { VoterRecordArchiveStrings } from './types';
 
 /**
@@ -219,28 +216,6 @@ export const exampleVoterRecord = {
 };
 
 /**
- * Type guard to check if key is valid for VoterRecordArchive
- */
-function isKeyOfVoterRecordArchiveStrings(
-  key: string,
-): key is keyof typeof exampleVoterRecord {
-  return key in exampleVoterRecord;
-}
-
-/**
- * Type guard to check if record has required fields
- */
-function hasRequiredVoterArchiveFields(
-  record: Partial<Prisma.VoterRecordArchiveCreateManyInput>,
-): record is Prisma.VoterRecordArchiveCreateManyInput {
-  return (
-    typeof record.VRCNUM === 'string' &&
-    typeof record.recordEntryYear === 'number' &&
-    typeof record.recordEntryNumber === 'number'
-  );
-}
-
-/**
  * Check if a record is newer than the existing record
  */
 export function isRecordNewer(
@@ -266,30 +241,23 @@ export function transformVoterRecord(
   record: VoterRecordArchiveStrings,
   year: number,
   recordEntryNumber: number,
-): Prisma.VoterRecordArchiveCreateManyInput | null {
+): Prisma.VoterRecordArchiveCreateManyInput {
   const VRCNUM = record.VRCNUM;
 
   if (VRCNUM === undefined || VRCNUM === null) {
     throw new Error('VRCNUM is undefined');
   }
 
-  let voterRecord: Partial<Prisma.VoterRecordArchiveCreateManyInput> = {
+  let voterRecord: Prisma.VoterRecordArchiveCreateManyInput = {
+    VRCNUM,
     recordEntryYear: year,
     recordEntryNumber,
   };
 
-  for (const key of Object.keys(exampleVoterRecord)) {
-    const parseKey = searchableFieldEnum.safeParse(key);
-    if (!parseKey.success) {
-      console.log('Error parsing field', key);
-      continue;
-    }
-
-    if (!isKeyOfVoterRecordArchiveStrings(parseKey.data)) {
-      console.log('Unexpected field', parseKey.data);
-      continue;
-    }
-    const value = record[parseKey.data];
+  for (const key of Object.keys(
+    exampleVoterRecord,
+  ) as (keyof typeof exampleVoterRecord)[]) {
+    const value = record[key];
 
     if (key === 'houseNum' || key === 'electionDistrict') {
       const trimmed = value?.trim();
@@ -316,12 +284,7 @@ export function transformVoterRecord(
     }
   }
 
-  if (hasRequiredVoterArchiveFields(voterRecord)) {
-    return voterRecord;
-  } else {
-    console.log('Error saving voter record', voterRecord);
-    throw new Error('Missing required fields');
-  }
+  return voterRecord;
 }
 
 /**

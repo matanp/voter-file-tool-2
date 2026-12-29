@@ -23,7 +23,6 @@ const config = {
   moduleNameMapper: {
     // TypeScript path aliases
     "^~/(.*)$": "<rootDir>/src/$1",
-    "^@/(.*)$": "<rootDir>/src/$1",
   },
   collectCoverageFrom: [
     "src/app/api/**/*.{js,jsx,ts,tsx}",
