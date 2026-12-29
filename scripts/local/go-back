@@ -134,11 +134,13 @@ mark() {
 
 finished() { rm -f "$GOING_BACK" "$LOCAL_BACKUP_DIR/$SAFETY_BACKUP/needed"; }
 
-# Puts the files that putting SAFETY back would replace in a tag of their own. Other untracked files stay where they are.
+# Puts the files that putting SAFETY back would replace in a tag of their own. Other untracked files stay where they are,
+# which is why everything is unstaged first: git deletes a staged file that SAFETY doesn't have.
 # Files a cut-off reset hadn't finished with look the same as edits, so it keeps those too.
 keep_changed_files() {
   local index=$LOCAL_STATE_DIR/index path way tree commit
   rm -f "$index"
+  gq reset --mixed || return 1
   way=$(files_in_the_way "refs/tags/checkpoint/$SAFETY^{commit}") &&
     GIT_INDEX_FILE=$index gq read-tree HEAD && GIT_INDEX_FILE=$index gq add -u || return 1
   while IFS= read -r path; do
@@ -150,6 +152,21 @@ keep_changed_files() {
   commit=$(g commit-tree "$tree" -p HEAD -m "Files that changed during a go-back" 2>>"$GIT_LOG") &&
     make_checkpoint kept "Files that changed during a go-back" "$commit" || return 1
   say "Some files changed while this ran. Those versions are kept. To get one: git restore --source=checkpoint/$CHECKPOINT -- FILE"
+}
+
+# A reset that was cut off can leave TARGET's files behind, untracked, and the next save would bring them back.
+remove_leftovers() {
+  local path
+  g diff --no-renames --diff-filter=A --name-only -z "refs/tags/checkpoint/$SAFETY^{commit}" "$TARGET" |
+    while IFS= read -r -d '' path; do
+      [[ -e $ROOT/$path || -L $ROOT/$path ]] || continue
+      if [[ -f $ROOT/$path && ! -L $ROOT/$path &&
+        $(g hash-object -- "$path") == "$(g rev-parse "$TARGET:$path")" ]]; then
+        rm -f "$ROOT/$path"
+      else
+        say "Note: $path may be left over from the older version. If it isn't wanted, delete it before the next save."
+      fi
+    done
 }
 
 # If the push landed, moves the online copy to SAFETY again. Otherwise the next save would bring TARGET's version back in.
@@ -169,6 +186,7 @@ put_back() {
   if [[ $STAGE != online ]]; then
     keep_changed_files || die "Couldn't keep a copy of the changed files, so the code wasn't put back yet. $again"
     gq reset --hard "refs/tags/checkpoint/$SAFETY^{commit}" || die "The code couldn't be put back yet. $again"
+    remove_leftovers
   fi
   if [[ $STAGE == database ]]; then
     "$ROOT/scripts/local/restore" "$SAFETY_BACKUP" --yes >>"$GIT_LOG" 2>&1 7>&- ||

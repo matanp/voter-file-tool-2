@@ -3,7 +3,7 @@
 # it's given.
 #
 #   POSTGRES_PRISMA_URL=postgresql://postgres:postgres@localhost:5432/scripts_local_git_test \
-#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-git.sh save|go-back|choices|mishaps|cut-off
+#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-git.sh save|go-back|choices|mishaps|cut-off|leftovers
 #
 # Runs that part of the tests. The parts can run at once, each on a database of its own.
 # The database's name must end in _test. It has to be new, with the app's migrations applied and nothing else.
@@ -12,7 +12,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/smoke-lib.sh"
 
 PART=${1:-}
-[[ $PART =~ ^(save|go-back|choices|mishaps|cut-off)$ ]] || die "Say which part: save, go-back, choices, mishaps or cut-off (see --help)."
+[[ $PART =~ ^(save|go-back|choices|mishaps|cut-off|leftovers)$ ]] || die "Say which part: save, go-back, choices, mishaps, cut-off or leftovers (see --help)."
 
 # git may use nothing but repos on this disk, whatever a remote says, and ignores this machine's own settings.
 unset $(git rev-parse --local-env-vars)
@@ -221,6 +221,7 @@ HAD=$(online)
 mkdir -p "$LAPTOP/lists" && echo "$VOTER" >"$LAPTOP/lists/voters.csv" && echo "by hand" >"$LAPTOP/by-hand.ts"
 commit_all "$LAPTOP" "By hand"
 run 1 save "With a hand-made commit"
+here mv lists/voters.csv lists/voters-old && here commit -q -m "Renamed by hand"
 rm -r "$LAPTOP/lists"
 run 3 save "Moved it out"
 says "lists/voters.csv"
@@ -233,6 +234,10 @@ equal "$(cat "$LAPTOP/by-hand.ts")" "by hand" "the rest of the commit"
 run 1 go-back "$DIRTY" --yes
 says "lists/voters.csv"
 [[ $(online_files) != *voters.csv* ]] || fail "going back put the voter file online"
+
+begin "a link with a data file's name saves like any other file"
+ln -s chart.ts "$LAPTOP/link.txt"
+run 0 save "A link"
 
 begin "another checkpoint of the same name online doesn't stop a save"
 CLASH=2020-01-01T00-00-00Z-save
@@ -326,10 +331,11 @@ run 0 save "Built on the update"
 HAD=$(here rev-parse HEAD)
 }
 
-# A git that does something just before the push that moves origin back.
+# A git that does something just before the push that moves origin back, or just before the reset.
 mkdir -p "$WORK/bin"
 REAL_GIT=$(command -v git)
-printf '#!/bin/bash\n[[ "$*" != *--force-with-lease* ]] || { %s; }\nexec "%s" "$@"\n' 'eval "$BEFORE_PUSH"' "$REAL_GIT" \
+printf '#!/bin/bash\n[[ "$*" != *--force-with-lease* ]] || { %s; }\n[[ "$*" != *"reset --keep"* ]] || { %s; }\nexec "%s" "$@"\n' \
+  'eval "$BEFORE_PUSH"' 'eval "$BEFORE_RESET"' "$REAL_GIT" \
   >"$WORK/bin/git"
 chmod +x "$WORK/bin/git"
 export -f push_fix commit_all
@@ -337,7 +343,8 @@ export OTHER LAPTOP
 
 test_go_back() {
 start_with_a_save
-push_fix fix-0.ts "earlier"
+# A .txt, which `save` would refuse here. It has to be possible to bring back a version that has it.
+push_fix robots.txt "earlier"
 
 begin "going back to a save changes the code and leaves the database alone"
 query "create table public.notes (body text); insert into public.notes values ('entered before')"
@@ -651,6 +658,11 @@ run 0 save "Take that fix"
 [[ -z $(git -C "$WORK/origin.git" tag -l 'checkpoint/*-kept') ]] || fail "the kept files are online"
 HAD=$(here rev-parse HEAD)
 
+}
+
+test_leftovers() {
+start_with_an_update
+
 begin "a never-saved file written during the backup stops it"
 SKILL=.claude/skills/slow/SKILL.md
 mkdir -p "$LAPTOP/.claude/skills/slow" && echo "old" >"$LAPTOP/$SKILL"
@@ -670,6 +682,39 @@ equal "$(cat "$LAPTOP/$SKILL")" "new" "the skill written meanwhile"
 head_is "$HAD"
 rm "$WORK/bin/docker"
 rm -r "$LAPTOP/.claude/skills/slow"
+
+begin "files that were staged after a cut-off are kept"
+run 2 go-back "$UPDATE"
+BEFORE_PUSH='kill -KILL $PPID; sleep 1; exit 1' PATH=$WORK/bin:$PATH run 137 go-back "$UPDATE" --yes
+echo "brand new" >"$LAPTOP/brand-new.ts"
+echo "rewritten" >"$LAPTOP/later.ts"
+here add brand-new.ts later.ts
+run 0 go-back --cancel --yes
+head_is "$HAD"
+equal "$(cat "$LAPTOP/brand-new.ts")" "brand new" "the new file"
+equal "$(here show "checkpoint/$(checkpoint kept):later.ts")" "rewritten" "the rewritten file"
+rm "$LAPTOP/brand-new.ts"
+clean
+
+begin "a reset that's killed while it writes files leaves nothing of the older version"
+echo "old" >"$LAPTOP/dropped.ts" && echo "old" >"$LAPTOP/half-written.ts"
+run 0 save "With two old files"
+WITH_OLD=$(checkpoint save)
+rm "$LAPTOP/dropped.ts" "$LAPTOP/half-written.ts"
+run 0 save "Without them"
+HAD=$(here rev-parse HEAD)
+run 2 go-back "$WITH_OLD"
+BEFORE_RESET='echo old >"$LAPTOP/dropped.ts"; echo o >"$LAPTOP/half-written.ts"; touch "$LAPTOP/.git/index.lock"
+  kill -KILL $PPID; sleep 1; exit 1' PATH=$WORK/bin:$PATH run 137 go-back "$WITH_OLD" --yes
+run 1 go-back --cancel --yes
+says "index.lock"
+rm "$LAPTOP/.git/index.lock"
+run 0 go-back --cancel --yes
+says "half-written.ts may be left over"
+head_is "$HAD"
+[[ ! -e $LAPTOP/dropped.ts ]] || fail "a file of the older version is still there"
+rm "$LAPTOP/half-written.ts"
+clean
 run 2 go-back "$UPDATE"
 
 begin "cancelling after the push landed moves the online copy back, or waits until it can"
@@ -692,6 +737,7 @@ mkdir -p "$LAPTOP/.claude/skills/petition" && echo "old" >"$LAPTOP/.claude/skill
 WITH_FOLDER=$(checkpoint save)
 here rm -q -r .claude/skills/petition
 here commit -q -m "Drop the skill"
+mkdir -p "$LAPTOP/.claude/skills"
 echo "never saved" >"$LAPTOP/.claude/skills/petition"
 run 2 go-back "$WITH_FOLDER"
 run 1 go-back "$WITH_FOLDER" --yes

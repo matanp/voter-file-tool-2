@@ -16,9 +16,11 @@ git_setup() {
 }
 
 # git can start a daemon that would keep the locks, and must never wait for a password.
-g() {
+g() { g_reading "$@" </dev/null; }
+# The same, for a command that reads its input.
+g_reading() {
   GIT_TERMINAL_PROMPT=0 GIT_EDITOR=true git -C "$ROOT" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 "$@" \
-    </dev/null 7>&- 8>&- 9>&-
+    7>&- 8>&- 9>&-
 }
 gq() { g "$@" >>"$GIT_LOG" 2>&1; }
 
@@ -98,18 +100,32 @@ is_data_file() {
 }
 
 # unsafe_history COMMIT: prints why COMMIT can't be pushed, or nothing. Fails if it couldn't check. A file that a later
-# commit removed is still in the history that a push sends.
+# commit removed or renamed is still in the history that a push sends, so this looks at every path each commit wrote.
+# An "undone" checkpoint is made only from a commit that has just been pushed, so its history is already online.
 unsafe_history() {
-  local objects type size path found= start upstream
-  objects=$(g rev-list --objects "$1" --not refs/remotes/origin/main refs/remotes/upstream/main \
-    2>>"$GIT_LOG") || return 1
-  [[ -n $objects ]] || return 0
-  objects=$(GIT_TERMINAL_PROMPT=0 git -C "$ROOT" cat-file --batch-check='%(objecttype) %(objectsize) %(rest)' \
-    <<<"$objects" 2>>"$GIT_LOG" 7>&- 8>&- 9>&-) || return 1
+  local commits files type size path found= start upstream
+  commits=$(g rev-list "$1" --not refs/remotes/origin/main refs/remotes/upstream/main \
+    --glob='refs/tags/checkpoint/*-undone' 2>>"$GIT_LOG") || return 1
+  [[ -n $commits ]] || return 0
+  # For a merge, -c gives only the files that differ from all its parents, so not those that just came from one of them.
+  files=$(g_reading diff-tree --stdin --root -r -c --raw -z --no-renames --no-commit-id --no-abbrev <<<"$commits" \
+    2>>"$GIT_LOG" | perl -0 -ne '
+      # One colon for each parent, a mode for each parent and the result, a hash for each, then the status.
+      chomp;
+      my ($colons, $rest) = /^(:+)(.*)$/s or die "unexpected output: $_\n";
+      my @fields = split / /, $rest;
+      my ($mode, $hash) = @fields[length $colons, 2 * length($colons) + 1];
+      chomp(my $path = <STDIN>);
+      $path =~ tr/\n/?/;
+      print "$hash $path\n" if $mode =~ /^100/;
+    ' 2>>"$GIT_LOG") || return 1
+  [[ -n $files ]] || return 0
+  files=$(g_reading cat-file --batch-check='%(objecttype) %(objectsize) %(rest)' <<<"$files" 2>>"$GIT_LOG") || return 1
   while read -r type size path; do
-    [[ $type == blob ]] || continue
+    [[ $type == blob ]] || return 1
     ! is_data_file "$path" && ((size <= MAX_FILE_MB * 1024 * 1024)) || found+=$'\n'"  $path"
-  done <<<"$objects"
+  done <<<"$files"
+  found=$(LC_ALL=C sort -u <<<"$found")
   [[ -n $found ]] || return 0
   say "Earlier commits that were never pushed hold files that mustn't be, even if they're gone now:$found"
   start=$(g merge-base "$1" refs/remotes/origin/main) && upstream=$(g merge-base "$1" refs/remotes/upstream/main) || return 1
