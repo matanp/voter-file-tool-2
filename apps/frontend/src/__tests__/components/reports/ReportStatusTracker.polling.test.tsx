@@ -49,6 +49,11 @@ jest.mock("ably/react", () => ({
   },
 }));
 
+const mockNoteReportHeard = jest.fn<void, [string]>();
+jest.mock("~/lib/analytics", () => ({
+  noteReportHeard: (id: string) => mockNoteReportHeard(id),
+}));
+
 jest.mock("~/lib/ably", () => ({
   getAblyClient: () => ({}),
   isRealtimeEnabled: jest.fn(() => Promise.resolve(false)),
@@ -81,6 +86,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   setRealtime(false);
   mockUseChannel.mockClear();
+  mockNoteReportHeard.mockClear();
   mockListener = null;
   mockSession = { user: { id: "user-7" } };
   mockChannel.attach.mockReset().mockResolvedValue(null);
@@ -108,8 +114,10 @@ describe("ReportStatusTracker without realtime", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/reports/job-1");
     expect(onComplete).not.toHaveBeenCalled();
 
+    expect(mockNoteReportHeard).not.toHaveBeenCalled();
     await tick();
     expect(onComplete).toHaveBeenCalledWith("https://r2.test/a");
+    expect(mockNoteReportHeard.mock.calls).toEqual([["job-1"]]);
 
     await tick();
     expect(fetchMock).toHaveBeenCalledTimes(2);

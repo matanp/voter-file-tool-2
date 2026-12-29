@@ -31,7 +31,10 @@ export const REPORT_STAGES = stagesSchema.keyof().options;
  * dropped, which also lets the report server send a stage the frontend doesn't know yet.
  */
 export const reportTimingsSchema = z.object({
-  /** From the report server accepting the job to starting it. */
+  /**
+   * From the report server accepting the job to starting it. A voter import that waits for
+   * another import has already started, so that wait is in `totalMs`.
+   */
   queueMs: count,
   /** From starting the job to sending its callback. */
   totalMs: count,

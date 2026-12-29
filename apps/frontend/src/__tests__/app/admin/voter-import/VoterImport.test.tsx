@@ -32,7 +32,7 @@ let mockOptions: { onSuccess: () => void; onError: (e: Error) => void };
 jest.mock("~/hooks/useGenerateReport", () => ({
   useGenerateReport: (options: typeof mockOptions) => {
     mockOptions = options;
-    return { mutate: mockMutate, loading: false };
+    return { mutate: mockMutate, markClicked: jest.fn(), loading: false };
   },
 }));
 

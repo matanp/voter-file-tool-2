@@ -116,9 +116,9 @@ interface ReportId {
 interface RunTime {
   /** From the server's request time to its finish time. */
   ms_since_request: number;
-  /** From the user's click to this tab hearing how it ended. */
+  /** From the user's click, so any upload counts, to this tab hearing how it ended. */
   ms_click_to_ready: number;
-  /** The tab was in the background at some point, where it checks less often. */
+  /** After the job started, the tab was in the background, where it checks less often. */
   tab_was_hidden: boolean;
 }
 

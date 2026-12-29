@@ -9,6 +9,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { reportTimingsSchema } from '@voter-file-tool/shared-validators';
 import { ABSENTEE_STANDARD_BALLOT_REQUEST_HEADERS } from '../reportTypes/absenteeStandardBallotRequest';
 import { MAX_JOB_JSON_BYTES } from '../jobBody';
 import { createWebhookSignature } from '../webhookUtils';
@@ -325,6 +326,56 @@ describe('the server', () => {
     expect(await settledEvents()).toEqual([
       expect.objectContaining({ failure: 'callback', job_type: 'absenteeReport' }),
     ]);
+  });
+
+  it('times the same stages for every report type', async () => {
+    const { postJob } = await start({}, [path.join(__dirname, 'fixtures/fakeData.ts')]);
+    const scoped = { scope: 'countywide' };
+    const dates = { dateFrom: '2026-01-01', dateTo: '2026-02-01' };
+    const petition = {
+      candidates: [{ name: 'Jane Voterly', office: 'Office', address: '1 Main St' }],
+      vacancyAppointments: [{ name: 'Jane Voterly', address: '1 Main St' }],
+      party: 'Party',
+      electionDate: '2026-06-23',
+      numPages: 1,
+    };
+    const chrome = { chromeLaunch: 1, setContent: 1, print: 1, chromeClose: 1 };
+    const pdf = { database: 1, build: 1, ...chrome, upload: 1 };
+    const xlsx = { database: 1, build: 1, upload: 1 };
+    // Committee reports also regroup their rows, which counts as building.
+    const cases: [object, Record<string, number>][] = [
+      [{ type: 'ldCommittees', format: 'pdf' }, { ...pdf, build: 2 }],
+      [{ type: 'ldCommittees', format: 'xlsx', includeFields: [] }, { ...xlsx, build: 2 }],
+      [{ type: 'committeeRoster', format: 'pdf', ...scoped }, { ...pdf, build: 2 }],
+      [{ type: 'committeeRoster', format: 'xlsx', ...scoped }, { ...xlsx, build: 2 }],
+      [{ type: 'voterList', format: 'xlsx', searchQuery: voterList.searchQuery, includeFields: [] }, xlsx],
+      [{ type: 'signInSheet', format: 'pdf', ...scoped }, { ...pdf, database: 2 }],
+      [{ type: 'designationWeightSummary', format: 'pdf', ...scoped }, pdf],
+      [{ type: 'designationWeightSummary', format: 'xlsx', ...scoped }, xlsx],
+      [{ type: 'vacancyReport', format: 'pdf', ...scoped }, pdf],
+      [{ type: 'vacancyReport', format: 'xlsx', ...scoped }, xlsx],
+      [{ type: 'changesReport', format: 'pdf', ...scoped, ...dates }, pdf],
+      [{ type: 'changesReport', format: 'xlsx', ...scoped, ...dates }, xlsx],
+      [{ type: 'petitionOutcomesReport', format: 'pdf', ...scoped }, pdf],
+      [{ type: 'petitionOutcomesReport', format: 'xlsx', ...scoped }, xlsx],
+      [{ type: 'designatedPetition', format: 'pdf', payload: petition }, { build: 1, ...chrome, upload: 1 }],
+    ];
+    for (const [job, counts] of cases) {
+      callbacks = [];
+      const response = await postJob({
+        name: 'Jane Voterly',
+        reportAuthor: 'Jane Voterly',
+        jobId: REPORT_ID,
+        ...job,
+      });
+      expect([job, response.status]).toEqual([job, 200]);
+      await waitFor(() => callbacks.length === 1, 'the callback');
+      const [callback] = callbacks;
+      const timings = reportTimingsSchema.parse(callback?.timings);
+      const ran = Object.entries(timings.stages).map(([stage, { count }]) => [stage, count]);
+      expect([job, callback?.success, Object.fromEntries(ran)]).toEqual([job, true, counts]);
+      expect(JSON.stringify(callback?.timings)).not.toMatch(/voterly/i);
+    }
   });
 
   // finish-jobs.sh relies on this order to know when a restart loses nothing.

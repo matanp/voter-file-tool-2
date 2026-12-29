@@ -631,6 +631,29 @@ describe("analytics", () => {
     ]);
   });
 
+  it("counts a rerun's time to ready from its click", async () => {
+    recent = [failed()];
+    await renderMenu();
+    await userEvent.click(button()!);
+    recent = [running({ requestedAt: at(4) })];
+    let now = 7000;
+    const clock = jest.spyOn(performance, "now").mockImplementation(() => now);
+    await userEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+    await waitFor(() =>
+      expect(button()).toHaveAccessibleName("Recent reports: 1 generating"),
+    );
+    now += 2500;
+    await moveTo([ready({ requestedAt: at(4), finishedAt: at(6) })]);
+    clock.mockRestore();
+
+    expect(ends()).toEqual([
+      [
+        "report_completed",
+        expect.objectContaining({ ms_click_to_ready: 2500 }),
+      ],
+    ]);
+  });
+
   it("doesn't take an answer from before a rerun for the rerun's end", async () => {
     recent = [failed()];
     await renderMenu();
