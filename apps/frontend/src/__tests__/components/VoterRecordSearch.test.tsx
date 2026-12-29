@@ -145,6 +145,10 @@ describe("VoterRecordSearch criteria builder", () => {
       });
       expect(button).toBeDisabled();
       expect(button).toHaveTextContent("Search");
+      expect(button).toHaveAttribute(
+        "title",
+        "Please log in to search voter records",
+      );
     });
   });
 

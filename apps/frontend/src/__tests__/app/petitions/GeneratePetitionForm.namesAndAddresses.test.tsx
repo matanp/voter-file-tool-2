@@ -119,12 +119,23 @@ it("sends full names and half addresses, and never prints null", async () => {
     />,
   );
 
+  const addressHeaders = () =>
+    screen.queryAllByRole("columnheader", { name: "Address" });
   await pressFirst("Find Candidates");
+  await screen.findAllByRole("button", { name: "Add Candidate" });
+  expect(addressHeaders()).toHaveLength(0);
   await pressFirst("Add Candidate");
   expect(screen.getByText("ALEX Q SAMPLE JR")).toBeInTheDocument();
-  expect(screen.getByText("123 1/2 TEST ST")).toBeInTheDocument();
+  expect(addressHeaders()).toHaveLength(1);
+  expect(
+    screen.getByRole("cell", { name: "123 1/2 TEST ST" }),
+  ).toBeInTheDocument();
   await pressFirst("Find Records");
+  await screen.findAllByRole("button", { name: "Add Vacancy Appointment" });
+  expect(addressHeaders()).toHaveLength(1);
   await pressFirst("Add Vacancy Appointment");
+  expect(addressHeaders()).toHaveLength(2);
+  expect(screen.getByRole("cell", { name: "TEST ST" })).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent("null");
 
   await pick("Select Office", /Sheriff/);
