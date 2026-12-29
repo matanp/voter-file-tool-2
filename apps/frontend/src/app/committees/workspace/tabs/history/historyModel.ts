@@ -195,7 +195,10 @@ export function describeHistoryEvent(
       if (event.reversed) {
         details.push("Restored when a discrepancy resolution was undone, not a new result");
       }
-      return { title: `Election result recorded: ${verb}`, details };
+      if (event.change === "reopened") {
+        details.push("This result no longer counts");
+      }
+      return { title: `Election result ${event.change ?? "recorded"}: ${verb}`, details };
     }
     case "exit_reported": {
       if (admin && event.reason) details.push(`Reason: ${REMOVAL_REASON_LABELS[event.reason] ?? event.reason}`);

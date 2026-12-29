@@ -4,6 +4,7 @@ import {
   MeetingType,
   MembershipStatus,
   ExitReportKind,
+  type IneligibilityReason,
   MembershipType,
   PrivilegeLevel,
   RemovalReason,
@@ -11,9 +12,11 @@ import {
 } from "@prisma/client";
 import {
   adminDateSchema,
+  type CalendarDate,
   calendarDateSchema,
   firstFieldMessages,
 } from "@voter-file-tool/shared-validators";
+import type { PetitionOutcome } from "~/lib/committees/petitionResult";
 import type { EligibilityWarning } from "~/lib/eligibility";
 import {
   LETTER_CONTENT_TYPES,
@@ -298,68 +301,122 @@ export const updateLtedWeightSchema = z
   })
   .strict();
 
-// SRS 2.6 — Record petition/primary outcome (admin)
-const petitionOutcomeEnum = z.enum([
-  "WON_PRIMARY",
-  "LOST_PRIMARY",
-  "TIE",
-  "UNOPPOSED",
-]);
-export const recordPetitionOutcomeSchema = z
+// SRS 2.6 — A committee's petition result (Admin). One result covers every seat: the Admin
+// enters the candidates and their votes, and `decidePetitionOutcomes` works out who won.
+const petitionResultShape = {
+  committeeListId: z.coerce.number().int().positive(),
+  primaryDate: requiredDate("Primary date is required"),
+};
+const petitionCandidateShape = {
+  voterRecordId: z.string().trim().min(1, "Voter record ID is required"),
+  voteCount: z.coerce
+    .number("Vote count must be a number")
+    .int("Vote count must be a whole number")
+    .nonnegative("Vote count can't be negative")
+    .optional(),
+};
+const uniqueCandidates = (candidates: { voterRecordId: string }[]) =>
+  new Set(candidates.map((c) => c.voterRecordId)).size === candidates.length;
+const DUPLICATE_CANDIDATE = "The same Voter ID is entered twice";
+
+const petitionCandidatesSchema = z
+  .array(z.object(petitionCandidateShape).strict())
+  .min(1, "At least one candidate is required")
+  .refine(uniqueCandidates, DUPLICATE_CANDIDATE);
+
+export const previewPetitionResultSchema = z
+  .object({ ...petitionResultShape, candidates: petitionCandidatesSchema })
+  .strict();
+
+export const recordPetitionResultSchema = z
   .object({
-    committeeListId: z.coerce.number().int().positive(),
-    termId: z.string().trim().min(1).optional(),
-    seatNumber: z.coerce.number().int().positive(),
-    primaryDate: requiredDate("Primary date is required"),
+    ...petitionResultShape,
     candidates: z
       .array(
-        z.object({
-          voterRecordId: z.string().trim().min(1, "Voter record ID is required"),
-          voteCount: z.coerce
-            .number("Vote count must be a number")
-            .int("Vote count must be a whole number")
-            .nonnegative("Vote count can't be negative")
-            .optional(),
-          outcome: petitionOutcomeEnum,
-        }),
+        z
+          .object({
+            ...petitionCandidateShape,
+            /** Why to seat a winner the eligibility rules refuse. Kept in the audit row. */
+            overrideReason: z.string().trim().min(1).max(1000).optional(),
+          })
+          .strict(),
       )
-      .min(1, "At least one candidate is required"),
+      .min(1, "At least one candidate is required")
+      .refine(uniqueCandidates, DUPLICATE_CANDIDATE),
+    /** From the preview the Admin confirmed. A committee that changed since is refused. */
+    previewToken: z.string().min(1),
   })
-  .strict()
-  .superRefine((data, ctx) => {
-    const ids = data.candidates.map((c) => c.voterRecordId);
-    const seen = new Set<string>();
-    for (const id of ids) {
-      if (seen.has(id)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Duplicate candidate voterRecordId in payload",
-          path: ["candidates"],
-        });
-        return;
-      }
-      seen.add(id);
-    }
-    const winners = data.candidates.filter(
-      (c) => c.outcome === "WON_PRIMARY" || c.outcome === "UNOPPOSED",
-    );
-    const ties = data.candidates.filter((c) => c.outcome === "TIE");
-    if (ties.length === data.candidates.length) {
-      return; // tie-only scenario: no winner required
-    }
-    if (winners.length !== 1) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          "Exactly one winner (WON_PRIMARY or UNOPPOSED) is required unless all candidates are TIE",
-        path: ["candidates"],
-      });
-    }
-  });
+  .strict();
 
-export type RecordPetitionOutcomeData = z.infer<
-  typeof recordPetitionOutcomeSchema
->;
+export const correctPetitionResultSchema = previewPetitionResultSchema;
+
+export const reopenPetitionResultSchema = z
+  .object({
+    committeeListId: petitionResultShape.committeeListId,
+    reason: z.string().trim().min(1, "Say why").max(1000),
+  })
+  .strict();
+
+export const petitionResultQuerySchema = z.object({
+  committeeListId: petitionResultShape.committeeListId,
+});
+
+export type PreviewPetitionResultData = z.infer<typeof previewPetitionResultSchema>;
+export type RecordPetitionResultData = z.infer<typeof recordPetitionResultSchema>;
+export type ReopenPetitionResultData = z.infer<typeof reopenPetitionResultSchema>;
+
+type MembershipPlace = { status: MembershipStatus; seatNumber: number | null };
+
+/** What recording a result would do, for the confirm dialog. */
+export type PetitionResultPreview = {
+  previewToken: string;
+  candidates: Array<{
+    voterRecordId: string;
+    name: string;
+    party: string | null;
+    electionDistrict: number | null;
+    voteCount: number | null;
+    outcome: PetitionOutcome;
+    /** Their row on this committee today, or null if they have none. */
+    current: MembershipPlace | null;
+    /** The seat a winner gets. */
+    seatNumber: number | null;
+    /** Rules a new winner fails that a typed reason can override. */
+    overridable: IneligibilityReason[];
+    /** Rules a new winner fails that nothing overrides. */
+    blocked: IneligibilityReason[];
+  }>;
+  tiedSeats: number[];
+  /** Members who aren't in the result and keep their seats. */
+  staying: Array<{ name: string; seatNumber: number | null }>;
+};
+
+/** `GET /api/admin/petition-outcomes`: who is on the committee, and its recorded result. */
+export type PetitionResultDetail = {
+  members: Array<{
+    voterRecordId: string;
+    name: string;
+    seatNumber: number | null;
+  }>;
+  result: RecordedPetitionResult | null;
+};
+
+export type RecordedPetitionResult = {
+  /** Null, with no candidates, for a result recorded before the app kept enough to show it. */
+  primaryDate: CalendarDate | null;
+  candidates: Array<{
+    voterRecordId: string;
+    name: string;
+    voteCount: number | null;
+    outcome: PetitionOutcome;
+    seatNumber: number | null;
+    /** Where reopening puts them; null when it leaves them off the committee's records. */
+    beforeResult: MembershipPlace | null;
+  }>;
+  tiedSeats: number[];
+  /** Why the result can't be reopened now, or null when it can. */
+  reopenBlocked: string | null;
+};
 
 // --- Exit Reports (leader-feedback-2026-11 ticket 01) ---------------------------
 
@@ -1244,6 +1301,8 @@ export const historyEventSchema = z.discriminatedUnion("kind", [
     voteCount: z.number().int().nullable(),
     /** Set when a discrepancy undo restored this outcome; not a fresh result. */
     reversed: z.literal(true).optional(),
+    /** Set when an Admin fixed this result's votes or date, or reopened it. */
+    change: z.enum(["corrected", "reopened"]).optional(),
   }),
 ]);
 

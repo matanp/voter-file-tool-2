@@ -36,6 +36,16 @@ export function isActiveMembershipPerTermConflict(error: unknown): boolean {
   );
 }
 
+/** True when P2002 is from the one-ACTIVE-member-per-seat partial unique index. */
+export function isSeatTakenConflict(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002" &&
+    Array.isArray(error.meta?.target) &&
+    error.meta.target.includes("seatNumber")
+  );
+}
+
 /**
  * Fetch the singleton CommitteeGovernanceConfig row.
  * Throws if no config exists (run seed to create it).

@@ -629,7 +629,8 @@ export type PetitionOutcomeRow = {
   cityTown: string;
   legDistrict: number;
   electionDistrict: number;
-  seatNumber: number;
+  /** Null for a candidate who won no seat. */
+  seatNumber: number | null;
   candidateName: string;
   voteCount: number | null;
   outcome: 'Won' | 'Unopposed' | 'Lost' | 'Tie';
@@ -637,17 +638,18 @@ export type PetitionOutcomeRow = {
 };
 
 /**
- * Maps MembershipStatus + seat candidate count to human-readable outcome label.
+ * Maps MembershipStatus to a human-readable outcome label. A winner was opposed
+ * when anyone in the committee lost or tied: a primary is for all its seats.
  */
 export function getPetitionOutcomeLabel(
   status: string,
   membershipType: string | null,
-  seatCandidateCount: number,
+  hadPrimary: boolean,
 ): 'Won' | 'Unopposed' | 'Lost' | 'Tie' {
   if (status === 'PETITIONED_LOST') return 'Lost';
   if (status === 'PETITIONED_TIE') return 'Tie';
   if (status === 'ACTIVE' && membershipType === 'PETITIONED') {
-    return seatCandidateCount === 1 ? 'Unopposed' : 'Won';
+    return hadPrimary ? 'Won' : 'Unopposed';
   }
   return 'Lost';
 }
@@ -713,39 +715,36 @@ export async function fetchPetitionOutcomesData(
     },
   });
 
-  // PETITIONED_LOST memberships have petitionSeatNumber === null (per ticket: "Lost primary; seatNumber is null").
-  // Group them under synthetic seat 0 for display.
+  // A candidate who lost or tied ran for no seat in particular, so they have no petitionSeatNumber.
   for (const m of lostOrTie) {
     const cl = m.committeeList;
     if (scope === 'jurisdiction') {
       if (cl.cityTown !== cityTown) continue;
       if (legDistrict != null && cl.legDistrict !== legDistrict) continue;
     }
-    const seatNum = m.petitionSeatNumber ?? 0;
-    const key = `${cl.id}|${m.termId}|${seatNum}`;
+    const key = `${cl.id}|${m.termId}|${m.petitionSeatNumber}`;
     const list = petBySeat.get(key) ?? [];
     list.push(m);
     petBySeat.set(key, list);
   }
 
+  const committeesWithPrimary = new Set(lostOrTie.map((m) => m.committeeList.id));
   const rows: PetitionOutcomeRow[] = [];
 
   for (const [, candidates] of petBySeat) {
     if (candidates.length === 0) continue;
     const first = candidates[0];
     const cl = first.committeeList;
-    const seatNum = first.petitionSeatNumber ?? candidates.find((c) => c.petitionSeatNumber != null)?.petitionSeatNumber ?? 0;
-    const count = candidates.length;
 
     for (const m of candidates) {
       const name = formatVoterName(m.voterRecord) || m.voterRecord.VRCNUM;
-      const outcome = getPetitionOutcomeLabel(m.status, m.membershipType ?? null, count);
+      const outcome = getPetitionOutcomeLabel(m.status, m.membershipType ?? null, committeesWithPrimary.has(cl.id));
       rows.push({
         committeeListId: cl.id,
         cityTown: cl.cityTown,
         legDistrict: cl.legDistrict,
         electionDistrict: cl.electionDistrict,
-        seatNumber: seatNum,
+        seatNumber: m.petitionSeatNumber,
         candidateName: name,
         voteCount: m.petitionVoteCount,
         outcome,
@@ -758,7 +757,9 @@ export async function fetchPetitionOutcomesData(
     if (a.cityTown !== b.cityTown) return a.cityTown.localeCompare(b.cityTown);
     if (a.legDistrict !== b.legDistrict) return a.legDistrict - b.legDistrict;
     if (a.electionDistrict !== b.electionDistrict) return a.electionDistrict - b.electionDistrict;
-    return a.seatNumber - b.seatNumber;
+    return (a.seatNumber ?? Infinity) === (b.seatNumber ?? Infinity)
+      ? 0
+      : (a.seatNumber ?? Infinity) - (b.seatNumber ?? Infinity);
   });
 
   return rows;

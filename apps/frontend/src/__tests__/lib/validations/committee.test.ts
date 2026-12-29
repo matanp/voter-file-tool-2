@@ -11,7 +11,7 @@ import {
   MEETING_NOTES_MAX,
   bulkDecisionSchema,
   createMeetingSchema,
-  recordPetitionOutcomeSchema,
+  previewPetitionResultSchema,
 } from "~/lib/validations/committee";
 
 const target = {
@@ -423,11 +423,10 @@ describe("messages people see from the admin tables", () => {
     [1.5, "Vote count must be a whole number"],
     ["many", "Vote count must be a number"],
   ])("explains why a vote count of %j is refused", (voteCount, message) => {
-    const result = recordPetitionOutcomeSchema.safeParse({
+    const result = previewPetitionResultSchema.safeParse({
       committeeListId: 1,
-      seatNumber: 1,
       primaryDate: "2026-06-23",
-      candidates: [{ voterRecordId: "v1", voteCount, outcome: "UNOPPOSED" }],
+      candidates: [{ voterRecordId: "v1", voteCount }],
     });
     expect(messages(result)).toEqual([message]);
   });

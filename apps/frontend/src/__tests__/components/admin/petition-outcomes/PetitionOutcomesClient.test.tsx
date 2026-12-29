@@ -1,9 +1,14 @@
 import React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { CalendarDate } from "@voter-file-tool/shared-validators";
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import { PetitionOutcomesClient } from "~/app/admin/petition-outcomes/PetitionOutcomesClient";
-
-const mutateMock = jest.fn().mockResolvedValue(undefined);
+import type {
+  PetitionResultDetail,
+  PetitionResultPreview,
+  RecordedPetitionResult,
+} from "~/lib/validations/committee";
 
 const mockCapture = jest.fn<void, unknown[]>();
 jest.mock("posthog-js", () => ({
@@ -11,17 +16,9 @@ jest.mock("posthog-js", () => ({
   default: { capture: (...args: unknown[]) => mockCapture(...args) },
 }));
 
-jest.mock("~/hooks/useApiMutation", () => ({
-  useApiMutation: () => ({
-    mutate: mutateMock,
-    loading: false,
-  }),
-}));
-
+const mockToast = jest.fn<void, [{ title: string; description?: string }]>();
 jest.mock("~/components/ui/use-toast", () => ({
-  useToast: () => ({
-    toast: jest.fn(),
-  }),
+  useToast: () => ({ toast: mockToast }),
 }));
 
 jest.mock("~/components/ui/select", () => {
@@ -115,169 +112,293 @@ jest.mock("~/components/ui/select", () => {
   };
 });
 
-const RECORDED_AT = new Date("2026-06-30T00:00:00.000Z");
+const PRIMARY: CalendarDate = calendarDateSchema.parse("2026-06-23");
 
-function buildCommitteeList(
-  seats: Array<{
-    id: string;
-    seatNumber: number;
-    petitionOutcomeRecordedAt: Date | null;
-  }>,
-) {
-  return [
+type Candidate = PetitionResultPreview["candidates"][number];
+const winner: Candidate = {
+  voterRecordId: "TEST000001",
+  name: "Ana Sample",
+  party: "DEM",
+  electionDistrict: 7,
+  voteCount: null,
+  outcome: "UNOPPOSED",
+  current: null,
+  seatNumber: 1,
+  overridable: [],
+  blocked: [],
+};
+const previewOf = (
+  candidates: Candidate[],
+  rest: Partial<PetitionResultPreview> = {},
+): PetitionResultPreview => ({
+  previewToken: "token-1",
+  candidates,
+  tiedSeats: [],
+  staying: [],
+  ...rest,
+});
+
+const recorded: RecordedPetitionResult = {
+  primaryDate: PRIMARY,
+  candidates: [
     {
-      id: 1,
-      cityTown: "Test City",
-      legDistrict: 1,
-      electionDistrict: 1,
-      termId: "term-1",
-      seats,
+      voterRecordId: "TEST000001",
+      name: "Ana Sample",
+      voteCount: 400,
+      outcome: "WON",
+      seatNumber: 1,
+      beforeResult: { status: "ACTIVE", seatNumber: 1 },
     },
-  ];
+    {
+      voterRecordId: "TEST000002",
+      name: "Lou Sample",
+      voteCount: 5,
+      outcome: "LOST",
+      seatNumber: null,
+      beforeResult: null,
+    },
+  ],
+  tiedSeats: [4],
+  reopenBlocked: null,
+};
+
+type Reply = { status?: number; body: unknown };
+const API = "/api/admin/petition-outcomes";
+/** What the server would answer now. Each test changes what it needs. */
+let detail: PetitionResultDetail;
+let replies: Record<string, Reply>;
+const sent: Array<{ route: string; body: unknown }> = [];
+
+const reply = ({ status = 200, body }: Reply) =>
+  ({
+    ok: status < 400,
+    status,
+    statusText: "",
+    headers: new Headers({ "content-type": "application/json" }),
+    json: () => Promise.resolve(body),
+  }) as Response;
+
+const originalFetch = global.fetch;
+beforeEach(() => {
+  jest.clearAllMocks();
+  sent.length = 0;
+  detail = {
+    members: [{ voterRecordId: "TEST000009", name: "Sid Sitting", seatNumber: 2 }],
+    result: null,
+  };
+  replies = {
+    preview: { body: previewOf([winner]) },
+    record: { body: {} },
+    correct: { body: {} },
+    reopen: { body: {} },
+  };
+  global.fetch = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input as string;
+    if (init?.method === "GET") return Promise.resolve(reply({ body: detail }));
+    const route = url.slice(API.length + 1);
+    sent.push({ route, body: JSON.parse(init?.body as string) as unknown });
+    return Promise.resolve(reply(replies[route]!));
+  });
+});
+afterAll(() => {
+  global.fetch = originalFetch;
+});
+
+async function openCommittee() {
+  render(
+    <PetitionOutcomesClient
+      termLabel="2024–2026"
+      maxSeats={4}
+      committeeLists={[
+        { id: 1, cityTown: "Test City", legDistrict: 1, electionDistrict: 1 },
+      ]}
+    />,
+  );
+  await userEvent.selectOptions(screen.getByLabelText("Committee"), "1");
+  await screen.findByRole("list", { name: "On the committee now" });
 }
 
-describe("PetitionOutcomesClient seat picker (SRS P1 revision)", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
+/** Fills one candidate plus a blank row, and checks the result. */
+async function checkOneCandidate() {
+  await openCommittee();
+  await userEvent.type(screen.getByLabelText("Primary date"), "2026-06-23");
+  const addCandidate = screen.getByRole("button", { name: "Add candidate" });
+  await userEvent.click(addCandidate);
+  await userEvent.click(addCandidate);
+  await userEvent.type(screen.getByLabelText("Voter ID, candidate 1"), "TEST000001");
+  await userEvent.click(screen.getByRole("button", { name: "Check result" }));
+  return screen.findByRole("dialog");
+}
+const confirm = (dialog: HTMLElement) =>
+  userEvent.click(within(dialog).getByRole("button", { name: "Record result" }));
+
+describe("entering a petition result", () => {
+  it("shows who is on the committee, by name and seat", async () => {
+    await openCommittee();
+    expect(screen.getByText(/Seat 2: Sid Sitting/)).toBeInTheDocument();
   });
 
-  it("renders seats without a recorded outcome as enabled and seats with a recorded outcome as disabled with reason", async () => {
-    const committeeLists = buildCommitteeList([
-      { id: "seat-1", seatNumber: 1, petitionOutcomeRecordedAt: null },
-      { id: "seat-2", seatNumber: 2, petitionOutcomeRecordedAt: RECORDED_AT },
-    ]);
-    render(
-      <PetitionOutcomesClient
-        activeTermId="term-1"
-        termLabel="2024–2026"
-        committeeLists={committeeLists}
-      />,
-    );
-
-    await userEvent.selectOptions(screen.getByLabelText("Committee"), "1");
-
-    const seatOption1 = screen.getByRole("option", { name: "Seat 1" });
-    const seatOption2 = screen.getByRole("option", {
-      name: "Seat 2 — Outcome already recorded",
-    });
-    expect(seatOption1).not.toBeDisabled();
-    expect(seatOption2).toBeDisabled();
+  it("names each candidate and what happens to them before saving", async () => {
+    replies.preview = {
+      body: previewOf(
+        [
+          winner,
+          {
+            ...winner,
+            voterRecordId: "TEST000002",
+            name: "Lou Sample",
+            outcome: "LOST",
+            current: { status: "ACTIVE", seatNumber: 3 },
+            seatNumber: null,
+          },
+        ],
+        { tiedSeats: [4], staying: [{ name: "Sid Sitting", seatNumber: 2 }] },
+      ),
+    };
+    const dialog = await checkOneCandidate();
+    expect(dialog).toHaveTextContent("Test City LD 1 ED 1, primary of Jun 23, 2026");
+    expect(dialog).toHaveTextContent("Ana Sample: Unopposed");
+    expect(dialog).toHaveTextContent("TEST000001, party DEM, home ED 7");
+    expect(dialog).toHaveTextContent("Joins the committee in seat 1.");
+    expect(dialog).toHaveTextContent("Leaves the committee. Now in seat 3.");
+    expect(dialog).toHaveTextContent("Seat 4 stays vacant because of a tie");
+    expect(dialog).toHaveTextContent("staying on the committee: Sid Sitting (seat 2)");
+    expect(sent.map((s) => s.route)).toEqual(["preview"]);
   });
 
-  it("shows a helper message when every seat already has a recorded outcome", async () => {
-    const committeeLists = buildCommitteeList([
-      { id: "seat-1", seatNumber: 1, petitionOutcomeRecordedAt: RECORDED_AT },
-    ]);
-    render(
-      <PetitionOutcomesClient
-        activeTermId="term-1"
-        termLabel="2024–2026"
-        committeeLists={committeeLists}
-      />,
-    );
-
-    await userEvent.selectOptions(screen.getByLabelText("Committee"), "1");
+  it("records what was checked, then shows the recorded result", async () => {
+    const dialog = await checkOneCandidate();
+    detail = { ...detail, result: recorded };
+    await confirm(dialog);
 
     expect(
-      screen.getByText(
-        "Every seat in this committee already has a recorded outcome for this term.",
-      ),
+      await screen.findByRole("heading", { name: "Recorded result" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Record outcome" })).toBeDisabled();
+    expect(sent[1]).toEqual({
+      route: "record",
+      body: {
+        committeeListId: 1,
+        primaryDate: "2026-06-23",
+        candidates: [{ voterRecordId: "TEST000001" }],
+        previewToken: "token-1",
+      },
+    });
+    expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+    expect(mockCapture).toHaveBeenCalledWith("petition_outcome_recorded", {
+      outcome: "success",
+      candidate_count: 1,
+    });
   });
 
-  it("disables Record outcome once the selected seat's outcome is recorded elsewhere (stale-state guard)", async () => {
-    const initialCommitteeLists = buildCommitteeList([
-      { id: "seat-1", seatNumber: 1, petitionOutcomeRecordedAt: null },
-    ]);
-    const { rerender } = render(
-      <PetitionOutcomesClient
-        activeTermId="term-1"
-        termLabel="2024–2026"
-        committeeLists={initialCommitteeLists}
-      />,
+  it("says why recording failed, and keeps what was typed", async () => {
+    const dialog = await checkOneCandidate();
+    replies.record = { status: 409, body: { error: "This committee changed." } };
+    await confirm(dialog);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ description: "This committee changed." }),
     );
+    expect(screen.getByLabelText("Voter ID, candidate 1")).toHaveValue("TEST000001");
+    expect(mockCapture).toHaveBeenCalledWith("petition_outcome_recorded", {
+      outcome: "error",
+      candidate_count: 1,
+    });
+  });
 
-    await userEvent.selectOptions(screen.getByLabelText("Committee"), "1");
-    await userEvent.selectOptions(screen.getByLabelText("Seat"), "1");
-
-    expect(screen.getByRole("button", { name: "Record outcome" })).not.toBeDisabled();
-
-    const updatedCommitteeLists = buildCommitteeList([
-      { id: "seat-1", seatNumber: 1, petitionOutcomeRecordedAt: RECORDED_AT },
-    ]);
-    rerender(
-      <PetitionOutcomesClient
-        activeTermId="term-1"
-        termLabel="2024–2026"
-        committeeLists={updatedCommitteeLists}
-      />,
+  it("refuses a row with votes but no Voter ID", async () => {
+    await openCommittee();
+    await userEvent.click(screen.getByRole("button", { name: "Add candidate" }));
+    await userEvent.type(screen.getByLabelText("Votes, candidate 1"), "20");
+    await userEvent.click(screen.getByRole("button", { name: "Check result" }));
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "A candidate has no Voter ID" }),
     );
+    expect(sent).toEqual([]);
+  });
 
-    expect(screen.getByRole("button", { name: "Record outcome" })).toBeDisabled();
+  it("asks for a reason before seating an ineligible winner", async () => {
+    replies.preview = {
+      body: previewOf([{ ...winner, party: "REP", overridable: ["PARTY_MISMATCH"] }]),
+    };
+    const dialog = await checkOneCandidate();
+    const save = within(dialog).getByRole("button", { name: "Record result" });
+    expect(save).toBeDisabled();
+    await userEvent.type(
+      within(dialog).getByLabelText("Reason to seat Ana Sample"),
+      "BOE certified",
+    );
+    await userEvent.click(save);
+    expect(sent[1]?.body).toMatchObject({
+      candidates: [{ voterRecordId: "TEST000001", overrideReason: "BOE certified" }],
+    });
+  });
+
+  it("can't record a winner nothing overrides", async () => {
+    replies.preview = {
+      body: previewOf([{ ...winner, blocked: ["ALREADY_IN_ANOTHER_COMMITTEE"] }]),
+    };
+    const dialog = await checkOneCandidate();
+    expect(within(dialog).getByRole("button", { name: "Record result" })).toBeDisabled();
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
   });
 });
 
-describe("PetitionOutcomesClient analytics", () => {
+describe("a recorded petition result", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    detail = { ...detail, result: recorded };
   });
 
-  /** Fills one candidate plus a blank row, and confirms. */
-  async function recordOutcome() {
-    render(
-      <PetitionOutcomesClient
-        activeTermId="term-1"
-        termLabel="2024–2026"
-        committeeLists={buildCommitteeList([
-          { id: "seat-1", seatNumber: 1, petitionOutcomeRecordedAt: null },
-        ])}
-      />,
-    );
-    await userEvent.selectOptions(screen.getByLabelText("Committee"), "1");
-    await userEvent.selectOptions(screen.getByLabelText("Seat"), "1");
-    await userEvent.type(screen.getByLabelText("Primary date"), "2026-06-23");
-    const addCandidate = screen.getByRole("button", { name: "Add candidate" });
-    await userEvent.click(addCandidate);
-    await userEvent.click(addCandidate);
-    await userEvent.type(screen.getAllByPlaceholderText("VRCNUM")[0]!, "TEST000001");
-    await userEvent.selectOptions(
-      screen.getAllByDisplayValue("Lost primary")[0]!,
-      "WON_PRIMARY",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Record outcome" }));
+  it("fixes votes without letting the candidates change", async () => {
+    await openCommittee();
+    await userEvent.click(screen.getByRole("button", { name: "Fix votes or date" }));
+    expect(screen.queryByRole("button", { name: "Add candidate" })).toBeNull();
+    const votes = screen.getByLabelText("Votes, Ana Sample");
+    await userEvent.clear(votes);
+    await userEvent.type(votes, "40");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("button", { name: "Fix votes or date" });
+    expect(sent).toEqual([
+      {
+        route: "correct",
+        body: {
+          committeeListId: 1,
+          primaryDate: "2026-06-23",
+          candidates: [
+            { voterRecordId: "TEST000001", voteCount: 40 },
+            { voterRecordId: "TEST000002", voteCount: 5 },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("shows where everyone goes back to, asks why, and refills the form", async () => {
+    await openCommittee();
+    await userEvent.click(screen.getByRole("button", { name: "Reopen result" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Primary date:").parentElement).toHaveTextContent(
-      "Primary date: Jun 23, 2026",
-    );
-    await userEvent.click(within(dialog).getByRole("button", { name: "Record outcome" }));
-  }
+    expect(dialog).toHaveTextContent("Ana Sample: a member in seat 1");
+    expect(dialog).toHaveTextContent("Lou Sample: not on this committee's records");
+    const save = within(dialog).getByRole("button", { name: "Reopen result" });
+    expect(save).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText("Reason"), "Wrong winner");
+    detail = { ...detail, result: null };
+    await userEvent.click(save);
 
-  it("confirms the date in words and submits it as YYYY-MM-DD", async () => {
-    await recordOutcome();
-    expect(mutateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ primaryDate: "2026-06-23" }),
-    );
+    expect(await screen.findByLabelText("Voter ID, candidate 2")).toHaveValue("TEST000002");
+    expect(screen.getByLabelText("Primary date")).toHaveValue("2026-06-23");
+    expect(sent).toEqual([
+      { route: "reopen", body: { committeeListId: 1, reason: "Wrong winner" } },
+    ]);
   });
 
-  it("records a successful outcome with the filled candidate count", async () => {
-    await recordOutcome();
-    await waitFor(() =>
-      expect(mockCapture).toHaveBeenCalledWith("petition_outcome_recorded", {
-        outcome: "success",
-        candidate_count: 1,
-      }),
-    );
-  });
-
-  it("records a failed outcome with the same count", async () => {
-    mutateMock.mockRejectedValueOnce(new Error("Seat already recorded"));
-    await recordOutcome();
-    await waitFor(() =>
-      expect(mockCapture).toHaveBeenCalledWith("petition_outcome_recorded", {
-        outcome: "error",
-        candidate_count: 1,
-      }),
-    );
+  it("says why it can't be reopened", async () => {
+    detail = {
+      ...detail,
+      result: { ...recorded, reopenBlocked: "Ana Sample has changed since." },
+    };
+    await openCommittee();
+    expect(screen.getByRole("button", { name: "Reopen result" })).toBeDisabled();
+    expect(screen.getByText("Ana Sample has changed since.")).toBeInTheDocument();
   });
 });

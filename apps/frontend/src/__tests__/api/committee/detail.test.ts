@@ -1268,6 +1268,15 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
           afterValue: { status: "PETITIONED_LOST", seatNumber: null },
           metadata: { source: "discrepancy_undo" },
         }),
+        ...(["PETITION_CORRECTED", "PETITION_REOPENED"] as const).map((action) =>
+          mockAuditRow({
+            id: action,
+            action,
+            entityId: loser.id,
+            afterValue: { voteCount: 47 },
+            metadata: { outcome: "LOST", voteCount: 47 },
+          }),
+        ),
       ]);
 
       const body = await getDetail();
@@ -1380,7 +1389,10 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
       );
       expect(petitionQuery?.where).toEqual({
         membershipType: "PETITIONED",
-        petitionSeatNumber: { not: null },
+        OR: [
+          { petitionSeatNumber: { not: null } },
+          { status: { in: ["PETITIONED_LOST", "PETITIONED_TIE"] } },
+        ],
         termId: DEFAULT_ACTIVE_TERM_ID,
         committeeListId: 1,
       });
@@ -1502,6 +1514,8 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
                 "MEMBER_EXIT_REPORTED",
                 "MEMBER_EXIT_REPORT_REJECTED",
                 "PETITION_RECORDED",
+                "PETITION_CORRECTED",
+                "PETITION_REOPENED",
               ],
             },
           },
@@ -1511,7 +1525,7 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
       );
     });
 
-    it("leaves PETITION_RECORDED out of a Leader's audit query", async () => {
+    it("leaves petition results out of a Leader's audit query", async () => {
       leaderSession();
       leaderJurisdictions([{ cityTown: "Test City", legDistrict: null }]);
       const a = member("m-a", "V-A");
@@ -1524,7 +1538,9 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
           getAuditLogMock(prismaMock).findMany,
         ),
       );
-      expect(actions).not.toContain("PETITION_RECORDED");
+      expect(actions).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/^PETITION_/)]),
+      );
       expect(actions).toContain("MEMBER_ACTIVATED");
     });
 

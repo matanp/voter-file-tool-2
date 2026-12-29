@@ -75,7 +75,7 @@ function PetitionOutcomesReport({ rows, reportAuthor }: PetitionOutcomesReportPr
               <tbody>
                 {g.rows.map((r, i) => (
                   <tr key={i} className={rowBgClass(r.outcome)}>
-                    <td className="border border-gray-400 px-2 py-1 text-right">{r.seatNumber}</td>
+                    <td className="border border-gray-400 px-2 py-1 text-right">{r.seatNumber ?? '—'}</td>
                     <td className="border border-gray-400 px-2 py-1">{r.candidateName}</td>
                     <td className="border border-gray-400 px-2 py-1 text-right">
                       {r.voteCount != null ? r.voteCount : '—'}

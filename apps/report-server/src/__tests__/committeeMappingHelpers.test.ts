@@ -975,6 +975,50 @@ describe('fetchPetitionOutcomesData', () => {
     ]);
   });
 
+  it('labels a contested committee winner Won, and lists the candidates without a seat last', async () => {
+    prismaMock.committeeTerm.findFirst.mockResolvedValue({ id: 'term-1' });
+    const candidate = (
+      electionDistrict: number,
+      name: string,
+      status: string,
+      petitionSeatNumber: number | null,
+    ) => ({
+      termId: 'term-1',
+      status,
+      membershipType: 'PETITIONED',
+      petitionSeatNumber,
+      petitionVoteCount: 10,
+      petitionPrimaryDate: null,
+      committeeList: {
+        id: electionDistrict,
+        cityTown: 'BRIGHTON',
+        legDistrict: 16,
+        electionDistrict,
+      },
+      voterRecord: { VRCNUM: name, firstName: name, lastName: 'SAMPLE' },
+    });
+    prismaMock.committeeMembership.findMany
+      .mockResolvedValueOnce([
+        candidate(1, 'ANA', 'ACTIVE', 1),
+        candidate(2, 'UMA', 'ACTIVE', 1),
+      ])
+      .mockResolvedValueOnce([
+        candidate(1, 'LEO', 'PETITIONED_LOST', null),
+        candidate(1, 'TIA', 'PETITIONED_TIE', null),
+      ]);
+
+    const rows = await fetchPetitionOutcomesData('countywide');
+
+    expect(
+      rows.map((r) => [r.electionDistrict, r.candidateName, r.seatNumber, r.outcome]),
+    ).toEqual([
+      [1, 'ANA SAMPLE', 1, 'Won'],
+      [1, 'LEO SAMPLE', null, 'Lost'],
+      [1, 'TIA SAMPLE', null, 'Tie'],
+      [2, 'UMA SAMPLE', 1, 'Unopposed'],
+    ]);
+  });
+
   it('tells a Jr. from a Sr. by the suffix', async () => {
     prismaMock.committeeTerm.findFirst.mockResolvedValue({ id: 'term-1' });
     const candidate = (suffixName: string) => ({
@@ -1014,22 +1058,22 @@ describe('fetchPetitionOutcomesData', () => {
 
 describe('getPetitionOutcomeLabel', () => {
   it('returns Lost for PETITIONED_LOST', () => {
-    expect(getPetitionOutcomeLabel('PETITIONED_LOST', 'PETITIONED', 2)).toBe(
+    expect(getPetitionOutcomeLabel('PETITIONED_LOST', 'PETITIONED', true)).toBe(
       'Lost',
     );
   });
   it('returns Tie for PETITIONED_TIE', () => {
-    expect(getPetitionOutcomeLabel('PETITIONED_TIE', 'PETITIONED', 2)).toBe(
+    expect(getPetitionOutcomeLabel('PETITIONED_TIE', 'PETITIONED', true)).toBe(
       'Tie',
     );
   });
-  it('returns Unopposed when ACTIVE and single candidate', () => {
-    expect(getPetitionOutcomeLabel('ACTIVE', 'PETITIONED', 1)).toBe(
+  it('returns Unopposed when ACTIVE and there was no primary', () => {
+    expect(getPetitionOutcomeLabel('ACTIVE', 'PETITIONED', false)).toBe(
       'Unopposed',
     );
   });
-  it('returns Won when ACTIVE and multiple candidates', () => {
-    expect(getPetitionOutcomeLabel('ACTIVE', 'PETITIONED', 3)).toBe('Won');
+  it('returns Won when ACTIVE after a primary', () => {
+    expect(getPetitionOutcomeLabel('ACTIVE', 'PETITIONED', true)).toBe('Won');
   });
 });
 

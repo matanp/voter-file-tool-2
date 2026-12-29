@@ -46,6 +46,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   VALUE_ALIAS_CREATED: "Spelling Grouped",
   VALUE_ALIAS_DELETED: "Spelling Separated",
   PRIVILEGE_CHANGED: "Access Changed",
+  PETITION_CORRECTED: "Petition Corrected",
+  PETITION_REOPENED: "Petition Reopened",
 };
 
 export type AuditEntityTypeOption = {
@@ -64,8 +66,8 @@ export type AuditEntityTypeOption = {
 export const AUDIT_ENTITY_TYPE_OPTIONS: readonly AuditEntityTypeOption[] = [
   {
     value: "CommitteeList",
-    label: "Committee LTED weight",
-    description: "Weighted-table imports of LTED and seat weights",
+    label: "Committee",
+    description: "Petition results, and weighted-table imports of LTED weights",
   },
   {
     value: "CommitteeMembership",
@@ -75,7 +77,7 @@ export const AUDIT_ENTITY_TYPE_OPTIONS: readonly AuditEntityTypeOption[] = [
   {
     value: "Seat",
     label: "Committee seat",
-    description: "Seat-level petition outcome recording",
+    description: "Seats marked petitioned by the backfill",
   },
   {
     value: "CommitteeTerm",
@@ -376,6 +378,15 @@ export function buildSummary(entry: AuditEntryForSummary): string {
       }
       if (location) return `Petition outcome recorded for ${location}`;
       return "Petition outcome recorded";
+    case AuditAction.PETITION_CORRECTED:
+    case AuditAction.PETITION_REOPENED: {
+      const change =
+        action === AuditAction.PETITION_CORRECTED ? "corrected" : "reopened";
+      const who = entityType === "CommitteeMembership" && name ? `${name}, ` : "";
+      return location
+        ? `Petition result ${change}: ${who}${location}`
+        : `Petition result ${change}`;
+    }
     case AuditAction.MEETING_CREATED:
       return typeof after.title === "string"
         ? `Meeting created: ${after.title}`

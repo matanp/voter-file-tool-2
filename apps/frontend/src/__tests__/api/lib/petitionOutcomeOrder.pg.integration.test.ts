@@ -58,6 +58,7 @@ describePg("Petition outcome order (PostgreSQL)", () => {
       ),
     );
     const outcomes = [
+      { id: "no-seat", committeeListId: committee!.id, seat: null, primary: "2026-06-23" },
       { id: "seat2", committeeListId: committee!.id, seat: 2, primary: "2026-06-23" },
       { id: "seat1-older", committeeListId: committee!.id, seat: 1, primary: "2024-06-25" },
       { id: "elsewhere", committeeListId: other!.id, seat: 1, primary: "2026-06-23" },
@@ -96,6 +97,7 @@ describePg("Petition outcome order (PostgreSQL)", () => {
       "seat1-newer",
       "seat1-older",
       "seat2",
+      "no-seat",
     ]);
   });
 });

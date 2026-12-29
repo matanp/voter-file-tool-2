@@ -552,6 +552,29 @@ describe("describeHistoryEvent for a resignation", () => {
   });
 });
 
+describe("describeHistoryEvent for a petition result", () => {
+  it.each([
+    [undefined, "Election result recorded: won seat 2"],
+    ["corrected", "Election result corrected: won seat 2"],
+    ["reopened", "Election result reopened: won seat 2"],
+  ] as const)("says when it was changed: %s", (change, title) => {
+    const event: HistoryEvent = {
+      id: "e",
+      at: NOON("2026-04-01"),
+      kind: "petition_outcome",
+      source: "petition_outcome",
+      actor: { role: PrivilegeLevel.Admin },
+      member: { name: "Pat Pender", seatNumber: 2 },
+      outcome: "won",
+      seatNumber: 2,
+      primaryDate: null,
+      voteCount: null,
+      change,
+    };
+    expect(describeHistoryEvent(event, true).title).toBe(title);
+  });
+});
+
 describe("electionOutcomeRows", () => {
   it.each([
     ["RESIGNED", "Now resigned"],

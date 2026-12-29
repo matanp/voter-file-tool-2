@@ -42,6 +42,10 @@ import {
   type ResignationMethod,
 } from "@prisma/client";
 import { ACTIVE_MEMBERSHIP_STATUS } from "~/app/api/lib/committeeValidation";
+import {
+  type MembershipSnapshot,
+  snapshotToUpdate,
+} from "~/app/api/lib/membershipSnapshot";
 import { pendingExitReportAuditValue } from "~/app/api/lib/exitReportInput";
 import {
   logAuditEventOrThrow,
@@ -456,6 +460,94 @@ export async function writeMembershipLeavingActive(
     { ...data, ...CLEARED_LETTER_FIELDS },
     "supersede",
   );
+}
+
+/**
+ * Writes a petition win on a member who is ACTIVE and stays ACTIVE. A pending Exit Report stays
+ * pending. The caller holds a lock on the row and has read it as ACTIVE.
+ */
+export async function writePetitionWinStayingActive(
+  tx: Prisma.TransactionClient,
+  membershipId: string,
+  data: Pick<
+    Prisma.CommitteeMembershipUncheckedUpdateInput,
+    | "membershipType"
+    | "seatNumber"
+    | "petitionSeatNumber"
+    | "petitionPrimaryDate"
+    | "petitionVoteCount"
+  >,
+): Promise<CommitteeMembership> {
+  return tx.committeeMembership.update({
+    where: { id: membershipId, status: ACTIVE_MEMBERSHIP_STATUS },
+    data,
+  });
+}
+
+/**
+ * Fixes the votes and date of a recorded petition result on a candidate's row. Does nothing when
+ * the row no longer carries that result, such as a loser since added back to a committee.
+ */
+export async function correctPetitionVotes(
+  tx: Prisma.TransactionClient,
+  membershipId: string,
+  recorded: { petitionPrimaryDate: Date; petitionVoteCount: number | null },
+  corrected: { petitionPrimaryDate: Date; petitionVoteCount: number | null },
+): Promise<void> {
+  await tx.committeeMembership.updateMany({
+    where: { id: membershipId, membershipType: "PETITIONED", ...recorded },
+    data: corrected,
+  });
+}
+
+/**
+ * Puts a row back as an audited before-value held it, when a petition result is reopened. The
+ * caller holds the row's lock and has checked that it hasn't changed since. A replacement pairing
+ * comes back only while its candidate is still SUBMITTED. Eligibility flags that were resolved
+ * when the member lost their seat stay resolved: the next scan raises them again.
+ */
+export async function restoreMembership(
+  tx: Prisma.TransactionClient,
+  membershipId: string,
+  snapshot: MembershipSnapshot,
+): Promise<CommitteeMembership> {
+  const candidateId = snapshot.replacementMembershipId;
+  const stillPaired =
+    typeof candidateId === "string" &&
+    (await tx.committeeMembership.count({
+      where: { id: candidateId, status: "SUBMITTED" },
+    })) > 0;
+  const membership = await tx.committeeMembership.update({
+    where: { id: membershipId },
+    data: {
+      ...snapshotToUpdate(snapshot),
+      ...(stillPaired ? {} : { replacementMembershipId: null }),
+    },
+  });
+  if (membership.status !== ACTIVE_MEMBERSHIP_STATUS) {
+    await resolvePendingFlagsOfEndedMembership(tx, membership, undefined);
+  }
+  return membership;
+}
+
+/**
+ * Points a pending report at its replacement candidate again, after the petition result that
+ * unpaired them is reopened. Does nothing when the report has changed since.
+ */
+export async function restoreReplacementPairing(
+  tx: Prisma.TransactionClient,
+  outgoing: { membershipId: string; exitReportedAt: Date },
+  candidateId: string,
+): Promise<void> {
+  await tx.committeeMembership.updateMany({
+    where: {
+      id: outgoing.membershipId,
+      status: ACTIVE_MEMBERSHIP_STATUS,
+      exitReportedAt: outgoing.exitReportedAt,
+      replacementMembershipId: null,
+    },
+    data: { replacementMembershipId: candidateId },
+  });
 }
 
 export type ExitReportInput = MembershipExitFields & {
