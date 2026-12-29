@@ -81,7 +81,12 @@ describePg("database spans in Sentry (PostgreSQL)", () => {
   });
 
   async function trace(name: string, run: () => Promise<unknown>) {
-    await Sentry.startSpan({ name, forceTransaction: true }, run);
+    await Sentry.startSpan({ name, forceTransaction: true }, async () => {
+      await run();
+      // The engine reports a query's spans shortly after its result, and one
+      // that arrives after the transaction has ended is lost.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
     await Sentry.flush();
     const transaction = sentTransactions().find((t) => t.transaction === name);
     if (!transaction) throw new Error(`${name} was not sent`);
@@ -132,22 +137,40 @@ describePg("database spans in Sentry (PostgreSQL)", () => {
         expect.stringMatching(`^${start} .*\\$1`),
       );
     }
+    expect(statements).toContain("SELECT $1::text::int");
     for (const span of sql(spans)) {
       expect(span.timestamp).toBeGreaterThanOrEqual(span.start_timestamp);
     }
     expect(JSON.stringify(mockSent)).not.toMatch(values);
   });
 
-  it("describes repeat runs of one query identically", async () => {
-    const find = () => prisma.user.findUnique({ where: { id: "pg-span" } });
-    const first = sql(await trace("first", find));
-    const second = sql(await trace("second", find));
+  it.each([
+    ["findUnique", () => prisma.user.findUnique({ where: { id: "pg-span" } })],
+    ["count", () => prisma.user.count({ where: { name: "pg-span" } })],
+  ])("prepares and describes a repeated %s once", async (name, run) => {
+    const first = sql(await trace(`${name} 1`, run));
+    const second = sql(await trace(`${name} 2`, run));
 
     expect(first).toHaveLength(1);
     expect(second.map((span) => span.description)).toEqual(
       first.map((span) => span.description),
     );
-    expect(second[0]?.data["db.statement"]).toBe(second[0]?.description);
-    expect(second[0]?.description).toMatch(/ OFFSET \$3$/);
+    // What Postgres received, not only what Sentry was sent.
+    const prepared = await prisma.$queryRaw<{ statement: string }[]>`
+      SELECT statement FROM pg_prepared_statements`;
+    const statements = prepared.map(({ statement }) => statement);
+    expect(statements).toContain(first[0]?.description);
+    expect(statements.join()).not.toContain("traceparent");
+  });
+
+  it("shortens long placeholder lists and sends the SQL once", async () => {
+    const ids = Array.from({ length: 500 }, (_, i) => `pg-span-${i}`);
+    const [span] = sql(
+      await trace("list", () =>
+        prisma.user.findMany({ where: { id: { in: ids } } }),
+      ),
+    );
+    expect(span?.description).toContain(" IN ($1,…) ");
+    expect(span?.data).not.toHaveProperty(["db.statement"]);
   });
 });

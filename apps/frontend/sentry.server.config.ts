@@ -4,7 +4,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { sentryScrubOptions } from "~/lib/scrubTelemetry";
-import { stripTraceComment } from "~/lib/stripTraceComment";
+import { keepTraceIdOutOfSql, shortenQuerySpan } from "~/lib/prismaSpans";
 
 // Off unless NEXT_PUBLIC_SENTRY_DSN is set (Vercel production and preview set
 // it), so local, test and offline runs don't report to the production project.
@@ -15,7 +15,7 @@ Sentry.init({
   enabled: Boolean(dsn),
   ...sentryScrubOptions,
   beforeSendSpan: (span) =>
-    sentryScrubOptions.beforeSendSpan(stripTraceComment(span)),
+    sentryScrubOptions.beforeSendSpan(shortenQuerySpan(span)),
 
   // By default the SDK attaches cookies and the body of every request, traced
   // ones included, whatever `sendDefaultPii` says.
@@ -32,3 +32,5 @@ Sentry.init({
   // Setting this option to true will print useful information to the console while you're setting up Sentry.
   debug: false,
 });
+
+keepTraceIdOutOfSql();
