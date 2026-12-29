@@ -16,7 +16,7 @@ export function SignInButton() {
     return <ManageProfileButton session={session} />;
   }
 
-  return <Button onClick={() => signIn(undefined, { callbackUrl: "/" })}>Sign In</Button>;
+  return <Button onClick={() => signIn("google", { callbackUrl: "/" })}>Sign In</Button>;
 }
 
 export function SignOutButton() {
