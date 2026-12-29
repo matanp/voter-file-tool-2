@@ -422,7 +422,7 @@ export async function generateVacancyReportXLSXAndUpload(
       r.nonPetitionedSeats,
     ]);
   }
-  const worksheet = XLSX.utils.aoa_to_sheet(data);
+  const worksheet = XLSX.utils.aoa_to_sheet(data, { dense: true });
   worksheet['!cols'] = headers.map(() => ({ wch: 18 }));
   const workbook = createWorkbook();
   addWorksheetToWorkbook(workbook, worksheet, 'Vacancy Report');
@@ -449,7 +449,7 @@ export async function generateChangesReportXLSXAndUpload(
       r.details,
     ]);
   }
-  const worksheet = XLSX.utils.aoa_to_sheet(data);
+  const worksheet = XLSX.utils.aoa_to_sheet(data, { dense: true });
   worksheet['!cols'] = headers.map((_, i) => ({ wch: i === 1 || i === 6 ? 25 : 15 }));
   const workbook = createWorkbook();
   addWorksheetToWorkbook(workbook, worksheet, 'Changes');
@@ -477,7 +477,7 @@ export async function generatePetitionOutcomesReportXLSXAndUpload(
       r.primaryDate ?? '',
     ]);
   }
-  const worksheet = XLSX.utils.aoa_to_sheet(data);
+  const worksheet = XLSX.utils.aoa_to_sheet(data, { dense: true });
   worksheet['!cols'] = headers.map((_, i) => ({ wch: i === 4 ? 25 : 15 }));
   const workbook = createWorkbook();
   addWorksheetToWorkbook(workbook, worksheet, 'Petition Outcomes');

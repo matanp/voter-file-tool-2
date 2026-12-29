@@ -70,7 +70,8 @@ export async function uploadXLSXBuffer(
 }
 
 /**
- * Creates a worksheet with headers and data
+ * Creates a worksheet with headers and data. It is dense, which takes less time and memory to write:
+ * its cells are in `sheet['!data'][row][col]`, and an address such as `sheet['A1']` is silently undefined.
  * @param data - Array of data rows
  * @param columnWidths - Array of column widths (optional)
  * @returns XLSX worksheet object
@@ -79,7 +80,7 @@ export function createWorksheet(
   data: WorksheetData,
   columnWidths?: number[]
 ): XLSX.WorkSheet {
-  const worksheet = XLSX.utils.aoa_to_sheet(data);
+  const worksheet = XLSX.utils.aoa_to_sheet(data, { dense: true });
 
   // Set column widths if provided
   if (columnWidths) {
@@ -101,7 +102,7 @@ export function createWorksheetWithFieldWidths(
   columnsToInclude: string[],
   fieldWidths: Record<string, number>
 ): XLSX.WorkSheet {
-  const worksheet = XLSX.utils.aoa_to_sheet(data);
+  const worksheet = XLSX.utils.aoa_to_sheet(data, { dense: true });
 
   // Set column widths based on field mapping
   const columnWidths = columnsToInclude.map((field) => ({
