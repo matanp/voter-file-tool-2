@@ -127,7 +127,7 @@ importers:
         version: 0.372.0(react@19.1.1)
       next:
         specifier: 15.5.29
-        version: 15.5.29(@babel/core@7.29.13)(@opentelemetry/api@1.9.0)(@types/node@20.19.11)(react-dom@19.1.1)(react@19.1.1)
+        version: 15.5.29(@babel/core@7.29.13)(@opentelemetry/api@1.9.0)(@playwright/test@1.66.1)(@types/node@20.19.11)(react-dom@19.1.1)(react@19.1.1)
       next-auth:
         specifier: 5.0.0-beta.32
         version: 5.0.0-beta.32(next@15.5.29)(react@19.1.1)
@@ -162,6 +162,9 @@ importers:
         specifier: ^4.6.6
         version: 4.6.7
     devDependencies:
+      '@playwright/test':
+        specifier: 1.66.1
+        version: 1.66.1
       '@testing-library/jest-dom':
         specifier: ^6.8.0
         version: 6.8.0
@@ -3017,6 +3020,13 @@ packages:
     engines: {node: ^14.18.0 || >=16.0.0}
     dev: true
 
+  /@playwright/test@1.66.1:
+    resolution: {integrity: sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==}
+    engines: {node: '>=20'}
+    hasBin: true
+    dependencies:
+      playwright: 1.66.1
+
   /@posthog/browser-common@0.10.8:
     resolution: {integrity: sha512-TQmqLVNFoKaL4dDV5Q8AScX2dIwdq8By2cj2KU1hMGe88tn7Usbf3U/hv5okhobEojntqJeslPIRBrG79Su+vg==}
     dependencies:
@@ -4742,7 +4752,7 @@ packages:
       '@sentry/vercel-edge': 8.55.0
       '@sentry/webpack-plugin': 2.22.7(webpack@5.112.2)
       chalk: 3.0.0
-      next: 15.5.29(@babel/core@7.29.13)(@opentelemetry/api@1.9.0)(@types/node@20.19.11)(react-dom@19.1.1)(react@19.1.1)
+      next: 15.5.29(@babel/core@7.29.13)(@opentelemetry/api@1.9.0)(@playwright/test@1.66.1)(@types/node@20.19.11)(react-dom@19.1.1)(react@19.1.1)
       resolve: 1.22.8
       rollup: 3.30.0
       stacktrace-parser: 0.1.11
@@ -5684,7 +5694,7 @@ packages:
       vue-router:
         optional: true
     dependencies:
-      next: 15.5.29(@babel/core@7.29.13)(@opentelemetry/api@1.9.0)(@types/node@20.19.11)(react-dom@19.1.1)(react@19.1.1)
+      next: 15.5.29(@babel/core@7.29.13)(@opentelemetry/api@1.9.0)(@playwright/test@1.66.1)(@types/node@20.19.11)(react-dom@19.1.1)(react@19.1.1)
       react: 19.1.1
     dev: false
 
@@ -9694,11 +9704,11 @@ packages:
         optional: true
     dependencies:
       '@auth/core': 0.41.3
-      next: 15.5.29(@babel/core@7.29.13)(@opentelemetry/api@1.9.0)(@types/node@20.19.11)(react-dom@19.1.1)(react@19.1.1)
+      next: 15.5.29(@babel/core@7.29.13)(@opentelemetry/api@1.9.0)(@playwright/test@1.66.1)(@types/node@20.19.11)(react-dom@19.1.1)(react@19.1.1)
       react: 19.1.1
     dev: false
 
-  /next@15.5.29(@babel/core@7.29.13)(@opentelemetry/api@1.9.0)(@types/node@20.19.11)(react-dom@19.1.1)(react@19.1.1):
+  /next@15.5.29(@babel/core@7.29.13)(@opentelemetry/api@1.9.0)(@playwright/test@1.66.1)(@types/node@20.19.11)(react-dom@19.1.1)(react@19.1.1):
     resolution: {integrity: sha512-93AMszTCdi9Az7fD5VzcWy46SHCdQF45+i53K0LpDc4dDXCwB9P1SxP1wBYZKW6dF3HJnz41jyEni1vmgCluiw==}
     engines: {node: ^18.18.0 || ^19.8.0 || >= 20.0.0}
     hasBin: true
@@ -9721,6 +9731,7 @@ packages:
     dependencies:
       '@next/env': 15.5.29
       '@opentelemetry/api': 1.9.0
+      '@playwright/test': 1.66.1
       '@swc/helpers': 0.5.15
       caniuse-lite: 1.0.30001737
       postcss: 8.5.32
@@ -10147,6 +10158,18 @@ packages:
     dependencies:
       find-up: 4.1.0
     dev: true
+
+  /playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  /playwright@1.66.1:
+    resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
+    engines: {node: '>=20'}
+    hasBin: true
+    dependencies:
+      playwright-core: 1.66.1
 
   /possible-typed-array-names@1.1.0:
     resolution: {integrity: sha512-/+5VFTchJDoVj3bhoqi6UeymcD00DAwb1nJwamzPvHEszJ4FpF6SNNbUbOS8yI56qHzdV8eK0qEfOSiodkTdxg==}
