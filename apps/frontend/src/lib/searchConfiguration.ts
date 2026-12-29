@@ -34,10 +34,6 @@ export const SEARCH_CONFIG = {
     searchForm: "Voter record search form",
     searchCriteria: (index: number) => `Search criteria ${index + 1}`,
     addCriteria: "Add filter",
-    submitSearch: (isAuthenticated: boolean) =>
-      isAuthenticated
-        ? "Submit voter record search"
-        : "Please log in to search voter records",
   },
 
   titles: {

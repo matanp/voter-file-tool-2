@@ -8,12 +8,11 @@ import React, {
 } from "react";
 import type { SearchField } from "~/types/searchFields";
 import { extractFieldNamesFromSearchQuery } from "~/lib/searchFieldUtils";
-import type { FieldName } from "~/app/recordsearch/fieldsConfig";
 import type { SearchQueryField } from "@voter-file-tool/shared-validators";
 
 interface VoterSearchContextType {
   flattenedSearchQuery: SearchQueryField[];
-  fieldsList: FieldName[];
+  fieldsList: string[];
   setSearchQuery: (
     query: SearchField[],
     flattenedQuery: SearchQueryField[],
@@ -43,7 +42,7 @@ export const VoterSearchProvider: React.FC<VoterSearchProviderProps> = ({
   const [flattenedSearchQuery, setFlattenedSearchQuery] = useState<
     SearchQueryField[]
   >([]);
-  const [fieldsList, setFieldsList] = useState<FieldName[]>([]);
+  const [fieldsList, setFieldsList] = useState<string[]>([]);
 
   const setSearchQuery = useCallback(
     (query: SearchField[], flattenedQuery: SearchQueryField[]) => {

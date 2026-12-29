@@ -1,4 +1,5 @@
 import { type VoterRecord } from "@prisma/client";
+import { formatVoterStreetAddress } from "@voter-file-tool/shared-validators";
 import {
   Popover,
   PopoverTrigger,
@@ -15,14 +16,13 @@ import {
 } from "~/components/ui/table";
 import { VoterCard } from "./VoterCard";
 import { EllipsisVertical } from "~/components/icons/ellipsisVertical";
-import { fields, type FieldName } from "./fieldsConfig";
 import { voterDateText } from "~/lib/voterSummary";
 import { personName } from "~/lib/personName";
 import { currentPage, track } from "~/lib/analytics";
 
 interface VoterRecordTableProps {
   records: VoterRecord[];
-  fieldsList: FieldName[];
+  showAddress?: boolean;
   fullWidth?: boolean;
   compactView?: boolean;
   extraHeaders?: Array<string>;
@@ -43,7 +43,7 @@ function detailsLabel(record: VoterRecord, text: string): string {
 export const VoterRecordTable: React.FC<VoterRecordTableProps> = ({
   records,
   extraContent,
-  fieldsList,
+  showAddress,
   fullWidth,
   compactView,
   extraHeaders,
@@ -58,17 +58,7 @@ export const VoterRecordTable: React.FC<VoterRecordTableProps> = ({
         <TableHeader>
           <TableRow>
             <TableHead className="w-[24ch]">Name</TableHead>
-            {fieldsList.map((fieldName: FieldName) => {
-              const field = fields.find((field) => field.name === fieldName);
-              if (!field) {
-                return null;
-              }
-              return (
-                <TableHead key={field.name} className={field.size}>
-                  {field.head}
-                </TableHead>
-              );
-            })}
+            {showAddress && <TableHead className="w-[35ch]">Address</TableHead>}
             {extraHeaders?.map((header: string) => (
               <TableHead key={header}>{header}</TableHead>
             ))}
@@ -82,19 +72,9 @@ export const VoterRecordTable: React.FC<VoterRecordTableProps> = ({
                 <TableCell className="font-medium">
                   {personName(record)}
                 </TableCell>
-                {fieldsList.map((fieldName: FieldName) => {
-                  const field = fields.find(
-                    (field) => field.name === fieldName,
-                  );
-                  if (!field) {
-                    return null;
-                  }
-                  return (
-                    <TableCell key={field.name}>
-                      {field.value(record)}
-                    </TableCell>
-                  );
-                })}
+                {showAddress && (
+                  <TableCell>{formatVoterStreetAddress(record)}</TableCell>
+                )}
                 {extraContent && <TableCell>{extraContent(record)}</TableCell>}
                 <TableCell className="text-right">
                   <Popover

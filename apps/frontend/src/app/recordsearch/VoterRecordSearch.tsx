@@ -16,11 +16,11 @@ import {
   holdForUnreadableDate,
 } from "./CriteriaBuilder";
 import { SEARCH_CONFIG } from "~/lib/searchConfiguration";
-import { useSearchState } from "~/lib/useSearchState";
+import { useLocalSearchState } from "~/lib/useSearchState";
 import {
   useKeyboardHandlers,
   useKeyboardShortcuts,
-  useFormSubmission,
+  useSubmitHandler,
 } from "~/lib/searchEventHandlers";
 
 import { Button } from "~/components/ui/button";
@@ -30,7 +30,6 @@ import {
   keepPendingChipFocus,
 } from "~/lib/pendingChip";
 import {
-  mergeQuickNameIntoRows,
   moveQuickNameIntoRows,
   quickNameFromRows,
   type QuickName,
@@ -142,15 +141,14 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
       ? restoreEmptySubFields(restoredRows)
       : [],
   );
-  const searchState = useSearchState(initialRows);
+  const searchState = useLocalSearchState(initialRows);
   const [quickName, setQuickName] = useState<QuickName>(() =>
     restoredRows && mode === "simple"
       ? quickNameFromRows(restoredRows)
       : (initialQuickName ?? { firstName: "", lastName: "" }),
   );
   const isSimple = mode === "simple";
-  const { submitSearchWithContext, searchRows, setSearchRowsDirect } =
-    searchState;
+  const { submitSearch, searchRows, setSearchRowsDirect } = searchState;
   const searchRowsRef = useRef(searchRows);
   searchRowsRef.current = searchRows;
   const quickNameRef = useRef(quickName);
@@ -237,7 +235,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     () =>
       searchCriteria(
         filterMeaningfulRows(
-          isSimple ? mergeQuickNameIntoRows([], quickName) : searchRows,
+          isSimple ? moveQuickNameIntoRows([], quickName) : searchRows,
         ),
       ),
     [isSimple, quickName, searchRows],
@@ -261,11 +259,9 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
       ? leftOutNote(blanks)
       : nothingSearchedNote(blanks);
   }, [draftCriteria, draftKey, isSimple, searchRows, searchedBlanks]);
-  const onBlankNoteChangeRef = useRef(onBlankNoteChange);
-  onBlankNoteChangeRef.current = onBlankNoteChange;
   useEffect(() => {
-    onBlankNoteChangeRef.current?.(blankNote);
-  }, [blankNote]);
+    onBlankNoteChange?.(blankNote);
+  }, [blankNote, onBlankNoteChange]);
 
   // Simple mode is the name box alone; advanced mode is the criteria builder alone. The name box
   // is plain text inputs, so whatever is typed is used on the first Search, with no chip-on-blur
@@ -287,26 +283,17 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
       // Only blank filters, so there is nothing to search for.
       if (blanks.length > 0 && filteredRows.length === 0) return;
       await handleSubmit(
-        submitSearchWithContext(
-          isSimple ? mergeQuickNameIntoRows([], quickName) : filteredRows,
+        submitSearch(
+          isSimple ? moveQuickNameIntoRows([], quickName) : filteredRows,
         ),
       );
     },
-    [
-      draftKey,
-      handleSubmit,
-      submitSearchWithContext,
-      quickName,
-      isSimple,
-      searchRows,
-    ],
+    [draftKey, handleSubmit, submitSearch, quickName, isSimple, searchRows],
   );
 
-  const onCriteriaChangeRef = useRef(onCriteriaChange);
-  onCriteriaChangeRef.current = onCriteriaChange;
   useEffect(() => {
-    onCriteriaChangeRef.current?.(JSON.parse(draftKey) as string[]);
-  }, [draftKey]);
+    onCriteriaChange?.(JSON.parse(draftKey) as string[]);
+  }, [draftKey, onCriteriaChange]);
 
   // Runs the deep-linked name search once, as soon as the session allows searching.
   const initialSearchRunRef = useRef(false);
@@ -321,14 +308,9 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     url.searchParams.delete(RECORD_SEARCH_LAST_NAME_PARAM);
     window.history.replaceState(null, "", url);
     void handleSubmit(
-      submitSearchWithContext(mergeQuickNameIntoRows([], initialQuickName)),
+      submitSearch(moveQuickNameIntoRows([], initialQuickName)),
     );
-  }, [
-    initialQuickName,
-    isAuthenticated,
-    handleSubmit,
-    submitSearchWithContext,
-  ]);
+  }, [initialQuickName, isAuthenticated, handleSubmit, submitSearch]);
 
   // Moves the name between the box and the builder, then reports the new mode.
   const applyModeChange = useCallback(
@@ -360,20 +342,15 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
     [commitThen],
   );
 
-  const keyboardHandlers = useKeyboardHandlers(
+  const submitForm = useSubmitHandler(
     searchState,
     submitRows,
-    isAuthenticated,
-    { onAddCriteria: isSimple ? undefined : openNewFilter, whenRowsSettled },
-  );
-
-  useKeyboardShortcuts(keyboardHandlers);
-
-  const { handleFormSubmit } = useFormSubmission(
-    submitRows,
-    searchState,
     isAuthenticated,
     whenRowsSettled,
+  );
+
+  useKeyboardShortcuts(
+    useKeyboardHandlers(submitForm, isSimple ? undefined : openNewFilter),
   );
 
   const searchButton = (
@@ -384,7 +361,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
       aria-label={
         isAuthenticated
           ? undefined
-          : SEARCH_CONFIG.ariaLabels.submitSearch(isAuthenticated)
+          : SEARCH_CONFIG.titles.submitSearch(isAuthenticated)
       }
       title={SEARCH_CONFIG.titles.submitSearch(isAuthenticated)}
     >
@@ -401,7 +378,7 @@ const VoterRecordSearch: React.FC<VoterRecordSearchProps> = (props) => {
           focusOnSearch.current = editingIdRef.current
             ? ((event.nativeEvent as SubmitEvent).submitter ?? null)
             : null;
-          handleFormSubmit(event);
+          submitForm(event);
         }}
         onMouseDown={keepPendingChipFocus}
         // Both modes fit on one line from sm up: the inputs or chips, Search, then the mode link.

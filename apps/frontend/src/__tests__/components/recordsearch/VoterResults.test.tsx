@@ -619,7 +619,6 @@ describe("VoterRecordTable details (the other callers)", () => {
           voter(1, { DOB: new Date("1950-03-05T00:00:00Z") }),
           voter(2, { DOB: new Date("1961-01-02T00:00:00Z") }),
         ]}
-        fieldsList={[]}
       />,
     );
     const button = screen.getByRole("button", {
