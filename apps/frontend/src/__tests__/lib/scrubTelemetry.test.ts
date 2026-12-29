@@ -155,6 +155,9 @@ describe("scrubSentryEvent", () => {
       frame("<anonymous>", "Array.map"),
       frame("index 0", "async Promise.all"),
       frame("C:\\app\\x.js", "?"),
+      frame("https://site.example/_next/static/chunks/1.js?dpl=dpl_a1", "d"),
+      frame("/var/task/node_modules/x/y.mjs", "e"),
+      frame("app:///recordsearch", "$RS"),
     ];
     const scrubbed = scrubSentryEvent({
       exception: {
@@ -170,6 +173,14 @@ describe("scrubSentryEvent", () => {
                 frame('or near "Voterly"'),
                 { filename: "/o Jane Voterly" },
                 { filename: "/02/1950", function: "born" },
+                frame("/o Jane Voterly"),
+                frame("/02/1950 10:30"),
+                frame("/Jane"),
+                frame("/12 Elm Street, Jane Voterly"),
+                frame("/Elm Street"),
+                frame("https://site.example/recordsearch?lastName=Voterly"),
+                frame("https://r2.example/Voterly.pdf"),
+                frame("app:///Voterly"),
                 frame("Voterly", "line 1, value is Jane"),
               ],
             },
@@ -261,6 +272,14 @@ describe("scrubSentryEvent", () => {
     ],
     ['bad row "P/O.Box Voterly"', "bad row"],
     [`getting presigned for  uploads/${"voterly-".repeat(40)}.csv`, "getting presigned for  [file]"],
+    [
+      "Error getting file metadata for csv-uploads/1766900000000-jane-voterlycsv: NotFound",
+      "Error getting file metadata for [file]: NotFound",
+    ],
+    [
+      "Saved voter-file-uploads/1766900000000-jane-voterlytxt for import",
+      "Saved [file] for import",
+    ],
     ['[POST /api/example] "Voterly"', "[POST /api/example]"],
   ])("cleans the console output %j", (message, expected) => {
     const event = { breadcrumbs: [{ category: "console", message }] };

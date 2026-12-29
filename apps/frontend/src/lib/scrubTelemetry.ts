@@ -68,21 +68,17 @@ const CREDENTIAL_HEADER =
   /cookie|auth|token|secret|signature|api-?key|sc-headers|^forwarded$/i;
 
 // Sentry's parsers also take lines of the error message for stack frames:
-// Postgres's `syntax error at or near "Smith"` gives the file `or near "Smith"`.
+// `c/o Jane Smith:12` gives the file `/o Jane Smith`. So a path or URL must name a
+// script, without spaces or any query but a deployment ID. The exception is a page's
+// inline scripts, which have the page's own path: our routes are in lower case.
 const CODE_FILE =
-  /^(?:(?:[a-z-]+:)*\/|[A-Z]:[\\/]|node:|(?:<anonymous>|\[native code\]|native|index \d+)$)[^"'`]*$/;
+  /^(?:(?:\/|[A-Z]:[\\/]|(?:[a-z-]+:)+\/\/)[^\s"'`?]*\.[cm]?[jt]sx?(?:\?dpl=\w+)?|app:\/\/\/[a-z/-]*|node:[\w/]+|<anonymous>|\[native code\]|native|index \d+)$/;
 const CODE_FUNCTION =
   /^(?:(?:async|new|get|set|static) )*[^\s"'`]+(?: \[as [^\s"'`]+\])?$/;
 
 function scrubFrames(frames: StackFrame[]): StackFrame[] {
   return frames
-    .filter(
-      ({ filename, lineno }) =>
-        !filename ||
-        (CODE_FILE.test(filename) &&
-          // `c/o Jane Smith` gives the file `/o Jane Smith`, without a line.
-          (lineno !== undefined || !filename.includes("/"))),
-    )
+    .filter(({ filename }) => !filename || CODE_FILE.test(filename))
     .map(({ vars: _vars, ...frame }) =>
       frame.function && !CODE_FUNCTION.test(frame.function)
         ? { ...frame, function: "?" }
@@ -120,12 +116,13 @@ export function scrubConsoleBreadcrumb<B extends Breadcrumb>(breadcrumb: B): B {
     ...breadcrumb,
     data,
     ...(breadcrumb.message && {
-      // An uploaded file keeps its name, which can be a person's, in its key.
-      // A key at the very end may have been cut before its extension; a route
-      // label there ends in `]`. Cleaned first, or a URL would lose its scheme
-      // and keep its query.
+      // An uploaded file keeps its name, which can be a person's, in its key,
+      // where the extension has lost its dot (`csv-uploads/17-jane-smithcsv`).
+      // Another path at the very end may have been cut before its extension; a
+      // route label there ends in `]`. Cleaned first, or a URL would lose its
+      // scheme and keep its query.
       message: scrubMessage(breadcrumb.message).replace(
-        /\S*\/\S*(?:\.\w{2,5}\b|[^\]\s]$)/g,
+        /[\w-]*uploads\/[^\s:]+|\S*\/\S*(?:\.\w{2,5}\b|[^\]\s]$)/g,
         "[file]",
       ),
     }),

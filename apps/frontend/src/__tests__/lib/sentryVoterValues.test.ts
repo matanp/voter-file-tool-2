@@ -55,6 +55,13 @@ async function realPrismaError(): Promise<Error> {
   return error;
 }
 
+const CLEANED_PRISMA_ERROR = {
+  type: "PrismaClientValidationError",
+  value: expect.stringMatching(
+    /^Invalid [\w$.]*findMany\(\) invocation$/,
+  ) as string,
+};
+
 const request = { method: "POST", url: "https://site.test/api/example" };
 
 async function onlyEvent() {
@@ -79,12 +86,7 @@ it("sends a route's Prisma error without the query's values", async () => {
   const event = await onlyEvent();
   expect(event.tags).toMatchObject({ route: "POST /api/example" });
   expect(event.exception?.values).toMatchObject([
-    {
-      type: "PrismaClientValidationError",
-      value: expect.stringMatching(
-        /^Invalid [\w$.]*findMany\(\) invocation$/,
-      ) as string,
-    },
+    CLEANED_PRISMA_ERROR,
     { type: "Error", value: "Saving failed" },
   ]);
   expect(ownFrames(event)).not.toHaveLength(0);
@@ -108,6 +110,20 @@ it("tags the Prisma code", async () => {
   });
 });
 
+it("drops message lines that parse as stack frames", async () => {
+  const { firstName, lastName, street } = VOTER;
+  const lines = [
+    `c/o ${firstName} ${lastName}:12`,
+    `${lastName}/${firstName}:12`,
+    `address:/12 ${street}, ${firstName} ${lastName}:4`,
+    `    at /${street}:12:1`,
+  ];
+  routeErrorResponse(new Error(["Bad row", ...lines].join("\n")), request);
+  const event = await onlyEvent();
+  expect(event.exception?.values?.[0]?.value).toBe("Bad row");
+  expect(ownFrames(event)).not.toHaveLength(0);
+});
+
 it("cleans what the Committees page reports", async () => {
   const error = await realPrismaError();
   jest.mocked(loadCommitteeDetail).mockRejectedValue(error);
@@ -121,7 +137,7 @@ it("cleans what the Committees page reports", async () => {
   expect(seed).toBeNull();
   expect(await onlyEvent()).toMatchObject({
     tags: { route: "committees/seed", part: "grid" },
-    exception: { values: [{ type: "PrismaClientValidationError" }] },
+    exception: { values: [CLEANED_PRISMA_ERROR] },
   });
 });
 
@@ -137,7 +153,7 @@ it("cleans what Next reports while rendering", async () => {
   );
   const event = await onlyEvent();
   expect(event).toMatchObject({
-    exception: { values: [{ type: "PrismaClientValidationError" }] },
+    exception: { values: [CLEANED_PRISMA_ERROR] },
     contexts: { nextjs: { router_path: "/committees" } },
   });
   expect(ownFrames(event)).not.toHaveLength(0);
