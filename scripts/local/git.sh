@@ -1,0 +1,238 @@
+# Shared by save, commit-skill and go-back. Source it after lib.sh; don't run it. Call git_setup after load_settings.
+# File descriptor 7 holds the git lock.
+
+# Upstream's own agent files, from the repo's root. A downstream copy keeps them as they are.
+UPSTREAM_AGENT_FILES=(CLAUDE.md AGENTS.md skills docs/agents user-stories .claude/agents .claude/settings.json
+  apps/frontend/.claude)
+MAX_FILE_MB=5
+CHECKPOINT_NAME='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z-(save|update|undone)$'
+
+git_setup() {
+  need git
+  need perl
+  GIT_LOG=$LOGS/git.log
+  GOING_BACK=$LOCAL_STATE_DIR/going-back   # there only while a go-back is between its first change and its last
+  : >"$GIT_LOG"
+}
+
+# git can start a daemon that would keep the locks, and must never wait for a password.
+g() {
+  GIT_TERMINAL_PROMPT=0 GIT_EDITOR=true git -C "$ROOT" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 "$@" \
+    </dev/null 7>&- 8>&- 9>&-
+}
+gq() { g "$@" >>"$GIT_LOG" 2>&1; }
+
+# Refuses while anything is half done in the repo, or it isn't on main.
+check_repo() {
+  local state
+  [[ ! -f $GOING_BACK ]] ||
+    die "Going back was cut off partway. Put things back first: scripts/local/go-back --cancel"
+  [[ ! -e $(g rev-parse --path-format=absolute --git-path MERGE_HEAD) ]] ||
+    die "An update is still being merged, so nothing was done. Finish or cancel the update first."
+  for state in CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+    [[ ! -e $(g rev-parse --path-format=absolute --git-path "$state") ]] ||
+      die "Another git operation is half done here ($state), so nothing was done. Finish or cancel it first."
+  done
+  [[ $(g symbolic-ref -q HEAD || true) == refs/heads/main ]] ||
+    die "This folder isn't on the main branch, so nothing was done. Switch back to main first."
+  gq remote get-url origin || die "This folder has no online copy to save to (the git remote \"origin\")."
+}
+
+# --- Checkpoints ---
+# Annotated tags, checkpoint/<UTC time>-<kind>, whose message is a label in plain words. Kinds: "save" marks the result of
+# a save, "update" the version just before an update, "undone" the version just before a go-back. Names sort by time.
+
+# make_checkpoint KIND LABEL [COMMIT]: sets CHECKPOINT to its name.
+make_checkpoint() {
+  while :; do
+    CHECKPOINT=$(perl -MPOSIX=strftime -e 'print strftime("%Y-%m-%dT%H-%M-%SZ", gmtime)')-$1
+    gq rev-parse -q --verify "refs/tags/checkpoint/$CHECKPOINT" || break
+    sleep 0.2
+  done
+  gq tag -a --no-sign --cleanup=whitespace -m "$2" "checkpoint/$CHECKPOINT" "${3:-HEAD}"
+}
+
+checkpoint_label() { g for-each-ref --format='%(contents:subject)' "refs/tags/checkpoint/$1"; }
+
+# --- What may be saved ---
+
+last_merged_upstream() { g merge-base HEAD refs/remotes/upstream/main 2>>"$GIT_LOG"; }
+
+# own_changes BASE [PATH...]: staged paths, each ending in NUL, that differ both from BASE and from origin's main. A file
+# that came from origin isn't this copy's edit, and refusing it would block every later save.
+own_changes() {
+  local origin
+  origin=$(g rev-parse -q --verify refs/remotes/origin/main || true)
+  perl -e '
+    my ($root, $base, $origin, @paths) = @ARGV;
+    $/ = "\0";
+    sub changed {
+      open(my $git, "-|", "git", "-C", $root, qw(diff --cached --no-renames --no-ext-diff --name-only -z), $_[0], "--",
+        @paths) or die;
+      my @names = <$git>;
+      close($git) or die "git diff failed\n";
+      return @names;
+    }
+    my @names = changed($base);
+    if ($origin) { my %seen = map { $_ => 1 } changed($origin); @names = grep { $seen{$_} } @names; }
+    print @names;
+  ' "$ROOT" "$1" "$origin" "${@:2}" 2>>"$GIT_LOG"
+}
+
+# Voter files and exports, database dumps, archives, and files of passwords.
+is_data_file() {
+  local result=1
+  shopt -s nocasematch
+  case /$1 in
+    */.env.example) ;;
+    */.env | */.env.* | */settings.env) result=0 ;;
+    */migrations/*.sql) ;;
+    *.csv | *.tsv | *.txt | *.xls | *.xls[xmb] | *.ods | *.numbers | *.pdf | *.doc | *.docx | *.sql | *.dump | *.bak | \
+      *.db | *.sqlite | *.sqlite3 | *.mdb | *.accdb | *.dbf | *.parquet | *.jsonl | *.ndjson | *.zip | *.gz | *.tgz | \
+      *.7z | *.rar | *.tar) result=0 ;;
+  esac
+  shopt -u nocasematch
+  return "$result"
+}
+
+# refusal BASE: prints why the staged changes can't be saved, or nothing. Fails if it couldn't check.
+refusal() {
+  local base=$1 list=$LOCAL_STATE_DIR/changes path command= added= data= big= repos
+  own_changes "$base" "${UPSTREAM_AGENT_FILES[@]}" >"$list" || return 1
+  while IFS= read -r -d '' path; do
+    if gq cat-file -e "$base:$path"; then
+      command+=" $(printf %q "$path")"
+    else
+      added+=$'\n'"  $path"
+    fi
+  done <"$list"
+  if [[ -n $command ]]; then
+    say "These agent files belong to upstream and have to stay as they are. To put them back, which discards the edit:"
+    say "  git restore --source=$base --staged --worktree --$command"
+  fi
+  [[ -z $added ]] || say "These new files are in folders that belong to upstream's agent files. Move them, for example to another folder in .claude:$added"
+
+  own_changes "$base" >"$list" || return 1
+  while IFS= read -r -d '' path; do
+    [[ -f $ROOT/$path && ! -L $ROOT/$path ]] || continue
+    if is_data_file "$path"; then
+      data+=$'\n'"  $path"
+    elif (($(wc -c <"$ROOT/$path") > MAX_FILE_MB * 1024 * 1024)); then
+      big+=$'\n'"  $path"
+    fi
+  done <"$list"
+  rm -f "$list"
+  [[ -z $data ]] || say "These look like data files or passwords, which are never saved with the code. Move them out of this folder:$data"
+  [[ -z $big ]] || say "These files are over $MAX_FILE_MB MB, too big to save with the code. Move them out of this folder:$big"
+  repos=$(g ls-files -s | awk -F '\t' '/^160000/ { print "  " $2 }') || return 1
+  [[ -z $repos ]] || say "These folders are git repos of their own, so their files wouldn't be saved. Move them out of this folder:"$'\n'"$repos"
+}
+
+# commit_staged LABEL BASE INDEX_COPY [PATH...]: check what's staged, then commit it, or only the PATHs. If it can't, it
+# puts the staged list back and ends the command. The trailer tells this copy's own saves from changes others pushed.
+commit_staged() {
+  local label=$1 base=$2 copy=$3 why
+  shift 3
+  if ! why=$(refusal "$base"); then
+    why="Couldn't check the changed files. Details: $GIT_LOG"
+  elif [[ -z $why ]]; then
+    if gq commit -q --no-gpg-sign -m "$label" -m "Local-save: yes" ${1:+-- "$@"}; then
+      rm -f "$copy"
+      return 0
+    fi
+    why="Git couldn't save the changes. Details: $GIT_LOG"
+  fi
+  mv -f "$copy" "${copy%.before-save}"
+  die "Nothing was saved, and your files are as you left them."$'\n'"$why"
+}
+
+copy_index() {
+  local index
+  index=$(g rev-parse --path-format=absolute --git-path index)
+  INDEX_COPY=$index.before-save
+  cp "$index" "$INDEX_COPY" || die "Couldn't get ready to save, so nothing was saved."
+}
+
+# files_in_the_way COMMIT: files on disk that git doesn't track here and COMMIT has. Git overwrites one without a word
+# if it's an ignored file, such as a skill that was never committed.
+files_in_the_way() {
+  local path
+  g diff --no-renames --diff-filter=A --name-only -z HEAD "$1" | while IFS= read -r -d '' path; do
+    [[ ! -e $ROOT/$path && ! -L $ROOT/$path ]] || echo "  $path"
+  done
+}
+
+# --- Saving ---
+
+# save_work LABEL: commit, bring in origin's main, push. Returns 0 once everything is pushed, with SAVED set to the commit
+# that is now origin's main. Returns 3 if the work is committed here but not pushed, with NOT_PUSHED set to the reason.
+# Ends the command if nothing could be committed. NEWS is how many commits origin had that this copy hadn't seen.
+save_work() {
+  local label=$1 base seen before theirs tree merged way committed=
+  NOT_PUSHED= NEWS=0
+  base=$(last_merged_upstream) ||
+    die "Can't tell which upstream version this copy has, so nothing was saved. Try: git fetch upstream"
+  before=$(g rev-parse --verify HEAD) || die "Git can't read this folder's version, so nothing was saved."
+  seen=$(g rev-parse -q --verify refs/remotes/origin/main || true)
+
+  copy_index
+  if ! gq add -A; then
+    mv -f "$INDEX_COPY" "${INDEX_COPY%.before-save}"
+    die "Git couldn't read all the changed files, so nothing was saved. Details: $GIT_LOG"
+  fi
+  if gq diff --cached --quiet HEAD; then
+    # Still checked: a commit made without `save` could hold something that mustn't be pushed.
+    merged=$(refusal "$base") || die "Couldn't check the files, so nothing was pushed. Details: $GIT_LOG"
+    [[ -z $merged ]] || die "Nothing was pushed."$'\n'"$merged"
+    rm -f "$INDEX_COPY"
+    say "There was nothing new to save."
+  else
+    commit_staged "$label" "$base" "$INDEX_COPY"
+    committed=1
+    say "Saved on this computer: $label"
+  fi
+
+  if ! gq fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main; then
+    NOT_PUSHED="The online copy couldn't be reached. Details: $GIT_LOG"
+  else
+    theirs=$(g rev-parse --verify refs/remotes/origin/main) &&
+      NEWS=$(g rev-list --count "$theirs" "^$before" ${seen:+"^$seen"}) ||
+      die "Git can't read the online copy's version, so nothing was pushed."
+    bring_in "$theirs"
+  fi
+  if [[ -n $committed ]]; then
+    make_checkpoint save "$label" || say "Note: this save won't be in go-back's list. Details: $GIT_LOG"
+  fi
+  if [[ -z $NOT_PUSHED ]]; then
+    # Never push an empty SAVED: that refspec would delete origin's main.
+    SAVED=$(g rev-parse --verify HEAD) && [[ -n $SAVED ]] || die "Git can't read this folder's version, so nothing was pushed."
+    gq push origin "$SAVED:refs/heads/main" "refs/tags/checkpoint/*:refs/tags/checkpoint/*" ||
+      NOT_PUSHED="The online copy didn't take it. Try again; if it keeps happening, the details are in $GIT_LOG"
+  fi
+  [[ -z $NOT_PUSHED ]] || return 3
+}
+
+# Merges COMMIT into main, or sets NOT_PUSHED and changes nothing. The merge is worked out before any file is touched, so
+# a conflict, or being cut off, never leaves the folder mid-merge.
+bring_in() {
+  local tree result way status=0
+  ! gq merge-base --is-ancestor "$1" HEAD || return 0
+  result=$1
+  if ! gq merge-base --is-ancestor HEAD "$1"; then
+    tree=$(g merge-tree --write-tree --name-only --no-messages HEAD "$1" 2>>"$GIT_LOG") || status=$?
+    if ((status == 1)); then
+      NOT_PUSHED="The online copy has a change to the same lines, in:"$'\n'"$(sed -n '2,$s/^/  /p' <<<"$tree")"
+      return 0
+    fi
+    { ((status == 0)) && result=$(g commit-tree "$tree" -p HEAD -p "$1" -m "Bring in changes from the online copy" \
+      2>>"$GIT_LOG"); } || { NOT_PUSHED="The online copy's changes couldn't be brought in. Details: $GIT_LOG"; return 0; }
+  fi
+  way=$(files_in_the_way "$result")
+  if [[ -n $way ]]; then
+    NOT_PUSHED="The online copy has files that would replace ones here that were never saved. Move or rename these first:"$'\n'"$way"
+  elif gq merge --ff-only --no-overwrite-ignore "$result"; then
+    say "Brought in changes from the online copy. To use them: scripts/local/start"
+  else
+    NOT_PUSHED="The online copy's changes couldn't be brought in. Details: $GIT_LOG"
+  fi
+}

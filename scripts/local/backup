@@ -2,22 +2,23 @@
 # Back up the whole local database.
 #
 #   scripts/local/backup --undo "Before loading the December voter file"
-#   scripts/local/backup --routine "Daily backup" [--if-older-than-hours 24]
+#   scripts/local/backup --routine "Daily backup" [--if-older-than-hours 24] [--keep NAME]
 #   scripts/local/backup --list
 #
 #   --undo LABEL      a backup to go back to: before a data load, a schema change or an update. The last 10 are kept.
 #   --routine LABEL   an everyday backup. The last 3 are kept. The two kinds never push each other out.
 #   --if-older-than-hours N
 #                     do nothing if there's already a backup of either kind from the last N hours
+#   --keep NAME       don't delete the backup NAME to make room for this one
 #   --list            show the backups, newest first
 #
 # The app can stay open. Prints the new backup's name, which scripts/local/restore takes. Each backup also records its
-# time, the code version and the latest database migration.
+# time, the code version and the database's migrations.
 # Settings: scripts/local/settings.example.env.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-KIND= LABEL= HOURS= LIST=
+KIND= LABEL= HOURS= LIST= KEEP_NAME=
 while [[ $# -gt 0 ]]; do
   case $1 in
     --undo | --routine)
@@ -26,6 +27,9 @@ while [[ $# -gt 0 ]]; do
     --if-older-than-hours)
       [[ $# -ge 2 && $2 =~ ^[1-9][0-9]{0,3}$ ]] || die "--if-older-than-hours needs a number of hours."
       HOURS=$2; shift 2 ;;
+    --keep)
+      [[ $# -ge 2 && $2 =~ $BACKUP_NAME ]] || die "--keep needs a backup name from scripts/local/backup --list."
+      KEEP_NAME=$2; shift 2 ;;
     --list) LIST=1; shift ;;
     -h | --help) show_help; exit 0 ;;
     *) die "Unknown option $1 (see --help)." ;;
@@ -33,7 +37,7 @@ while [[ $# -gt 0 ]]; do
 done
 load_settings
 if [[ -n $LIST ]]; then
-  [[ -z $KIND$HOURS ]] || die "--list doesn't go with other options."
+  [[ -z $KIND$HOURS$KEEP_NAME ]] || die "--list doesn't go with other options."
   print_backups
   exit 0
 fi
@@ -69,11 +73,12 @@ mkdir "$PARTIAL"
 FAILED="The backup failed, so nothing was saved. Your earlier backups are still there. Details: $LOGS/backup-errors.log"
 COMMIT=$(git -C "$ROOT" rev-parse HEAD)
 MIGRATION=$(latest_migration 2>>"$LOGS/backup-errors.log") || die "$FAILED"
+MIGRATIONS=$(applied_migrations 2>>"$LOGS/backup-errors.log") || die "$FAILED"
 docker exec "$LOCAL_PG_CONTAINER" pg_dump -Fc -U "$PG_SUPERUSER" -d "$DATABASE_NAME" \
   >"$PARTIAL/database.dump" 2>>"$LOGS/backup-errors.log" || die "$FAILED"
 dump_readable "$PARTIAL/database.dump" || die "$FAILED"
-printf 'taken: %s\nkind: %s\nlabel: %s\ncommit: %s\nmigration: %s\n' \
-  "$NOW" "$KIND" "$LABEL" "$COMMIT" "$MIGRATION" >"$PARTIAL/info" || die "$FAILED"
+printf 'taken: %s\nkind: %s\nlabel: %s\ncommit: %s\nmigration: %s\nmigrations: %s\n' \
+  "$NOW" "$KIND" "$LABEL" "$COMMIT" "$MIGRATION" "${MIGRATIONS//$'\n'/ }" >"$PARTIAL/info" || die "$FAILED"
 mv "$PARTIAL" "$LOCAL_BACKUP_DIR/$NAME" || die "$FAILED"
 say "Backup saved: $NAME ($(du -h "$LOCAL_BACKUP_DIR/$NAME/database.dump" | awk '{print $1}'))"
 
@@ -81,7 +86,7 @@ KEEP=$KEEP_UNDO
 [[ $KIND == undo ]] || KEEP=$KEEP_ROUTINE
 # Never this one, even if the clock went back and its name sorts as the oldest.
 while read -r old; do
-  [[ $old != "$NAME" ]] || continue
+  [[ $old != "$NAME" && $old != "$KEEP_NAME" ]] || continue
   # Renamed first, so that a delete that stops halfway doesn't leave part of a backup under a whole one's name.
   { mv "$LOCAL_BACKUP_DIR/$old" "$LOCAL_BACKUP_DIR/.unfinished-$old" && rm -rf "$LOCAL_BACKUP_DIR/.unfinished-$old"
   } 2>>"$LOGS/backup-errors.log" ||
