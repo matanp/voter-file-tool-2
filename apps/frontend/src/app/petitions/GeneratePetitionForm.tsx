@@ -175,7 +175,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
           {candidates.length > 0 && (
             <VoterRecordTable
               records={candidates}
-              fieldsList={["Address"]}
+              showAddress
               fullWidth={true}
               compactView={smallScreen}
               extraHeaders={[
@@ -235,7 +235,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
               records={searchCandidates
                 .filter((sc) => !candidates.find((c) => c.VRCNUM === sc.VRCNUM))
                 .slice(0, 4)}
-              fieldsList={[]}
               extraContent={(record) => {
                 return (
                   <Button
@@ -269,7 +268,7 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
               records={vacancyAppointments}
               compactView={smallScreen}
               fullWidth={true}
-              fieldsList={["Address"]}
+              showAddress
               extraContent={(record) => {
                 return (
                   <div className="flex gap-4 items-center">
@@ -315,7 +314,6 @@ export const GeneratePetitionForm: React.FC<GeneratePetitionFormProps> = ({
                       ) && !candidates.find((c) => c.VRCNUM === sc.VRCNUM),
                   )
                   .slice(0, 4)}
-                fieldsList={[]}
                 extraContent={(record) => {
                   return (
                     <Button

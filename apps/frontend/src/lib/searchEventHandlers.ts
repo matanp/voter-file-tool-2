@@ -18,8 +18,6 @@ import { SearchFieldProcessor } from "./searchFieldProcessor";
 import type { SearchState } from "./useSearchState";
 import { focusedInputWithPendingChip } from "~/lib/pendingChip";
 
-const runNow = (run: () => void) => run();
-
 /**
  * Hook for creating submit handlers for search functionality.
  *
@@ -34,7 +32,7 @@ export const useSubmitHandler = (
   searchState: SearchState,
   onSubmit: (filteredRows: SearchField[]) => Promise<void>,
   isAuthenticated: boolean,
-  whenRowsSettled: (run: () => void) => void = runNow,
+  whenRowsSettled: (run: () => void) => void,
 ) => {
   const submitNow = useCallback(() => {
     const filteredRows = searchState.submitSearch(searchState.searchRows);
@@ -84,25 +82,10 @@ export const useSubmitHandler = (
  * Hook for creating keyboard shortcut handlers for search functionality.
  */
 export const useKeyboardHandlers = (
-  searchState: SearchState,
-  onSubmit: (filteredRows: SearchField[]) => Promise<void>,
-  isAuthenticated: boolean,
-  {
-    onAddCriteria,
-    whenRowsSettled,
-  }: {
-    /** What the add-criteria shortcut does; without it the shortcut does nothing. */
-    onAddCriteria?: () => void;
-    whenRowsSettled?: (run: () => void) => void;
-  } = {},
+  handleSubmit: () => void,
+  /** What the add-criteria shortcut does; without it the shortcut does nothing. */
+  onAddCriteria?: () => void,
 ) => {
-  const handleSubmit = useSubmitHandler(
-    searchState,
-    onSubmit,
-    isAuthenticated,
-    whenRowsSettled,
-  );
-
   return useCallback(
     (event: KeyboardEvent) => {
       const { submit, addCriteria } = SEARCH_CONFIG.keyboardShortcuts;
@@ -294,33 +277,4 @@ export const useKeyboardShortcuts = (
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
-};
-
-/**
- * Hook for managing form submission with proper error handling.
- */
-export const useFormSubmission = (
-  onSubmit: (filteredRows: SearchField[]) => Promise<void>,
-  searchState: SearchState,
-  isAuthenticated: boolean,
-  whenRowsSettled?: (run: () => void) => void,
-) => {
-  const handleSubmit = useSubmitHandler(
-    searchState,
-    onSubmit,
-    isAuthenticated,
-    whenRowsSettled,
-  );
-
-  const handleFormSubmit = useCallback(
-    (event: React.FormEvent<HTMLFormElement>) => {
-      handleSubmit(event);
-    },
-    [handleSubmit],
-  );
-
-  return {
-    handleSubmit,
-    handleFormSubmit,
-  };
 };

@@ -8,7 +8,6 @@ import { currentPage, track } from "~/lib/analytics";
 import type { RecordSearchResult } from "~/lib/recordSearch";
 import { personName } from "~/lib/personName";
 import { ageOn, presentText, voterRowLine } from "~/lib/voterSummary";
-import type { FieldName } from "./fieldsConfig";
 
 /** How many more voters a page of results brings. */
 const PAGE_SIZE = 100;
@@ -16,7 +15,7 @@ const PAGE_SIZE = 100;
 type VoterResultListProps = {
   records: RecordSearchResult[];
   /** Fields the search used; the ones a row doesn't already show go at the end of its second line. */
-  searchedFields?: readonly FieldName[];
+  searchedFields?: readonly string[];
   /** Mark voters with an `activeCommittee` (the acting role is Leader or up). */
   showCommitteeMembership?: boolean;
   /** The voter whose details are beside the list; its row gets the selected bar. */
