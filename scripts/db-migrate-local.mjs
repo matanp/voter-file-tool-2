@@ -22,9 +22,16 @@ function readVariable(name, file, seen = []) {
   );
 }
 
+function readEnvFile() {
+  const path = join(FRONTEND, ".env");
+  if (!existsSync(path)) return {};
+  // In some Node 22 releases, a line without `=`, such as a pasted URL, hides the variable after it. Lines with a quote
+  // stay, because they can end a multi-line value.
+  return parseEnv(readFileSync(path, "utf8").replace(/^[^=\n"'`]*$/gm, ""));
+}
+
 function localDatabaseUrl() {
-  const envFile = join(FRONTEND, ".env");
-  const file = existsSync(envFile) ? parseEnv(readFileSync(envFile, "utf8")) : {};
+  const file = readEnvFile();
   const value = readVariable("POSTGRES_PRISMA_URL", file);
   const expectedPort = readVariable("POSTGRES_PORT", file);
   if (!value) throw new Refusal("POSTGRES_PRISMA_URL isn't set in apps/frontend/.env.");
@@ -40,6 +47,12 @@ function localDatabaseUrl() {
     throw new Refusal("POSTGRES_PRISMA_URL isn't a Postgres URL.");
   }
   if (!LOCAL_HOSTS.includes(url.hostname.toLowerCase())) {
+    // With an unencoded `@` and `/` in the password, the parsed host is a piece of the password.
+    if (value.split("@").length > 2) {
+      throw new Refusal(
+        "POSTGRES_PRISMA_URL isn't local, or can't be read: it has more than one `@`. In a password, write `@` as %40 and `/` as %2F.",
+      );
+    }
     throw new Refusal(`POSTGRES_PRISMA_URL points at ${url.hostname || "no host"}, not at localhost or 127.0.0.1.`);
   }
   // Prisma connects to a `host` parameter instead of the host before the slash.
@@ -50,8 +63,8 @@ function localDatabaseUrl() {
   if (Number(url.port || 5432) !== Number(expectedPort)) {
     throw new Refusal("POSTGRES_PRISMA_URL is on localhost, but its port isn't POSTGRES_PORT.");
   }
-  // Prisma would expand a remaining `${...}` again.
-  return url.href.replaceAll("$", "%24");
+  // Prisma would expand a remaining `${...}` again. A lone `$` stays, because Prisma doesn't decode the database name.
+  return url.href.replaceAll("${", "%24{").replaceAll("$%7B", "%24%7B");
 }
 
 try {

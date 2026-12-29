@@ -11,7 +11,7 @@ const LOCAL = "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:${PO
 const SECRET = "made-up-secret";
 
 /** A copy of the scripts in an empty workspace, with stubs that log their calls in place of Docker, pnpm and Prisma. */
-function workspace(t, envLines, { downStatus = 0, volume = "removable" } = {}) {
+function workspace(t, envLines, { downStatus = 0, volume = "removable", prismaStatus = 0 } = {}) {
   const root = mkdtempSync(join(tmpdir(), "db-migrate-local-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const bin = join(root, "bin");
@@ -27,7 +27,7 @@ function workspace(t, envLines, { downStatus = 0, volume = "removable" } = {}) {
     writeFileSync(path, `#!/bin/bash\n${body}\n`);
     chmodSync(path, 0o755);
   };
-  stub(join(prismaBin, "prisma"), `echo "prisma $* $POSTGRES_PRISMA_URL" >> "${log}"`);
+  stub(join(prismaBin, "prisma"), `echo "prisma $* $POSTGRES_PRISMA_URL" >> "${log}"\nexit ${prismaStatus}`);
   stub(join(bin, "pnpm"), `echo "pnpm $*" >> "${log}"`);
   stub(
     join(bin, "docker"),
@@ -68,9 +68,17 @@ const envFile = (url, extra = []) => [
 const accepted = {
   "references to other variables": [LOCAL, `postgresql://dev:${SECRET}@localhost:5433/devdb`],
   "127.0.0.1": ["postgres://dev:x@127.0.0.1:5433/devdb", "postgres://dev:x@127.0.0.1:5433/devdb"],
-  "a literal $ in the password, encoded so Prisma can't expand it": [
+  "a literal ${...} in the password, encoded so Prisma can't expand it": [
     "postgresql://dev:a\\${POSTGRES_USER}$b@localhost:5433/devdb",
-    "postgresql://dev:a%24%7BPOSTGRES_USER%7D%24b@localhost:5433/devdb",
+    "postgresql://dev:a%24%7BPOSTGRES_USER%7D$b@localhost:5433/devdb",
+  ],
+  "a literal ${...} after the `?`, encoded so Prisma can't expand it": [
+    "postgresql://dev:x@localhost:5433/devdb?application_name=\\${POSTGRES_USER}",
+    "postgresql://dev:x@localhost:5433/devdb?application_name=%24{POSTGRES_USER}",
+  ],
+  "a $ in the database name, unchanged": [
+    "postgresql://dev:x@localhost:5433/dev$db",
+    "postgresql://dev:x@localhost:5433/dev$db",
   ],
 };
 for (const [name, [url, expected]] of Object.entries(accepted)) {
@@ -115,6 +123,25 @@ for (const [name, [url, message, extra]] of Object.entries(refused)) {
     assert.ok(!result.output.includes(SECRET), "printed the password");
   });
 }
+
+test("never prints a piece of a password that holds an unencoded @ and /", (t) => {
+  const result = workspace(t, envFile(`postgresql://dev:ab@${SECRET}/yz@localhost:5433/devdb`)).migrate();
+  assert.equal(result.status, 1);
+  assert.match(result.output, /more than one `@`/);
+  assert.equal(result.calls, "");
+  assert.ok(!result.output.includes(SECRET), "printed the password");
+});
+
+test("reads a URL that follows a pasted line or a multi-line value", (t) => {
+  for (const before of ["postgresql://dev:x@db.example.com/devdb", 'KEY="first\nlast"']) {
+    const result = workspace(t, [before, ...envFile(LOCAL).reverse()]).migrate();
+    assert.equal(result.calls, `prisma migrate dev postgresql://dev:${SECRET}@localhost:5433/devdb\n`, result.output);
+  }
+});
+
+test("a failed migration fails the command", (t) => {
+  assert.equal(workspace(t, envFile(LOCAL), { prismaStatus: 3 }).migrate().status, 3);
+});
 
 test("a remote URL in the shell is refused, because Prisma prefers it to the .env", (t) => {
   const url = `postgresql://dev:${SECRET}@db.example.com:5433/devdb`;
