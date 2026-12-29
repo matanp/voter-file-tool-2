@@ -77,8 +77,9 @@ MIGRATIONS=$(applied_migrations 2>>"$LOGS/backup-errors.log") || die "$FAILED"
 docker exec "$LOCAL_PG_CONTAINER" pg_dump -Fc -U "$PG_SUPERUSER" -d "$DATABASE_NAME" \
   >"$PARTIAL/database.dump" 2>>"$LOGS/backup-errors.log" || die "$FAILED"
 dump_readable "$PARTIAL/database.dump" || die "$FAILED"
-printf 'taken: %s\nkind: %s\nlabel: %s\ncommit: %s\nmigration: %s\nmigrations: %s\n' \
-  "$NOW" "$KIND" "$LABEL" "$COMMIT" "$MIGRATION" "${MIGRATIONS//$'\n'/ }" >"$PARTIAL/info" || die "$FAILED"
+printf 'taken: %s\nkind: %s\nlabel: %s\ncommit: %s\nmigration: %s\nmigrations: %s\ndatabase: %s\n' \
+  "$NOW" "$KIND" "$LABEL" "$COMMIT" "$MIGRATION" "${MIGRATIONS//$'\n'/ }" \
+  "$(database_id)" >"$PARTIAL/info" || die "$FAILED"
 mv "$PARTIAL" "$LOCAL_BACKUP_DIR/$NAME" || die "$FAILED"
 say "Backup saved: $NAME ($(du -h "$LOCAL_BACKUP_DIR/$NAME/database.dump" | awk '{print $1}'))"
 
@@ -86,7 +87,7 @@ KEEP=$KEEP_UNDO
 [[ $KIND == undo ]] || KEEP=$KEEP_ROUTINE
 # Never this one, even if the clock went back and its name sorts as the oldest.
 while read -r old; do
-  [[ $old != "$NAME" && $old != "$KEEP_NAME" ]] || continue
+  [[ $old != "$NAME" && $old != "$KEEP_NAME" && ! -e $LOCAL_BACKUP_DIR/$old/needed ]] || continue
   # Renamed first, so that a delete that stops halfway doesn't leave part of a backup under a whole one's name.
   { mv "$LOCAL_BACKUP_DIR/$old" "$LOCAL_BACKUP_DIR/.unfinished-$old" && rm -rf "$LOCAL_BACKUP_DIR/.unfinished-$old"
   } 2>>"$LOGS/backup-errors.log" ||

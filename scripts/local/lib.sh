@@ -271,9 +271,13 @@ note_migrations() {
 
 # --- Backups ---
 # Each is a folder, <UTC time>-<kind>, holding database.dump and info ("name: value" lines). It gets that name only once
-# both files are complete, so a folder with the name is a whole backup. Names sort by time.
+# both files are complete, so a folder with the name is a whole backup. Names sort by time. While a go-back might still
+# need one to put things back, it also holds an empty file, needed, and isn't deleted to make room.
 
 BACKUP_NAME='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z-(undo|routine)$'
+
+# Tells this database's backups from another's: checkouts can share a backup folder.
+database_id() { echo "$DATABASE_NAME, port $DATABASE_PORT"; }
 
 # list_backups [KIND]: names, newest first.
 list_backups() {
@@ -286,8 +290,8 @@ list_backups() {
   done | sort -r
 }
 
-# backup_info NAME FIELD, where FIELD is taken (seconds since 1970), kind, label, commit, migration (the app's latest) or
-# migrations (all of them, as applied_migrations names them, with spaces between).
+# backup_info NAME FIELD, where FIELD is taken (seconds since 1970), kind, label, commit, migration (the app's latest),
+# migrations (all of them, as applied_migrations names them, with spaces between) or database (as database_id prints it).
 backup_info() { sed -n "s/^$2: //p" "$LOCAL_BACKUP_DIR/$1/info"; }
 
 format_time() {

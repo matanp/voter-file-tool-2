@@ -3,16 +3,16 @@
 # it's given.
 #
 #   POSTGRES_PRISMA_URL=postgresql://postgres:postgres@localhost:5432/scripts_local_git_test \
-#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-git.sh [save|go-back]
+#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-git.sh save|go-back|mishaps
 #
-# "save" or "go-back" runs one half. The halves can run at once, each on a database of its own.
+# Runs that part of the tests. The parts can run at once, each on a database of its own.
 # The database's name must end in _test. It has to be new, with the app's migrations applied and nothing else.
 # `start` is replaced by a stand-in that only records the version it was asked to run.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/smoke-lib.sh"
 
-PART=${1:-all}
-[[ $PART =~ ^(all|save|go-back)$ ]] || die "Give save, go-back or nothing (see --help)."
+PART=${1:-}
+[[ $PART =~ ^(save|go-back|mishaps)$ ]] || die "Say which part: save, go-back or mishaps (see --help)."
 
 # git may use nothing but repos on this disk, whatever a remote says, and ignores this machine's own settings.
 unset $(git rev-parse --local-env-vars)
@@ -182,10 +182,22 @@ run 0 save "Take the fix"
 echo "after" >"$LAPTOP/after.ts"
 run 0 save "After the fix"
 
+begin "one that someone changes twice, the second time with a conflict, doesn't either"
+push_fix shared.ts "theirs again"
+push_fix skills/one/SKILL.md "a second fix to the skill"
+here fetch -q origin
+echo "fetched" >"$LAPTOP/fetched.ts"
+echo "his again" >"$LAPTOP/shared.ts"
+run 3 save "Conflicts with the second fix"
+echo "more" >>"$LAPTOP/fetched.ts"
+run 3 save "Saved here all the same"
+here merge -q -X ours --no-edit origin/main
+run 0 save "Settled that too"
+
 begin "data files, passwords, big files and nested repos are refused"
 HAD=$(here rev-parse HEAD)
 mkdir "$LAPTOP/lists"
-for file in "lists/Voter File.TXT" lists/roster.xlsx dump.sql .env.backup; do
+for file in "lists/Voter File.TXT" lists/roster.xlsx dump.sql .env.backup server.pem; do
   echo x >"$LAPTOP/$file"
   run 1 save "Data"
   says "$file"
@@ -244,10 +256,38 @@ run 1 save "On another branch"
 says "isn't on the main branch"
 }
 
-test_go_back() {
+# Everything from here on needs a save, an update with a migration and some data.
+MIGRATION=29990101000000_smoke_update
+start_with_a_save() {
 echo "his chart" >"$LAPTOP/chart.ts"
 run 0 save "Starting point"
 START=$(checkpoint save)
+}
+
+# take_update: what an update does. A checkpoint, a merge, a backup, the migration, a push.
+take_update() {
+  local tag
+  here fetch -q upstream
+  sleep 1
+  tag=checkpoint/$(date -u +%Y-%m-%dT%H-%M-%SZ)-update
+  here tag -a -m "Before the update" "$tag"
+  here merge -q -X ours --no-edit upstream/main
+  run 0 backup --undo "Before the update's migrations"
+  query "create table public.from_update (id int);
+    insert into public._prisma_migrations (id, checksum, migration_name, finished_at, applied_steps_count)
+      values ('smoke', 'x', '$MIGRATION', now(), 1)"
+  here push -q origin main
+}
+publish_update() {
+mkdir "$UPSTREAM/apps/frontend/prisma/migrations/$MIGRATION"
+echo "create table public.from_update (id int);" >"$UPSTREAM/apps/frontend/prisma/migrations/$MIGRATION/migration.sql"
+echo "new feature" >"$UPSTREAM/feature.ts"
+commit_all "$UPSTREAM" "Upstream adds a feature" && git -C "$UPSTREAM" push -q origin main
+}
+tables() { query "select to_regclass('public.from_update') is not null"; }
+
+test_go_back() {
+start_with_a_save
 push_fix fix-0.ts "earlier"
 
 begin "going back to a save changes the code and leaves the database alone"
@@ -288,32 +328,14 @@ here rm -q --cached "$SKILL"
 here commit -q -m "Stop tracking the skill"
 echo "never saved" >"$LAPTOP/$SKILL"
 HAD=$(here rev-parse HEAD)
+run 2 go-back "$WITH_SKILL"
 run 1 go-back "$WITH_SKILL" --yes
 says "would replace"
 equal "$(cat "$LAPTOP/$SKILL")" "never saved" "the skill"
 head_is "$HAD"
 equal "$(online)" "$HAD" "origin's main"
 
-# take_update: what an update does. A checkpoint, a merge, a backup, the migration, a push.
-MIGRATION=29990101000000_smoke_update
-take_update() {
-  local tag
-  here fetch -q upstream
-  sleep 1
-  tag=checkpoint/$(date -u +%Y-%m-%dT%H-%M-%SZ)-update
-  here tag -a -m "Before the update" "$tag"
-  here merge -q -X ours --no-edit upstream/main
-  run 0 backup --undo "Before the update's migrations"
-  query "create table public.from_update (id int);
-    insert into public._prisma_migrations (id, checksum, migration_name, finished_at, applied_steps_count)
-      values ('smoke', 'x', '$MIGRATION', now(), 1)"
-  here push -q origin main
-}
-mkdir "$UPSTREAM/apps/frontend/prisma/migrations/$MIGRATION"
-echo "create table public.from_update (id int);" >"$UPSTREAM/apps/frontend/prisma/migrations/$MIGRATION/migration.sql"
-echo "new feature" >"$UPSTREAM/feature.ts"
-commit_all "$UPSTREAM" "Upstream adds a feature" && git -C "$UPSTREAM" push -q origin main
-tables() { query "select to_regclass('public.from_update') is not null"; }
+publish_update
 
 begin "going back past a pushed update restores code and database, and the next update offers it again"
 PRE=$(here rev-parse HEAD)
@@ -337,17 +359,97 @@ equal "$(query "select string_agg(body, ',') from public.notes")" "entered befor
 [[ ! -e $LAPTOP/feature.ts ]] || fail "the update's file is still there"
 take_update
 equal "$(cat "$LAPTOP/feature.ts")" "new feature" "the undone feature after the next update"
-UPDATED=$(here rev-parse HEAD)
 UPDATE=$(checkpoint update)
 
 begin "a fix pushed after the preview stops it, and the next preview shows it"
 push_fix fix.ts "urgent"
 run 2 go-back "$UPDATE" --yes
-says "hadn't seen"
+says "hasn't been shown yet"
 equal "$(tables)" t "the update's table"
 equal "$(cat "$LAPTOP/fix.ts")" "urgent" "the fix"
 run 2 go-back "$UPDATE"
 says "Fix: urgent"
+HAD=$(here rev-parse HEAD)
+
+
+begin "a fix that a save brings in after the preview stops it too, even if it was pushed with this same command"
+git -C "$OTHER" pull -q origin main
+git -C "$OTHER" remote add upstream "$WORK/upstream.git"
+git -C "$OTHER" fetch -q upstream
+echo "from another copy" >"$OTHER/colleague.ts"
+HERE=$OTHER/scripts/local LOCAL_STATE_DIR=$WORK/state-other run 0 save "A colleague's fix"
+run 0 save "Bring it in"
+run 2 go-back "$UPDATE" --yes
+says "hasn't been shown yet"
+run 2 go-back "$UPDATE"
+says "Smoke Test: A colleague's fix"
+
+begin "another database's backup in the same folder isn't used"
+name=$(newest undo)
+NEWER=$(date -u +%Y-%m-%dT%H-%M-%SZ)-undo
+[[ $name != "$NEWER" ]] || fail "the clock hasn't moved"
+cp -R "$LOCAL_BACKUP_DIR/$name" "$LOCAL_BACKUP_DIR/$NEWER"
+sed -e 's/^database: .*/database: other_test, port 5432/' -e 's/^label: .*/label: Not this database/' \
+  "$LOCAL_BACKUP_DIR/$name/info" >"$LOCAL_BACKUP_DIR/$NEWER/info"
+run 2 go-back "$UPDATE"
+says "Before the update's migrations"
+rm -r "${LOCAL_BACKUP_DIR:?}/$NEWER"
+HAD=$(here rev-parse HEAD)
+
+begin "it won't cross a migration once the backup from before it is gone"
+mkdir "$WORK/expired"
+for name in $(list_backups); do
+  [[ " $(backup_info "$name" migrations) " == *" app/$MIGRATION "* ]] || mv "$LOCAL_BACKUP_DIR/$name" "$WORK/expired/"
+done
+for yes in "" --yes; do
+  # shellcheck disable=SC2086
+  run 1 go-back "$UPDATE" $yes
+  says "Can't go back that far"
+done
+head_is "$HAD"
+equal "$(online)" "$HAD" "origin's main"
+mv "$WORK/expired"/* "$LOCAL_BACKUP_DIR/"
+
+begin "a backup keeps the one it's told to"
+OLDEST=$(list_backups routine | tail -n 1)
+for i in 1 2 3 4; do run 0 backup --routine "Routine $i" --keep "$OLDEST"; done
+[[ -d $LOCAL_BACKUP_DIR/$OLDEST ]] || fail "it was deleted"
+
+begin "nor by using a backup from before an earlier update"
+# The version to go back to has the first update. The database has a second, whose own backup is gone.
+SECOND=29990102000000_smoke_second
+run 0 save "On the first update"
+echo "x" >"$LAPTOP/on-first.ts"
+run 0 save "On the first update"
+ON_FIRST=$(checkpoint save)
+mkdir "$LAPTOP/apps/frontend/prisma/migrations/$SECOND"
+echo "select 1;" >"$LAPTOP/apps/frontend/prisma/migrations/$SECOND/migration.sql"
+query "insert into public._prisma_migrations (id, checksum, migration_name, finished_at, applied_steps_count)
+  values ('smoke2', 'x', '$SECOND', now(), 1)"
+run 0 save "On the second update"
+for name in $(list_backups); do
+  [[ " $(backup_info "$name" migrations) " != *" app/$MIGRATION "* ]] || rm -r "${LOCAL_BACKUP_DIR:?}/$name"
+done
+[[ -n $(list_backups) ]] || fail "there's no older backup to be tempted by"
+run 1 go-back "$ON_FIRST"
+says "Can't go back that far"
+
+begin "help and mistakes"
+run 0 go-back --help
+says "scripts/local/go-back"
+run 1 go-back nope
+run 1 go-back 2020-01-01T00-00-00Z-save
+}
+
+test_mishaps() {
+start_with_a_save
+query "create table public.notes (body text); insert into public.notes values ('entered before')"
+publish_update
+PRE=$(here rev-parse HEAD)
+take_update
+UPDATE=$(checkpoint update)
+echo "later" >"$LAPTOP/later.ts"
+run 0 save "Built on the update"
 HAD=$(here rev-parse HEAD)
 
 # A git that does something just before the push that moves origin back.
@@ -366,13 +468,13 @@ BEFORE_PUSH='PATH=${PATH#*:}; push_fix race.ts racing; git -C "$LAPTOP" fetch -q
   run 1 go-back "$UPDATE" --yes
 says "Nothing was undone"
 equal "$(git -C "$WORK/origin.git" show main:race.ts)" "racing" "the fix"
-equal "$(git -C "$WORK/origin.git" show main:fix.ts)" "urgent" "the earlier fix"
 head_is "$HAD"
 clean
 equal "$(tables)" t "the update's table"
 equal "$(query "select count(*) from public.notes where body = 'entered late'")" 1 "what was entered"
 run 0 save "Take the racing fix"
 HAD=$(here rev-parse HEAD)
+run 2 go-back "$UPDATE"
 
 begin "a go-back that's killed partway blocks saves until it's cancelled"
 BEFORE_PUSH='kill -KILL $PPID; sleep 1; exit 1' PATH=$WORK/bin:$PATH run 137 go-back "$UPDATE" --yes
@@ -411,34 +513,61 @@ equal "$(tables)" t "the update's table"
 equal "$(online)" "$HAD" "origin's main"
 mv "$WORK/good.dump" "$LOCAL_BACKUP_DIR/$BACKUP/database.dump"
 
-begin "it won't cross a migration once the backup from before it is gone"
-mkdir "$WORK/expired"
-for name in $(list_backups); do
-  [[ " $(backup_info "$name" migrations) " == *" app/$MIGRATION "* ]] || mv "$LOCAL_BACKUP_DIR/$name" "$WORK/expired/"
-done
-for yes in "" --yes; do
-  # shellcheck disable=SC2086
-  run 1 go-back "$UPDATE" $yes
-  says "Can't go back that far"
-done
+begin "an edit made while a go-back fails is kept"
+BEFORE_PUSH='PATH=${PATH#*:}; echo "typed meanwhile" >"$LAPTOP/shared.ts"; echo "new meanwhile" >"$LAPTOP/later.ts"
+  push_fix race.ts "racing again"' PATH=$WORK/bin:$PATH run 1 go-back "$UPDATE" --yes
+says "kept in the list"
 head_is "$HAD"
+clean
+KEPT=checkpoint/$(checkpoint undone)
+equal "$(here show "$KEPT:shared.ts")" "typed meanwhile" "the edited file"
+equal "$(here show "$KEPT:later.ts")" "new meanwhile" "the file that was written again"
+run 0 save "Take the second racing fix"
+HAD=$(here rev-parse HEAD)
+run 2 go-back "$UPDATE"
+
+begin "a cut-off go-back's backup outlives newer ones, and an ignored file written in between is kept"
+mkdir -p "$LAPTOP/.claude/skills/late" && echo "saved" >"$LAPTOP/.claude/skills/late/SKILL.md"
+(cd "$LAPTOP" && run 0 commit-skill "A late skill" .claude/skills/late)
+run 0 save "With the late skill"
+HAD=$(here rev-parse HEAD)
+BEFORE_PUSH='kill -KILL $PPID; sleep 1; exit 1' PATH=$WORK/bin:$PATH run 137 go-back "$UPDATE" --yes
+for i in 1 2 3 4; do run 0 backup --routine "Routine $i"; done
+mkdir -p "$LAPTOP/.claude/skills/late" && echo "rewritten" >"$LAPTOP/.claude/skills/late/SKILL.md"
+run 0 go-back --cancel --yes
+head_is "$HAD"
+equal "$(tables)" t "the update's table"
+equal "$(here show "checkpoint/$(checkpoint undone):.claude/skills/late/SKILL.md")" "rewritten" "the ignored file"
+[[ -z $(find "$LOCAL_BACKUP_DIR" -name needed) ]] || fail "a backup is still marked as needed"
+
+begin "cancelling after the push landed moves the online copy back, or waits until it can"
+BEFORE_PUSH="\"$REAL_GIT\" \"\$@\"; kill -KILL \$PPID; sleep 1; exit 1" PATH=$WORK/bin:$PATH run 137 go-back "$UPDATE" --yes
+equal "$(online)" "$PRE" "origin's main"
+here remote set-url origin "$WORK/nowhere.git"
+run 1 go-back --cancel --yes
+says "saving has to wait"
+head_is "$HAD"
+run 1 save "Too early"
+here remote set-url origin "$WORK/origin.git"
+run 0 go-back --cancel --yes
 equal "$(online)" "$HAD" "origin's main"
-mv "$WORK/expired"/* "$LOCAL_BACKUP_DIR/"
+echo "on we go" >"$LAPTOP/on.ts"
+run 0 save "After all that"
 
-begin "a backup keeps the one it's told to"
-OLDEST=$(list_backups routine | tail -n 1)
-for i in 1 2 3 4; do run 0 backup --routine "Routine $i" --keep "$OLDEST"; done
-[[ -d $LOCAL_BACKUP_DIR/$OLDEST ]] || fail "it was deleted"
-
-begin "help and mistakes"
-run 0 go-back --help
-says "scripts/local/go-back"
-run 1 go-back nope
-run 1 go-back 2020-01-01T00-00-00Z-save
+begin "going back stops for a never-saved file where the older version has a folder"
+mkdir -p "$LAPTOP/.claude/skills/petition" && echo "old" >"$LAPTOP/.claude/skills/petition/SKILL.md"
+(cd "$LAPTOP" && run 0 commit-skill "Petition skill" .claude/skills/petition)
+WITH_FOLDER=$(checkpoint save)
+here rm -q -r .claude/skills/petition
+here commit -q -m "Drop the skill"
+echo "never saved" >"$LAPTOP/.claude/skills/petition"
+run 2 go-back "$WITH_FOLDER"
+run 1 go-back "$WITH_FOLDER" --yes
+says "would replace"
+equal "$(cat "$LAPTOP/.claude/skills/petition")" "never saved" "the file"
 }
 
-[[ $PART == go-back ]] || test_save
-[[ $PART == save ]] || test_go_back
+"test_${PART//-/_}"
 
 for repo in "$LAPTOP" "$OTHER" "$UPSTREAM"; do
   [[ -z $(git -C "$repo" remote -v | grep -vF "$WORK/" || true) ]] || fail "$repo has a remote outside the test"

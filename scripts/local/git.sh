@@ -58,11 +58,12 @@ checkpoint_label() { g for-each-ref --format='%(contents:subject)' "refs/tags/ch
 
 last_merged_upstream() { g merge-base HEAD refs/remotes/upstream/main 2>>"$GIT_LOG"; }
 
-# own_changes BASE [PATH...]: staged paths, each ending in NUL, that differ both from BASE and from origin's main. A file
-# that came from origin isn't this copy's edit, and refusing it would block every later save.
+# own_changes BASE [PATH...]: staged paths, each ending in NUL, that differ both from BASE and from the last version of
+# origin's main that this copy merged. A file that came from origin isn't this copy's edit, and refusing it would block
+# every later save.
 own_changes() {
   local origin
-  origin=$(g rev-parse -q --verify refs/remotes/origin/main || true)
+  origin=$(g merge-base HEAD refs/remotes/origin/main 2>>"$GIT_LOG" || true)
   perl -e '
     my ($root, $base, $origin, @paths) = @ARGV;
     $/ = "\0";
@@ -79,15 +80,15 @@ own_changes() {
   ' "$ROOT" "$1" "$origin" "${@:2}" 2>>"$GIT_LOG"
 }
 
-# Voter files and exports, database dumps, archives, and files of passwords.
+# Voter files and exports, database dumps, archives, and files of passwords. By name only.
 is_data_file() {
   local result=1
   shopt -s nocasematch
   case /$1 in
     */.env.example) ;;
-    */.env | */.env.* | */settings.env) result=0 ;;
+    */.env | */.env.* | */settings.env | */credentials.json | *.pem | *.key | *.p12 | *.pfx) result=0 ;;
     */migrations/*.sql) ;;
-    *.csv | *.tsv | *.txt | *.xls | *.xls[xmb] | *.ods | *.numbers | *.pdf | *.doc | *.docx | *.sql | *.dump | *.bak | \
+    *.csv | *.tsv | *.txt | *.xls | *.xls[xmb] | *.ods | *.numbers | *.pdf | *.doc | *.docx | *.rtf | *.sql | *.dump | *.bak | \
       *.db | *.sqlite | *.sqlite3 | *.mdb | *.accdb | *.dbf | *.parquet | *.jsonl | *.ndjson | *.zip | *.gz | *.tgz | \
       *.7z | *.rar | *.tar) result=0 ;;
   esac
@@ -128,15 +129,24 @@ refusal() {
   [[ -z $repos ]] || say "These folders are git repos of their own, so their files wouldn't be saved. Move them out of this folder:"$'\n'"$repos"
 }
 
+# Sets COPY_ID, a random name for this copy.
+copy_id() {
+  COPY_ID=$(g config --local localsave.id || true)
+  [[ -z $COPY_ID ]] || return 0
+  COPY_ID=$(perl -e 'open(my $f, "<", "/dev/urandom") or die; read($f, my $b, 8) == 8 or die; print unpack("H*", $b)') &&
+    gq config --local localsave.id "$COPY_ID"
+}
+
 # commit_staged LABEL BASE INDEX_COPY [PATH...]: check what's staged, then commit it, or only the PATHs. If it can't, it
-# puts the staged list back and ends the command. The trailer tells this copy's own saves from changes others pushed.
+# puts the staged list back and ends the command. The trailer tells this copy's own saves from changes others pushed,
+# including with `save` in a copy of their own.
 commit_staged() {
   local label=$1 base=$2 copy=$3 why
   shift 3
   if ! why=$(refusal "$base"); then
     why="Couldn't check the changed files. Details: $GIT_LOG"
   elif [[ -z $why ]]; then
-    if gq commit -q --no-gpg-sign -m "$label" -m "Local-save: yes" ${1:+-- "$@"}; then
+    if copy_id && gq commit -q --no-gpg-sign -m "$label" -m "Local-save: $COPY_ID" ${1:+-- "$@"}; then
       rm -f "$copy"
       return 0
     fi
@@ -153,27 +163,35 @@ copy_index() {
   cp "$index" "$INDEX_COPY" || die "Couldn't get ready to save, so nothing was saved."
 }
 
-# files_in_the_way COMMIT: files on disk that git doesn't track here and COMMIT has. Git overwrites one without a word
-# if it's an ignored file, such as a skill that was never committed.
+# files_in_the_way COMMIT: files on disk that git doesn't track here, where COMMIT has a file, or a folder of files. Git
+# replaces one without a word if it's ignored, such as a skill that was never committed.
 files_in_the_way() {
   local path
   g diff --no-renames --diff-filter=A --name-only -z HEAD "$1" | while IFS= read -r -d '' path; do
-    [[ ! -e $ROOT/$path && ! -L $ROOT/$path ]] || echo "  $path"
-  done
+    if [[ -d $ROOT/$path && ! -L $ROOT/$path ]]; then
+      g ls-files --others -- ":(literal)$path"
+      continue
+    fi
+    while :; do
+      if [[ (-e $ROOT/$path && ! -d $ROOT/$path) || -L $ROOT/$path ]]; then
+        gq ls-files --error-unmatch -- ":(literal)$path" || echo "$path"
+      fi
+      [[ $path == */* ]] || break
+      path=${path%/*}
+    done
+  done | LC_ALL=C sort -u | sed 's/^/  /'
 }
 
 # --- Saving ---
 
 # save_work LABEL: commit, bring in origin's main, push. Returns 0 once everything is pushed, with SAVED set to the commit
 # that is now origin's main. Returns 3 if the work is committed here but not pushed, with NOT_PUSHED set to the reason.
-# Ends the command if nothing could be committed. NEWS is how many commits origin had that this copy hadn't seen.
+# Ends the command if nothing could be committed.
 save_work() {
-  local label=$1 base seen before theirs tree merged way committed=
-  NOT_PUSHED= NEWS=0
+  local label=$1 base theirs why committed=
+  NOT_PUSHED=
   base=$(last_merged_upstream) ||
     die "Can't tell which upstream version this copy has, so nothing was saved. Try: git fetch upstream"
-  before=$(g rev-parse --verify HEAD) || die "Git can't read this folder's version, so nothing was saved."
-  seen=$(g rev-parse -q --verify refs/remotes/origin/main || true)
 
   copy_index
   if ! gq add -A; then
@@ -182,8 +200,8 @@ save_work() {
   fi
   if gq diff --cached --quiet HEAD; then
     # Still checked: a commit made without `save` could hold something that mustn't be pushed.
-    merged=$(refusal "$base") || die "Couldn't check the files, so nothing was pushed. Details: $GIT_LOG"
-    [[ -z $merged ]] || die "Nothing was pushed."$'\n'"$merged"
+    why=$(refusal "$base") || die "Couldn't check the files, so nothing was pushed. Details: $GIT_LOG"
+    [[ -z $why ]] || die "Nothing was pushed."$'\n'"$why"
     rm -f "$INDEX_COPY"
     say "There was nothing new to save."
   else
@@ -195,8 +213,7 @@ save_work() {
   if ! gq fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main; then
     NOT_PUSHED="The online copy couldn't be reached. Details: $GIT_LOG"
   else
-    theirs=$(g rev-parse --verify refs/remotes/origin/main) &&
-      NEWS=$(g rev-list --count "$theirs" "^$before" ${seen:+"^$seen"}) ||
+    theirs=$(g rev-parse --verify refs/remotes/origin/main) ||
       die "Git can't read the online copy's version, so nothing was pushed."
     bring_in "$theirs"
   fi
