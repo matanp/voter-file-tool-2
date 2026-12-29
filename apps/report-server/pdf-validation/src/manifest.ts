@@ -3,7 +3,7 @@ import type { ScenarioName } from './scenarios';
 import type { CssRequest } from './cssServer';
 import type { DeployedBuild, GitRevision, Maybe, ProcessInfo, ServiceState } from './diagnostics';
 import type { ResolvedBrowser } from './browsers';
-import type { R2Config, StorageConfig } from './storage';
+import type { StorageConfig } from './storage';
 
 /** 2 adds measured mode and failure scenarios (ticket 20). verify reads 1 and 2. */
 export const MANIFEST_VERSION = 2;
@@ -83,5 +83,3 @@ export type RunManifest = {
    */
   attemptedKeys: string[];
 };
-
-export type { R2Config };

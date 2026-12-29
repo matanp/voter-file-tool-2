@@ -40,10 +40,9 @@ import {
 } from './signInSheetHelpers';
 import {
   enrichedReportDataSchema,
-  callbackUrlSchema,
+  z,
   type EnrichedReportData,
   type ReportCompleteWebhookPayload,
-  type CallbackUrl,
   type VoterRecordField,
   convertPrismaVoterRecordToAPI,
   generateReportFilename,
@@ -125,7 +124,7 @@ if (recurringBoeSchedule.enabled) {
 const app = express();
 const PORT = reportServerPort();
 
-const callbackUrlResult = callbackUrlSchema.safeParse(
+const callbackUrlResult = z.string().url('Callback URL must be a valid URL').safeParse(
   process.env.CALLBACK_URL || 'http://localhost:3000/api/reportComplete'
 );
 
@@ -135,7 +134,7 @@ if (!callbackUrlResult.success) {
   throw new Error('Invalid CALLBACK_URL');
 }
 
-const CALLBACK_URL: CallbackUrl = callbackUrlResult.data;
+const CALLBACK_URL = callbackUrlResult.data;
 
 if (!process.env.START_JOB_SECRET) {
   console.error('START_JOB_SECRET is not set, so every /start-job request will be refused');

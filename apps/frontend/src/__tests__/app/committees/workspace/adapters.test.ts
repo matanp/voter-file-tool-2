@@ -57,7 +57,7 @@ const NO_LD_CANDIDATE: CandidateCommitteeRef = { ...GREECE_CANDIDATE, legDistric
 /** The committee's ED has no crosswalk entry. */
 const NO_AD: CandidateCommitteeRef = { ...GREECE_CANDIDATE, assemblyDistrict: null };
 
-const ADD: CommitteeAction = { kind: "add-member", committee: GREECE_CANDIDATE, seatNumber: 2 };
+const ADD: CommitteeAction = { kind: "add-member", committee: GREECE_CANDIDATE };
 const REPLACE: CommitteeAction = {
   kind: "replace-member",
   committee: GREECE_CANDIDATE,

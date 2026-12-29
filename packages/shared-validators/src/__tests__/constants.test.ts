@@ -3,7 +3,6 @@ import {
   STRING_FIELDS,
   DATE_FIELDS,
   COMPUTED_BOOLEAN_FIELDS,
-  SEARCHABLE_FIELD_VALUES,
   LEG_DISTRICT_SENTINEL,
   MAX_RECORDS_FOR_EXPORT,
   ADMIN_CONTACT_INFO,
@@ -20,18 +19,6 @@ describe('field array disjointness', () => {
     ];
     const unique = new Set(allFields);
     expect(unique.size).toBe(allFields.length);
-  });
-});
-
-describe('SEARCHABLE_FIELD_VALUES', () => {
-  it('contains all fields from the four arrays', () => {
-    const expected = [
-      ...NUMBER_FIELDS,
-      ...COMPUTED_BOOLEAN_FIELDS,
-      ...DATE_FIELDS,
-      ...STRING_FIELDS,
-    ];
-    expect(SEARCHABLE_FIELD_VALUES).toEqual(expected);
   });
 });
 
@@ -57,7 +44,12 @@ describe('ADMIN_CONTACT_INFO', () => {
 
 describe('searchableFieldEnum', () => {
   it('accepts valid field names', () => {
-    SEARCHABLE_FIELD_VALUES.forEach((name) => {
+    [
+      ...NUMBER_FIELDS,
+      ...COMPUTED_BOOLEAN_FIELDS,
+      ...DATE_FIELDS,
+      ...STRING_FIELDS,
+    ].forEach((name) => {
       expect(searchableFieldEnum.safeParse(name).success).toBe(true);
     });
   });

@@ -67,9 +67,9 @@ function linuxProcs(): ProcEntry[] {
 /** macOS (local runs): ps. Slower, so expect larger sampling gaps; they are recorded. */
 const psProcs: ProcSource = () => processTable().map((p) => ({ pid: p.pid, ppid: p.ppid, pgid: p.pgid, start: '', rssKb: p.rssKb, command: p.command }));
 
-export const defaultProcSource = (): ProcSource => (fs.existsSync('/proc/self/stat') ? linuxProcs : psProcs);
+const defaultProcSource = (): ProcSource => (fs.existsSync('/proc/self/stat') ? linuxProcs : psProcs);
 
-export function systemMemory(): SystemMemory {
+function systemMemory(): SystemMemory {
   if (fs.existsSync('/proc/meminfo')) {
     const values: Record<string, number> = {};
     for (const line of fs.readFileSync('/proc/meminfo', 'utf8').split('\n')) {

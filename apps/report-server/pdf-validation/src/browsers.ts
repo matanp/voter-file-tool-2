@@ -37,7 +37,7 @@ export function deployedPuppeteer(deployedDistDir: string) {
 }
 
 /** The service's browser cache: read from, never installed into. */
-export const serviceCacheDir = (): string => process.env.PUPPETEER_CACHE_DIR || path.join(os.homedir(), '.cache', 'puppeteer');
+const serviceCacheDir = (): string => process.env.PUPPETEER_CACHE_DIR || path.join(os.homedir(), '.cache', 'puppeteer');
 
 /**
  * Finds the selected browser at the deployed Puppeteer's pinned build: the service's cache

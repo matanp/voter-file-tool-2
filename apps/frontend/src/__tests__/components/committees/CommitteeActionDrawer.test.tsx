@@ -229,7 +229,7 @@ const bodyOf = (call: Parameters<FetchMockImpl> | undefined) =>
 
 function renderDrawer({
   role = PrivilegeLevel.Admin,
-  action = { kind: "add-member", committee: REF, seatNumber: 2 },
+  action = { kind: "add-member", committee: REF },
   committeeDetail = detail(),
 }: {
   role?: PrivilegeLevel;
@@ -384,7 +384,6 @@ describe("CommitteeActionDrawer: find candidate", () => {
       action: {
         kind: "add-member",
         committee: { ...REF, assemblyDistrict: null },
-        seatNumber: 2,
       },
     });
 
@@ -420,7 +419,6 @@ describe("CommitteeActionDrawer: find candidate", () => {
       action: {
         kind: "add-member",
         committee: { ...REF, assemblyDistrict: null },
-        seatNumber: 2,
       },
       committeeDetail: detail({ requireAssemblyDistrictMatch: false }),
     });
@@ -1663,7 +1661,7 @@ describe("CommitteeActionDrawer: already pending (ticket 26)", () => {
       "/api/fetchFilteredData": [{ body: { data: [JANE], totalRecords: 1 } }],
       "/api/committee/eligibility": [{ body: preflight() }],
     });
-    const action: CommitteeAction = { kind: "add-member", committee: REF, seatNumber: 2 };
+    const action: CommitteeAction = { kind: "add-member", committee: REF };
     const ui = (committeeDetail: CommitteeDetailResponse) => (
       <GlobalContext.Provider
         value={{ actingPrivilege: PrivilegeLevel.Leader, setActingPrivilege: () => undefined }}
@@ -1731,7 +1729,6 @@ describe("CommitteeActionDrawer: completion (ticket 27)", () => {
       const [action, setAction] = React.useState<CommitteeAction | null>({
         kind: "add-member",
         committee: REF,
-        seatNumber: 2,
       });
       return (
         <GlobalContext.Provider
@@ -2071,7 +2068,7 @@ describe("CommitteeActionDrawer: closing", () => {
 
     // Closed mid-flight, then another action opened.
     rerender(ui(null));
-    rerender(ui({ kind: "add-member", committee: REF, seatNumber: 2 }));
+    rerender(ui({ kind: "add-member", committee: REF }));
     release();
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));

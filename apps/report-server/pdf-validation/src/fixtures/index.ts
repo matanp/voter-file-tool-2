@@ -25,7 +25,7 @@ export const FAMILIES: FixtureFamily[] = [
 
 export type ManifestFixture = Fixture & { family: string; hash: string };
 
-export function fixtureHash(fixture: Fixture): string {
+function fixtureHash(fixture: Fixture): string {
   return sha256(canonicalJson({ version: FIXTURE_MANIFEST_VERSION, context: RENDER_CONTEXT, fixture }));
 }
 

@@ -7,8 +7,8 @@ import {
 import { resolveMemberContact } from './memberContact';
 
 /** The first page also carries the title, so it holds one row fewer (as in the reference sheet). */
-export const SIGN_IN_SHEET_FIRST_PAGE_ROWS = 7;
-export const SIGN_IN_SHEET_ROWS_PER_PAGE = 8;
+const SIGN_IN_SHEET_FIRST_PAGE_ROWS = 7;
+const SIGN_IN_SHEET_ROWS_PER_PAGE = 8;
 
 const ROCHESTER = 'ROCHESTER';
 

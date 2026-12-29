@@ -8,7 +8,6 @@ import { uploadFileToR2 } from './s3Utils';
 import { mergeTaggedPdfs } from './pdfMerge';
 import { PDFDocument } from 'pdf-lib';
 import { Readable } from 'stream';
-import { randomUUID } from 'crypto';
 import {
   createCompoundNameField,
   createCompoundAddressField,
@@ -16,10 +15,7 @@ import {
   type CalendarDate,
   type EnrichedPartialVoterRecordAPI,
 } from '@voter-file-tool/shared-validators';
-import type {
-  CommitteeReportStructure,
-  CommitteeWithMembers,
-} from './committeeMappingHelpers';
+import type { CommitteeReportStructure } from './committeeMappingHelpers';
 import type { CommitteeMember } from './components/CommitteeReport';
 import type { CommitteeRosterColumn } from './committeeRosterConfig';
 import SignInSheet from './components/SignInSheet';
@@ -89,7 +85,7 @@ export const generateHTML = (
       </html>`;
 };
 
-export type PDFPageOptions = {
+type PDFPageOptions = {
   format?: 'Letter' | 'Legal';
   landscape?: boolean;
 };
@@ -245,11 +241,6 @@ function transformToCommitteeMemberFormat(
   }));
 }
 
-export const generateCommitteeReportHTML = (
-  groupedCommittees: CommitteeReportStructure[],
-  columns?: CommitteeRosterColumn[],
-) => committeeReportHTML(transformToCommitteeMemberFormat(groupedCommittees), new Date(), columns);
-
 /**
  * Pages per PDF slice for committee reports. Chrome's peak follows how many pages it prints at
  * once: on Linux a 20-page slice peaks at about what a typical small report does (~450-540 MiB
@@ -271,9 +262,8 @@ export const COMMITTEE_REPORT_MAX_PAGES = 300;
 
 /**
  * The committee report as consecutive HTML documents of at most `pagesPerPdf` pages each, for
- * generatePDFAndUpload to print one at a time. The pages are the ones generateCommitteeReportHTML
- * lays out (pagination happens in code, before printing), numbered against the whole report.
- * A report that fits in one slice comes back as exactly generateCommitteeReportHTML's HTML.
+ * generatePDFAndUpload to print one at a time. Pagination happens in code, before printing, and
+ * the pages are numbered against the whole report. A report that fits in one slice is one document.
  */
 export const generateCommitteeReportHTMLChunks = (
   groupedCommittees: CommitteeReportStructure[],
@@ -330,7 +320,7 @@ function committeeReportHTML(
       </html>`;
 }
 
-export type SignInSheetHTMLOptions = SignInSheetTitleScope & {
+type SignInSheetHTMLOptions = SignInSheetTitleScope & {
   meetingName?: string;
   meetingDate?: CalendarDate;
   contactInfoDate: string;

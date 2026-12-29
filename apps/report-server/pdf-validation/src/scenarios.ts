@@ -36,7 +36,7 @@ export const SCENARIO_FIXTURE = 'roster-quick';
 
 export const DEFAULT_FAILURE_TIMEOUT_MS = 30_000;
 
-export type ScenarioCheck = { id: string; ok: boolean; detail: string };
+type ScenarioCheck = { id: string; ok: boolean; detail: string };
 
 export type ScenarioResult = {
   scenario: ScenarioName;

@@ -13,12 +13,12 @@ export const CHECKLIST_FILE = path.join(HARNESS_DIR, 'llm-review-checklist.md');
 export const COMPARISON_IMAGE_DIR = path.join(HARNESS_DIR, 'comparison-image');
 
 /** Every object the harness writes lives under this prefix. */
-export const KEY_ROOT = 'pdf-validation';
+const KEY_ROOT = 'pdf-validation';
 export const runPrefix = (runId: string): string => `${KEY_ROOT}/${runId}/`;
 export const baselineKey = (sha256: string): string => `${KEY_ROOT}/baselines/${sha256}.pdf`;
 export const MANIFEST_NAME = 'manifest.json';
 
-export const RUN_ID_PATTERN = /^\d{8}T\d{6}Z-[a-z0-9]{6}$/;
+const RUN_ID_PATTERN = /^\d{8}T\d{6}Z-[a-z0-9]{6}$/;
 
 export function assertRunId(runId: string): void {
   if (!RUN_ID_PATTERN.test(runId)) {

@@ -7,7 +7,7 @@ import { uploadFileToR2 } from '../s3Utils';
 import {
   BROWSER_PAGINATED_PRINT_CSS,
   generateChangesReportHTML,
-  generateCommitteeReportHTML,
+  generateCommitteeReportHTMLChunks,
   generateDesignationWeightSummaryHTML,
   generateHTML,
   generatePDFAndUpload,
@@ -101,7 +101,7 @@ describe('print rules for browser-paginated reports', () => {
   // These paginate in code with fixed page heights; page margins or break rules would move them.
   it.each([
     ['weight summary', () => generateDesignationWeightSummaryHTML([], 'countywide', 'Countywide', 'Tester')],
-    ['committee roster', () => generateCommitteeReportHTML([])],
+    ['committee roster', () => generateCommitteeReportHTMLChunks([]).join('')],
     ['sign-in sheet', () => generateSignInSheetHTMLChunks([], { contactInfoDate: 'March 1, 2026' }).join('')],
     [
       'designating petition',

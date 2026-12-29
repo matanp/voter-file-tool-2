@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { adminDateSchema, voterSearchDateSchema } from '../calendarDate';
 import { generateDesignatedPetitionDataSchema } from './designatedPetition';
-import { partialVoterRecordSchema } from './voterRecord';
 import {
   NUMBER_FIELDS,
   COMPUTED_BOOLEAN_FIELDS,
@@ -53,20 +52,13 @@ const dateValuesFieldSchema = z.object({
 });
 
 // Date field with range object
-const dateRangeFieldSchema = z
-  .object({
-    field: z.enum(DATE_FIELDS),
-    range: z.object({
-      startDate: searchDateSchema.nullable(),
-      endDate: searchDateSchema.nullable(),
-    }),
-  })
-  .refine((data) => !('values' in data), {
-    message: 'Date range fields cannot have values property',
-  });
-
-// Union of date field types
-const dateFieldSchema = z.union([dateValuesFieldSchema, dateRangeFieldSchema]);
+const dateRangeFieldSchema = z.object({
+  field: z.enum(DATE_FIELDS),
+  range: z.object({
+    startDate: searchDateSchema.nullable(),
+    endDate: searchDateSchema.nullable(),
+  }),
+});
 
 // Search query field schema using union with proper discrimination
 // Order matters: more specific schemas first
@@ -139,18 +131,6 @@ const designatedPetitionReportSchema = z.object({
   ...baseApiSchema.shape,
   format: z.literal('pdf'),
   payload: generateDesignatedPetitionDataSchema,
-});
-
-// Committee selection criteria schema
-const committeeSelectionSchema = z.object({
-  // If provided, only include committees from these city/town combinations
-  cityTownFilters: z.array(z.string()).optional(),
-  // If provided, only include committees from these legislative districts
-  legDistrictFilters: z.array(z.number()).optional(),
-  // If provided, only include committees from these election districts
-  electionDistrictFilters: z.array(z.number()).optional(),
-  // If true, include all committees (default behavior)
-  includeAll: z.boolean().optional().default(true),
 });
 
 const ldCommitteesReportSchema = z.object({
@@ -402,21 +382,6 @@ export const errorResponseSchema = z.object({
   issues: z.array(z.any()).optional(),
 });
 
-// Utility type to extract field names from SearchQueryField
-export type SearchableFieldName = SearchQueryField['field'];
-
-// Utility type to get the value type for a specific field
-export type FieldValueType<T extends SearchableFieldName> =
-  T extends (typeof NUMBER_FIELDS)[number]
-    ? number | null
-    : T extends (typeof COMPUTED_BOOLEAN_FIELDS)[number]
-      ? true | null
-      : T extends (typeof DATE_FIELDS)[number]
-        ? string | null | { startDate: string | null; endDate: string | null }
-        : T extends (typeof STRING_FIELDS)[number]
-          ? string | null
-          : never;
-
 // Type exports
 export type GenerateReportData = z.infer<typeof generateReportSchema>;
 /** A request as a form sends it, unchecked: dates are plain strings, and fields with a default may be missing. */
@@ -455,7 +420,6 @@ export type ReportCompleteResponse = z.infer<
 >;
 export type ErrorResponse = z.infer<typeof errorResponseSchema>;
 export type SearchQueryField = z.infer<typeof searchQueryFieldSchema>;
-export type CommitteeSelection = z.infer<typeof committeeSelectionSchema>;
 
 import {
   SCOPE_REPORT_TYPES,

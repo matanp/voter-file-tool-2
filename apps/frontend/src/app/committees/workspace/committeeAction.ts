@@ -27,7 +27,6 @@ export type CommitteeAction =
   | {
       kind: "add-member";
       committee: CandidateCommitteeRef;
-      seatNumber?: number;
       candidate?: CandidateRecord;
     }
   | { kind: "replace-member"; committee: CandidateCommitteeRef; memberId: string }

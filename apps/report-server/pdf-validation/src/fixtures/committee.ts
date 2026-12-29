@@ -44,7 +44,7 @@ const ldLabel = (cityTown: string, legDistrict: number): string =>
 
 type ExpectedPage = { label: string; tokens: string[]; subtotal: number | null };
 
-export function expectedCommitteePages(committees: CommitteeSpec[]): ExpectedPage[] {
+function expectedCommitteePages(committees: CommitteeSpec[]): ExpectedPage[] {
   // Jurisdictions keep first-seen order; EDs within one sort numerically (they are object keys).
   const lds: { cityTown: string; legDistrict: number; eds: CommitteeSpec[] }[] = [];
   for (const c of committees) {

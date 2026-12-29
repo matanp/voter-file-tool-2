@@ -24,7 +24,7 @@ const s3 = new S3Client({
   requestHandler: { socketTimeout: 5 * 60 * 1000 },
 });
 
-export type FileType = 'pdf' | 'xlsx';
+type FileType = 'pdf' | 'xlsx';
 
 /**
  * Stream file from R2
