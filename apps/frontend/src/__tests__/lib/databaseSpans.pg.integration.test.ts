@@ -30,7 +30,7 @@ jest.mock("@sentry/nextjs", () => {
       actual.init({
         ...options,
         transport: () => ({
-          send: (envelope) => {
+          send: (envelope: unknown) => {
             mockSent.push(JSON.parse(JSON.stringify(envelope)));
             return Promise.resolve({});
           },

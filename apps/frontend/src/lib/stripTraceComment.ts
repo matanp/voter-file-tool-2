@@ -1,6 +1,6 @@
-import type { spanToJSON } from "@sentry/nextjs";
+import type { NodeOptions } from "@sentry/nextjs";
 
-type SpanJSON = ReturnType<typeof spanToJSON>;
+type SpanJSON = Parameters<NonNullable<NodeOptions["beforeSendSpan"]>>[0];
 
 const TRACE_COMMENT = /\s*\/\* traceparent='[^']*' \*\/\s*$/;
 
@@ -9,7 +9,7 @@ const TRACE_COMMENT = /\s*\/\* traceparent='[^']*' \*\/\s*$/;
  * differs on every call, so runs of one query wouldn't group in Sentry.
  */
 export function stripTraceComment(span: SpanJSON): SpanJSON {
-  const statement = span.data["db.statement"];
+  const statement: unknown = span.data?.["db.statement"];
   return {
     ...span,
     description: span.description?.replace(TRACE_COMMENT, ""),
