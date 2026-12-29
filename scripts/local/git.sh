@@ -41,6 +41,7 @@ check_repo() {
 # --- Checkpoints ---
 # Annotated tags, checkpoint/<UTC time>-<kind>, whose message is a label in plain words. Kinds: "save" marks the result of
 # a save, "update" the version just before an update, "undone" the version just before a go-back. Names sort by time.
+# "kept" holds files that changed while a go-back failed. They may be anything, so it's never pushed or gone back to.
 
 # make_checkpoint KIND LABEL [COMMIT]: sets CHECKPOINT to its name.
 make_checkpoint() {
@@ -90,10 +91,35 @@ is_data_file() {
     */migrations/*.sql) ;;
     *.csv | *.tsv | *.txt | *.xls | *.xls[xmb] | *.ods | *.numbers | *.pdf | *.doc | *.docx | *.rtf | *.sql | *.dump | *.bak | \
       *.db | *.sqlite | *.sqlite3 | *.mdb | *.accdb | *.dbf | *.parquet | *.jsonl | *.ndjson | *.zip | *.gz | *.tgz | \
-      *.7z | *.rar | *.tar) result=0 ;;
+      *.7z | *.rar | *.tar | *.xz | *.bz2 | *.zst | *.psql | *.pgdump | */id_rsa | */id_ed25519) result=0 ;;
   esac
   shopt -u nocasematch
   return "$result"
+}
+
+# unsafe_history COMMIT: prints why COMMIT can't be pushed, or nothing. Fails if it couldn't check. A file that a later
+# commit removed is still in the history that a push sends.
+unsafe_history() {
+  local objects type size path found= start upstream
+  objects=$(g rev-list --objects "$1" --not refs/remotes/origin/main refs/remotes/upstream/main \
+    2>>"$GIT_LOG") || return 1
+  [[ -n $objects ]] || return 0
+  objects=$(GIT_TERMINAL_PROMPT=0 git -C "$ROOT" cat-file --batch-check='%(objecttype) %(objectsize) %(rest)' \
+    <<<"$objects" 2>>"$GIT_LOG" 7>&- 8>&- 9>&-) || return 1
+  while read -r type size path; do
+    [[ $type == blob ]] || continue
+    ! is_data_file "$path" && ((size <= MAX_FILE_MB * 1024 * 1024)) || found+=$'\n'"  $path"
+  done <<<"$objects"
+  [[ -n $found ]] || return 0
+  say "Earlier commits that were never pushed hold files that mustn't be, even if they're gone now:$found"
+  start=$(g merge-base "$1" refs/remotes/origin/main) && upstream=$(g merge-base "$1" refs/remotes/upstream/main) || return 1
+  # Joining an update's commits into one would make git forget that the update was merged.
+  if gq merge-base --is-ancestor "$upstream" "$start"; then
+    say "To redo those commits as one, without losing any work: git reset --soft $start"
+    say "Then move those files out of this folder and save again."
+  else
+    say "Those commits include an update, so ask for help with this one."
+  fi
 }
 
 # refusal BASE: prints why the staged changes can't be saved, or nothing. Fails if it couldn't check.
@@ -108,7 +134,7 @@ refusal() {
     fi
   done <"$list"
   if [[ -n $command ]]; then
-    say "These agent files belong to upstream and have to stay as they are. To put them back, which discards the edit:"
+    say "These agent files belong to upstream and have to stay as they are. To put them back, which discards every change made to them in this copy:"
     say "  git restore --source=$base --staged --worktree --$command"
   fi
   [[ -z $added ]] || say "These new files are in folders that belong to upstream's agent files. Move them, for example to another folder in .claude:$added"
@@ -129,25 +155,22 @@ refusal() {
   [[ -z $repos ]] || say "These folders are git repos of their own, so their files wouldn't be saved. Move them out of this folder:"$'\n'"$repos"
 }
 
-# Sets COPY_ID, a random name for this copy.
-copy_id() {
-  COPY_ID=$(g config --local localsave.id || true)
-  [[ -z $COPY_ID ]] || return 0
-  COPY_ID=$(perl -e 'open(my $f, "<", "/dev/urandom") or die; read($f, my $b, 8) == 8 or die; print unpack("H*", $b)') &&
-    gq config --local localsave.id "$COPY_ID"
-}
+# Saves made in this copy are listed by hash, so that one somebody else copied or amended counts as theirs. A save missing
+# from the list is only shown as a change from elsewhere.
+own_saves() { echo "$(g rev-parse --path-format=absolute --git-common-dir)/local-saves"; }
+record_own() { echo "$1" >>"$(own_saves)" || say "Note: go-back will show this save as someone else's change."; }
 
 # commit_staged LABEL BASE INDEX_COPY [PATH...]: check what's staged, then commit it, or only the PATHs. If it can't, it
-# puts the staged list back and ends the command. The trailer tells this copy's own saves from changes others pushed,
-# including with `save` in a copy of their own.
+# puts the staged list back and ends the command.
 commit_staged() {
   local label=$1 base=$2 copy=$3 why
   shift 3
   if ! why=$(refusal "$base"); then
     why="Couldn't check the changed files. Details: $GIT_LOG"
   elif [[ -z $why ]]; then
-    if copy_id && gq commit -q --no-gpg-sign -m "$label" -m "Local-save: $COPY_ID" ${1:+-- "$@"}; then
+    if gq commit -q --no-gpg-sign -m "$label" ${1:+-- "$@"}; then
       rm -f "$copy"
+      record_own "$(g rev-parse HEAD)"
       return 0
     fi
     why="Git couldn't save the changes. Details: $GIT_LOG"
@@ -199,7 +222,7 @@ save_work() {
     die "Git couldn't read all the changed files, so nothing was saved. Details: $GIT_LOG"
   fi
   if gq diff --cached --quiet HEAD; then
-    # Still checked: a commit made without `save` could hold something that mustn't be pushed.
+    # Still checked: a commit made without `save` could have changed an agent file.
     why=$(refusal "$base") || die "Couldn't check the files, so nothing was pushed. Details: $GIT_LOG"
     [[ -z $why ]] || die "Nothing was pushed."$'\n'"$why"
     rm -f "$INDEX_COPY"
@@ -223,8 +246,16 @@ save_work() {
   if [[ -z $NOT_PUSHED ]]; then
     # Never push an empty SAVED: that refspec would delete origin's main.
     SAVED=$(g rev-parse --verify HEAD) && [[ -n $SAVED ]] || die "Git can't read this folder's version, so nothing was pushed."
-    gq push origin "$SAVED:refs/heads/main" "refs/tags/checkpoint/*:refs/tags/checkpoint/*" ||
+    if ! why=$(unsafe_history "$SAVED"); then
+      NOT_PUSHED="The commits couldn't be checked. Details: $GIT_LOG"
+    elif [[ -n $why ]]; then
+      NOT_PUSHED=$why
+    elif ! gq push origin "$SAVED:refs/heads/main"; then
       NOT_PUSHED="The online copy didn't take it. Try again; if it keeps happening, the details are in $GIT_LOG"
+    # Only the checkpoints main contains: any other could hold history that was never checked.
+    elif ! gq push --follow-tags origin "$SAVED:refs/heads/main"; then
+      say "Note: the work is pushed, but its place in go-back's list is only on this computer so far."
+    fi
   fi
   [[ -z $NOT_PUSHED ]] || return 3
 }
@@ -243,6 +274,7 @@ bring_in() {
     fi
     { ((status == 0)) && result=$(g commit-tree "$tree" -p HEAD -p "$1" -m "Bring in changes from the online copy" \
       2>>"$GIT_LOG"); } || { NOT_PUSHED="The online copy's changes couldn't be brought in. Details: $GIT_LOG"; return 0; }
+    record_own "$result"
   fi
   way=$(files_in_the_way "$result")
   if [[ -n $way ]]; then

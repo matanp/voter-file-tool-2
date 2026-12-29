@@ -48,11 +48,13 @@ If the database has migrations that the code doesn't, this won't remove them: up
 commit this copy has merged, not with `upstream/main`: that moves with every fetch, so an ordinary save would be refused until
 the next update.
 
-It also refuses data files and files of passwords, going only by their names and size. Voter data in a `.json` or `.html` file
-gets through, so keep exports out of the repo.
+It also refuses data files and files of passwords, going only by their names and size. Anything else gets through, such
+as voter data in a `.json` or `.html` file, so keep exports out of the repo. Every commit that a push would send is checked, not
+only the latest files.
 
 **Checkpoints** are annotated tags, `checkpoint/<UTC time>-<kind>`, with the label as the message. `go-back` lists them. A
-command that merges an update makes one of kind `update` just before the merge, with `make_checkpoint` in `git.sh`.
+command that merges an update makes one of kind `update` just before the merge, with `make_checkpoint` in `git.sh`, and lists its
+merge commit with `record_own`, or `go-back` shows the merge as someone else's change.
 
 **The database** is left alone if its migrations are the ones that version's code has. Otherwise `go-back` restores the
 newest backup of the same database whose migrations match that code, so a command that applies migrations has to take an undo backup just before.

@@ -3,7 +3,7 @@
 # it's given.
 #
 #   POSTGRES_PRISMA_URL=postgresql://postgres:postgres@localhost:5432/scripts_local_git_test \
-#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-git.sh save|go-back|mishaps
+#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-git.sh save|go-back|choices|mishaps|cut-off
 #
 # Runs that part of the tests. The parts can run at once, each on a database of its own.
 # The database's name must end in _test. It has to be new, with the app's migrations applied and nothing else.
@@ -12,7 +12,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/smoke-lib.sh"
 
 PART=${1:-}
-[[ $PART =~ ^(save|go-back|mishaps)$ ]] || die "Say which part: save, go-back or mishaps (see --help)."
+[[ $PART =~ ^(save|go-back|choices|mishaps|cut-off)$ ]] || die "Say which part: save, go-back, choices, mishaps or cut-off (see --help)."
 
 # git may use nothing but repos on this disk, whatever a remote says, and ignores this machine's own settings.
 unset $(git rev-parse --local-env-vars)
@@ -29,6 +29,7 @@ cat >"$GIT_CONFIG_GLOBAL" <<'CONFIG'
   allow = always
 CONFIG
 
+VOTER=Voter$RANDOM$RANDOM   # made up here, because this file is in the test repos too
 LAPTOP="$WORK/his copy" OTHER=$WORK/other UPSTREAM=$WORK/upstream-work
 export STARTS=$WORK/starts
 : >"$STARTS"
@@ -214,6 +215,33 @@ says "nested"
 rm -rf "$LAPTOP/nested"
 head_is "$HAD"
 
+begin "a voter file in a commit made without save never goes online, also after it's moved out"
+online_files() { git -C "$WORK/origin.git" log --all --format= --name-only | sort -u; }
+HAD=$(online)
+mkdir -p "$LAPTOP/lists" && echo "$VOTER" >"$LAPTOP/lists/voters.csv" && echo "by hand" >"$LAPTOP/by-hand.ts"
+commit_all "$LAPTOP" "By hand"
+run 1 save "With a hand-made commit"
+rm -r "$LAPTOP/lists"
+run 3 save "Moved it out"
+says "lists/voters.csv"
+equal "$(online)" "$HAD" "origin's main"
+DIRTY=$(checkpoint save)
+eval "$(sed -n "s/.*: git reset/here reset -q/p" <<<"$LAST")"
+run 0 save "Redone"
+equal "$(cat "$LAPTOP/by-hand.ts")" "by hand" "the rest of the commit"
+[[ $(online_files) != *voters.csv* ]] || fail "the voter file is online"
+run 1 go-back "$DIRTY" --yes
+says "lists/voters.csv"
+[[ $(online_files) != *voters.csv* ]] || fail "going back put the voter file online"
+
+begin "another checkpoint of the same name online doesn't stop a save"
+CLASH=2020-01-01T00-00-00Z-save
+git -C "$OTHER" fetch -q origin
+git -C "$OTHER" tag -a -m "Theirs" "checkpoint/$CLASH" origin/main && git -C "$OTHER" push -q origin "checkpoint/$CLASH"
+here tag -a -m "His" "checkpoint/$CLASH" HEAD
+echo "x" >"$LAPTOP/clash.ts"
+run 0 save "Despite the clash"
+
 begin "commit-skill saves ignored skill files, and nothing outside their folder"
 mkdir -p "$LAPTOP/.claude/skills/his skill"
 echo "a skill" >"$LAPTOP/.claude/skills/his skill/SKILL.md"
@@ -229,7 +257,7 @@ head_is "$HAD"
 echo x >"$LAPTOP/.claude/skills/his skill/voters.csv"
 (cd "$LAPTOP" && run 1 commit-skill "With data" ".claude/skills/his skill")
 rm "$LAPTOP/.claude/skills/his skill/voters.csv"
-(cd "$LAPTOP" && run 0 commit-skill "Taught it a skill" ".claude/skills/his skill")
+(cd "$LAPTOP" && run 0 commit-skill "Taught it a skill" "./.claude/skills/his skill")
 equal "$(here show --name-only --format= HEAD)" ".claude/skills/his skill/SKILL.md" "the files in the commit"
 equal "$(here status --porcelain)" " M unrelated.ts" "the other change"
 run 0 save "Unrelated again"
@@ -286,12 +314,35 @@ commit_all "$UPSTREAM" "Upstream adds a feature" && git -C "$UPSTREAM" push -q o
 }
 tables() { query "select to_regclass('public.from_update') is not null"; }
 
+start_with_an_update() {
+start_with_a_save
+query "create table public.notes (body text); insert into public.notes values ('entered before')"
+publish_update
+PRE=$(here rev-parse HEAD)
+take_update
+UPDATE=$(checkpoint update)
+echo "later" >"$LAPTOP/later.ts"
+run 0 save "Built on the update"
+HAD=$(here rev-parse HEAD)
+}
+
+# A git that does something just before the push that moves origin back.
+mkdir -p "$WORK/bin"
+REAL_GIT=$(command -v git)
+printf '#!/bin/bash\n[[ "$*" != *--force-with-lease* ]] || { %s; }\nexec "%s" "$@"\n' 'eval "$BEFORE_PUSH"' "$REAL_GIT" \
+  >"$WORK/bin/git"
+chmod +x "$WORK/bin/git"
+export -f push_fix commit_all
+export OTHER LAPTOP
+
 test_go_back() {
 start_with_a_save
 push_fix fix-0.ts "earlier"
 
 begin "going back to a save changes the code and leaves the database alone"
 query "create table public.notes (body text); insert into public.notes values ('entered before')"
+BEFORE=$(here rev-parse HEAD)
+run 0 save "Bring in the fix"
 BEFORE=$(here rev-parse HEAD)
 echo "unsaved" >"$LAPTOP/unsaved.ts"
 run 2 go-back "$START"
@@ -351,15 +402,28 @@ says "Before the update's migrations"
 says "would be lost"
 equal "$(tables)" t "the update's table after a preview"
 run 0 go-back "$UPDATE" --yes
+AFTER_UPDATE=$(checkpoint undone)
 head_is "$PRE"
 clean
 equal "$(online)" "$PRE" "origin's main"
 equal "$(tables)" f "the update's table"
 equal "$(query "select string_agg(body, ',') from public.notes")" "entered before" "the database"
 [[ ! -e $LAPTOP/feature.ts ]] || fail "the update's file is still there"
+run 2 go-back "$AFTER_UPDATE"
+run 0 go-back "$AFTER_UPDATE" --yes
+equal "$(tables)" t "the update's table, brought back"
+equal "$(query "select string_agg(body, ',' order by body) from public.notes")" "entered after,entered before" "the data, brought back"
+run 2 go-back "$UPDATE"
+run 0 go-back "$UPDATE" --yes
+equal "$(tables)" f "the update's table, undone again"
 take_update
 equal "$(cat "$LAPTOP/feature.ts")" "new feature" "the undone feature after the next update"
 UPDATE=$(checkpoint update)
+
+}
+
+test_choices() {
+start_with_an_update
 
 begin "a fix pushed after the preview stops it, and the next preview shows it"
 push_fix fix.ts "urgent"
@@ -383,6 +447,25 @@ run 2 go-back "$UPDATE" --yes
 says "hasn't been shown yet"
 run 2 go-back "$UPDATE"
 says "Smoke Test: A colleague's fix"
+
+begin "so does his own save, changed by someone else, and a merge someone else made"
+echo "his" >"$LAPTOP/copied.ts"
+run 0 save "To be amended"
+run 2 go-back "$UPDATE"
+[[ $LAST != *": To be amended"* ]] || fail "it calls his own save someone else's"
+git -C "$OTHER" pull -q origin main
+echo "corrected" >"$OTHER/copied.ts"
+git -C "$OTHER" commit -q -a --amend --no-edit
+git -C "$OTHER" push -q -f origin main
+git -C "$OTHER" checkout -q -b side HEAD~1 && echo x >"$OTHER/side.ts" && commit_all "$OTHER" "Side"
+git -C "$OTHER" checkout -q main && git -C "$OTHER" merge -q --no-edit side && git -C "$OTHER" push -q origin main
+here merge -q -X theirs --no-edit "$(online)" 2>/dev/null || here fetch -q origin
+here fetch -q origin && here reset -q --hard origin/main
+run 2 go-back "$UPDATE" --yes
+says "hasn't been shown yet"
+run 2 go-back "$UPDATE"
+says "Smoke Test: To be amended"
+says "Smoke Test: Merge branch 'side'"
 
 begin "another database's backup in the same folder isn't used"
 name=$(newest undo)
@@ -411,11 +494,31 @@ equal "$(online)" "$HAD" "origin's main"
 mv "$WORK/expired"/* "$LOCAL_BACKUP_DIR/"
 
 begin "a backup keeps the one it's told to"
+run 0 backup --routine "The one to keep"
 OLDEST=$(list_backups routine | tail -n 1)
 for i in 1 2 3 4; do run 0 backup --routine "Routine $i" --keep "$OLDEST"; done
 [[ -d $LOCAL_BACKUP_DIR/$OLDEST ]] || fail "it was deleted"
 
-begin "nor by using a backup from before an earlier update"
+begin "a version with a migration that was never applied gets the backup without it, and says so"
+LACKING=29990103000000_never_applied
+mkdir "$LAPTOP/apps/frontend/prisma/migrations/$LACKING"
+echo "select 1;" >"$LAPTOP/apps/frontend/prisma/migrations/$LACKING/migration.sql"
+run 0 save "Has a migration that wasn't applied"
+UNAPPLIED_SAVE=$(checkpoint save)
+run 0 backup --undo "Before the one after it"
+LATER=29990104000000_later
+mkdir "$LAPTOP/apps/frontend/prisma/migrations/$LATER"
+echo "select 1;" >"$LAPTOP/apps/frontend/prisma/migrations/$LATER/migration.sql"
+query "insert into public._prisma_migrations (id, checksum, migration_name, finished_at, applied_steps_count)
+  values ('smoke4', 'x', '$LATER', now(), 1)"
+run 0 save "And a later one"
+run 2 go-back "$UNAPPLIED_SAVE"
+says "Before the one after it"
+says "would lack 1 of that version's migrations"
+query "delete from public._prisma_migrations where id = 'smoke4'"
+rm -r "$LAPTOP/apps/frontend/prisma/migrations/$LACKING" "$LAPTOP/apps/frontend/prisma/migrations/$LATER"
+
+begin "it won't cross a migration by using a backup from before an earlier update"
 # The version to go back to has the first update. The database has a second, whose own backup is gone.
 SECOND=29990102000000_smoke_second
 run 0 save "On the first update"
@@ -442,25 +545,9 @@ run 1 go-back 2020-01-01T00-00-00Z-save
 }
 
 test_mishaps() {
-start_with_a_save
-query "create table public.notes (body text); insert into public.notes values ('entered before')"
-publish_update
-PRE=$(here rev-parse HEAD)
-take_update
-UPDATE=$(checkpoint update)
-echo "later" >"$LAPTOP/later.ts"
-run 0 save "Built on the update"
-HAD=$(here rev-parse HEAD)
+start_with_an_update
 
-# A git that does something just before the push that moves origin back.
-mkdir -p "$WORK/bin"
-REAL_GIT=$(command -v git)
-printf '#!/bin/bash\n[[ "$*" != *--force-with-lease* ]] || { %s; }\nexec "%s" "$@"\n' 'eval "$BEFORE_PUSH"' "$REAL_GIT" \
-  >"$WORK/bin/git"
-chmod +x "$WORK/bin/git"
-export -f push_fix commit_all
-export OTHER LAPTOP
-
+run 2 go-back "$UPDATE"
 begin "a fix pushed just before go-back's push survives, and everything is put back"
 query "insert into public.notes values ('entered late')"
 # It's fetched too: a lease that doesn't name its commit would then let the push through.
@@ -490,7 +577,7 @@ head_is "$HAD"
 clean
 equal "$(tables)" t "the update's table"
 equal "$(online)" "$HAD" "origin's main"
-[[ $(here show "checkpoint/$(checkpoint undone):chart.ts") == *"half done"* ]] || fail "the edit made in between is gone"
+[[ $(here show "checkpoint/$(checkpoint kept):chart.ts") == *"half done"* ]] || fail "the edit made in between is gone"
 run 1 go-back --cancel
 
 begin "a failed backup stops it before anything changes"
@@ -516,14 +603,20 @@ mv "$WORK/good.dump" "$LOCAL_BACKUP_DIR/$BACKUP/database.dump"
 begin "an edit made while a go-back fails is kept"
 BEFORE_PUSH='PATH=${PATH#*:}; echo "typed meanwhile" >"$LAPTOP/shared.ts"; echo "new meanwhile" >"$LAPTOP/later.ts"
   push_fix race.ts "racing again"' PATH=$WORK/bin:$PATH run 1 go-back "$UPDATE" --yes
-says "kept in the list"
+says "Those versions are kept"
 head_is "$HAD"
 clean
-KEPT=checkpoint/$(checkpoint undone)
+KEPT=checkpoint/$(checkpoint kept)
 equal "$(here show "$KEPT:shared.ts")" "typed meanwhile" "the edited file"
 equal "$(here show "$KEPT:later.ts")" "new meanwhile" "the file that was written again"
 run 0 save "Take the second racing fix"
 HAD=$(here rev-parse HEAD)
+run 2 go-back "$UPDATE"
+
+}
+
+test_cut_off() {
+start_with_an_update
 run 2 go-back "$UPDATE"
 
 begin "a cut-off go-back's backup outlives newer ones, and an ignored file written in between is kept"
@@ -533,12 +626,51 @@ run 0 save "With the late skill"
 HAD=$(here rev-parse HEAD)
 BEFORE_PUSH='kill -KILL $PPID; sleep 1; exit 1' PATH=$WORK/bin:$PATH run 137 go-back "$UPDATE" --yes
 for i in 1 2 3 4; do run 0 backup --routine "Routine $i"; done
+mkdir -p "$LAPTOP/lists" && echo "$VOTER" >"$LAPTOP/lists/voters.csv"
 mkdir -p "$LAPTOP/.claude/skills/late" && echo "rewritten" >"$LAPTOP/.claude/skills/late/SKILL.md"
 run 0 go-back --cancel --yes
 head_is "$HAD"
 equal "$(tables)" t "the update's table"
-equal "$(here show "checkpoint/$(checkpoint undone):.claude/skills/late/SKILL.md")" "rewritten" "the ignored file"
+equal "$(here show "checkpoint/$(checkpoint kept):.claude/skills/late/SKILL.md")" "rewritten" "the ignored file"
 [[ -z $(find "$LOCAL_BACKUP_DIR" -name needed) ]] || fail "a backup is still marked as needed"
+equal "$(cat "$LAPTOP/lists/voters.csv")" "$VOTER" "the voter file, still where it was"
+rm -r "$LAPTOP/lists"
+run 0 go-back --list
+says "Files kept from a go-back that failed"
+
+begin "a voter file that only the older version doesn't ignore stays off the online copy"
+echo "/exports/" >>"$LAPTOP/.gitignore"
+mkdir "$LAPTOP/exports" && echo "$VOTER" >"$LAPTOP/exports/voters.csv"
+run 0 save "Ignore exports"
+run 2 go-back "$UPDATE"
+BEFORE_PUSH='PATH=${PATH#*:}; echo "typed" >"$LAPTOP/shared.ts"; push_fix race.ts "racing once more"' \
+  PATH=$WORK/bin:$PATH run 1 go-back "$UPDATE" --yes
+equal "$(cat "$LAPTOP/exports/voters.csv")" "$VOTER" "the voter file, still where it was"
+run 0 save "Take that fix"
+! git -C "$WORK/origin.git" grep -q "$VOTER" $(git -C "$WORK/origin.git" rev-list --all) || fail "voter data is online"
+[[ -z $(git -C "$WORK/origin.git" tag -l 'checkpoint/*-kept') ]] || fail "the kept files are online"
+HAD=$(here rev-parse HEAD)
+
+begin "a never-saved file written during the backup stops it"
+SKILL=.claude/skills/slow/SKILL.md
+mkdir -p "$LAPTOP/.claude/skills/slow" && echo "old" >"$LAPTOP/$SKILL"
+(cd "$LAPTOP" && run 0 commit-skill "Slow skill" "$SKILL")
+run 0 save "With the slow skill"
+WITH_SLOW=$(checkpoint save)
+here rm -q "$SKILL"
+run 0 save "Without the slow skill"
+HAD=$(here rev-parse HEAD)
+printf '#!/bin/bash\n[[ "$*" != *pg_dump* ]] || { mkdir -p "%s"; echo new >"%s"; }\nexec "%s" "$@"\n' \
+  "$LAPTOP/${SKILL%/*}" "$LAPTOP/$SKILL" "$(command -v docker)" >"$WORK/bin/docker"
+chmod +x "$WORK/bin/docker"
+run 2 go-back "$WITH_SLOW"
+PATH=$WORK/bin:$PATH run 1 go-back "$WITH_SLOW" --yes
+says "would replace"
+equal "$(cat "$LAPTOP/$SKILL")" "new" "the skill written meanwhile"
+head_is "$HAD"
+rm "$WORK/bin/docker"
+rm -r "$LAPTOP/.claude/skills/slow"
+run 2 go-back "$UPDATE"
 
 begin "cancelling after the push landed moves the online copy back, or waits until it can"
 BEFORE_PUSH="\"$REAL_GIT\" \"\$@\"; kill -KILL \$PPID; sleep 1; exit 1" PATH=$WORK/bin:$PATH run 137 go-back "$UPDATE" --yes

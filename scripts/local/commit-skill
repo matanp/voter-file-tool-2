@@ -20,6 +20,7 @@ main() {
   label=$1
   shift
   for path in "$@"; do
+    path=${path#./}
     [[ $path == /* ]] || path=$(pwd -P)/$path
     path=${path%/}
     [[ $path == "$ROOT"/.claude/skills/?* && $path/ != */../* && $path/ != */./* ]] ||
