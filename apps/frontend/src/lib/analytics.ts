@@ -78,17 +78,20 @@ export interface AnalyticsEvents {
     /** The removal reason, for a `REMOVAL` report. */
     reason: RemovalReason | null;
   };
-  report_requested: ReportProps;
+  report_requested: ReportProps & ReportId;
   /** Recorded only in the tab that requested the report, by the top bar. */
-  report_completed: ReportProps & RunTime;
-  report_failed: ReportProps & RunTime;
-  /** A finished report was downloaded or opened, from /reports or the top bar. */
-  report_downloaded: {
+  report_completed: ReportProps & ReportId & RunTime;
+  report_failed: ReportProps & ReportId & RunTime;
+  /**
+   * A finished report was downloaded or opened: from /reports, from the top bar,
+   * or by the form that requested it. When the file arrives isn't known.
+   */
+  report_downloaded: ReportId & {
     report_type: string;
     /** The file's extension, e.g. `pdf`, `xlsx`. */
     format: string | null;
-    /** Saved to disk, or opened in a new tab. */
-    via: "download" | "view";
+    /** Saved to disk, opened in a new tab, or saved by the form without a click. */
+    via: "download" | "view" | "auto";
     ms_since_request: number | null;
   };
   /** An Admin recorded a seat's petition outcome on /admin/petition-outcomes. */
@@ -105,9 +108,18 @@ export interface AnalyticsEvents {
   };
 }
 
+interface ReportId {
+  /** `Report.id`, which finds the report's stage timings. */
+  report_id: string | null;
+}
+
 interface RunTime {
   /** From the server's request time to its finish time. */
   ms_since_request: number;
+  /** From the user's click to this tab hearing how it ended. */
+  ms_click_to_ready: number;
+  /** The tab was in the background at some point, where it checks less often. */
+  tab_was_hidden: boolean;
 }
 
 interface ReportProps {
@@ -173,16 +185,35 @@ type ReportRequest = {
   format: string | null;
 };
 
+type PendingRequest = {
+  request: ReportRequest;
+  /** `performance.now()` readings. */
+  clickedAt: number;
+  heardAt?: number;
+  tabWasHidden: boolean;
+};
+
 /** Jobs requested in this tab that haven't ended yet. */
-const reportRequests = new Map<string, ReportRequest>();
+const reportRequests = new Map<string, PendingRequest>();
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    for (const pending of reportRequests.values()) {
+      if (pending.heardAt === undefined) pending.tabWasHidden = true;
+    }
+  });
+}
 
 /**
  * Call when generateReport accepts a job. Records `report_requested` and
- * remembers the job for `trackReportStatus`.
+ * remembers the job for `trackReportStatus`. `clickedAt` is the
+ * `performance.now()` reading when the user asked for it.
  */
 export function trackReportRequested(
   reportId: string | undefined,
   payload: { type?: unknown; format?: unknown } | undefined,
+  clickedAt: number,
 ): void {
   const key = typeof payload?.type === "string" ? payload.type : "unknown";
   let reportType = key;
@@ -196,8 +227,37 @@ export function trackReportRequested(
     report_key: key,
     format: typeof payload?.format === "string" ? payload.format : null,
   };
-  if (reportId) reportRequests.set(reportId, request);
-  track("report_requested", request);
+  if (reportId) {
+    reportRequests.set(reportId, {
+      request,
+      clickedAt,
+      tabWasHidden: document.visibilityState === "hidden",
+    });
+  }
+  track("report_requested", { ...request, report_id: reportId ?? null });
+}
+
+/**
+ * Call when a form hears that its own report ended, which can be before the
+ * top bar's next check. `trackReportStatus` then counts from here.
+ */
+export function noteReportHeard(reportId: string): void {
+  const pending = reportRequests.get(reportId);
+  if (pending) pending.heardAt ??= performance.now();
+}
+
+/** Call when a form saves its finished report's file without a click. */
+export function trackAutoDownload(
+  reportId: string,
+  reportType: ReportTypeKey,
+): void {
+  track("report_downloaded", {
+    report_id: reportId,
+    report_type: getPrismaReportType(reportType),
+    format: "xlsx",
+    via: "auto",
+    ms_since_request: null,
+  });
 }
 
 /**
@@ -209,11 +269,16 @@ export function trackReportStatus(
   status: "COMPLETED" | "FAILED",
   msSinceRequest: number,
 ): void {
-  const request = reportRequests.get(reportId);
-  if (!request) return;
+  const pending = reportRequests.get(reportId);
+  if (!pending) return;
+  noteReportHeard(reportId);
   reportRequests.delete(reportId);
+  const { request, clickedAt, heardAt = clickedAt, tabWasHidden } = pending;
   track(status === "COMPLETED" ? "report_completed" : "report_failed", {
     ...request,
+    report_id: reportId,
     ms_since_request: msSinceRequest,
+    ms_click_to_ready: Math.round(heardAt - clickedAt),
+    tab_was_hidden: tabWasHidden,
   });
 }

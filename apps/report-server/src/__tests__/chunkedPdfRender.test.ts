@@ -7,6 +7,7 @@ import type { Readable } from 'stream';
 import { PDFDocument } from 'pdf-lib';
 import puppeteer from 'puppeteer';
 import { uploadFileToR2 } from '../s3Utils';
+import { currentJobTimings, withJobTimings } from '../jobTimings';
 import { generatePDFAndUpload } from '../utils';
 import { readPdfStructure } from './helpers/pdfStructure';
 
@@ -74,6 +75,24 @@ describe('generatePDFAndUpload with a sliced report', () => {
     expect(merged.pages).toBe(5);
     expect(merged.errors).toEqual([]);
     expect(merged.headerRefs).toBeGreaterThan(0);
+  });
+
+  it('times each stage once per slice', async () => {
+    fakeLaunches((html) => parts[Number(html)]);
+    const timings = await withJobTimings(performance.now(), async () => {
+      await generatePDFAndUpload(['0', '1', '2'], true, 'report.pdf');
+      return currentJobTimings();
+    });
+    const once = { ms: expect.any(Number), count: 1 };
+    const perSlice = { ...once, count: 3 };
+    expect(timings?.slices).toBe(3);
+    expect(timings?.stages).toEqual({
+      chromeLaunch: perSlice,
+      setContent: perSlice,
+      print: perSlice,
+      chromeClose: perSlice,
+      merge: once,
+    });
   });
 
   it('uses the same page options as a single print', async () => {

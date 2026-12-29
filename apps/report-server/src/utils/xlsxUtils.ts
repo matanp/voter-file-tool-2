@@ -147,17 +147,3 @@ export function addWorksheetToWorkbook(
     sanitizeWorksheetName(sheetName)
   );
 }
-
-/**
- * Complete XLSX generation and upload pipeline
- * @param workbook - The XLSX workbook
- * @param fileName - The filename for upload
- * @returns Promise<void> - Throws on failure
- */
-export async function generateAndUploadXLSX(
-  workbook: XLSX.WorkBook,
-  fileName: string
-): Promise<void> {
-  const buffer = generateXLSXBuffer(workbook);
-  await uploadXLSXBuffer(buffer, fileName);
-}

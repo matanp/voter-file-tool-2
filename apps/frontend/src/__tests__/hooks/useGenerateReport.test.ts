@@ -35,6 +35,7 @@ describe("useGenerateReport", () => {
     );
 
     expect(mockCapture).toHaveBeenCalledWith("report_requested", {
+      report_id: "r1",
       report_type: "VoterList",
       report_key: "voterList",
       format: "xlsx",

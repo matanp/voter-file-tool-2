@@ -104,7 +104,8 @@ describe('the server', () => {
   let frontend: Awaited<ReturnType<typeof listen>>;
   let r2: Awaited<ReturnType<typeof listen>>;
   const children: ChildProcess[] = [];
-  let callbacks: { success: boolean }[] = [];
+  let callbacks: { success: boolean; type?: string; timings?: unknown }[] = [];
+  let callbackTraces: unknown[] = [];
   let callbackStatus = 200;
 
   const start = async (env: Record<string, string> = {}, preload?: string[]) => {
@@ -135,7 +136,15 @@ describe('the server', () => {
         credentials: 'omit',
       });
     const getVersion = () => fetch(`http://127.0.0.1:${port}/version`);
-    return { output, post, getVersion, postJob: (job: unknown) => post(gzipSync(JSON.stringify(job))) };
+    return {
+      output,
+      post,
+      getVersion,
+      postJob: (job: unknown, headers: Record<string, string> = {}) => {
+        const body = gzipSync(JSON.stringify(job));
+        return post(body, { ...sign(body), ...headers });
+      },
+    };
   };
 
   /** Every event sent once the server has had time to send one too many. */
@@ -149,8 +158,9 @@ describe('the server', () => {
 
   beforeAll(async () => {
     sentry = await startSentryListener();
-    frontend = await listen((body) => {
+    frontend = await listen((body, req) => {
       callbacks.push(JSON.parse(body));
+      callbackTraces.push(req.headers['sentry-trace']);
       return { status: callbackStatus, body: 'refused for Jane Voterly' };
     });
     const row = ABSENTEE_STANDARD_BALLOT_REQUEST_HEADERS.map(() => '1').join(',');
@@ -166,6 +176,7 @@ describe('the server', () => {
     sentry.bodies.length = 0;
     sentry.checkIns.length = 0;
     callbacks = [];
+    callbackTraces = [];
     callbackStatus = 200;
   });
   afterAll(async () => {
@@ -195,6 +206,37 @@ describe('the server', () => {
         expect.objectContaining({ failure: 'job', job_type: 'voterList', report_id: REPORT_ID }),
       ]);
       expect(callbacks).toEqual([expect.objectContaining({ success: false })]);
+    });
+
+    it("sends a finished job's timings, with nothing from the job in them", async () => {
+      const trace = `${'a'.repeat(32)}-${'b'.repeat(16)}-1`;
+      await server.postJob(absentee, { 'sentry-trace': trace });
+      await waitFor(() => callbacks.length === 1, 'the callback');
+      const time = expect.any(Number);
+      // Exactly these fields.
+      expect(callbacks[0]?.timings).toEqual({
+        queueMs: time,
+        totalMs: time,
+        stages: {
+          readFile: { ms: time, count: 1 },
+          build: { ms: time, count: 3 },
+          upload: { ms: time, count: 1 },
+        },
+      });
+      expect(callbackTraces).toEqual([trace]);
+    });
+
+    it('sends the timings of a job that failed, and no trace header that is not one', async () => {
+      await server.postJob(voterList, { 'sentry-trace': 'Jane Voterly' });
+      await waitFor(() => callbacks.length === 1, 'the callback');
+      expect(callbacks[0]).toMatchObject({ success: false });
+      expect(callbacks[0]?.timings).toEqual({
+        queueMs: expect.any(Number),
+        totalMs: expect.any(Number),
+        stages: {},
+      });
+      expect(callbackTraces).toEqual([undefined]);
+      await settledEvents();
     });
 
     it('refuses a scan, which only the server itself may queue', async () => {
@@ -292,7 +334,7 @@ describe('the server', () => {
       output().match(/^(Queued \w+ job|Job queue is empty|Server is running on)/gm);
     await waitFor(() => queueLines()?.length === 2, 'the first empty queue');
     const jobs = [voterList, absentee, voterList, absentee];
-    await Promise.all(jobs.map(postJob));
+    await Promise.all(jobs.map((job) => postJob(job)));
     await waitFor(() => callbacks.length === jobs.length, 'the callbacks');
     await waitFor(() => queueLines()?.at(-1) === 'Job queue is empty', 'the queue to empty');
     expect(queueLines()?.slice(0, 2)).toEqual(['Server is running on', 'Job queue is empty']);

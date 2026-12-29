@@ -20,6 +20,7 @@ import { FieldSelection } from "./components/FieldSelection";
 import { XLSXConfig } from "./components/XLSXConfig";
 import type { GenerateReportData } from "@voter-file-tool/shared-validators";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
+import { trackAutoDownload } from "~/lib/analytics";
 
 export const XLSXConfigForm: React.FC = () => {
   const [formData, setFormData] =
@@ -70,6 +71,7 @@ export const XLSXConfigForm: React.FC = () => {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      if (reportId) trackAutoDownload(reportId, "ldCommittees");
     }
 
     setReportId(null);
