@@ -75,10 +75,3 @@ export function voterRecordOf(m: MemberSpec): Record<string, unknown> {
     originalRegDate: null,
   };
 }
-
-/** Counts each token once per expected occurrence. */
-export function countsOf(tokens: string[], times = 1): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const t of tokens) counts[t] = (counts[t] ?? 0) + times;
-  return counts;
-}

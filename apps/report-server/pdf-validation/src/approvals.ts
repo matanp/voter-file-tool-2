@@ -27,7 +27,7 @@ export type BaselineEntry = {
 };
 
 /** Page counts for browser-paginated fixtures, taken only from inspected full-Chrome renders. */
-export type PageCountEntry = {
+type PageCountEntry = {
   fixtureId: string;
   fixtureHash: string;
   pages: number;

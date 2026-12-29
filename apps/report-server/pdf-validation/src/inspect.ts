@@ -31,13 +31,13 @@ export type PdfFacts = {
   normalizedRawOrderPages: string[];
 };
 
-export type PageResult = {
+type PageResult = {
   page: number;
   png: string;
   diff: (DiffMetrics & { png: string | null }) | null;
 };
 
-export type ColorObservation = { word: string; page: number; rgb: [number, number, number] | null; color: string };
+type ColorObservation = { word: string; page: number; rgb: [number, number, number] | null; color: string };
 
 export type Inspection = {
   id: string;
@@ -54,7 +54,7 @@ function tool(cmd: string, args: string[]): { status: number | null; out: string
   return { status: r.status, out: r.stdout?.toString('utf8') ?? '', err: r.stderr?.toString('utf8') ?? '' };
 }
 
-export function toolVersions(): ToolVersions {
+function toolVersions(): ToolVersions {
   const v = tool('pdfinfo', ['-v']);
   return {
     poppler: (/pdfinfo version (\S+)/.exec(v.err + v.out)?.[1]) ?? 'unknown',

@@ -15,7 +15,6 @@ import { gzipSync } from 'zlib';
 import { deployedPuppeteer, resolveBrowser, type ResolvedBrowser } from './browsers';
 import {
   BROWSERS,
-  DEFAULT_TIMEOUTS,
   HARNESS_DIR,
   MANIFEST_NAME,
   SERVER_DIR,
@@ -738,5 +737,3 @@ async function storageProbe(store: Storage, prefix: string, journal: (key: strin
   await store.delete(key);
   if (await store.exists(key)) throw new Error('DeleteObject did not remove the probe');
 }
-
-export const DEFAULT_RENDER_TIMEOUTS = DEFAULT_TIMEOUTS;
