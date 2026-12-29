@@ -99,6 +99,7 @@ export async function rochester17Committee(
       electionDistrict,
       term: { isActive: true },
     },
+    select: { id: true, electionDistrict: true },
   });
 }
 
