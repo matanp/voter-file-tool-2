@@ -154,6 +154,13 @@ describe("analytics", () => {
       trackReportStatus("t3", "COMPLETED", 1);
       expect(lastProps()).toMatchObject({ tab_was_hidden: true });
     });
+
+    it("says when the tab was already hidden as the job was accepted", () => {
+      hideTab();
+      trackReportRequested("t4", { type: "voterList" }, 400);
+      trackReportStatus("t4", "COMPLETED", 1);
+      expect(lastProps()).toMatchObject({ tab_was_hidden: true });
+    });
   });
 
   it("records a file the form saved by itself", () => {

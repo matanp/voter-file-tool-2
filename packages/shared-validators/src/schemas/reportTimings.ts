@@ -8,7 +8,7 @@ const stageTimingSchema = z.object({
   count,
 });
 
-/** In the order they run. They never overlap within a job, so they add up to at most its total. */
+/** They never overlap within a job, so they add up to at most its total, give or take rounding. */
 const stagesSchema = z.object({
   readFile: stageTimingSchema,
   database: stageTimingSchema,

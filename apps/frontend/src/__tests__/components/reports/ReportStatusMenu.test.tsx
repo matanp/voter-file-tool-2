@@ -638,6 +638,10 @@ describe("analytics", () => {
     recent = [running({ requestedAt: at(4) })];
     let now = 7000;
     const clock = jest.spyOn(performance, "now").mockImplementation(() => now);
+    rerunAnswer = () => {
+      now += 1000;
+      return fetchJsonResponse({ reportId: "sheet", jobsAhead: 0 });
+    };
     await userEvent.click(screen.getByRole("button", { name: /^Try again/ }));
     await waitFor(() =>
       expect(button()).toHaveAccessibleName("Recent reports: 1 generating"),
@@ -649,7 +653,7 @@ describe("analytics", () => {
     expect(ends()).toEqual([
       [
         "report_completed",
-        expect.objectContaining({ ms_click_to_ready: 2500 }),
+        expect.objectContaining({ ms_click_to_ready: 3500 }),
       ],
     ]);
   });

@@ -108,6 +108,7 @@ describe('the server', () => {
   let callbacks: { success: boolean; type?: string; timings?: unknown }[] = [];
   let callbackTraces: unknown[] = [];
   let callbackStatus = 200;
+  let r2DelayMs = 0;
 
   const start = async (env: Record<string, string> = {}, preload?: string[]) => {
     const port = await freePort();
@@ -166,11 +167,11 @@ describe('the server', () => {
     });
     const row = ABSENTEE_STANDARD_BALLOT_REQUEST_HEADERS.map(() => '1').join(',');
     const csv = `${ABSENTEE_STANDARD_BALLOT_REQUEST_HEADERS.join(',')}\n${row}\n`;
-    r2 = await listen((_, req) =>
-      req.method === 'GET'
-        ? { status: 200, body: csv }
-        : { status: 200, body: '', headers: { ETag: '"x"' } }
-    );
+    r2 = await listen(async (_, req) => {
+      if (req.method !== 'GET') return { status: 200, body: '', headers: { ETag: '"x"' } };
+      await new Promise((resolve) => setTimeout(resolve, r2DelayMs));
+      return { status: 200, body: csv };
+    });
   });
   beforeEach(() => {
     sentry.events.length = 0;
@@ -179,6 +180,7 @@ describe('the server', () => {
     callbacks = [];
     callbackTraces = [];
     callbackStatus = 200;
+    r2DelayMs = 0;
   });
   afterAll(async () => {
     for (const child of children) child.kill();
@@ -225,6 +227,24 @@ describe('the server', () => {
         },
       });
       expect(callbackTraces).toEqual([trace]);
+    });
+
+    it('sends the trace of a job that failed', async () => {
+      const trace = `${'c'.repeat(32)}-${'d'.repeat(16)}-1`;
+      await server.postJob(voterList, { 'sentry-trace': trace });
+      await waitFor(() => callbacks.length === 1, 'the callback');
+      expect(callbacks[0]).toMatchObject({ success: false });
+      expect(callbackTraces).toEqual([trace]);
+      await settledEvents();
+    });
+
+    it('times how long a third job waits behind two', async () => {
+      r2DelayMs = 1000;
+      for (let i = 0; i < 3; i++) await server.postJob(absentee);
+      await waitFor(() => callbacks.length === 3, 'the callbacks');
+      const queued = callbacks.map(({ timings }) => reportTimingsSchema.parse(timings).queueMs);
+      expect(Math.max(...queued.slice(0, 2))).toBeLessThan(500);
+      expect(queued[2]).toBeGreaterThanOrEqual(500);
     });
 
     it('sends the timings of a job that failed, and no trace header that is not one', async () => {
