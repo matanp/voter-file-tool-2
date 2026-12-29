@@ -204,16 +204,19 @@ copy_index() {
 
 # files_in_the_way COMMIT: files on disk that git doesn't track here, where COMMIT has a file, or a folder of files. Git
 # replaces one without a word if it's ignored, such as a skill that was never committed.
+# files_in_the_way COMMIT changed: also where this version has the file too, but something else has taken its place.
 files_in_the_way() {
-  local path
-  g diff --no-renames --diff-filter=A --name-only -z HEAD "$1" | while IFS= read -r -d '' path; do
+  local path compare=(--diff-filter=A HEAD "$1")
+  [[ ${2:-} != changed ]] || compare=(--diff-filter=D "$1")   # with the files on disk
+  g diff --no-renames --name-only -z "${compare[@]}" -- | while IFS= read -r -d '' path; do
     if [[ -d $ROOT/$path && ! -L $ROOT/$path ]]; then
       g ls-files --others -- ":(literal)$path"
       continue
     fi
     while :; do
       if [[ (-e $ROOT/$path && ! -d $ROOT/$path) || -L $ROOT/$path ]]; then
-        gq ls-files --error-unmatch -- ":(literal)$path" || echo "$path"
+        # Not --error-unmatch: a path that git tracks as a folder would match too.
+        [[ $(g ls-files -z -- ":(literal)$path" | tr '\0' '\n') == "$path" ]] || echo "$path"
       fi
       [[ $path == */* ]] || break
       path=${path%/*}

@@ -141,7 +141,7 @@ keep_changed_files() {
   local index=$LOCAL_STATE_DIR/index path way tree commit
   rm -f "$index"
   gq reset --mixed || return 1
-  way=$(files_in_the_way "refs/tags/checkpoint/$SAFETY^{commit}") &&
+  way=$(files_in_the_way "refs/tags/checkpoint/$SAFETY^{commit}" changed) &&
     GIT_INDEX_FILE=$index gq read-tree HEAD && GIT_INDEX_FILE=$index gq add -u || return 1
   while IFS= read -r path; do
     [[ -z $path ]] || GIT_INDEX_FILE=$index gq add -f -- ":(literal)${path#  }" || return 1
@@ -163,6 +163,8 @@ remove_leftovers() {
       if [[ -f $ROOT/$path && ! -L $ROOT/$path &&
         $(g hash-object -- "$path") == "$(g rev-parse "$TARGET:$path")" ]]; then
         rm -f "$ROOT/$path"
+        # Empty folders too: Prisma refuses to migrate with an empty migration folder.
+        (cd "$ROOT" && rmdir -p -- "$(dirname "$path")") 2>/dev/null || true
       else
         say "Note: $path may be left over from the older version. If it isn't wanted, delete it before the next save."
       fi

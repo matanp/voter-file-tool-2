@@ -696,15 +696,30 @@ equal "$(here show "checkpoint/$(checkpoint kept):later.ts")" "rewritten" "the r
 rm "$LAPTOP/brand-new.ts"
 clean
 
+begin "so is a file that took a folder's place, or a folder that took a file's"
+for staged in "" yes; do
+  run 2 go-back "$UPDATE"
+  BEFORE_PUSH='kill -KILL $PPID; sleep 1; exit 1' PATH=$WORK/bin:$PATH run 137 go-back "$UPDATE" --yes
+  rm "$LAPTOP/shared.ts" && mkdir "$LAPTOP/shared.ts" && echo "in a folder" >"$LAPTOP/shared.ts/index.ts"
+  rm -r "$LAPTOP/skills/one" && echo "now a file" >"$LAPTOP/skills/one"
+  [[ -z $staged ]] || here add -A
+  run 0 go-back --cancel --yes
+  head_is "$HAD"
+  clean
+  KEPT=checkpoint/$(checkpoint kept)
+  equal "$(here show "$KEPT:shared.ts/index.ts")" "in a folder" "the file in the new folder"
+  equal "$(here show "$KEPT:skills/one")" "now a file" "the new file"
+done
+
 begin "a reset that's killed while it writes files leaves nothing of the older version"
-echo "old" >"$LAPTOP/dropped.ts" && echo "old" >"$LAPTOP/half-written.ts"
+mkdir -p "$LAPTOP/old/folder" && echo "old" >"$LAPTOP/old/folder/dropped.ts" && echo "old" >"$LAPTOP/half-written.ts"
 run 0 save "With two old files"
 WITH_OLD=$(checkpoint save)
-rm "$LAPTOP/dropped.ts" "$LAPTOP/half-written.ts"
+rm -r "$LAPTOP/old" "$LAPTOP/half-written.ts"
 run 0 save "Without them"
 HAD=$(here rev-parse HEAD)
 run 2 go-back "$WITH_OLD"
-BEFORE_RESET='echo old >"$LAPTOP/dropped.ts"; echo o >"$LAPTOP/half-written.ts"; touch "$LAPTOP/.git/index.lock"
+BEFORE_RESET='mkdir -p "$LAPTOP/old/folder"; echo old >"$LAPTOP/old/folder/dropped.ts"; echo o >"$LAPTOP/half-written.ts"; touch "$LAPTOP/.git/index.lock"
   kill -KILL $PPID; sleep 1; exit 1' PATH=$WORK/bin:$PATH run 137 go-back "$WITH_OLD" --yes
 run 1 go-back --cancel --yes
 says "index.lock"
@@ -712,7 +727,7 @@ rm "$LAPTOP/.git/index.lock"
 run 0 go-back --cancel --yes
 says "half-written.ts may be left over"
 head_is "$HAD"
-[[ ! -e $LAPTOP/dropped.ts ]] || fail "a file of the older version is still there"
+[[ ! -e $LAPTOP/old ]] || fail "a file or folder of the older version is still there"
 rm "$LAPTOP/half-written.ts"
 clean
 run 2 go-back "$UPDATE"
