@@ -313,6 +313,7 @@ const petitionCandidateShape = {
     .number("Vote count must be a number")
     .int("Vote count must be a whole number")
     .nonnegative("Vote count can't be negative")
+    .max(1_000_000, "Vote count is too large")
     .optional(),
 };
 const uniqueCandidates = (candidates: { voterRecordId: string }[]) =>

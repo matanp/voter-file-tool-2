@@ -535,7 +535,9 @@ export async function fetchChangesData(
     where: membershipWhere,
     include: {
       voterRecord: true,
-      committeeList: true,
+      committeeList: {
+        include: { seats: { where: { petitionOutcomeRecordedAt: { not: null } } } },
+      },
     },
   });
 
@@ -564,9 +566,31 @@ export async function fetchChangesData(
 
     const candidates: { changeType: ChangesReportRow['changeType']; changeDate: Date; details: string }[] = [];
 
+    // A sitting member who wins keeps their earlier activatedAt, so their win is dated by the primary.
+    const wonSeat = m.membershipType === 'PETITIONED'
+      ? cl.seats.find((s) => s.seatNumber === m.petitionSeatNumber)
+      : undefined;
+    const wonWhileSitting =
+      !!m.activatedAt &&
+      !!wonSeat?.petitionOutcomeRecordedAt &&
+      m.activatedAt < wonSeat.petitionOutcomeRecordedAt;
+    if (
+      includePetitionOutcomes &&
+      wonWhileSitting &&
+      m.petitionPrimaryDate &&
+      m.petitionPrimaryDate >= fromInclusive &&
+      m.petitionPrimaryDate < toExclusive
+    ) {
+      candidates.push({
+        changeType: 'Petition Won',
+        changeDate: m.petitionPrimaryDate,
+        details: m.petitionVoteCount != null ? `${m.petitionVoteCount} votes` : '',
+      });
+    }
+
     if (m.activatedAt && m.activatedAt >= fromInclusive && m.activatedAt < toExclusive) {
       const changeType: ChangesReportRow['changeType'] =
-        includePetitionOutcomes && m.membershipType === 'PETITIONED'
+        includePetitionOutcomes && m.membershipType === 'PETITIONED' && !wonWhileSitting
           ? 'Petition Won'
           : 'Added';
       candidates.push({
@@ -638,8 +662,8 @@ export type PetitionOutcomeRow = {
 };
 
 /**
- * Maps MembershipStatus to a human-readable outcome label. A winner was opposed
- * when anyone in the committee lost or tied: a primary is for all its seats.
+ * Maps MembershipStatus to a human-readable outcome label. A primary is for all
+ * the committee's seats, so it had one or it didn't.
  */
 export function getPetitionOutcomeLabel(
   status: string,
@@ -652,6 +676,29 @@ export function getPetitionOutcomeLabel(
     return hadPrimary ? 'Won' : 'Unopposed';
   }
   return 'Lost';
+}
+
+/**
+ * The committees whose latest petition result was a contested primary. Read from the recorded
+ * result, because someone who lost can be appointed later and stop being a losing candidate.
+ */
+async function fetchCommitteesWithPrimary(committeeListIds: number[]): Promise<Set<number>> {
+  const results = await prisma.auditLog.findMany({
+    where: {
+      entityType: 'CommitteeList',
+      entityId: { in: committeeListIds.map(String) },
+      action: 'PETITION_RECORDED',
+    },
+    orderBy: { timestamp: 'asc' },
+    select: { entityId: true, metadata: true },
+  });
+  const contested = new Map<number, boolean>();
+  for (const { entityId, metadata } of results) {
+    const outcomes = (metadata as { candidateOutcomes?: { outcome: string }[] } | null)
+      ?.candidateOutcomes;
+    contested.set(Number(entityId), outcomes?.some((c) => c.outcome !== 'UNOPPOSED') ?? false);
+  }
+  return new Set([...contested].filter(([, isContested]) => isContested).map(([id]) => id));
 }
 
 /**
@@ -728,7 +775,9 @@ export async function fetchPetitionOutcomesData(
     petBySeat.set(key, list);
   }
 
-  const committeesWithPrimary = new Set(lostOrTie.map((m) => m.committeeList.id));
+  const committeesWithPrimary = await fetchCommitteesWithPrimary([
+    ...new Set([...petBySeat.values()].flat().map((m) => m.committeeList.id)),
+  ]);
   const rows: PetitionOutcomeRow[] = [];
 
   for (const [, candidates] of petBySeat) {

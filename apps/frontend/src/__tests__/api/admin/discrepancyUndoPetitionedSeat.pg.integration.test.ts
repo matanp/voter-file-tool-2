@@ -8,6 +8,7 @@
  * `pnpm --filter voter-file-tool test:pg`; skips without a local test URL.
  */
 import { PrivilegeLevel, type PrismaClient } from "@prisma/client";
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import type { NextRequest } from "next/server";
 import type { POST as AcceptPost } from "~/app/api/admin/handleCommitteeDiscrepancy/route";
 import type { POST as UndoPost } from "~/app/api/admin/handleCommitteeDiscrepancy/undo/route";
@@ -175,6 +176,28 @@ describePg("Undoing a discrepancy accept and the seat's petitioned mark (Postgre
       seatPetitioned: true,
       seatPetitionedCleared: false,
     });
+  });
+
+  it("refuses once the member has won a petition result recorded after the accept", async () => {
+    await accept();
+    const { previewPetitionResult, recordPetitionResult } = await import(
+      "~/app/api/lib/petitionResultRecorder"
+    );
+    const data = {
+      committeeListId,
+      primaryDate: calendarDateSchema.parse("2026-06-23"),
+      candidates: [{ voterRecordId: VRCNUM }],
+    };
+    const { previewToken } = await previewPetitionResult(data);
+    await recordPetitionResult(
+      { userId: ADMIN_ID, userRole: PrivilegeLevel.Admin },
+      { ...data, previewToken },
+    );
+
+    const res = await undoPost(jsonRequest({ VRCNUM }));
+
+    expect(res.status).toBe(409);
+    expect(await prisma.committeeMembership.count({ where: { status: "ACTIVE" } })).toBe(1);
   });
 
   it("reads an older accept's mark from its MEMBER_ACTIVATED audit row", async () => {

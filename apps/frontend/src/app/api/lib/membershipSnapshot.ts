@@ -1,8 +1,10 @@
 /**
  * A CommitteeMembership row's state as JSON, for an audit row's before and after values. It holds
- * every column a petition result can change, so reopening the result can put them back.
+ * every column a petition result can change, so reopening the result can put them back. It leaves
+ * out submissionMetadata, which a result never changes: that holds the contact details a Leader
+ * typed, and audit rows can't be edited or deleted.
  */
-import { type CommitteeMembership, Prisma } from "@prisma/client";
+import type { CommitteeMembership, Prisma } from "@prisma/client";
 
 const DATE_FIELDS = [
   "submittedAt",
@@ -22,7 +24,6 @@ const PLAIN_FIELDS = [
   "seatNumber",
   "rejectionNote",
   "submittedById",
-  "submissionMetadata",
   "meetingRecordId",
   "resignationMethod",
   "removalReason",
@@ -38,10 +39,15 @@ const PLAIN_FIELDS = [
 ] as const satisfies readonly (keyof CommitteeMembership)[];
 
 type SnapshotField = (typeof DATE_FIELDS)[number] | (typeof PLAIN_FIELDS)[number];
-/** Fails to compile when the row gains a column that is in neither list. */
+/** Fails to compile when the row gains a column that is neither listed nor left out here. */
 type Unlisted = Exclude<
   keyof CommitteeMembership,
-  SnapshotField | "id" | "voterRecordId" | "committeeListId" | "termId"
+  | SnapshotField
+  | "id"
+  | "voterRecordId"
+  | "committeeListId"
+  | "termId"
+  | "submissionMetadata"
 >;
 const _everyColumnListed: Unlisted extends never ? true : Unlisted = true;
 void _everyColumnListed;
@@ -69,23 +75,13 @@ export function parseMembershipSnapshot(
     : null;
 }
 
-/** The columns that differ between two snapshots. JSON key order doesn't count. */
+/** The columns that differ between two snapshots. */
 export function changedSnapshotFields(
   a: MembershipSnapshot,
   b: MembershipSnapshot,
 ): SnapshotField[] {
   return [...DATE_FIELDS, ...PLAIN_FIELDS].filter(
-    (field) => canonical(a[field]) !== canonical(b[field]),
-  );
-}
-
-function canonical(value: Prisma.JsonValue): string {
-  return JSON.stringify(value, (_key, inner: unknown) =>
-    inner !== null && typeof inner === "object" && !Array.isArray(inner)
-      ? Object.fromEntries(
-          Object.entries(inner).sort(([x], [y]) => (x < y ? -1 : 1)),
-        )
-      : inner,
+    (field) => a[field] !== b[field],
   );
 }
 
@@ -98,6 +94,5 @@ export function snapshotToUpdate(
     const value = snapshot[field];
     out[field] = typeof value === "string" ? new Date(value) : null;
   }
-  out.submissionMetadata = snapshot.submissionMetadata ?? Prisma.DbNull;
   return out;
 }

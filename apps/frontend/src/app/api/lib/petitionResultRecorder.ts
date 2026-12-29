@@ -33,6 +33,7 @@ import {
   correctPetitionVotes,
   restoreMembership,
   restoreReplacementPairing,
+  vacateSeatsBeforeRestore,
   supersededExitReportMetadata,
   writeMembershipLeavingActive,
   writeMembershipLeavingSubmitted,
@@ -85,10 +86,11 @@ const isActive = (row: { status: MembershipStatus } | null | undefined) =>
 async function lockCommittee(tx: Tx, committeeListId: number): Promise<void> {
   await tx.$queryRaw`
     SELECT id FROM "CommitteeList" WHERE id = ${committeeListId} FOR NO KEY UPDATE`;
-  // Rejects and exits lock only the member's row.
+  // Rejects and exits don't take the committee's lock. Rejecting a replacement candidate locks the
+  // candidate and then the ACTIVE member they were to replace, so ACTIVE rows come last here too.
   await tx.$queryRaw`
     SELECT id FROM "CommitteeMembership" WHERE "committeeListId" = ${committeeListId}
-    ORDER BY id FOR NO KEY UPDATE`;
+    ORDER BY ("status" = 'ACTIVE'), id FOR NO KEY UPDATE`;
 }
 
 async function readCommittee(tx: Tx, committeeListId: number) {
@@ -134,7 +136,9 @@ async function planResult(
   const committee = await readCommittee(tx, committeeListId);
   if (recordedAtOf(committee)) {
     throw conflict(
-      "This committee already has a recorded result. Reopen it to enter it again.",
+      (await readRecordedResult(tx, committee))
+        ? "This committee already has a recorded result. Reopen it to enter it again."
+        : NOT_READABLE,
     );
   }
 
@@ -788,98 +792,116 @@ export async function reopenPetitionResult(
   actor: AuditActor,
   { committeeListId, reason }: ReopenPetitionResultData,
 ): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    await lockCommittee(tx, committeeListId);
-    const committee = await readCommittee(tx, committeeListId);
-    const recorded = await readRecordedResult(tx, committee);
-    if (!recorded) throw conflict(NOT_READABLE);
-    const { steps, blocked } = await planReopen(tx, committee, recorded);
-    if (blocked) throw conflict(blocked);
-
-    // Whoever leaves a seat goes first: the database allows one ACTIVE member per seat.
-    const goesBackOn = (step: ReopenStep) =>
-      Number(step.before?.status === ACTIVE_MEMBERSHIP_STATUS);
-    steps.sort((a, b) => goesBackOn(a) - goesBackOn(b));
-    for (const { membershipId, current, before } of steps) {
-      if (before) await restoreMembership(tx, membershipId, before);
-      else await tx.committeeMembership.delete({ where: { id: membershipId } });
-
-      const was = recorded.candidateOutcomes.find(
-        (c) => c.membershipId === membershipId,
-      )!;
-      await logAuditEventOrThrow(tx, {
-        actor,
-        action: "PETITION_REOPENED",
-        entity: { type: "CommitteeMembership", id: membershipId },
-        before: membershipSnapshot(current),
-        after: before,
-        metadata: mergeAuditMetadata(
-          {
-            source: "petition_reopen",
-            reason,
-            recordedAt: recorded.recordedAt,
-            primaryDate: recorded.primaryDate,
-            outcome: was.outcome,
-            voteCount: was.voteCount,
-            seatNumber: was.seatNumber,
-          },
-          buildMembershipAuditSubject({
-            voterRecord: current.voterRecord,
-            committee,
-            term: committee.term,
-            seatNumber: was.seatNumber,
-          }),
-        ),
-      });
+  try {
+    await prisma.$transaction((tx) => reopen(tx, actor, committeeListId, reason));
+  } catch (error) {
+    if (isActiveMembershipPerTermConflict(error) || isSeatTakenConflict(error)) {
+      throw conflict(
+        "Someone was just seated where a candidate would go back to. Reload the page and check again.",
+      );
     }
-    // After every row is back: a report can only point at a candidate who is SUBMITTED again.
-    for (const { membershipId, metadata } of steps) {
-      const report = unpairedReportSchema.safeParse(metadata).data?.unpairedReport;
-      if (report) {
-        await restoreReplacementPairing(
-          tx,
-          {
-            membershipId: report.membershipId,
-            exitReportedAt: new Date(report.reportedAt),
-          },
-          membershipId,
-        );
-      }
-    }
+    throw error;
+  }
+}
 
-    for (const isPetitioned of [true, false]) {
-      await tx.seat.updateMany({
-        where: {
-          committeeListId,
-          termId: committee.termId,
-          seatNumber: {
-            in: recorded.seatsBefore
-              .filter((s) => s.isPetitioned === isPetitioned)
-              .map((s) => s.seatNumber),
-          },
-        },
-        data: { petitionOutcomeRecordedAt: null, isPetitioned },
-      });
-    }
+async function reopen(
+  tx: Tx,
+  actor: AuditActor,
+  committeeListId: number,
+  reason: string,
+): Promise<void> {
+  await lockCommittee(tx, committeeListId);
+  const committee = await readCommittee(tx, committeeListId);
+  const recorded = await readRecordedResult(tx, committee);
+  if (!recorded) throw conflict(NOT_READABLE);
+  const { steps, blocked } = await planReopen(tx, committee, recorded);
+  if (blocked) throw conflict(blocked);
+
+  // Everyone leaves their seat first: the database allows one ACTIVE member per seat.
+  await vacateSeatsBeforeRestore(tx, steps.map((s) => s.membershipId));
+  // Members come last: one is paired again only with a replacement candidate already restored.
+  const goesBackOn = (step: ReopenStep) =>
+    Number(step.before?.status === ACTIVE_MEMBERSHIP_STATUS);
+  steps.sort((x, y) => goesBackOn(x) - goesBackOn(y));
+  for (const { membershipId, current, before } of steps) {
+    if (before) await restoreMembership(tx, membershipId, before);
+    else await tx.committeeMembership.delete({ where: { id: membershipId } });
+
+    const was = recorded.candidateOutcomes.find(
+      (c) => c.membershipId === membershipId,
+    )!;
     await logAuditEventOrThrow(tx, {
       actor,
       action: "PETITION_REOPENED",
-      entity: { type: "CommitteeList", id: String(committeeListId) },
-      before: {
-        seats: recorded.seatsBefore.map((s) => ({ ...s, isPetitioned: true })),
-      },
-      after: { ...locationOf(committee), seats: recorded.seatsBefore },
-      metadata: {
-        source: "petition_reopen",
+      entity: { type: "CommitteeMembership", id: membershipId },
+      before: membershipSnapshot(current),
+      after: before,
+      metadata: mergeAuditMetadata(
+        {
+          source: "petition_reopen",
+          reason,
+          recordedAt: recorded.recordedAt,
+          primaryDate: recorded.primaryDate,
+          outcome: was.outcome,
+          voteCount: was.voteCount,
+          seatNumber: was.seatNumber,
+        },
+        buildMembershipAuditSubject({
+          voterRecord: current.voterRecord,
+          committee,
+          term: committee.term,
+          seatNumber: was.seatNumber,
+        }),
+      ),
+    });
+  }
+  // After every row is back: a report can only point at a candidate who is SUBMITTED again.
+  for (const { membershipId, metadata } of steps) {
+    const report = unpairedReportSchema.safeParse(metadata).data?.unpairedReport;
+    if (report) {
+      await restoreReplacementPairing(
+        tx,
+        {
+          membershipId: report.membershipId,
+          exitReportedAt: new Date(report.reportedAt),
+        },
+        membershipId,
+      );
+    }
+  }
+
+  for (const isPetitioned of [true, false]) {
+    await tx.seat.updateMany({
+      where: {
         committeeListId,
         termId: committee.termId,
-        reason,
-        recordedAt: recorded.recordedAt,
-        primaryDate: recorded.primaryDate,
-        tiedSeats: recorded.tiedSeats,
-        candidateOutcomes: recorded.candidateOutcomes,
+        seatNumber: {
+          in: recorded.seatsBefore
+            .filter((s) => s.isPetitioned === isPetitioned)
+            .map((s) => s.seatNumber),
+        },
       },
+      data: { petitionOutcomeRecordedAt: null, isPetitioned },
     });
+  }
+  await logAuditEventOrThrow(tx, {
+    actor,
+    action: "PETITION_REOPENED",
+    entity: { type: "CommitteeList", id: String(committeeListId) },
+    before: {
+      seats: recorded.seatsBefore.map((s) => ({ ...s, isPetitioned: true })),
+    },
+    after: { ...locationOf(committee), seats: recorded.seatsBefore },
+    metadata: {
+      source: "petition_reopen",
+      committeeListId,
+      termId: committee.termId,
+      reason,
+      recordedAt: recorded.recordedAt,
+      primaryDate: recorded.primaryDate,
+      tiedSeats: recorded.tiedSeats,
+      candidateOutcomes: recorded.candidateOutcomes,
+    },
   });
 }
 
@@ -922,9 +944,15 @@ async function describeResult(
       })
     ).map((voter) => [voter.VRCNUM, voter]),
   );
+  const mostVotesFirst = [...recorded.candidateOutcomes].sort(
+    (a, b) =>
+      (b.voteCount ?? -1) - (a.voteCount ?? -1) ||
+      (a.seatNumber ?? Infinity) - (b.seatNumber ?? Infinity) ||
+      0,
+  );
   return {
     primaryDate: recorded.primaryDate,
-    candidates: recorded.candidateOutcomes.map((c) => {
+    candidates: mostVotesFirst.map((c) => {
       const before = steps.find((s) => s.membershipId === c.membershipId)?.before;
       const voter = voters.get(c.voterRecordId);
       return {

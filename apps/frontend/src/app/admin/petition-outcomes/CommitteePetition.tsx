@@ -128,6 +128,8 @@ export function CommitteePetition({
 
   /** Fills the form from the recorded result, to fix it or to enter it again. */
   const fillFromResult = () => {
+    // Left open when a recording saved but its answer was lost.
+    setConfirming(null);
     if (!result?.primaryDate) return;
     setPrimaryDate(result.primaryDate);
     setCandidates(

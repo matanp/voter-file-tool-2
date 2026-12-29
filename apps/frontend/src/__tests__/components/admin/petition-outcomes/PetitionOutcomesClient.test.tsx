@@ -306,6 +306,21 @@ describe("entering a petition result", () => {
     });
   });
 
+  it("doesn't bring the dialog back after reopening a result whose answer was lost", async () => {
+    const dialog = await checkOneCandidate();
+    replies.record = { status: 500, body: {} };
+    detail = { ...detail, result: recorded };
+    await confirm(dialog);
+    await userEvent.click(await screen.findByRole("button", { name: "Reopen result" }));
+    await userEvent.type(await screen.findByLabelText("Reason"), "Wrong winner");
+    detail = { ...detail, result: null };
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reopen result" }),
+    );
+    await screen.findByRole("button", { name: "Check result" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("refuses a row with votes but no Voter ID", async () => {
     await openCommittee();
     await userEvent.click(screen.getByRole("button", { name: "Add candidate" }));

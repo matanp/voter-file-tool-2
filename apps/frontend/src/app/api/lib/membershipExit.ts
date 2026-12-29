@@ -530,6 +530,17 @@ export async function restoreMembership(
   return membership;
 }
 
+/** Empties the seats of rows about to be restored, so none goes back to a seat still held. */
+export async function vacateSeatsBeforeRestore(
+  tx: Prisma.TransactionClient,
+  membershipIds: string[],
+): Promise<void> {
+  await tx.committeeMembership.updateMany({
+    where: { id: { in: membershipIds }, status: ACTIVE_MEMBERSHIP_STATUS },
+    data: { seatNumber: null },
+  });
+}
+
 /**
  * Points a pending report at its replacement candidate again, after the petition result that
  * unpaired them is reopened. Does nothing when the report has changed since.

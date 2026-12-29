@@ -210,6 +210,9 @@ describePg("Petition results (PostgreSQL)", () => {
       expect((await rowOf("F"))?.status).toBe("PETITIONED_LOST");
       expect((await seats())[3]).toEqual({ petitioned: true, recorded: true });
       expect((await detail()).result?.tiedSeats).toEqual([4]);
+      expect((await detail()).result?.candidates.map((c) => c.voteCount)).toEqual([
+        50, 40, 30, 20, 20, 5,
+      ]);
     });
 
     it("gives whoever is appointed to the tied seat that petitioned seat", async () => {
@@ -260,6 +263,50 @@ describePg("Petition results (PostgreSQL)", () => {
           seatNumber: 3,
         },
       });
+    });
+
+    it("keeps the contact details a Leader typed out of the audit log", async () => {
+      await member("A", {
+        status: "SUBMITTED",
+        submissionMetadata: {
+          email: "invented@example.org",
+          phone: "555-0100",
+          requestNotes: "invented note",
+        },
+      });
+      await record({ A: undefined });
+      await reopen();
+      const audits = await prisma.auditLog.findMany();
+      expect(JSON.stringify(audits)).not.toMatch(/invented|555-0100/);
+      const row = audits.find(
+        (a) => a.action === "PETITION_RECORDED" && a.entityType === "CommitteeMembership",
+      );
+      const fields = [
+        "activatedAt", "confirmedAt", "exitReportedAt", "exitReportedById", "exitReportedKind",
+        "meetingRecordId", "membershipType", "petitionPrimaryDate", "petitionSeatNumber",
+        "petitionVoteCount", "rejectedAt", "rejectionNote", "removalNotes", "removalReason",
+        "removedAt", "replacementMembershipId", "resignationDateReceived",
+        "resignationLetterContentType", "resignationLetterFileName", "resignationLetterKey",
+        "resignationMethod", "resignedAt", "seatNumber", "status", "submittedAt", "submittedById",
+      ];
+      expect(Object.keys(row!.beforeValue as object).sort()).toEqual(fields);
+      expect(Object.keys(row!.afterValue as object).sort()).toEqual(fields);
+    });
+
+    it("waits for a replacement candidate being rejected instead of deadlocking", async () => {
+      // The outgoing member's id sorts first, so locking by id alone would take that row first.
+      await member("F", { id: "pr-1-outgoing", seatNumber: 1 });
+      await member("A", { id: "pr-2-candidate", status: "SUBMITTED" });
+      const votes = { B: undefined };
+      const { previewToken } = await preview(votes);
+      let recording: Promise<Response> | undefined;
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "CommitteeMembership" WHERE id = 'pr-2-candidate' FOR UPDATE`;
+        recording = post("record", { ...payload(votes), previewToken });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await tx.$queryRaw`SELECT id FROM "CommitteeMembership" WHERE id = 'pr-1-outgoing' FOR UPDATE`;
+      });
+      expect((await recording)?.status).toBe(200);
     });
 
     it("fills a vacant seat already marked petitioned before marking another", async () => {
@@ -619,7 +666,19 @@ describePg("Petition results (PostgreSQL)", () => {
         data: { petitionOutcomeRecordedAt: new Date() },
       });
       expect((await detail()).result).toMatchObject({ primaryDate: null, candidates: [] });
+      const response = await post("preview", payload({ A: undefined }));
+      expect(await errorOf(response)).toContain("Ask a developer");
       expect((await reopen()).status).toBe(409);
+    });
+
+    it("puts back a winner who had no seat number and the loser whose seat they took", async () => {
+      await member("A");
+      await member("E", { seatNumber: 1 });
+      const before = await everything();
+      await record({ A: 50, B: 40, C: 30, D: 20, E: 5 });
+      expect((await rowOf("A"))?.seatNumber).toBe(1);
+      expect((await reopen()).status).toBe(200);
+      expect(await everything()).toEqual(before);
     });
 
     it("needs a reason, and a recorded result", async () => {
