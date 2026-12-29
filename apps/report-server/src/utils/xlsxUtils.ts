@@ -119,7 +119,7 @@ export function createWorksheetWithFieldWidths(
  * @returns Buffer containing the XLSX file
  */
 export function generateXLSXBuffer(workbook: XLSX.WorkBook): Buffer {
-  return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx', compression: true });
 }
 
 /**
