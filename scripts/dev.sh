@@ -124,8 +124,9 @@ if $START_DB; then
   # Same project as scripts/setup-dev-db.sh, so this reuses the existing container and data.
   "${COMPOSE[@]}" up -d
   db_ready=false
+  # -h, because during first-time init Postgres answers on the unix socket only, then restarts.
   for _ in $(seq 30); do
-    if "${COMPOSE[@]}" exec -T postgres pg_isready -q; then
+    if "${COMPOSE[@]}" exec -T postgres pg_isready -q -h 127.0.0.1; then
       db_ready=true
       break
     fi

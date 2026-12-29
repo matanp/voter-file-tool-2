@@ -57,7 +57,7 @@ Artifacts live under `.review/runs/<run-id>/` (active run: read `.review/current
 ```bash
 pnpm dev                         # Postgres + report-server + frontend (scripts/dev.sh; --port N, --report-port M, --no-db, --log-dir DIR, --keep-logs K); logs in logs/web.log, logs/report.log
 pnpm db:setup                    # Docker DB setup (or ./scripts/setup-dev-db.sh)
-pnpm db:setup -- --fresh         # Same, with --fresh flag
+pnpm db:setup --fresh            # Same, with --fresh flag
 pnpm check:test-types            # Typecheck every package that has tests, tests included (runs in CI)
 pnpm check:api-routes            # Every API method uses exactly one auth wrapper (runs in CI)
 pnpm check:locks                 # No new FOR UPDATE on a table a foreign key points at, since origin/main (runs in CI)
@@ -101,8 +101,8 @@ POSTGRES_PRISMA_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost
 
 ```bash
 pnpm db:setup                       # Use existing database if present
-pnpm db:setup -- --fresh           # Remove old volume, start fresh
-pnpm db:setup -- --help            # Show usage info
+pnpm db:setup --fresh               # Remove old volume, start fresh
+pnpm db:setup --help                # Show usage info
 # Or directly:
 ./scripts/setup-dev-db.sh           # Use existing database if present
 ./scripts/setup-dev-db.sh --fresh   # Remove old volume, start fresh
@@ -120,7 +120,7 @@ pnpm db:setup --fresh   # Remove old volume, start fresh
 ### What the Script Does
 
 1. **Checks Docker daemon** - Verifies Docker Desktop is running
-2. **Validates environment** - Checks for `.env` file and required variables
+2. **Validates environment** - Checks for `.env` file and required variables, and stops if `POSTGRES_PRISMA_URL` isn't the local database
 3. **Handles existing data** - Prompts you to keep or remove existing database
 4. **Manages containers** - Stops, removes, and starts Docker containers
 5. **Waits for Postgres** - Ensures database is ready before proceeding
@@ -157,6 +157,9 @@ pnpm db:setup --fresh   # Remove old volume, start fresh
 
 #### "Missing required environment variables"
 **Solution**: Ensure all required variables are set in your `.env` file.
+
+#### "POSTGRES_PRISMA_URL must point at the local database"
+**Solution**: The setup script and `pnpm db_migrate` only migrate `localhost` or `127.0.0.1`, on `POSTGRES_PORT`. Use the `POSTGRES_PRISMA_URL` shown above.
 
 #### "Postgres failed to become ready"
 **Solution**: 
@@ -229,7 +232,7 @@ Then restart `pnpm dev` if it was running.
 
 #### Reset database (testing/debugging):
 ```bash
-pnpm db:setup -- --fresh
+pnpm db:setup --fresh
 # or: ./scripts/setup-dev-db.sh --fresh
 ```
 
