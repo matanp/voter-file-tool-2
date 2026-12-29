@@ -16,6 +16,7 @@ const config = {
     "<rootDir>/.next/",
     "<rootDir>/node_modules/",
     "<rootDir>/dist/",
+    "<rootDir>/e2e/",
     "<rootDir>/src/__tests__/utils/",
     "<rootDir>/src/__tests__/types/",
     "\\.pg\\.integration\\.test\\.ts$",

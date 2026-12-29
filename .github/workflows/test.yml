@@ -185,6 +185,28 @@ jobs:
           pnpm exec next start >"$RUNNER_TEMP/app.log" 2>&1 &
           pnpm db:synthetic:smoke || { cat "$RUNNER_TEMP/app.log"; exit 1; }
 
+      - name: Install the browser
+        working-directory: apps/frontend
+        run: pnpm exec playwright install --only-shell chromium
+
+      # After the page loads, whose row counts these flows change. The app that step
+      # started is still running.
+      - name: Browser smoke suite
+        working-directory: apps/frontend
+        env:
+          POSTGRES_PRISMA_URL: postgresql://postgres:postgres@localhost:5432/ci_synthetic
+        run: pnpm test:e2e || { cat "$RUNNER_TEMP/app.log"; exit 1; }
+
+      - name: Keep the traces of failed browser tests
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-smoke-traces
+          path: apps/frontend/.test-results/e2e
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
       # The synthetic build migrates an empty database, so a migration that only
       # fails on existing rows needs the base's data under it.
       - name: New migrations apply to a database with rows in it
