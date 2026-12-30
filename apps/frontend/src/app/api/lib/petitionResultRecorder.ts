@@ -46,7 +46,7 @@ import {
   parseMembershipSnapshot,
 } from "~/app/api/lib/membershipSnapshot";
 import { HttpError } from "~/app/api/lib/routeErrors";
-import { ensureSeatsExist, findSeatsHeld } from "~/app/api/lib/seatUtils";
+import { ensureSeatsExist, findPetitionersBySeat } from "~/app/api/lib/seatUtils";
 import { type AuditActor, logAuditEventOrThrow } from "~/lib/auditLog";
 import {
   buildMembershipAuditSubject,
@@ -247,15 +247,23 @@ async function planResult(
   }
   const tiedSeats = free.slice(0, decided.tiedSeatCount).sort((a, b) => a - b);
 
-  // One petition win marks one seat. A winner whose earlier petitioned seat isn't theirs any more
-  // brings the mark along, instead of leaving two seats marked for them.
+  // One petition win marks one seat. A winner given a newly marked seat brings along the mark of
+  // the seat they petitioned for before, unless someone who isn't a winner here did too.
   const decidedSeats = new Set([...entries.map((e) => e.seatNumber), ...tiedSeats]);
+  const petitioners = await findPetitionersBySeat(tx, committeeListId);
+  const winners = new Set(entries.flatMap((e) => (e.won && e.existing ? e.existing.id : [])));
   const unmarkedSeats: number[] = [];
   for (const { existing: row, won, seatNumber } of entries) {
-    if (!won || marked.has(seatNumber!) || row?.membershipType !== "PETITIONED") continue;
-    const earlier = (await findSeatsHeld(tx, row)).find(
-      (n) => marked.has(n) && !decidedSeats.has(n) && !unmarkedSeats.includes(n),
-    );
+    if (!won || !row || marked.has(seatNumber!)) continue;
+    const earlier = [...marked].find((n) => {
+      const ids = petitioners.get(n);
+      return (
+        ids?.has(row.id) &&
+        [...ids].every((id) => winners.has(id)) &&
+        !decidedSeats.has(n) &&
+        !unmarkedSeats.includes(n)
+      );
+    });
     if (earlier !== undefined) unmarkedSeats.push(earlier);
   }
   unmarkedSeats.sort((a, b) => a - b);
