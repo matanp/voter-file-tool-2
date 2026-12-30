@@ -46,7 +46,7 @@ import {
   parseMembershipSnapshot,
 } from "~/app/api/lib/membershipSnapshot";
 import { HttpError } from "~/app/api/lib/routeErrors";
-import { ensureSeatsExist } from "~/app/api/lib/seatUtils";
+import { ensureSeatsExist, findSeatsHeld } from "~/app/api/lib/seatUtils";
 import { type AuditActor, logAuditEventOrThrow } from "~/lib/auditLog";
 import {
   buildMembershipAuditSubject,
@@ -86,8 +86,8 @@ const isActive = (row: { status: MembershipStatus } | null | undefined) =>
 async function lockCommittee(tx: Tx, committeeListId: number): Promise<void> {
   await tx.$queryRaw`
     SELECT id FROM "CommitteeList" WHERE id = ${committeeListId} FOR NO KEY UPDATE`;
-  // Rejects and exits don't take the committee's lock. Rejecting a replacement candidate locks the
-  // candidate and then the ACTIVE member they were to replace, so ACTIVE rows come last here too.
+  // Exits lock only the member's row. ACTIVE rows come last, as they do for a write that takes a
+  // replacement candidate and then the member they were to replace.
   await tx.$queryRaw`
     SELECT id FROM "CommitteeMembership" WHERE "committeeListId" = ${committeeListId}
     ORDER BY ("status" = 'ACTIVE'), id FOR NO KEY UPDATE`;
@@ -247,6 +247,19 @@ async function planResult(
   }
   const tiedSeats = free.slice(0, decided.tiedSeatCount).sort((a, b) => a - b);
 
+  // One petition win marks one seat. A winner whose earlier petitioned seat isn't theirs any more
+  // brings the mark along, instead of leaving two seats marked for them.
+  const decidedSeats = new Set([...entries.map((e) => e.seatNumber), ...tiedSeats]);
+  const unmarkedSeats: number[] = [];
+  for (const { existing: row, won, seatNumber } of entries) {
+    if (!won || marked.has(seatNumber!) || row?.membershipType !== "PETITIONED") continue;
+    const earlier = (await findSeatsHeld(tx, row)).find(
+      (n) => marked.has(n) && !decidedSeats.has(n) && !unmarkedSeats.includes(n),
+    );
+    if (earlier !== undefined) unmarkedSeats.push(earlier);
+  }
+  unmarkedSeats.sort((a, b) => a - b);
+
   const effects = {
     candidates: entries.map((e) => ({
       voterRecordId: e.voter.VRCNUM,
@@ -264,6 +277,7 @@ async function planResult(
       blocked: e.blocked,
     })),
     tiedSeats,
+    unmarkedSeats,
     staying: staying.map((m) => ({ name: nameOf(m), seatNumber: m.seatNumber })),
   };
   const previewToken = createHash("sha256")
@@ -277,7 +291,7 @@ async function planResult(
     )
     .digest("hex");
   const preview: PetitionResultPreview = { previewToken, ...effects };
-  return { committee, entries, tiedSeats, preview };
+  return { committee, entries, tiedSeats, unmarkedSeats, preview };
 }
 type ResultPlan = Awaited<ReturnType<typeof planResult>>;
 
@@ -334,7 +348,7 @@ async function writeResult(
   tx: Tx,
   actor: AuditActor,
   primaryDate: CalendarDate,
-  { committee, entries, tiedSeats }: ResultPlan,
+  { committee, entries, tiedSeats, unmarkedSeats }: ResultPlan,
   reasons: ReadonlyMap<string, string | undefined>,
   seatCount: number,
 ): Promise<void> {
@@ -349,6 +363,10 @@ async function writeResult(
   await tx.seat.updateMany({
     where: { committeeListId, termId, seatNumber: { in: decidedSeats } },
     data: { petitionOutcomeRecordedAt: recordedAt, isPetitioned: true },
+  });
+  await tx.seat.updateMany({
+    where: { committeeListId, termId, seatNumber: { in: unmarkedSeats } },
+    data: { isPetitioned: false },
   });
 
   const candidateOutcomes: RecordedResult["candidateOutcomes"] = [];
@@ -458,6 +476,7 @@ async function writeResult(
         metadata: mergeAuditMetadata(
           {
             source: "petition_outcome",
+            recordedAt: recordedAt.toISOString(),
             candidateVoterRecordId: voter.VRCNUM,
             petitionSeatNumber: seatNumber,
             petitionOutcome: outcome,
@@ -484,14 +503,17 @@ async function writeResult(
     action: "PETITION_RECORDED",
     entity: { type: "CommitteeList", id: String(committeeListId) },
     before: {
-      seats: decidedSeats.map((n) => ({
+      seats: [...decidedSeats, ...unmarkedSeats].map((n) => ({
         seatNumber: n,
         isPetitioned: petitionedBefore.has(n),
       })),
     },
     after: {
       ...locationOf(committee),
-      seats: decidedSeats.map((n) => ({ seatNumber: n, isPetitioned: true })),
+      seats: [...decidedSeats, ...unmarkedSeats].map((n) => ({
+        seatNumber: n,
+        isPetitioned: !unmarkedSeats.includes(n),
+      })),
     },
     metadata: {
       source: "petition_outcome",
@@ -501,6 +523,7 @@ async function writeResult(
       primaryDate,
       seatCount,
       tiedSeats,
+      unmarkedSeats,
       candidateOutcomes,
     } satisfies RecordedResult & Record<string, unknown>,
   });
@@ -519,6 +542,7 @@ const recordedResultSchema = z.object({
   primaryDate: calendarDateSchema,
   seatCount: z.number().int(),
   tiedSeats: z.array(z.number().int()),
+  unmarkedSeats: z.array(z.number().int()),
   candidateOutcomes: z
     .array(
       z.object({
@@ -683,6 +707,7 @@ export async function correctPetitionResult(
         primaryDate: data.primaryDate,
         seatCount: recorded.seatCount,
         tiedSeats: recorded.tiedSeats,
+        unmarkedSeats: recorded.unmarkedSeats,
         candidateOutcomes,
       } satisfies RecordedResult & Record<string, unknown>,
     });
@@ -748,6 +773,15 @@ async function planReopen(
   }
 
   const others = committee.memberships.filter((m) => !membershipIds.includes(m.id));
+  const returning = steps.filter((s) => s.before?.status === ACTIVE_MEMBERSHIP_STATUS);
+  const total = others.length + returning.length;
+  // Seat numbers alone don't show this: a member can hold a place without having one.
+  if (total > recorded.seatCount && others.length > 0) {
+    return {
+      steps,
+      blocked: `Reopening would leave ${total} members for ${recorded.seatCount} seats. Record that someone left, then try again.`,
+    };
+  }
   for (const { current, before } of steps) {
     if (before?.status !== ACTIVE_MEMBERSHIP_STATUS || isActive(current)) continue;
     const holder = others.find(
@@ -889,7 +923,10 @@ async function reopen(
     action: "PETITION_REOPENED",
     entity: { type: "CommitteeList", id: String(committeeListId) },
     before: {
-      seats: recorded.seatsBefore.map((s) => ({ ...s, isPetitioned: true })),
+      seats: recorded.seatsBefore.map((s) => ({
+        ...s,
+        isPetitioned: !recorded.unmarkedSeats.includes(s.seatNumber),
+      })),
     },
     after: { ...locationOf(committee), seats: recorded.seatsBefore },
     metadata: {

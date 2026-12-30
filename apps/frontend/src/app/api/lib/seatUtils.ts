@@ -11,6 +11,7 @@ import {
 import prisma from "~/lib/prisma";
 import { getGovernanceConfig, ACTIVE_MEMBERSHIP_STATUS } from "./committeeValidation";
 import { writeMembershipLeavingSubmitted } from "./membershipExit";
+import { findReopenedResults, isWinOfReopenedResult } from "./reopenedPetitionResults";
 type SeatUtilsClient = Pick<
   typeof prisma,
   "seat" | "committeeMembership" | "committeeGovernanceConfig" | "committeeList"
@@ -175,6 +176,54 @@ type PreviousSeat = {
 };
 
 /**
+ * A membership's MEMBER_ACTIVATED audit rows, newest first, without the wins of petition results
+ * that were later reopened: those never took effect.
+ */
+async function findActivations(
+  tx: Prisma.TransactionClient,
+  membership: Pick<CommitteeMembership, "id" | "committeeListId">,
+): Promise<{ seatNumber: number | null }[]> {
+  const [activations, reopened] = await Promise.all([
+    tx.auditLog.findMany({
+      where: {
+        entityType: "CommitteeMembership",
+        entityId: membership.id,
+        action: "MEMBER_ACTIVATED",
+      },
+      orderBy: { timestamp: "desc" },
+      select: { afterValue: true, metadata: true },
+    }),
+    findReopenedResults(tx, membership.committeeListId),
+  ]);
+  return activations
+    .filter(({ metadata }) => !isWinOfReopenedResult(metadata, reopened))
+    .map(({ afterValue }) => ({
+      seatNumber:
+        afterValue !== null &&
+        typeof afterValue === "object" &&
+        !Array.isArray(afterValue) &&
+        typeof afterValue.seatNumber === "number"
+          ? afterValue.seatNumber
+          : null,
+    }));
+}
+
+/** Every seat a membership is known to have held, the current or latest first. */
+export async function findSeatsHeld(
+  tx: Prisma.TransactionClient,
+  membership: CommitteeMembership,
+): Promise<number[]> {
+  const activations = await findActivations(tx, membership);
+  return [
+    membership.seatNumber,
+    PETITION_NON_WINNER_STATUSES.has(membership.status)
+      ? null
+      : membership.petitionSeatNumber,
+    ...activations.map((a) => a.seatNumber),
+  ].filter((n): n is number => n !== null);
+}
+
+/**
  * Where a membership being reactivated sat before: its seatNumber, else the seat it won by
  * petition, else the seat on its latest MEMBER_ACTIVATED audit row. Bulk removal and
  * resubmission null seatNumber (and activatedAt), so the audit log is the last record.
@@ -189,27 +238,9 @@ async function findPreviousSeat(
   const rowSeat = existing.seatNumber ?? wonPetitionSeat;
   if (rowSeat !== null) return { seatNumber: rowSeat, everActivated: true };
 
-  const activations = await tx.auditLog.findMany({
-    where: {
-      entityType: "CommitteeMembership",
-      entityId: existing.id,
-      action: "MEMBER_ACTIVATED",
-    },
-    orderBy: { timestamp: "desc" },
-    select: { afterValue: true },
-  });
-  let auditSeat: number | null = null;
-  for (const { afterValue } of activations) {
-    if (
-      afterValue !== null &&
-      typeof afterValue === "object" &&
-      !Array.isArray(afterValue) &&
-      typeof afterValue.seatNumber === "number"
-    ) {
-      auditSeat = afterValue.seatNumber;
-      break;
-    }
-  }
+  const activations = await findActivations(tx, existing);
+  const auditSeat =
+    activations.find((a) => a.seatNumber !== null)?.seatNumber ?? null;
   return {
     seatNumber: auditSeat,
     everActivated: existing.activatedAt !== null || activations.length > 0,

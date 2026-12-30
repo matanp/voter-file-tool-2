@@ -619,11 +619,10 @@ export async function fetchChangesData(
       m.petitionPrimaryDate >= fromInclusive &&
       m.petitionPrimaryDate < toExclusive
     ) {
-      const details = m.petitionVoteCount != null
-        ? `${m.petitionVoteCount} votes`
-        : m.status === 'PETITIONED_TIE'
-          ? 'Tie'
-          : '';
+      const details = [
+        m.status === 'PETITIONED_TIE' && 'Tie',
+        m.petitionVoteCount != null && `${m.petitionVoteCount} votes`,
+      ].filter(Boolean).join(', ');
       candidates.push({
         changeType: 'Petition Lost',
         changeDate: m.petitionPrimaryDate,

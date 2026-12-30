@@ -309,6 +309,70 @@ describePg("Petition results (PostgreSQL)", () => {
       expect((await recording)?.status).toBe(200);
     });
 
+    it("doesn't deadlock with a meeting that rejects one candidate and accepts another", async () => {
+      const { confirmSubmittedMembership, rejectSubmittedMembership } = await import(
+        "~/app/api/lib/membershipConfirmation"
+      );
+      const rejected = await member("A", { status: "SUBMITTED" });
+      const accepted = await member("B", { status: "SUBMITTED" });
+      const votes = { C: undefined };
+      const { previewToken } = await preview(votes);
+      const actor = { userId: ADMIN_ID, userRole: PrivilegeLevel.Admin };
+      const meeting = await prisma.meetingRecord.create({
+        data: { meetingDate: new Date("2026-02-05"), createdById: ADMIN_ID },
+      });
+      let recording: Promise<Response> | undefined;
+      await prisma.$transaction(async (tx) => {
+        await rejectSubmittedMembership(tx, { membershipId: rejected.id, actor });
+        recording = post("record", { ...payload(votes), previewToken });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await confirmSubmittedMembership(tx, {
+          membershipId: accepted.id,
+          replacing: null,
+          meetingRecordId: meeting.id,
+          actor,
+          maxSeats: 4,
+          membershipType: "APPOINTED",
+        });
+      });
+      // The committee changed after the preview, so the recording is refused, not broken.
+      expect((await recording)?.status).toBe(409);
+      expect((await rowOf("B"))?.status).toBe("ACTIVE");
+    });
+
+    it("moves the mark when a returning winner's petitioned seat is someone else's now", async () => {
+      await prisma.seat.updateMany({ where: { seatNumber: 1 }, data: { isPetitioned: true } });
+      const left = await member("A", { status: "REMOVED", membershipType: "PETITIONED" });
+      await prisma.auditLog.create({
+        data: {
+          userId: ADMIN_ID,
+          userRole: PrivilegeLevel.Admin,
+          action: "MEMBER_ACTIVATED",
+          entityType: "CommitteeMembership",
+          entityId: left.id,
+          afterValue: { status: "ACTIVE", seatNumber: 1 },
+        },
+      });
+      await member("B", { seatNumber: 1, membershipType: "APPOINTED" });
+      const before = await everything();
+
+      expect((await preview({ A: undefined })).unmarkedSeats).toEqual([1]);
+      expect((await record({ A: undefined })).status).toBe(200);
+      expect((await rowOf("A"))?.seatNumber).toBe(2);
+      expect((await seats()).map((s) => s.petitioned)).toEqual([false, true, false, false]);
+
+      expect((await reopen()).status).toBe(200);
+      expect(await everything()).toEqual(before);
+    });
+
+    it("leaves another petitioner's mark alone", async () => {
+      await prisma.seat.updateMany({ where: { seatNumber: 1 }, data: { isPetitioned: true } });
+      await member("B", { seatNumber: 1, membershipType: "PETITIONED" });
+      expect((await preview({ A: undefined })).unmarkedSeats).toEqual([]);
+      await record({ A: undefined });
+      expect((await seats()).map((s) => s.petitioned)).toEqual([true, true, false, false]);
+    });
+
     it("fills a vacant seat already marked petitioned before marking another", async () => {
       await prisma.seat.updateMany({ where: { seatNumber: 3 }, data: { isPetitioned: true } });
       await record({ A: undefined });
@@ -679,6 +743,56 @@ describePg("Petition results (PostgreSQL)", () => {
       expect((await rowOf("A"))?.seatNumber).toBe(1);
       expect((await reopen()).status).toBe(200);
       expect(await everything()).toEqual(before);
+    });
+
+    it("refuses when it would leave more members than seats", async () => {
+      await member("A");
+      for (const [id, seatNumber] of [["B", 2], ["C", 3], ["D", 4]] as const) {
+        await member(id, { seatNumber });
+      }
+      await record({ B: 50, C: 40, D: 30, A: 5, E: 5 });
+      await member("F", { seatNumber: 1 });
+      const before = await everything();
+      const response = await reopen();
+      expect(response.status).toBe(409);
+      expect(await errorOf(response)).toContain("5 members for 4 seats");
+      expect(await everything()).toEqual(before);
+    });
+
+    it("leaves no trace of the win in a Leader's history or in the member's next seat", async () => {
+      await member("A", { status: "REJECTED" });
+      await record({ A: undefined });
+      const history = async () => {
+        const { loadMembershipHistory } = await import("~/app/api/lib/membershipHistory");
+        const memberships = await prisma.committeeMembership.findMany({
+          where: { committeeListId },
+          include: { voterRecord: true },
+        });
+        return (
+          await loadMembershipHistory({ isAdmin: false, limit: 20, memberships, committeeListId })
+        ).events.map((e) => e.kind);
+      };
+      expect(await history()).toEqual(["activated"]);
+      await reopen();
+      expect(await history()).toEqual([]);
+
+      await member("B", { seatNumber: 1 });
+      const { POST } = await import("~/app/api/committee/add/route");
+      const response = await POST(
+        new NextRequest("http://localhost/api/committee/add", {
+          method: "POST",
+          body: JSON.stringify({
+            cityTown: "PG PR TOWN",
+            legDistrict: 1,
+            electionDistrict: 1,
+            memberId: "A",
+            membershipType: "PETITIONED",
+          }),
+        }),
+      );
+      expect(response.status).toBe(200);
+      expect((await rowOf("A"))?.seatNumber).toBe(2);
+      expect((await seats())[1]?.petitioned).toBe(true);
     });
 
     it("needs a reason, and a recorded result", async () => {

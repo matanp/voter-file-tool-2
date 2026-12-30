@@ -19,7 +19,7 @@ import { Label } from "~/components/ui/label";
 import { PETITION_OUTCOME_LABELS } from "~/lib/committees/petitionResult";
 import { getIneligibilityMessages } from "~/lib/eligibilityMessages";
 import type { PetitionResultPreview } from "~/lib/validations/committee";
-import { effectText, tiedSeatsText } from "./petitionResultText";
+import { effectText, tiedSeatsText, unmarkedSeatsText } from "./petitionResultText";
 
 interface ConfirmResultDialogProps {
   committeeName: string;
@@ -100,6 +100,9 @@ export function ConfirmResultDialog({
         </ul>
         {preview.tiedSeats.length > 0 && (
           <p className="text-sm">{tiedSeatsText(preview.tiedSeats)}</p>
+        )}
+        {preview.unmarkedSeats.length > 0 && (
+          <p className="text-sm">{unmarkedSeatsText(preview.unmarkedSeats)}</p>
         )}
         {preview.staying.length > 0 && (
           <p className="text-sm">

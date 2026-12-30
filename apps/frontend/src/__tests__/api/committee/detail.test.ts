@@ -1533,10 +1533,11 @@ describe("GET /api/committee/[committeeListId]/detail", () => {
 
       await getDetail();
 
+      const queries = getAuditLogMock(prismaMock).findMany.mock.calls.map(
+        ([args]) => args as Prisma.AuditLogFindManyArgs,
+      );
       const actions = requestedActions(
-        firstCallArg<Prisma.AuditLogFindManyArgs>(
-          getAuditLogMock(prismaMock).findMany,
-        ),
+        queries.find((q) => q.where?.entityType === "CommitteeMembership")!,
       );
       expect(actions).not.toEqual(
         expect.arrayContaining([expect.stringMatching(/^PETITION_/)]),

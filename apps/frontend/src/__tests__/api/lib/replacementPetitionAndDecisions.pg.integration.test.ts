@@ -141,7 +141,9 @@ describePg("Replacement pairing across petitions and meeting batches (PostgreSQL
 
   let voterCount = 0;
   async function member(
-    data: Omit<Prisma.CommitteeMembershipUncheckedCreateInput, "voterRecordId" | "committeeListId" | "termId">,
+    data: Omit<Prisma.CommitteeMembershipUncheckedCreateInput, "voterRecordId" | "committeeListId" | "termId"> & {
+      committeeListId?: number;
+    },
   ) {
     voterCount += 1;
     const VRCNUM = `PGPD${voterCount}`;
@@ -325,6 +327,33 @@ describePg("Replacement pairing across petitions and meeting batches (PostgreSQL
 
       await expect(batch).rejects.toThrow(/current transaction is aborted/);
       expect(await read(a.id)).toMatchObject({ rejectionNote: null });
+    });
+
+    it("locks its committees in id order, whatever order the decisions come in", async () => {
+      const other = await prisma.committeeList.create({
+        data: { cityTown: "PG LOCK ORDER", legDistrict: 9, electionDistrict: 9, termId: TERM_ID },
+      });
+      const first = await member({ status: "SUBMITTED" });
+      const second = await member({ status: "SUBMITTED", committeeListId: other.id });
+      const meeting = await prisma.meetingRecord.create({
+        data: { meetingDate: new Date("2026-02-05"), createdById: ADMIN_ID },
+      });
+      let batch: Promise<Response> | undefined;
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "CommitteeList" WHERE id = ${committeeListId} FOR UPDATE`;
+        batch = decisionsPost(
+          jsonRequest({
+            decisions: [second, first].map((m) => ({ membershipId: m.id, decision: "reject" })),
+          }),
+          { params: Promise.resolve({ meetingId: meeting.id }) },
+        );
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        // Fails if the batch already holds this one while it waits for the first.
+        await tx.$queryRaw`SELECT id FROM "CommitteeList" WHERE id = ${other.id} FOR UPDATE NOWAIT`;
+      });
+      expect((await batch)?.status).toBe(200);
+      expect(await read(first.id)).toMatchObject({ status: "REJECTED" });
+      expect(await read(second.id)).toMatchObject({ status: "REJECTED" });
     });
 
     it("keeps the transaction usable after a database error inside a savepoint", async () => {

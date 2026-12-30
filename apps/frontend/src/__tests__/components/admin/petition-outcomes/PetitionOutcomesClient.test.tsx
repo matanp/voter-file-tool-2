@@ -134,6 +134,7 @@ const previewOf = (
   previewToken: "token-1",
   candidates,
   tiedSeats: [],
+  unmarkedSeats: [],
   staying: [],
   ...rest,
 });
@@ -252,7 +253,7 @@ describe("entering a petition result", () => {
             seatNumber: null,
           },
         ],
-        { tiedSeats: [4], staying: [{ name: "Sid Sitting", seatNumber: 2 }] },
+        { tiedSeats: [4], unmarkedSeats: [2], staying: [{ name: "Sid Sitting", seatNumber: 2 }] },
       ),
     };
     const dialog = await checkOneCandidate();
@@ -262,6 +263,7 @@ describe("entering a petition result", () => {
     expect(dialog).toHaveTextContent("Joins the committee in seat 1.");
     expect(dialog).toHaveTextContent("Leaves the committee. Now in seat 3.");
     expect(dialog).toHaveTextContent("Seat 4 stays vacant because of a tie");
+    expect(dialog).toHaveTextContent("Seat 2 stops counting as petitioned");
     expect(dialog).toHaveTextContent("staying on the committee: Sid Sitting (seat 2)");
     expect(sent.map((s) => s.route)).toEqual(["preview"]);
   });

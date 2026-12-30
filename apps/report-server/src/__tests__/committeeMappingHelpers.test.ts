@@ -821,6 +821,34 @@ describe('fetchChangesData', () => {
         },
         {
           ...base,
+          id: 'm-sitting-winner',
+          status: 'ACTIVE',
+          membershipType: 'PETITIONED',
+          removedAt: null,
+          petitionSeatNumber: 1,
+          activatedAt: new Date('2026-03-01T15:00:00Z'),
+          petitionVoteCount: 90,
+          petitionPrimaryDate: primaryDate,
+          voterRecord: { VRCNUM: 'VRC-S', firstName: 'Sid', lastName: 'Sitting' },
+          committeeList: {
+            ...base.committeeList,
+            seats: [
+              { seatNumber: 1, petitionOutcomeRecordedAt: new Date('2026-07-06T18:00:00Z') },
+            ],
+          },
+        },
+        {
+          ...base,
+          id: 'm-tie-votes',
+          status: 'PETITIONED_TIE',
+          membershipType: 'PETITIONED',
+          removedAt: null,
+          petitionVoteCount: 20,
+          petitionPrimaryDate: primaryDate,
+          voterRecord: { VRCNUM: 'VRC-V', firstName: 'Val', lastName: 'Votes' },
+        },
+        {
+          ...base,
           id: 'm-lost',
           status: 'PETITIONED_LOST',
           membershipType: 'PETITIONED',
@@ -921,7 +949,9 @@ describe('fetchChangesData', () => {
       expect(summarize(rows)).toEqual([
         ['Ann Q Appointed JR', 'Added', ''],
         ['Lou Lost', 'Petition Lost', '47 votes'],
+        ['Sid Sitting', 'Petition Won', '90 votes'],
         ['Tia Tie', 'Petition Lost', 'Tie'],
+        ['Val Votes', 'Petition Lost', 'Tie, 20 votes'],
         ['Win Ner', 'Petition Won', '120 votes'],
       ]);
     });

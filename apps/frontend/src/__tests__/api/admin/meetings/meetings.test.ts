@@ -545,7 +545,8 @@ describe("POST /api/admin/meetings/[meetingId]/decisions", () => {
       resolvesTo(
         args.where.id === MEMBERSHIP_ID
           ? createMockMembership({ id: MEMBERSHIP_ID, status: "SUBMITTED" })
-          : queryRaw.mock.calls.length === locksBefore
+          : // The batch has locked its committees; the confirm hasn't locked anything yet.
+            queryRaw.mock.calls.length <= locksBefore + 1
             ? createMockMembership({ id: "membership-target-id-002", status: "ACTIVE" })
             : null,
       ),
