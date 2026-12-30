@@ -22,6 +22,18 @@ jest.mock("~/auth", () => ({
   }),
 }));
 
+// The remove route imports letter storage, whose module reads R2 env at load. No letter is
+// stored here, so stub it rather than need R2 credentials in CI.
+jest.mock("~/lib/s3Utils", () => ({
+  copyObject: jest.fn(),
+  deleteObject: jest.fn(),
+  getPresignedReadUrl: jest.fn(),
+  getPresignedSizedUploadUrl: jest.fn(),
+  headObject: jest.fn(),
+  readObjectPrefix: jest.fn(),
+  ON_DEMAND_READ_URL_TTL_SECONDS: 300,
+}));
+
 const canRunPg = Boolean(process.env.POSTGRES_PRISMA_URL_TEST);
 if (!canRunPg) {
   console.warn(
