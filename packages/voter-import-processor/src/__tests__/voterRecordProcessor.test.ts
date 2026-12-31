@@ -13,7 +13,7 @@ import type { VoterRecordArchiveStrings } from "../types";
 import type { VoterRecord } from "@prisma/client";
 
 describe("convertStringToDateTime", () => {
-  it.each(["10/9/12", "31/12/2012", "2012/10/09", "2/30/2012", "2/29/2023", "0/5/2012"])(
+  it.each(["10/9/12", "31/12/2012", "2012/10/09", "2/30/2012", "2/29/2023", "0/5/2012", "1O/9/2012", "10/2O/2012", "10/1 5/2012", "10/9/20121", "1/1/0001"])(
     "refuses %s, which isn't a real day as mm/dd/yyyy",
     (value) => {
       expect(() => convertStringToDateTime(value)).toThrow("Invalid date");

@@ -141,6 +141,6 @@ it("says how many voters are saved when a row after the first batch doesn't fit"
   await expect(
     parseVoterFileFromStream(file, 2026, 1, prisma, 'monroe'),
   ).rejects.toThrow(
-    /Row 7500: The voter ID .* The first 5,000 voters are already saved, and the rest aren't/,
+    /Row 7500: The voter ID .* The first 5,000 voters are already saved, and the rest aren't\. To finish, correct only that row/,
   );
 });

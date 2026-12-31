@@ -6,8 +6,8 @@ const MONTHS = [
 ];
 
 /**
- * The two numbers Excel took for a date: "2-Jan" was typed as 1/2 or 1-2, and "Dec-32",
- * where 32 can't be a day, as 12/32 or 12-32. Null for anything else.
+ * The two numbers Excel took for a date: "2-Jan" was typed as 1/2 or 1-2, and "Dec-32"
+ * as 12/32 or 12-32. Null for anything else.
  */
 function numbersExcelMadeADate(value: string): [string, string] | null {
   const match = /^(?:(\d{1,2})-([A-Z][a-z]{2})|([A-Z][a-z]{2})-(\d{2}))$/.exec(value);

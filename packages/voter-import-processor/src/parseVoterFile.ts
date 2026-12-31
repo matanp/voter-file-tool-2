@@ -120,7 +120,7 @@ export async function parseVoterFileFromStream(
     new VoterFileRefusedError(
       `The file doesn't fit the layout "${VOTER_FILE_LAYOUTS[layoutId].name}". ${problem} ` +
         (writing
-          ? `The import stopped there. The first ${savedCount.toLocaleString("en-US")} voters are already saved, and the rest aren't. Fix the file and import it again under the same number.`
+          ? `The import stopped there. The first ${savedCount.toLocaleString("en-US")} voters are already saved, and the rest aren't. To finish, correct only that row and import the file again under the same number. Give a new file from the county the next number.`
           : "Nothing was imported."),
     );
 

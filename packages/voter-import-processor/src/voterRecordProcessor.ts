@@ -149,42 +149,33 @@ async function batchUpdateVoterRecords(
   return result;
 }
 
+/** The time, which the counties write as 0:00:00, isn't kept. */
+const US_DATE =
+  /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?: +\d{1,2}:\d{2}(?::\d{2})?)?$/;
+
 /**
  * Convert date string from mm/dd/yyyy format to Date object
  */
 export function convertStringToDateTime(dateString: string): Date {
-  const parts: string[] = dateString.replace(/"/g, '').split('/');
-  if (parts.length !== 3) {
+  const match = US_DATE.exec(dateString.replace(/"/g, '').trim());
+  if (!match) {
     throw new VoterFileRefusedError(
-      'Invalid date format. Expected mm/dd/yyyy',
+      'Invalid date format. Expected mm/dd/yyyy.',
     );
   }
-
-  const [mm, dd, yyyy] = parts.map((part) => parseInt(part, 10));
-
-  if (mm === undefined || dd === undefined || yyyy === undefined) {
-    throw new VoterFileRefusedError(
-      'Invalid date format. Expected mm/dd/yyyy',
-    );
-  }
-
-  if (isNaN(mm) || isNaN(dd) || isNaN(yyyy)) {
-    throw new VoterFileRefusedError(
-      'Invalid date format. Expected mm/dd/yyyy',
-    );
-  }
+  const [mm, dd, yyyy] = match.slice(1).map(Number);
 
   // UTC midnight, so the stored calendar day doesn't depend on the importing
   // machine's time zone. mm - 1 because JS months are 0-indexed.
   const date = new Date(Date.UTC(yyyy, mm - 1, dd));
-  // Date.UTC turns month 31 or February 30 into a later day, and a two-digit year into 19xx.
+  // Date.UTC turns month 31 or February 30 into a later day, and the years 0 to 99 into 19xx.
   const isRealDay =
     date.getUTCFullYear() === yyyy &&
     date.getUTCMonth() === mm - 1 &&
     date.getUTCDate() === dd;
   if (yyyy < 1000 || !isRealDay) {
     throw new VoterFileRefusedError(
-      'Invalid date. Expected a real day as mm/dd/yyyy',
+      'Invalid date. Expected a real day as mm/dd/yyyy.',
     );
   }
   return date;
