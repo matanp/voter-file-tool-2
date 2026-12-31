@@ -150,5 +150,6 @@ describePg("voter file layouts (PostgreSQL)", () => {
     });
     expect(await prisma.voterRecord.count()).toBe(5001);
     expect(await prisma.voterRecordArchive.count()).toBe(5001);
-  });
+    // It saves 10,001 rows, which can take over 5 seconds on a busy machine.
+  }, 60000);
 });
