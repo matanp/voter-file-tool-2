@@ -86,7 +86,7 @@ outside_changes() {
   own=$(own_saves) && touch "$own" || return 1
   g log --date=short --format='%H%x09%ad %an: %s' HEAD refs/remotes/origin/main \
     --not "$TARGET" refs/remotes/upstream/main -- |
-    awk -F '\t' 'FILENAME != "-" { own[$1]; next } !($1 in own)' "$own" -
+    awk 'FILENAME != "-" { own[$1]; next } !($1 in own)' "$own" -
 }
 
 # Says what going back to TARGET undoes, from what's here and what was last seen online.
@@ -148,9 +148,9 @@ keep_changed_files() {
   done <<<"$way"
   # Of a git repo, git adds only a commit's id, or nothing, and still reports success.
   listed=$(GIT_INDEX_FILE=$index g ls-files -s -z | tr '\0' '\n') &&
-    repos=$(g ls-tree -r -z HEAD | tr '\0' '\n' | awk -F '\t' '/^160000/ { print "  " $2 }') || return 1
-  stuck=$(only_in "$way" "$(awk -F '\t' '!/^160000/ { print "  " $2 }' <<<"$listed")")
-  stuck+=$'\n'$(only_in "$(awk -F '\t' '/^160000/ { print "  " $2 }' <<<"$listed")" "$repos")
+    repos=$(g ls-tree -r -z HEAD | tr '\0' '\n' | awk '/^160000/ { sub(/^[^\t]*\t/, "  "); print }') || return 1
+  stuck=$(only_in "$way" "$(awk '!/^160000/ { sub(/^[^\t]*\t/, "  "); print }' <<<"$listed")")
+  stuck+=$'\n'$(only_in "$(awk '/^160000/ { sub(/^[^\t]*\t/, "  "); print }' <<<"$listed")" "$repos")
   stuck=$(only_in "$(sed 's|/$||' <<<"$stuck")" "")
   [[ -z $stuck ]] ||
     die "Nothing was put back yet, because these would be lost and can't be copied. They may be in a git repo of their own. Move them out of this folder:"$'\n'"$stuck"$'\n'"Then run: scripts/local/go-back --cancel"
@@ -175,6 +175,7 @@ remove_leftovers() {
         [[ ! -L $ROOT/$dir ]] || continue 2
       done
       if [[ -L $ROOT/$path || (-e $ROOT/$path && ! -d $ROOT/$path) ]]; then
+        ! tracked "$path" || continue   # SAFETY has it too, in other letter case
         if [[ -L $ROOT/$path || $(g hash-object -- "$path") != "$(g rev-parse "$TARGET:$path")" ]]; then
           say "Note: $path may be left over from the older version. If it isn't wanted, delete it before the next save, and its folder too if that's then empty."
           continue

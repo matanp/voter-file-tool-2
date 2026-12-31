@@ -3,7 +3,7 @@
 # it's given.
 #
 #   POSTGRES_PRISMA_URL=postgresql://postgres:postgres@localhost:5432/scripts_local_git_test \
-#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-git.sh save|go-back|choices|mishaps|cut-off|leftovers|swaps
+#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-git.sh save|go-back|choices|mishaps|cut-off|leftovers|swaps|repos
 #
 # Runs that part of the tests. The parts can run at once, each on a database of its own.
 # The database's name must end in _test. It has to be new, with the app's migrations applied and nothing else.
@@ -12,7 +12,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/smoke-lib.sh"
 
 PART=${1:-}
-[[ $PART =~ ^(save|go-back|choices|mishaps|cut-off|leftovers|swaps)$ ]] || die "Say which part: save, go-back, choices, mishaps, cut-off, leftovers or swaps (see --help)."
+[[ $PART =~ ^(save|go-back|choices|mishaps|cut-off|leftovers|swaps|repos)$ ]] || die "Say which part: save, go-back, choices, mishaps, cut-off, leftovers, swaps or repos (see --help)."
 
 # git may use nothing but repos on this disk, whatever a remote says, and ignores this machine's own settings.
 unset $(git rev-parse --local-env-vars)
@@ -785,7 +785,47 @@ equal "$(here show "$KEPT:shared.ts/Résumé.ts")" "accented" "the accented file
 equal "$(here show "$KEPT:skills-of-mine/linked")" "$WORK/elsewhere/linked" "the link"
 equal "$(cat "$WORK/elsewhere/linked/note.ts")" "elsewhere" "the file behind the link"
 
+begin "putting things back leaves what's behind a link alone, and a folder that replaced a file"
+mkdir -p "$LAPTOP/real" "$LAPTOP/alias" && echo "same" >"$LAPTOP/real/same.ts" && echo "same" >"$LAPTOP/alias/same.ts"
+echo "a file" >"$LAPTOP/was-a-file"
+run 0 save "Two folders and a file"
+TWO=$(checkpoint save)
+rm -r "$LAPTOP/alias" "$LAPTOP/was-a-file"
+ln -s real "$LAPTOP/alias"
+mkdir "$LAPTOP/was-a-file" && echo "in it" >"$LAPTOP/was-a-file/now.ts"
+run 0 save "A link and a folder"
+HAD=$(here rev-parse HEAD)
+cut_off "$TWO"
+run 0 go-back --cancel --yes
+[[ $LAST != *"left over"* ]] || fail "it calls something current a leftover"
+head_is "$HAD"
+clean
+
+begin "a rename that only changes letter case doesn't look like a new file, and survives a cancel"
+echo "same" >"$LAPTOP/Cased.ts"
+run 0 save "Upper case"
+UPPER=$(checkpoint save)
+git -C "$OTHER" fetch -q origin && git -C "$OTHER" reset -q --hard origin/main
+git -C "$OTHER" mv Cased.ts cased.ts && commit_all "$OTHER" "Lower case" && git -C "$OTHER" push -q origin main
+run 0 save "After the rename"
+HAD=$(here rev-parse HEAD)
+equal "$(here ls-files | grep -i '^cased')" "cased.ts" "the renamed file"
+clean
+cut_off "$UPPER"
+run 0 go-back --cancel --yes
+[[ $LAST != *"left over"* ]] || fail "it calls the renamed file a leftover"
+head_is "$HAD"
+equal "$(cat "$LAPTOP/cased.ts")" "same" "the renamed file"
+clean
+}
+
+test_repos() {
+start_with_an_update
+
 begin "cancelling stops for a git repo that putting things back would delete or write into"
+mkdir -p "$LAPTOP/skills-of-mine/linked" && echo "mine" >"$LAPTOP/skills-of-mine/linked/note.ts"
+run 0 save "With a folder"
+HAD=$(here rev-parse HEAD)
 REPOS=(shared.ts app.txt.ts/sub skills-of-mine/linked)
 for commits in "" yes; do
   cut_off "$UPDATE"
@@ -807,21 +847,33 @@ for commits in "" yes; do
   clean
 done
 
-begin "putting things back leaves what's behind a link alone, and a folder that replaced a file"
-mkdir -p "$LAPTOP/real" "$LAPTOP/alias" && echo "same" >"$LAPTOP/real/same.ts" && echo "same" >"$LAPTOP/alias/same.ts"
-echo "a file" >"$LAPTOP/was-a-file"
-run 0 save "Two folders and a file"
-TWO=$(checkpoint save)
-rm -r "$LAPTOP/alias" "$LAPTOP/was-a-file"
-ln -s real "$LAPTOP/alias"
-mkdir "$LAPTOP/was-a-file" && echo "in it" >"$LAPTOP/was-a-file/now.ts"
-run 0 save "A link and a folder"
+begin "it stops for repos inside or around a folder that took a file's place too"
+mkdir -p "$LAPTOP/one/sub" "$LAPTOP/two" && echo "old" >"$LAPTOP/one/sub/a.ts" && echo "old" >"$LAPTOP/two/a.ts"
+run 0 save "With folders"
+FOLDERS=$(checkpoint save)
+rm -r "$LAPTOP/one" "$LAPTOP/two" && echo "now a file" >"$LAPTOP/one" && echo "now a file" >"$LAPTOP/two"
+mkdir "$LAPTOP/tool" "$LAPTOP/linked" && echo "docs" >"$LAPTOP/tool/docs" && echo "in" >"$LAPTOP/linked/in"
+run 0 save "With files"
 HAD=$(here rev-parse HEAD)
-cut_off "$TWO"
+cut_off "$FOLDERS"
+git init -q "$LAPTOP/one/sub" && git -C "$LAPTOP/one/sub" commit -q --allow-empty -m "Inner"
+rm "$LAPTOP/two/a.ts" && git init -q "$LAPTOP/two/a.ts" && echo "in a repo" >"$LAPTOP/two/a.ts/p.ts"
+git init -q "$LAPTOP/tool" && mkdir "$LAPTOP/tool/docs" && echo "in a repo" >"$LAPTOP/tool/docs/new.md"
+mkdir -p "$WORK/behind/in" && ln -s "$WORK/behind" "$LAPTOP/linked"
+printf 'tabbed\n' >"$LAPTOP/one/"$'a\tb'
+run 1 go-back --cancel --yes
+for place in one/sub two/a.ts tool; do
+  says "  $place"$'\n'
+  [[ -e $LAPTOP/$place/.git ]] || fail "the repo in $place is gone"
+  rm -rf "$LAPTOP/$place"
+done
+[[ $LAST != *"tabbed"* && $LAST != *$'a\tb'* ]] || fail "it stops for a file it can keep"
 run 0 go-back --cancel --yes
-[[ $LAST != *"left over"* ]] || fail "it calls something current a leftover"
 head_is "$HAD"
 clean
+KEPT=checkpoint/$(checkpoint kept)
+equal "$(here show "$KEPT:linked")" "$WORK/behind" "the link"
+equal "$(here show "$KEPT:one/"$'a\tb')" "tabbed" "the file with a tab in its name"
 }
 
 "test_${PART//-/_}"

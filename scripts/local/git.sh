@@ -202,27 +202,44 @@ copy_index() {
   cp "$index" "$INDEX_COPY" || die "Couldn't get ready to save, so nothing was saved."
 }
 
+# tracked PATH: whether git tracks this very file, and not just files in a folder of that name. On a disk that ignores
+# letter case, Foo.ts and foo.ts are the same file.
+tracked() {
+  local entry found= magic=literal
+  [[ $(g config --type=bool core.ignorecase) != true ]] || magic=literal,icase
+  while IFS= read -r -d '' entry; do
+    [[ ${#entry} != "${#1}" ]] || found=1
+  done < <(g ls-files -z -- ":($magic)$1")
+  [[ -n $found ]]
+}
+
 # files_in_the_way COMMIT: files on disk that git doesn't track here, where COMMIT has a file, or a folder of files. Git
 # replaces one without a word if it's ignored, such as a skill that was never committed.
 # files_in_the_way COMMIT changed: also where this version has the file too, but something else has taken its place.
+# Names a git repo by its folder, with a / at the end.
 files_in_the_way() {
-  local path top compare=(--diff-filter=A HEAD "$1")
+  local path dir top repo compare=(--diff-filter=A HEAD "$1")
   [[ ${2:-} != changed ]] || compare=(--diff-filter=D "$1")   # with the files on disk
   g diff --no-renames --name-only -z "${compare[@]}" -- | while IFS= read -r -d '' path; do
-    if [[ -d $ROOT/$path && ! -L $ROOT/$path ]]; then
-      # Git doesn't list a repo without commits that took a tracked file's place.
-      if [[ -e $ROOT/$path/.git ]]; then echo "$path/"; else g ls-files --others -z -- ":(literal)$path" | tr '\0' '\n'; fi
-      continue
-    fi
     # The topmost one: git would replace a link to a folder, and leave what's in that folder alone.
-    top=
+    dir=$path top= repo=
     while :; do
-      [[ (! -e $ROOT/$path || -d $ROOT/$path) && ! -L $ROOT/$path ]] || top=$path
-      [[ $path == */* ]] || break
-      path=${path%/*}
+      [[ (! -e $ROOT/$dir || -d $ROOT/$dir) && ! -L $ROOT/$dir ]] || top=$dir
+      [[ ! -e $ROOT/$dir/.git ]] || repo=$dir
+      [[ $dir == */* ]] || break
+      dir=${dir%/*}
     done
-    # Not --error-unmatch: a path that git tracks as a folder would match too.
-    [[ -z $top || $(g ls-files -z -- ":(literal)$top" | tr '\0' '\n') == "$top" ]] || echo "$top"
+    if [[ -n $top ]]; then
+      tracked "$top" || echo "$top"
+    elif [[ -d $ROOT/$path ]]; then
+      g ls-files --others -z -- ":(literal)$path" | tr '\0' '\n'
+      # Git leaves some repos, and what's in them, out of that list.
+      [[ -z $repo ]] || echo "$repo/"
+      find "$ROOT/$path" -name .git -prune -print | while IFS= read -r dir; do
+        dir=${dir#"$ROOT/"}
+        echo "${dir%.git}"
+      done
+    fi
   done | LC_ALL=C sort -u | sed 's/^/  /'
 }
 
