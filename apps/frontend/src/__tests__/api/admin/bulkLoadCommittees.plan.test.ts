@@ -386,6 +386,21 @@ describe("planRosterImport", () => {
     expectNoWrites();
   });
 
+  it("names a committee without a district by its town and ED", async () => {
+    const none = rosterEntry("VRC_DUP", "NO WARD TOWN", 3);
+    const plan = await planRosterImport({
+      entries: [
+        { ...none, committee: { ...none.committee, legDistrict: -1 } },
+        rosterEntry("VRC_DUP", "CITY TWO", 2),
+      ],
+      rejected: [],
+    });
+    expect(
+      plan.discrepancies.get("VRC_DUP")?.discrepancies
+        .committeeAssignmentConflict?.incoming,
+    ).toBe("NO WARD TOWN-3 | CITY TWO-1-2");
+  });
+
   it("plans a discrepancy for a voter the file places in two committees", async () => {
     const plan = await planRosterImport({
       entries: [

@@ -322,3 +322,25 @@ it("names committees without a district by their town and ED", async () => {
   const cells = within(detail()).getByRole("row", { name: /JORDAN MISSING/ });
   expect(cells).toHaveTextContent("WheatlandED 3");
 });
+
+it.each([
+  ["without a district", committee(5, "WHEATLAND", -1, 3), "WHEATLAND, ED: 3"],
+  ["with one", GREECE_10, "GREECE, LD: 2, ED: 10"],
+])("says which committee %s a member was added to", async (_case, added, name) => {
+  fetchMock.mockImplementation((url) =>
+    Promise.resolve(
+      json(
+        url === "/api/committee/fetchLoaded"
+          ? RESPONSE
+          : { success: true, committee: added },
+      ),
+    ),
+  );
+  const user = await open("?committee=1");
+  await choose(user, "SAMPLE1", "Accept Discrepancy");
+  await waitFor(() =>
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ description: `Added to committee ${name}` }),
+    ),
+  );
+});

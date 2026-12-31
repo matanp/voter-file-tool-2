@@ -6,9 +6,16 @@ import React from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LtedCrosswalkTab } from "~/app/admin/lted-crosswalk/LtedCrosswalkTab";
+import { CommitteeGrid } from "~/app/committees/workspace/CommitteeGrid";
+import { groupRollupsByTown } from "~/app/committees/workspace/gridModel";
+import { MapSummary } from "~/app/committees/workspace/map/MapSummary";
+import { OpenCommitteeBar } from "~/app/committees/workspace/map/OpenCommitteeBar";
+import type { LeaderCoverage } from "~/app/committees/workspace/map/useLeaderCoverage";
 import { CommitteeContextHeader } from "~/app/committees/workspace/CommitteeContextHeader";
 import { formatLeaderAssignmentLabel } from "~/components/reports/leaderAssignmentLabel";
+import { areaKey } from "~/lib/boundaries/boundaryFile";
 import { jurisdictionLabel } from "~/lib/invites/display";
+import type { EdRollup } from "~/lib/validations/committee";
 import { fetchJsonResponse, installFetchMock } from "../utils/mocks";
 
 jest.mock("~/components/ui/use-toast", () => ({
@@ -85,5 +92,120 @@ describe("the crosswalk table", () => {
     expect(screen.getByRole("alertdialog")).toHaveTextContent(
       "mapping for WHEATLAND / ED 3.",
     );
+  });
+});
+
+describe("the committees list and map text", () => {
+  const rollup = (
+    committeeListId: number,
+    cityTown: string,
+    legDistrict: number,
+  ): EdRollup => ({
+    committeeListId,
+    cityTown,
+    legDistrict,
+    electionDistrict: committeeListId,
+    filled: 0,
+    totalSeats: 4,
+    unassignedCount: 0,
+    pendingCount: 0,
+    designationWeight: null,
+    missingWeightSeatNumbers: [],
+  });
+  const ONE_LD = rollup(1, "GREECE", 50);
+  const NONE = rollup(2, "WHEATLAND", -1);
+  const MIXED = [rollup(3, "MIXED", -1), rollup(4, "MIXED", 7)];
+  const ALL = [ONE_LD, NONE, ...MIXED];
+  const coverage: LeaderCoverage = {
+    status: "ready",
+    areas: new Map(
+      ALL.map(({ cityTown, legDistrict }) => [
+        areaKey(cityTown, legDistrict),
+        {
+          cityTown,
+          legDistrict,
+          state: "hasLeader",
+          leaders: ["Pat Doe"],
+          hasOpenInvite: false,
+        },
+      ]),
+    ),
+  };
+
+  it("counts by town without naming a missing LD", () => {
+    render(
+      <MapSummary
+        committees="complete"
+        rollups={ALL}
+        coverage={coverage}
+        onRetryCoverage={jest.fn()}
+        zoom={{ town: null, ld: null }}
+        view={{
+          sort: { key: "empty", direction: "descending" },
+          setSort: jest.fn(),
+          toggled: new Map([["MIXED", true]]),
+          setExpanded: jest.fn(),
+        }}
+        onPick={jest.fn()}
+        pickOpens="zoom"
+        emptyAreas={{
+          areas: {
+            status: "ready",
+            connected: [
+              {
+                committees: [NONE],
+                towns: [{ cityTown: "WHEATLAND", count: 1 }],
+              },
+              {
+                committees: [ONE_LD],
+                towns: [{ cityTown: "GREECE", count: 1 }],
+              },
+            ],
+            alone: [],
+            unplaced: [],
+          },
+          onRetry: jest.fn(),
+          chosen: null,
+          onChoose: jest.fn(),
+          expanded: { isExpanded: () => false, setExpanded: jest.fn() },
+          onSelectCommittee: jest.fn(),
+        }}
+      />,
+    );
+    const rowOf = (name: RegExp) => screen.getByRole("row", { name });
+    expect(rowOf(/^Greece/)).toHaveTextContent("LD 50 · Leader: Pat Doe");
+    expect(rowOf(/^Wheatland/)).toHaveTextContent(/^WheatlandLeader: Pat Doe/);
+    expect(screen.getByRole("row", { name: /1 LD\b/ })).toBeInTheDocument();
+    expect(rowOf(/No LD/)).toBeInTheDocument();
+    expect(screen.getByText(/^Wheatland 1$/).nextSibling).toHaveTextContent(
+      /^Leader: Pat Doe$/,
+    );
+    expect(document.body).not.toHaveTextContent(/LD -1|LD 0/);
+  });
+
+  it("heads the open committee's coverage with the town alone", () => {
+    const bar = (area: EdRollup) =>
+      render(
+        <OpenCommitteeBar
+          area={area}
+          coverage={coverage}
+          onRetryCoverage={jest.fn()}
+          onClose={jest.fn()}
+        />,
+      ).container;
+    expect(bar(NONE)).toHaveTextContent(/^Wheatland · Leader: Pat Doe/);
+    expect(bar(ONE_LD)).toHaveTextContent(/^Greece LD 50 · Leader: Pat Doe/);
+  });
+
+  it("lists a town's committees that have no LD beside those that do", () => {
+    const { container } = render(
+      <CommitteeGrid
+        groups={groupRollupsByTown(MIXED)}
+        selectedCommitteeId={null}
+        onSelectCommittee={jest.fn()}
+      />,
+    );
+    expect(container).toHaveTextContent("LD 7");
+    expect(container).not.toHaveTextContent(/LD -1|LD 0/);
   });
 });

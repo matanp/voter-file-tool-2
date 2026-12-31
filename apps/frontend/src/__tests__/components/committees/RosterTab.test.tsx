@@ -452,3 +452,20 @@ describe("RosterTab row actions", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
+
+it("names the seat table of a committee without a district by its town and ED", () => {
+  const detail = detailWith([VACANT]);
+  render(
+    <RosterTab
+      committeeId={KEY.committeeListId}
+      detail={{
+        ...detail,
+        committee: { ...detail.committee, legDistrict: -1 },
+      }}
+      onRefresh={jest.fn()}
+    />,
+  );
+  expect(
+    screen.getByRole("table", { name: "Seats for GREECE ED 5" }),
+  ).toBeInTheDocument();
+});
