@@ -29,16 +29,17 @@ export function keepTraceIdOutOfSql(): void {
 const PLACEHOLDER_LIST = /(\$\d+)(?:,\$\d+)+/g;
 
 /**
- * Shortens a query span: `IN ($1,$2,$3)` becomes `IN ($1,…)`, and the second
+ * Shortens a query span: `IN ($1,$2,$3)` becomes `IN ($1)`, and the second
  * copy of the SQL is dropped. Sentry rejects a whole trace over 1 MB, which a
- * large import could reach.
+ * large import could reach. The result must stay valid SQL: Sentry parses it to
+ * find the table names.
  */
 export function shortenQuerySpan(span: SpanJSON): SpanJSON {
   if (span.op !== "db") return span;
   const { "db.statement": statement, ...data } = span.data ?? {};
   return {
     ...span,
-    description: span.description?.replace(PLACEHOLDER_LIST, "$1,…"),
+    description: span.description?.replace(PLACEHOLDER_LIST, "$1"),
     data: statement === span.description ? data : span.data,
   };
 }

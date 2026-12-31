@@ -170,7 +170,7 @@ describePg("database spans in Sentry (PostgreSQL)", () => {
         prisma.user.findMany({ where: { id: { in: ids } } }),
       ),
     );
-    expect(span?.description).toContain(" IN ($1,…) ");
+    expect(span?.description).toContain(" IN ($1) ");
     expect(span?.data).not.toHaveProperty(["db.statement"]);
   });
 });
