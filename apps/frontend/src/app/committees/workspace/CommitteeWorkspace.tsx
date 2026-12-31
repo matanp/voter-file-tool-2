@@ -49,6 +49,7 @@ import React, {
 } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
 import { singleCommitteeScope } from "../committeeScope";
 import type {
@@ -249,7 +250,13 @@ export function CommitteeWorkspace({
     singleScopeChecked.current = true;
     const only = singleCommitteeScope(scope.legDistricts);
     if (only && url.town === null && url.ld === null) {
-      writeUrl({ town: only.cityTown, ld: only.legDistrict }, "replace");
+      writeUrl(
+        {
+          town: only.cityTown,
+          ld: hasLegDistrict(only) ? only.legDistrict : null,
+        },
+        "replace",
+      );
     }
   }, [scope, url.town, url.ld, writeUrl]);
 

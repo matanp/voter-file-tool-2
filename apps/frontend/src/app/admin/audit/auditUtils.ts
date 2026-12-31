@@ -2,6 +2,7 @@ import { AuditAction } from "@prisma/client";
 import {
   formatCalendarDate,
   readStoredCalendarDate,
+  legDistrictLabel,
 } from "@voter-file-tool/shared-validators";
 import type { AuditMembershipSubject } from "~/lib/auditMembershipSubject";
 
@@ -233,9 +234,8 @@ export function formatCommitteeLocation(
   >,
 ): string {
   const locationParts: string[] = [subject.cityTown];
-  if (subject.legDistrict != null) {
-    locationParts.push(`LD ${subject.legDistrict}`);
-  }
+  const ld = legDistrictLabel(subject.legDistrict);
+  if (ld !== null) locationParts.push(ld);
   locationParts.push(`ED ${subject.electionDistrict}`);
   return locationParts.join(" ");
 }
@@ -293,9 +293,8 @@ function resolveSummaryContext(entry: AuditEntryForSummary): SummaryContext {
 
         const locationParts: string[] = [];
         if (cityTown) locationParts.push(cityTown);
-        if (legDistrict != null && !Number.isNaN(legDistrict)) {
-          locationParts.push(`LD ${legDistrict}`);
-        }
+        const ld = legDistrictLabel(legDistrict);
+        if (ld !== null) locationParts.push(ld);
         if (electionDistrict != null && !Number.isNaN(electionDistrict)) {
           locationParts.push(`ED ${electionDistrict}`);
         }

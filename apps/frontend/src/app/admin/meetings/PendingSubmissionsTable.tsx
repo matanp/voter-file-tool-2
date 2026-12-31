@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -58,7 +59,8 @@ function candidateName({ voterRecord: v }: MeetingSubmission): string {
 }
 
 function committeeLabel({ committeeList: c }: MeetingSubmission): string {
-  return `${c.cityTown} · ED ${String(c.electionDistrict)} · Leg ${String(c.legDistrict)}`;
+  const leg = hasLegDistrict(c) ? ` · Leg ${String(c.legDistrict)}` : "";
+  return `${c.cityTown} · ED ${String(c.electionDistrict)}${leg}`;
 }
 
 /**

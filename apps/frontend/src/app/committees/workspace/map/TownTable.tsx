@@ -1,6 +1,7 @@
 "use client";
 import React, { useMemo, useRef } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
@@ -211,11 +212,13 @@ export function TownTable({
                         <span className="block text-xs [overflow-wrap:anywhere] text-slate-600">
                           {onlyArea ? (
                             <>
-                              LD {onlyArea.legDistrict} ·{" "}
+                              {hasLegDistrict(onlyArea) && (
+                                <>LD {onlyArea.legDistrict} · </>
+                              )}
                               <AreaCoverageLinks coverage={coverage} area={onlyArea} />
                             </>
                           ) : (
-                            `${town.areas.length} LDs`
+                            `${town.areas.filter(hasLegDistrict).length} LDs`
                           )}
                         </span>
                       </span>
@@ -234,12 +237,14 @@ export function TownTable({
                     >
                       <th scope="row" className="py-1.5 pl-6 text-left font-normal">
                         <span className="sr-only">{name} </span>
-                        {pickButton(
-                          `LD ${area.legDistrict}`,
-                          zoomedToArea(zoom, area),
-                          { town: area.cityTown, ld: area.legDistrict },
-                          { town: zoom.town, ld: null },
-                        )}
+                        {hasLegDistrict(area)
+                          ? pickButton(
+                              `LD ${area.legDistrict}`,
+                              zoomedToArea(zoom, area),
+                              { town: area.cityTown, ld: area.legDistrict },
+                              { town: zoom.town, ld: null },
+                            )
+                          : "No LD"}
                         <span className="block text-xs [overflow-wrap:anywhere] text-slate-600">
                           <AreaCoverageLinks coverage={coverage} area={area} />
                         </span>

@@ -37,9 +37,8 @@ describe("committee labels", () => {
     );
     expect(
       committeeLabel({
-        committeeListId: 8,
         cityTown: "BRIGHTON",
-        legDistrict: 0,
+        legDistrict: -1,
         electionDistrict: 12,
       }),
     ).toBe("BRIGHTON · ED 12");

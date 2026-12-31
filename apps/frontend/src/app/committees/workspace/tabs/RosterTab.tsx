@@ -2,6 +2,7 @@
 /** Roster tab (plan §7.1): the selected committee's seat table. */
 import React, { useContext, useMemo } from "react";
 import { PrivilegeLevel } from "@prisma/client";
+import { committeeLabelParts } from "@voter-file-tool/shared-validators";
 
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { RowActionMenu } from "~/components/ui/row-action-menu";
@@ -89,7 +90,7 @@ export function RosterTab({
         <CommitteeSeatTable
           rows={detail.rows}
           isAdmin={isAdmin}
-          label={`Seats for ${detail.committee.cityTown} LD ${detail.committee.legDistrict} ED ${detail.committee.electionDistrict}`}
+          label={`Seats for ${committeeLabelParts(detail.committee).join(" ")}`}
           renderRowActions={renderRowActions}
           renderVacancyAction={renderVacancyAction}
           tabLink={tabLink}

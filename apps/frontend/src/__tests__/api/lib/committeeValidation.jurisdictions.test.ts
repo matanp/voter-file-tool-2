@@ -7,7 +7,10 @@ import {
   getUserJurisdictions,
   committeeMatchesJurisdictions,
   buildJurisdictionWhere,
+  formatJurisdictionNotFoundMessage,
+  validateReportJurisdictionAccess,
 } from "~/app/api/lib/committeeValidation";
+import { hasPrivilegeFor } from "~/lib/utils";
 import { DEFAULT_ACTIVE_TERM_ID } from "../../utils/testUtils";
 import { prismaMock } from "../../utils/mocks";
 
@@ -116,6 +119,50 @@ describe("committeeValidation — jurisdictions", () => {
         committeeMatchesJurisdictions("Rochester", 2, jurisdictions),
       ).toBe(false);
     });
+  });
+
+  describe("validateReportJurisdictionAccess", () => {
+    const denied = {
+      error: "You do not have access to the requested jurisdiction",
+    };
+    const access = (
+      assigned: number | null,
+      requested: number | undefined,
+      cityTown = "WHEATLAND",
+    ) => {
+      mockUserJurisdiction.findMany.mockResolvedValue([
+        { cityTown: "WHEATLAND", legDistrict: assigned },
+      ]);
+      return validateReportJurisdictionAccess(
+        { scope: "jurisdiction", cityTown, legDistrict: requested },
+        "user-1",
+        PrivilegeLevel.Leader,
+        "sign-in sheets",
+        hasPrivilegeFor,
+      );
+    };
+
+    it("lets a whole-town Leader report on a town, with or without a district", async () => {
+      expect(await access(null, undefined)).toBeNull();
+      expect(await access(null, -1)).toBeNull();
+      expect(await access(null, 5)).toBeNull();
+    });
+
+    it("refuses a one-district Leader the whole town, other districts and other towns", async () => {
+      expect(await access(5, 5)).toBeNull();
+      for (const requested of [undefined, -1, 0, 6]) {
+        expect(await access(5, requested)).toEqual(denied);
+      }
+      expect(await access(null, undefined, "GREECE")).toEqual(denied);
+    });
+  });
+
+  it("names no district when a town without one isn't found", () => {
+    const message = (legDistrict: number | null) =>
+      formatJurisdictionNotFoundMessage({ cityTown: "GREECE", legDistrict });
+    expect(message(5)).toContain("for GREECE LD 5 in");
+    expect(message(-1)).toContain("for GREECE in");
+    expect(message(null)).toContain("for GREECE (all districts) in");
   });
 
   describe("buildJurisdictionWhere", () => {

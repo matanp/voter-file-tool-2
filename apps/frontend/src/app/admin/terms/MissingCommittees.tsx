@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { committeeLabelParts } from "@voter-file-tool/shared-validators";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { useToast } from "~/components/ui/use-toast";
@@ -131,9 +132,8 @@ export function MissingCommittees() {
                         <span className="font-medium">{town}</span> (
                         {committees.length}):{" "}
                         {committees
-                          .map(
-                            (c) =>
-                              `LD ${c.legDistrict} ED ${c.electionDistrict}`,
+                          .map((c) =>
+                            committeeLabelParts(c).slice(1).join(" "),
                           )
                           .join(", ")}
                       </li>

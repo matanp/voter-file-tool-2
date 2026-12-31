@@ -4,6 +4,7 @@
  * Per SRS_LTED_WEIGHT_SOURCE: resolve full committee key and avoid ambiguous LD/ED-only updates.
  */
 
+import { committeeLabelParts } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import { NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
@@ -14,6 +15,7 @@ import {
   normalizeDigits,
   normalizeTownCode,
   parseDistrictValue,
+  parseLegDistrict,
 } from "~/lib/lted/digitParsing";
 import { lookupCityTown } from "~/lib/lted/monroeTownCodes";
 import {
@@ -72,14 +74,14 @@ type MatrixMatch = {
 /** Parse an LTED key into leg district and election district components. */
 function parseLted(value: unknown): ParsedLted | null {
   const ltedKey = normalizeDigits(value);
-  if (!ltedKey || ltedKey.length < 4) return null;
+  if (!ltedKey) return null;
 
-  const edStr = ltedKey.slice(-3);
-  const ldStr = ltedKey.slice(0, -3);
-  const legDistrict = parseInt(ldStr, 10);
-  const electionDistrict = parseInt(edStr, 10);
-  if (Number.isNaN(legDistrict) || Number.isNaN(electionDistrict)) return null;
-  if (legDistrict < 0 || electionDistrict < 0) return null;
+  // Split before leading zeros go: "000007" is ward 000, ED 7.
+  const [, ward, district] =
+    /^(\d+)(\d{3})(?:\.0+)?$/.exec(String(value).trim()) ?? [];
+  const legDistrict = parseLegDistrict(ward);
+  const electionDistrict = parseDistrictValue(district);
+  if (legDistrict === null || electionDistrict === null) return null;
   if (legDistrict > MAX_DISTRICT) return null;
   return { ltedKey, legDistrict, electionDistrict };
 }
@@ -168,7 +170,7 @@ async function importHandler(req: NextRequest, session: PrivilegedSession) {
         if (!townCode) continue;
 
         const legDistrict =
-          parseDistrictValue(getRowValue(matrixRow, "ward", "Ward")) ??
+          parseLegDistrict(getRowValue(matrixRow, "ward", "Ward")) ??
           parsedFromLted.legDistrict;
         const electionDistrict =
           parseDistrictValue(getRowValue(matrixRow, "district", "District")) ??
@@ -427,7 +429,7 @@ async function importHandler(req: NextRequest, session: PrivilegedSession) {
       const weightsIn = (side: "oldWeight" | "newWeight") =>
         changes.map((change) => ({
           committeeListId: change.id,
-          committee: `${change.cityTown} LD ${change.legDistrict} ED ${change.electionDistrict}`,
+          committee: committeeLabelParts(change).join(" "),
           ltedWeight: change[side],
         }));
       await logAuditEventOrThrow(tx, {

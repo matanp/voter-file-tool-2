@@ -1,4 +1,7 @@
-import { formatCalendarDate } from '@voter-file-tool/shared-validators';
+import {
+  formatCalendarDate,
+  hasLegDistrict,
+} from '@voter-file-tool/shared-validators';
 import type { PetitionOutcomeRow } from '../committeeMappingHelpers';
 import { formatGenerationDate } from '../generationDate';
 
@@ -52,7 +55,7 @@ function PetitionOutcomesReport({ rows, reportAuthor }: PetitionOutcomesReportPr
         {groups.map((g) => (
           <div key={`${g.cityTown}-${g.legDistrict}-${g.electionDistrict}`} className="mb-6 print-keep-together">
             <h2 className="text-sm font-semibold mb-2 print-keep-with-next">
-              City/Town: {g.cityTown}, LD {g.legDistrict}, ED {g.electionDistrict}
+              City/Town: {g.cityTown}, {hasLegDistrict(g) && <>LD {g.legDistrict}, </>}ED {g.electionDistrict}
             </h2>
             {/* Fixed widths so every ED table lines up, whatever its names' lengths. */}
             <table className="w-full table-fixed text-sm border-collapse">

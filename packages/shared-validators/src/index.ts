@@ -17,6 +17,7 @@ export * from './uploadKeys';
 export * from './voterFormat';
 export * from './compoundFieldUtils';
 export * from './committeeUtils';
+export * from './legDistrict';
 export * from './searchQueryUtils';
 export * from './searchQueryFieldGuards';
 export * from './searchQueryNormalizers';

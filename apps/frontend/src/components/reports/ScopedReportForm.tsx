@@ -26,6 +26,7 @@ import {
   type ScopeReportType,
   type ScopedReportData,
   type ScopedReportRequest,
+  hasLegDistrict,
 } from "@voter-file-tool/shared-validators";
 import {
   SCOPE_REPORT_FORM_MESSAGES,
@@ -115,7 +116,7 @@ function legDistrictsIn(
   return Array.from(
     new Set(
       committeeLists
-        .filter((c) => c.cityTown === cityTown)
+        .filter((c) => c.cityTown === cityTown && hasLegDistrict(c))
         .map((c) => c.legDistrict),
     ),
   ).sort((a, b) => a - b);
@@ -134,7 +135,7 @@ function adminScopeDefault(
   if (!initialScope) return null;
   const { cityTown, legDistrict } = initialScope;
   const legDistricts = legDistrictsIn(committeeLists, cityTown);
-  if (legDistricts.length === 0) return null;
+  if (!committeeLists.some((c) => c.cityTown === cityTown)) return null;
   return {
     cityTown,
     // Never filter by an LD the form doesn't show.

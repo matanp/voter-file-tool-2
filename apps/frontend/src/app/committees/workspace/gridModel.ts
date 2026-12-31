@@ -4,6 +4,7 @@
  * No vacancy/weight math lives here — rows are the server's `EdRollup`s and
  * section counts fold them with the shared `summarizeEdRollups`.
  */
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 import { summarizeEdRollups } from "~/lib/summarizeEdRollups";
 import type {
   EdRollup,
@@ -93,13 +94,17 @@ export function groupRollupsByTown(rollups: EdRollup[]): CommitteeTownGroup[] {
   }));
 }
 
-/** LDs offered for a town (all LDs in scope when no town is chosen). */
+/**
+ * LDs offered for a town (all LDs in scope when no town is chosen). Committees
+ * without a district add none, so their town is the narrowest choice.
+ */
 export function legDistrictsForTown(
   filters: RosterFilters,
   town: string | null,
 ): number[] {
   const lds = new Set<number>();
   for (const pair of filters.legDistricts) {
+    if (!hasLegDistrict(pair)) continue;
     if (town === null || pair.cityTown === town) lds.add(pair.legDistrict);
   }
   return Array.from(lds).sort((a, b) => a - b);

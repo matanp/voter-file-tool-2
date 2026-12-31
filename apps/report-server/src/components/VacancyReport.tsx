@@ -1,4 +1,5 @@
 import React from 'react';
+import { hasLegDistrict } from '@voter-file-tool/shared-validators';
 import type { VacancyReportRow } from '../committeeMappingHelpers';
 import { formatGenerationDate } from '../generationDate';
 
@@ -70,7 +71,7 @@ function VacancyReport({ rows, reportAuthor }: VacancyReportProps) {
               <React.Fragment key={`${g.cityTown}-${g.legDistrict}`}>
                 <tr className="bg-gray-50 font-medium print-keep-with-next">
                   <td colSpan={7} className="border border-gray-400 px-2 py-1">
-                    {g.cityTown}, LD {g.legDistrict}
+                    {g.cityTown}{hasLegDistrict(g) && <>, LD {g.legDistrict}</>}
                   </td>
                 </tr>
                 {g.rows.map((r) => (

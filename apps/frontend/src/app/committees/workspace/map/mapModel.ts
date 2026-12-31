@@ -1,3 +1,4 @@
+import { legDistrictLabel, committeeLabelParts } from "@voter-file-tool/shared-validators";
 import {
   areaKey,
   type BoundaryFile,
@@ -83,15 +84,18 @@ export function isInView(
 }
 
 export function committeeName(r: EdRollup): string {
-  return `${formatTownName(r.cityTown)} LD ${r.legDistrict} ED ${r.electionDistrict}`;
+  return committeeLabelParts({
+    ...r,
+    cityTown: formatTownName(r.cityTown),
+  }).join(" ");
 }
 
 /** Null for the whole county. */
 export function zoomName({ town, ld }: MapZoom): string | null {
   const parts = [
-    ...(town === null ? [] : [formatTownName(town)]),
-    ...(ld === null ? [] : [`LD ${ld}`]),
-  ];
+    town === null ? null : formatTownName(town),
+    legDistrictLabel(ld),
+  ].filter(Boolean);
   return parts.length > 0 ? parts.join(" ") : null;
 }
 

@@ -114,6 +114,21 @@ describe("committee-export-xlsx roster format", () => {
     expect(entry?.committee.cityTown).toBe("EAST ROCHESTER");
   });
 
+  it("reads Serve LT 000 as a committee with no district, and rejects a blank one", () => {
+    const { entries, rejected } = parseWithFormat(
+      "committee-export-xlsx",
+      workbookOf([
+        { ...VALID_ROW, "Serve LT": "000" },
+        { ...VALID_ROW, "voter id": "000000002", "Serve LT": "" },
+      ]),
+    );
+
+    expect(entries.map(({ committee }) => committee)).toEqual([
+      { cityTown: "BRIGHTON", legDistrict: -1, electionDistrict: 35 },
+    ]);
+    expect(rejected.map(({ sourceRow }) => sourceRow)).toEqual([3]);
+  });
+
   it("derives membershipType from each election type value the format uses", () => {
     const { entries } = parse2026();
 

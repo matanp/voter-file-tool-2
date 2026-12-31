@@ -5,7 +5,11 @@
 import prisma from "~/lib/prisma";
 import { PrivilegeLevel, Prisma, MembershipStatus } from "@prisma/client";
 import { NoActiveTermError } from "@voter-file-tool/shared-prisma";
-import type { ErrorResponse } from "@voter-file-tool/shared-validators";
+import {
+  legDistrictLabel,
+  toDbSentinelValue,
+  type ErrorResponse,
+} from "@voter-file-tool/shared-validators";
 import type {
   CommitteeGovernanceConfig,
   CommitteeTerm,
@@ -183,9 +187,11 @@ export function formatJurisdictionNotFoundMessage(
   termLabel: "active term" | "this term" = "this term",
 ): string {
   const scope =
-    input.legDistrict != null
-      ? `${input.cityTown} LD ${input.legDistrict}`
-      : `${input.cityTown} (all districts)`;
+    input.legDistrict === null
+      ? `${input.cityTown} (all districts)`
+      : [input.cityTown, legDistrictLabel(input.legDistrict)]
+          .filter(Boolean)
+          .join(" ");
   return `No committee found for ${scope} in the ${termLabel}`;
 }
 
@@ -291,7 +297,7 @@ export async function validateReportJurisdictionAccess(
     if (Array.isArray(jurisdictions) && jurisdictions.length > 0) {
       const allowed = committeeMatchesJurisdictions(
         input.cityTown,
-        input.legDistrict ?? 0,
+        toDbSentinelValue(input.legDistrict),
         jurisdictions,
       );
       if (!allowed) {

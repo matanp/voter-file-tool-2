@@ -1,4 +1,5 @@
 import {
+  committeeName,
   coverageMarks,
   isInView,
   LEVEL_FILLS,
@@ -8,6 +9,7 @@ import {
   seatLevel,
   zoomedOut,
 } from "~/app/committees/workspace/map/mapModel";
+import { areaPlace } from "~/app/committees/workspace/map/townTableModel";
 import type { LeaderCoverage } from "~/app/committees/workspace/map/useLeaderCoverage";
 import { parseBoundaryFile } from "~/lib/boundaries/boundaryFile";
 import type { LeaderCoverageState } from "~/lib/committees/leaderCoverage";
@@ -163,5 +165,14 @@ describe("coverageMarks", () => {
 
   it("marks nothing when coverage isn't known", () => {
     expect(coverageMarks(all, { status: "error" })).toMatchObject({ mark: null, unknown: 4 });
+  });
+});
+
+describe("names on the map", () => {
+  it("leave out the LD in a town without districts", () => {
+    expect(committeeName(rollup("GREECE", 5, 7))).toBe("Greece LD 5 ED 7");
+    expect(committeeName(rollup("GREECE", -1, 7))).toBe("Greece ED 7");
+    expect(areaPlace({ cityTown: "GREECE", legDistrict: 5 })).toBe("Greece LD 5");
+    expect(areaPlace({ cityTown: "GREECE", legDistrict: -1 })).toBe("Greece");
   });
 });

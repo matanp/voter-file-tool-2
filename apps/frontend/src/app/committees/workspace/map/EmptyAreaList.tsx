@@ -1,6 +1,7 @@
 "use client";
 import React, { useId, useRef } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
@@ -15,6 +16,7 @@ import {
   type EmptyAreas,
 } from "./emptyAreasModel";
 import { ltedCode } from "./mapModel";
+import { areaPlace } from "./townTableModel";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 import type { ExpandedEds } from "./useExpandedEds";
 
@@ -196,7 +198,7 @@ function Row({
               <p className="text-xs [overflow-wrap:anywhere] text-slate-600">
                 {only ? (
                   <>
-                    LD {only.legDistrict} ·{" "}
+                    {hasLegDistrict(only) && <>LD {only.legDistrict} · </>}
                     <AreaCoverageLinks coverage={coverage} area={only} />
                   </>
                 ) : (
@@ -210,7 +212,7 @@ function Row({
       {open && (
         <ul className="space-y-2 py-2 pl-6">
           {districts.map((district) => {
-            const place = `${formatTownName(district.cityTown)} LD ${district.legDistrict}`;
+            const place = areaPlace(district);
             return (
               <li key={place}>
                 <p className="[overflow-wrap:anywhere]">

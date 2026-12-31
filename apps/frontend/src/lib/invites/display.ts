@@ -1,3 +1,4 @@
+import { legDistrictLabel } from "@voter-file-tool/shared-validators";
 import { PrivilegeLevel } from "@prisma/client";
 
 export type SerializedInviteJurisdiction = {
@@ -13,9 +14,8 @@ export function jurisdictionLabel(
   cityTown: string,
   legDistrict: number | null,
 ): string {
-  return legDistrict != null
-    ? `${cityTown} — LD ${legDistrict}`
-    : `${cityTown} (all districts)`;
+  if (legDistrict === null) return `${cityTown} (all districts)`;
+  return [cityTown, legDistrictLabel(legDistrict)].filter(Boolean).join(" — ");
 }
 
 const PRIVILEGE_LABELS: Record<PrivilegeLevel, string> = {

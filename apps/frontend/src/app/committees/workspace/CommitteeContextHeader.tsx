@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
 import { ListDetailBackButton } from "~/components/layout/ListDetailLayout";
 import { formatTownName } from "./gridModel";
@@ -40,7 +41,9 @@ export function CommitteeContextHeader({
           >
             {formatTownName(committee.cityTown)} · ED {committee.electionDistrict}
           </h2>
-          <p className="text-sm text-slate-500">LD {committee.legDistrict}</p>
+          {hasLegDistrict(committee) && (
+            <p className="text-sm text-slate-500">LD {committee.legDistrict}</p>
+          )}
         </>
       )}
     </div>

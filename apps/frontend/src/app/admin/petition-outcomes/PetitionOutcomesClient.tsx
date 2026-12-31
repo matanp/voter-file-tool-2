@@ -4,6 +4,7 @@ import React, { useCallback, useState } from "react";
 import {
   formatCalendarDate,
   parseCalendarDateInput,
+  hasLegDistrict,
 } from "@voter-file-tool/shared-validators";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -257,7 +258,7 @@ export function PetitionOutcomesClient({
               {committeeLists.map((c) => (
                 <SelectItem key={c.id} value={String(c.id)}>
                   {c.cityTown} · ED {c.electionDistrict}
-                  {` · Leg ${c.legDistrict}`}
+                  {hasLegDistrict(c) && ` · Leg ${c.legDistrict}`}
                 </SelectItem>
               ))}
             </SelectContent>

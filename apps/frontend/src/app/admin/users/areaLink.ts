@@ -6,6 +6,7 @@
  *   /admin/users?tab=invites                          every invite
  */
 
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 import { buildWorkspaceHref } from "~/app/committees/workspace/workspaceUrlState";
 import { jurisdictionLabel } from "~/lib/invites/display";
 import { parseDistrictChoice } from "./districtChoice";
@@ -50,16 +51,16 @@ export function parseAreaLink(
 
   // `null` is "All districts", which only a person may pick.
   const legDistrict = parseDistrictChoice(ld) ?? null;
-  if (
-    legDistrict === null ||
-    !legDistrictsByCity[town]?.includes(legDistrict)
-  ) {
+  const townDistricts = legDistrictsByCity[town] ?? [];
+  if (legDistrict === null || !townDistricts.includes(legDistrict)) {
     return {
       area: { cityTown: town, legDistrict: null },
       problem:
-        ld === ""
-          ? "The link doesn't name a legislative district. Pick one in the form."
-          : `“${ld}” isn't a legislative district in ${town}. Pick one in the form.`,
+        townDistricts.length === 0
+          ? `${town} has no legislative districts. Pick “All districts” in the form to give the whole town.`
+          : ld === ""
+            ? "The link doesn't name a legislative district. Pick one in the form."
+            : `“${ld}” isn't a legislative district in ${town}. Pick one in the form.`,
       showOpenInvites,
     };
   }
@@ -98,10 +99,8 @@ export function usersPageHref(
   area: { cityTown: string; legDistrict: number },
   { openInvites = false }: { openInvites?: boolean } = {},
 ): string {
-  const params = new URLSearchParams({
-    town: area.cityTown,
-    ld: String(area.legDistrict),
-  });
+  const params = new URLSearchParams({ town: area.cityTown });
+  if (hasLegDistrict(area)) params.set("ld", String(area.legDistrict));
   if (openInvites) params.set("invites", "open");
   return `/admin/users?${params.toString()}`;
 }

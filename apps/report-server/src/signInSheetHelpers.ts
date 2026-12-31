@@ -3,6 +3,7 @@ import {
   formatCalendarDate,
   formatVoterNameLastFirst,
   type CalendarDate,
+  hasLegDistrict,
 } from '@voter-file-tool/shared-validators';
 import { resolveMemberContact } from './memberContact';
 
@@ -75,7 +76,7 @@ const committeeLabelFor = (
 ): string => {
   if (cityTown === ROCHESTER) return `Rochester LD ${legDistrict}`;
   const town = titleCaseWords(cityTown);
-  return titleScope.cityTown != null && titleScope.legDistrict != null
+  return titleScope.cityTown != null && hasLegDistrict(titleScope)
     ? `${town} LD ${titleScope.legDistrict}`
     : town;
 };

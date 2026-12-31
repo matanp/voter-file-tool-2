@@ -1,6 +1,6 @@
 import type { MembershipType } from "@prisma/client";
 import { RosterFormatError } from "./errors";
-import { parseDistrict } from "./fields";
+import { parseDistrict, parseRosterLegDistrict } from "./fields";
 import type {
   RejectedRosterRow,
   RosterCommitteeIdentity,
@@ -106,7 +106,7 @@ const parseCommitteeIdentity = (
   const [, town = "", legDistrictText = "", electionDistrictText = ""] =
     OFFICE_NAME_PATTERN.exec(officeName) ?? [];
   const cityTown = town.trim().toUpperCase();
-  const legDistrict = parseDistrict(legDistrictText);
+  const legDistrict = parseRosterLegDistrict(legDistrictText);
   const electionDistrict = parseDistrict(electionDistrictText);
 
   if (!cityTown || legDistrict === null || electionDistrict === null) {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Prisma } from '@prisma/client';
+import { hasLegDistrict } from '@voter-file-tool/shared-validators';
 import type { DesignationWeightSummary } from '../committeeMappingHelpers';
 import { formatGenerationDate } from '../generationDate';
 
@@ -470,7 +471,7 @@ const DesignationWeightSummaryReport = React.forwardRef<
         ? committeesWithMissingWeights
             .map(
               (c) =>
-                `${c.cityTown} LD${c.legDistrict} ED${c.electionDistrict.toString().padStart(3, '0')}`,
+                `${c.cityTown} ${hasLegDistrict(c) ? `LD${c.legDistrict} ` : ''}ED${c.electionDistrict.toString().padStart(3, '0')}`,
             )
             .join('; ')
         : null;
@@ -580,8 +581,9 @@ const DesignationWeightSummaryReport = React.forwardRef<
           const group = groups[page.groupIndex];
           // Rochester gets zero-padded LD (domain-specific). Matches CommitteeReport.tsx.
           // TODO: Extract shared helper if this pattern spreads to more report components.
-          const groupLabel =
-            group.cityTown === 'ROCHESTER'
+          const groupLabel = !hasLegDistrict(group)
+            ? `City/Town: ${group.cityTown}`
+            : group.cityTown === 'ROCHESTER'
               ? `City/Town: ${group.cityTown}, Legislative District: ${group.legDistrict.toString().padStart(2, '0')}`
               : `City/Town: ${group.cityTown}, Legislative District: ${group.legDistrict}`;
 

@@ -1,3 +1,4 @@
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import {
   ELIGIBILITY_ESCALATION_MESSAGE,
@@ -106,8 +107,11 @@ export default function EligibilitySnapshotPanel({
           )}
         </p>
         <p>
-          <span className="font-medium">LTED:</span> {snapshot.lted.cityTown} /
-          LD {snapshot.lted.legDistrict} / ED {snapshot.lted.electionDistrict}
+          <span className="font-medium">LTED:</span> {snapshot.lted.cityTown} /{" "}
+          {hasLegDistrict(snapshot.lted) && (
+            <>LD {snapshot.lted.legDistrict} / </>
+          )}
+          ED {snapshot.lted.electionDistrict}
         </p>
         <p>
           <span className="font-medium">Committee seats:</span>{" "}

@@ -8,7 +8,11 @@ import { NextResponse } from "next/server";
 import { PrivilegeLevel } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { logAuditEvent } from "~/lib/auditLog";
-import { normalizeTownCode, parseDistrictValue } from "~/lib/lted/digitParsing";
+import {
+  normalizeTownCode,
+  parseDistrictValue,
+  parseLegDistrict,
+} from "~/lib/lted/digitParsing";
 import { lookupCityTown } from "~/lib/lted/monroeTownCodes";
 import {
   getRowValue,
@@ -52,7 +56,7 @@ function parseRow(
     return { error: `Row ${rowIndex}: unknown town code "${townCode}"` };
   }
 
-  const legDistrict = parseDistrictValue(getRowValue(row, "ward", "Ward"));
+  const legDistrict = parseLegDistrict(getRowValue(row, "ward", "Ward"));
   if (legDistrict === null) {
     return { error: `Row ${rowIndex}: invalid leg district` };
   }

@@ -3,6 +3,7 @@ import {
   normalizeDigits,
   normalizeTownCode,
   parseDistrictValue,
+  parseLegDistrict,
 } from "~/lib/lted/digitParsing";
 
 describe("digitParsing", () => {
@@ -53,6 +54,24 @@ describe("digitParsing", () => {
     it("rejects non-numeric suffixes", () => {
       expect(parseDistrictValue("17abc")).toBeNull();
     });
+  });
+
+  describe("parseLegDistrict", () => {
+    it.each(["000", "0", 0, "0.0"])("reads ward %p as no district", (ward) => {
+      expect(parseLegDistrict(ward)).toBe(-1);
+      expect(parseDistrictValue(ward)).toBe(0);
+    });
+
+    it("reads an ordinary ward as its number", () => {
+      expect(parseLegDistrict("017")).toBe(17);
+    });
+
+    it.each(["", "  ", null, undefined, "X", "-1"])(
+      "can't read ward %p",
+      (ward) => {
+        expect(parseLegDistrict(ward)).toBeNull();
+      },
+    );
   });
 
   describe("normalizeDigits", () => {

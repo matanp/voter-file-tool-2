@@ -1,5 +1,6 @@
 import { Clock, Download, KeyRound } from "lucide-react";
 import { JobStatus } from "@prisma/client";
+import { hasLegDistrict, legDistrictLabel } from "@voter-file-tool/shared-validators";
 
 import { cn } from "~/lib/utils";
 import { StatusBadge } from "~/components/ui/status-badge";
@@ -45,7 +46,9 @@ export function jurisdictionLabel(jurisdictions: Jurisdiction[]): string {
   return jurisdictions
     .map(
       (j) =>
-        `${formatTownName(j.cityTown)}${j.legDistrict !== null ? ` LD ${j.legDistrict}` : ""}`,
+        [formatTownName(j.cityTown), legDistrictLabel(j.legDistrict)]
+          .filter(Boolean)
+          .join(" "),
     )
     .join(", ");
 }
@@ -101,7 +104,7 @@ function CommitteeRow({
             {formatTownName(rollup.cityTown)}{" "}
           </span>
           ED {rollup.electionDistrict}
-          {showTown && (
+          {showTown && hasLegDistrict(rollup) && (
             <span className="ml-1 text-xs font-normal text-muted-foreground">
               LD {rollup.legDistrict}
             </span>

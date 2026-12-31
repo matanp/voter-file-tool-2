@@ -9,6 +9,7 @@
  */
 
 import type { Prisma } from "@prisma/client";
+import { legDistrictFromWard } from "@voter-file-tool/shared-validators";
 import prisma from "~/lib/prisma";
 import { normalizeTownCode } from "~/lib/lted/digitParsing";
 import { lookupCityTown } from "~/lib/lted/monroeTownCodes";
@@ -30,7 +31,7 @@ type Db = Pick<typeof prisma, "$queryRaw" | "committeeList">;
 
 type VoterFileEdRow = {
   townCode: string;
-  legDistrict: number;
+  ward: number;
   electionDistrict: number;
 };
 
@@ -49,7 +50,7 @@ export async function findMissingCommittees(
 ): Promise<MissingCommitteesResult> {
   const edRows = await db.$queryRaw<VoterFileEdRow[]>`
     SELECT "townCode",
-           "L_T"::int AS "legDistrict",
+           "L_T"::int AS "ward",
            "electionDistrict"
     FROM "VoterRecord"
     WHERE "townCode" IS NOT NULL
@@ -77,7 +78,7 @@ export async function findMissingCommittees(
     }
     const candidate = {
       cityTown,
-      legDistrict: row.legDistrict,
+      legDistrict: legDistrictFromWard(row.ward),
       electionDistrict: row.electionDistrict,
     };
     const key = committeeKey(candidate);

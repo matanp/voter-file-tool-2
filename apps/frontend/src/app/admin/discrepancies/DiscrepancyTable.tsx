@@ -1,4 +1,5 @@
 import React from "react";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
 import { formatTownName } from "~/app/committees/workspace/gridModel";
 import {
@@ -36,7 +37,8 @@ const DiscrepancyRecordsTable: React.FC<{ rows: readonly UnmatchedRow[] }> = ({
           <TableCell className="max-md:px-2">
             {formatTownName(committee.cityTown)}
             <span className="block text-xs text-slate-500">
-              LD {committee.legDistrict} · ED {committee.electionDistrict}
+              {hasLegDistrict(committee) && <>LD {committee.legDistrict} · </>}
+              ED {committee.electionDistrict}
             </span>
           </TableCell>
           <TableCell className="max-md:px-2">

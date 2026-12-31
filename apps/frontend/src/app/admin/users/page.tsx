@@ -4,6 +4,7 @@
 
 import React from "react";
 import type { PrivilegeLevel } from "@prisma/client";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getActiveTermId } from "~/app/api/lib/committeeValidation";
 import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
@@ -29,6 +30,7 @@ export type UserWithJurisdictions = {
 
 export type JurisdictionMeta = {
   cityTowns: string[];
+  /** Empty for a town without legislative districts. */
   legDistrictsByCity: Record<string, number[]>;
 };
 
@@ -141,7 +143,10 @@ async function AdminUsersContent({
       if (!legDistrictsByCity[c.cityTown]) {
         legDistrictsByCity[c.cityTown] = [];
       }
-      if (!legDistrictsByCity[c.cityTown]!.includes(c.legDistrict)) {
+      if (
+        hasLegDistrict(c) &&
+        !legDistrictsByCity[c.cityTown]!.includes(c.legDistrict)
+      ) {
         legDistrictsByCity[c.cityTown]!.push(c.legDistrict);
       }
     }
