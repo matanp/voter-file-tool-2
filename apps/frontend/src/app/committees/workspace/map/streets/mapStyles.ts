@@ -1,29 +1,23 @@
-let loaded: HTMLLinkElement | null = null;
+let loaded: HTMLStyleElement | null = null;
 
 /**
- * Adds MapLibre's stylesheet from the street files, unless it is already on the page. Aborting
- * `signal` drops a download still on its way, so the next call starts a new one.
+ * Adds MapLibre's stylesheet from the street files, unless it is already on the page.
  *
- * Not an `import`: React updates nothing on the page while an imported stylesheet is on its way, so
- * one that stalled would freeze the page and keep the SVG map from taking over.
+ * Fetched, because the other ways fail when the download stalls. React updates nothing on the page
+ * while an imported stylesheet is on its way. A `<link>` can't be cancelled, so trying again joins
+ * the stalled download, and Safari's engine doesn't lay out new elements until it is done.
  */
-export function loadMapStyles(streetsUrl: string, signal: AbortSignal): Promise<void> {
-  if (loaded?.isConnected) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const link = document.createElement("link");
-    const drop = () => {
-      link.remove();
-      reject(new Error("MapLibre's stylesheet didn't load"));
-    };
-    link.rel = "stylesheet";
-    link.href = `${streetsUrl}/maplibre-gl.css`;
-    link.onload = () => {
-      signal.removeEventListener("abort", drop);
-      loaded = link;
-      resolve();
-    };
-    link.onerror = drop;
-    signal.addEventListener("abort", drop, { once: true });
-    document.head.append(link);
-  });
+export async function loadMapStyles(streetsUrl: string, signal: AbortSignal): Promise<void> {
+  if (loaded?.isConnected) return;
+  const response = await fetch(`${streetsUrl}/maplibre-gl.css`, { signal });
+  const css = await response.text();
+  // A host may answer with a page of its own when the file is missing.
+  if (!response.ok || !css.includes(".maplibregl-map")) {
+    throw new Error("MapLibre's stylesheet didn't load");
+  }
+  if (signal.aborted) return;
+  const style = document.createElement("style");
+  style.textContent = css;
+  document.head.append(style);
+  loaded = style;
 }
