@@ -206,21 +206,23 @@ copy_index() {
 # replaces one without a word if it's ignored, such as a skill that was never committed.
 # files_in_the_way COMMIT changed: also where this version has the file too, but something else has taken its place.
 files_in_the_way() {
-  local path compare=(--diff-filter=A HEAD "$1")
+  local path top compare=(--diff-filter=A HEAD "$1")
   [[ ${2:-} != changed ]] || compare=(--diff-filter=D "$1")   # with the files on disk
   g diff --no-renames --name-only -z "${compare[@]}" -- | while IFS= read -r -d '' path; do
     if [[ -d $ROOT/$path && ! -L $ROOT/$path ]]; then
-      g ls-files --others -- ":(literal)$path"
+      # Git doesn't list a repo without commits that took a tracked file's place.
+      if [[ -e $ROOT/$path/.git ]]; then echo "$path/"; else g ls-files --others -z -- ":(literal)$path" | tr '\0' '\n'; fi
       continue
     fi
+    # The topmost one: git would replace a link to a folder, and leave what's in that folder alone.
+    top=
     while :; do
-      if [[ (-e $ROOT/$path && ! -d $ROOT/$path) || -L $ROOT/$path ]]; then
-        # Not --error-unmatch: a path that git tracks as a folder would match too.
-        [[ $(g ls-files -z -- ":(literal)$path" | tr '\0' '\n') == "$path" ]] || echo "$path"
-      fi
+      [[ (! -e $ROOT/$path || -d $ROOT/$path) && ! -L $ROOT/$path ]] || top=$path
       [[ $path == */* ]] || break
       path=${path%/*}
     done
+    # Not --error-unmatch: a path that git tracks as a folder would match too.
+    [[ -z $top || $(g ls-files -z -- ":(literal)$top" | tr '\0' '\n') == "$top" ]] || echo "$top"
   done | LC_ALL=C sort -u | sed 's/^/  /'
 }
 

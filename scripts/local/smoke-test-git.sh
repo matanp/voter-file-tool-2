@@ -3,7 +3,7 @@
 # it's given.
 #
 #   POSTGRES_PRISMA_URL=postgresql://postgres:postgres@localhost:5432/scripts_local_git_test \
-#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-git.sh save|go-back|choices|mishaps|cut-off|leftovers
+#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-git.sh save|go-back|choices|mishaps|cut-off|leftovers|swaps
 #
 # Runs that part of the tests. The parts can run at once, each on a database of its own.
 # The database's name must end in _test. It has to be new, with the app's migrations applied and nothing else.
@@ -12,7 +12,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/smoke-lib.sh"
 
 PART=${1:-}
-[[ $PART =~ ^(save|go-back|choices|mishaps|cut-off|leftovers)$ ]] || die "Say which part: save, go-back, choices, mishaps, cut-off or leftovers (see --help)."
+[[ $PART =~ ^(save|go-back|choices|mishaps|cut-off|leftovers|swaps)$ ]] || die "Say which part: save, go-back, choices, mishaps, cut-off, leftovers or swaps (see --help)."
 
 # git may use nothing but repos on this disk, whatever a remote says, and ignores this machine's own settings.
 unset $(git rev-parse --local-env-vars)
@@ -340,6 +340,12 @@ printf '#!/bin/bash\n[[ "$*" != *--force-with-lease* ]] || { %s; }\n[[ "$*" != *
 chmod +x "$WORK/bin/git"
 export -f push_fix commit_all
 export OTHER LAPTOP
+
+# cut_off NAME: a go-back to NAME that's killed once the code is back.
+cut_off() {
+  run 2 go-back "$1"
+  BEFORE_PUSH='kill -KILL $PPID; sleep 1; exit 1' PATH=$WORK/bin:$PATH run 137 go-back "$1" --yes
+}
 
 test_go_back() {
 start_with_a_save
@@ -696,30 +702,16 @@ equal "$(here show "checkpoint/$(checkpoint kept):later.ts")" "rewritten" "the r
 rm "$LAPTOP/brand-new.ts"
 clean
 
-begin "so is a file that took a folder's place, or a folder that took a file's"
-for staged in "" yes; do
-  run 2 go-back "$UPDATE"
-  BEFORE_PUSH='kill -KILL $PPID; sleep 1; exit 1' PATH=$WORK/bin:$PATH run 137 go-back "$UPDATE" --yes
-  rm "$LAPTOP/shared.ts" && mkdir "$LAPTOP/shared.ts" && echo "in a folder" >"$LAPTOP/shared.ts/index.ts"
-  rm -r "$LAPTOP/skills/one" && echo "now a file" >"$LAPTOP/skills/one"
-  [[ -z $staged ]] || here add -A
-  run 0 go-back --cancel --yes
-  head_is "$HAD"
-  clean
-  KEPT=checkpoint/$(checkpoint kept)
-  equal "$(here show "$KEPT:shared.ts/index.ts")" "in a folder" "the file in the new folder"
-  equal "$(here show "$KEPT:skills/one")" "now a file" "the new file"
-done
-
 begin "a reset that's killed while it writes files leaves nothing of the older version"
-mkdir -p "$LAPTOP/old/folder" && echo "old" >"$LAPTOP/old/folder/dropped.ts" && echo "old" >"$LAPTOP/half-written.ts"
+mkdir -p "$LAPTOP/old/folder" "$LAPTOP/old/empty/one" && echo "old" >"$LAPTOP/old/empty/one/unwritten.ts"
+echo "old" >"$LAPTOP/old/folder/dropped.ts" && echo "old" >"$LAPTOP/half-written.ts"
 run 0 save "With two old files"
 WITH_OLD=$(checkpoint save)
 rm -r "$LAPTOP/old" "$LAPTOP/half-written.ts"
 run 0 save "Without them"
 HAD=$(here rev-parse HEAD)
 run 2 go-back "$WITH_OLD"
-BEFORE_RESET='mkdir -p "$LAPTOP/old/folder"; echo old >"$LAPTOP/old/folder/dropped.ts"; echo o >"$LAPTOP/half-written.ts"; touch "$LAPTOP/.git/index.lock"
+BEFORE_RESET='mkdir -p "$LAPTOP/old/folder" "$LAPTOP/old/empty"; echo old >"$LAPTOP/old/folder/dropped.ts"; echo o >"$LAPTOP/half-written.ts"; touch "$LAPTOP/.git/index.lock"
   kill -KILL $PPID; sleep 1; exit 1' PATH=$WORK/bin:$PATH run 137 go-back "$WITH_OLD" --yes
 run 1 go-back --cancel --yes
 says "index.lock"
@@ -758,6 +750,78 @@ run 2 go-back "$WITH_FOLDER"
 run 1 go-back "$WITH_FOLDER" --yes
 says "would replace"
 equal "$(cat "$LAPTOP/.claude/skills/petition")" "never saved" "the file"
+}
+
+test_swaps() {
+start_with_an_update
+
+begin "a file that took a folder's place, or a folder that took a file's, is kept"
+for staged in "" yes; do
+  cut_off "$UPDATE"
+  rm "$LAPTOP/shared.ts" && mkdir "$LAPTOP/shared.ts" && echo "in a folder" >"$LAPTOP/shared.ts/index.ts"
+  rm -r "$LAPTOP/skills/one" && echo "now a file" >"$LAPTOP/skills/one"
+  [[ -z $staged ]] || here add -A
+  run 0 go-back --cancel --yes
+  head_is "$HAD"
+  clean
+  KEPT=checkpoint/$(checkpoint kept)
+  equal "$(here show "$KEPT:shared.ts/index.ts")" "in a folder" "the file in the new folder"
+  equal "$(here show "$KEPT:skills/one")" "now a file" "the new file"
+done
+
+begin "a name with an accent is kept too, and a link is kept without what it points to"
+mkdir -p "$LAPTOP/skills-of-mine/linked" && echo "mine" >"$LAPTOP/skills-of-mine/linked/note.ts"
+run 0 save "With a folder"
+HAD=$(here rev-parse HEAD)
+cut_off "$UPDATE"
+rm "$LAPTOP/shared.ts" && mkdir "$LAPTOP/shared.ts" && echo "accented" >"$LAPTOP/shared.ts/Résumé.ts"
+mkdir -p "$WORK/elsewhere/linked" "$LAPTOP/skills-of-mine" && echo "elsewhere" >"$WORK/elsewhere/linked/note.ts"
+ln -s "$WORK/elsewhere/linked" "$LAPTOP/skills-of-mine/linked"
+run 0 go-back --cancel --yes
+head_is "$HAD"
+clean
+KEPT=checkpoint/$(checkpoint kept)
+equal "$(here show "$KEPT:shared.ts/Résumé.ts")" "accented" "the accented file"
+equal "$(here show "$KEPT:skills-of-mine/linked")" "$WORK/elsewhere/linked" "the link"
+equal "$(cat "$WORK/elsewhere/linked/note.ts")" "elsewhere" "the file behind the link"
+
+begin "cancelling stops for a git repo that putting things back would delete or write into"
+REPOS=(shared.ts app.txt.ts/sub skills-of-mine/linked)
+for commits in "" yes; do
+  cut_off "$UPDATE"
+  rm "$LAPTOP/shared.ts" "$LAPTOP/app.txt.ts"
+  for place in "${REPOS[@]}"; do
+    git init -q "$LAPTOP/$place"
+    echo "in a repo" >"$LAPTOP/$place/note.ts"
+    [[ -z $commits ]] || git -C "$LAPTOP/$place" commit -q --allow-empty -m "Inner"
+  done
+  run 1 go-back --cancel --yes
+  says "Move them out"
+  for place in "${REPOS[@]}"; do
+    says "  $place"
+    equal "$(cat "$LAPTOP/$place/note.ts")" "in a repo" "the file in the repo"
+    rm -rf "$LAPTOP/$place"
+  done
+  run 0 go-back --cancel --yes
+  head_is "$HAD"
+  clean
+done
+
+begin "putting things back leaves what's behind a link alone, and a folder that replaced a file"
+mkdir -p "$LAPTOP/real" "$LAPTOP/alias" && echo "same" >"$LAPTOP/real/same.ts" && echo "same" >"$LAPTOP/alias/same.ts"
+echo "a file" >"$LAPTOP/was-a-file"
+run 0 save "Two folders and a file"
+TWO=$(checkpoint save)
+rm -r "$LAPTOP/alias" "$LAPTOP/was-a-file"
+ln -s real "$LAPTOP/alias"
+mkdir "$LAPTOP/was-a-file" && echo "in it" >"$LAPTOP/was-a-file/now.ts"
+run 0 save "A link and a folder"
+HAD=$(here rev-parse HEAD)
+cut_off "$TWO"
+run 0 go-back --cancel --yes
+[[ $LAST != *"left over"* ]] || fail "it calls something current a leftover"
+head_is "$HAD"
+clean
 }
 
 "test_${PART//-/_}"
