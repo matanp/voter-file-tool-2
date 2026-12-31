@@ -21,7 +21,11 @@ type SignInUser = {
 type AuthConfig = {
   callbacks: {
     session: SessionCallback;
-    signIn: (params: { user: SignInUser }) => Promise<boolean | string>;
+    signIn: (params: {
+      user: SignInUser;
+      account: { provider: string; providerAccountId: string };
+      profile: { email_verified?: unknown };
+    }) => Promise<boolean | string>;
   };
   events: { createUser: (message: { user: SignInUser }) => Promise<void> };
 };
@@ -123,8 +127,15 @@ describe("the signIn callback in ~/auth, for an existing user", () => {
 
   afterEach(() => consoleError.mockRestore());
 
-  const signIn = (user: SignInUser) =>
-    authConfig().callbacks.signIn({ user });
+  const signIn = (
+    user: SignInUser,
+    profile: { email_verified?: unknown } = { email_verified: true },
+  ) =>
+    authConfig().callbacks.signIn({
+      user,
+      account: { provider: "google", providerAccountId: "google-sub" },
+      profile,
+    });
 
   const failure = () =>
     new Error(`Can't reach the database (where: { email: "${EMAIL}" })`);
@@ -184,6 +195,32 @@ describe("the signIn callback in ~/auth, for an existing user", () => {
       "/error?error=SignedInAsSomeoneElse",
     );
     expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  it.each([[false], ["false"], ["TRUE"], [1], [null], [undefined]])(
+    "refuses an account that isn't connected when email_verified is %p, changing nothing",
+    async (email_verified) => {
+      prismaMock.account.findUnique.mockResolvedValue(null);
+
+      expect(
+        await signIn({ id: "google-sub", email: EMAIL }, { email_verified }),
+      ).toBe("/error?error=GoogleEmailNotVerified");
+      expect(prismaMock.user.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts email_verified sent as the text "true"', async () => {
+    prismaMock.account.findUnique.mockResolvedValue(null);
+    prismaMock.privilegedUser.findUnique.mockResolvedValue(
+      grant(PrivilegeLevel.Admin),
+    );
+
+    expect(
+      await signIn(
+        { id: "google-sub", email: EMAIL },
+        { email_verified: "true" },
+      ),
+    ).toBe(true);
   });
 
   it("lets the signed-in person sign in again, whatever the email's case", async () => {
