@@ -188,7 +188,7 @@ export const onondagaLayout = defineLayout({
     mailingState: 'Mailing State',
     mailingZip: (get, note) => {
       const zip = get('Mailing Zip').trim();
-      // Elsewhere a short one is a typo or another country's postal code.
+      // Elsewhere a short one is nearly always a typo or another country's postal code.
       const state = get('Mailing State').trim();
       const lostZeros =
         (/^\d{4}$/.test(zip) && ONE_ZERO_STATES.includes(state)) ||
