@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { LtedCrosswalkTab } from "~/app/admin/lted-crosswalk/LtedCrosswalkTab";
 import { CommitteeGrid } from "~/app/committees/workspace/CommitteeGrid";
 import { groupRollupsByTown } from "~/app/committees/workspace/gridModel";
+import { EmptyAreaList } from "~/app/committees/workspace/map/EmptyAreaList";
 import { MapSummary } from "~/app/committees/workspace/map/MapSummary";
 import { OpenCommitteeBar } from "~/app/committees/workspace/map/OpenCommitteeBar";
 import type { LeaderCoverage } from "~/app/committees/workspace/map/useLeaderCoverage";
@@ -182,6 +183,52 @@ describe("the committees list and map text", () => {
     );
     expect(document.body).not.toHaveTextContent(/LD -1|LD 0/);
   });
+
+  it.each([
+    ["noLeader", "Assign a Leader to Wheatland"],
+    ["leaderInvited", /\(open invites for Wheatland\)/],
+  ] as const)(
+    "names the town alone in an expanded empty area and its %s link",
+    (state, link) => {
+      const area = {
+        cityTown: "WHEATLAND",
+        legDistrict: -1,
+        state,
+        leaders: [],
+        hasOpenInvite: state === "leaderInvited",
+      };
+      render(
+        <EmptyAreaList
+          areas={{
+            status: "ready",
+            connected: [],
+            alone: [NONE, ONE_LD],
+            unplaced: [],
+          }}
+          coverage={{
+            status: "ready",
+            areas: new Map([[areaKey("WHEATLAND", -1), area]]),
+          }}
+          onRetry={jest.fn()}
+          chosen={null}
+          onChoose={jest.fn()}
+          expanded={{ isExpanded: () => true, setExpanded: jest.fn() }}
+          onSelectCommittee={jest.fn()}
+        />,
+      );
+      expect(
+        screen.getByRole("button", { name: "ED 2, Wheatland" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "ED 1, Greece LD 50" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: link })).toHaveAttribute(
+        "href",
+        expect.stringMatching(/^\/admin\/users\?town=WHEATLAND(&invites=open)?$/),
+      );
+      expect(document.body).not.toHaveTextContent(/LD -1|LD 0/);
+    },
+  );
 
   it("heads the open committee's coverage with the town alone", () => {
     const bar = (area: EdRollup) =>

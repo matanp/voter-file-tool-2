@@ -205,6 +205,11 @@ describe("parseAreaLink", () => {
   );
 });
 
+it("offers the whole town when a link names no district", () => {
+  // As from the map, for a town that has committees both with and without LDs.
+  expect(parse("town=ROCHESTER")?.problem).toMatch(/or “All districts”/);
+});
+
 describe("the Users page opened for an area", () => {
   it("assigns an existing Leader without picking the area again", async () => {
     openPage("town=ROCHESTER&ld=17");

@@ -76,9 +76,13 @@ function parseLted(value: unknown): ParsedLted | null {
   const ltedKey = normalizeDigits(value);
   if (!ltedKey) return null;
 
-  // Split before leading zeros go: "000007" is ward 000, ED 7.
-  const [, ward, district] =
-    /^(\d+)(\d{3})(?:\.0+)?$/.exec(String(value).trim()) ?? [];
+  // Split before leading zeros go: "000007" is ward 000, ED 7. A number cell has already lost
+  // them, so 7 is that same ED; short text such as "007" doesn't say which ward it means.
+  const text =
+    typeof value === "number"
+      ? String(value).padStart(6, "0")
+      : String(value).trim();
+  const [, ward, district] = /^(\d+)(\d{3})(?:\.0+)?$/.exec(text) ?? [];
   const legDistrict = parseLegDistrict(ward);
   const electionDistrict = parseDistrictValue(district);
   if (legDistrict === null || electionDistrict === null) return null;

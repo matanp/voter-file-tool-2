@@ -59,7 +59,7 @@ export function parseAreaLink(
         townDistricts.length === 0
           ? `${town} has no legislative districts. Pick “All districts” in the form to give the whole town.`
           : ld === ""
-            ? "The link doesn't name a legislative district. Pick one in the form."
+            ? "The link doesn't name a legislative district. Pick one in the form, or “All districts” for the whole town."
             : `“${ld}” isn't a legislative district in ${town}. Pick one in the form.`,
       showOpenInvites,
     };

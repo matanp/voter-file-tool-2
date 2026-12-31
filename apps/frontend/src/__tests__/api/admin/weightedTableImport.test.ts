@@ -197,7 +197,10 @@ describe("/api/admin/weightedTable/import", () => {
       expect(executeRawValues(0)).toEqual([[1], ["128.5"]]);
     });
 
-    it("matches ward 000 to the committee with no district", async () => {
+    it.each([
+      ["text", "000007"],
+      ["a number, which drops the zeros", 7],
+    ])("matches ward 000 as %s to the committee with no district", async (_kind, lted) => {
       const committee = {
         ...BRIGHTON_17_1,
         legDistrict: -1,
@@ -209,7 +212,7 @@ describe("/api/admin/weightedTable/import", () => {
       ]);
 
       expect(
-        await importOk({ weightedTable: weightedFile([["000007", 12.5]]) }),
+        await importOk({ weightedTable: weightedFile([[lted, 12.5]]) }),
       ).toEqual({ success: true, matched: 1, skipped: [] });
       expect(executeRawValues(0)).toEqual([[BRIGHTON_17_1.id], ["12.5"]]);
       expect(auditCreateMock).toHaveBeenCalledWith(
@@ -223,6 +226,19 @@ describe("/api/admin/weightedTable/import", () => {
           }) as unknown,
         }),
       );
+    });
+
+    it("doesn't guess the ward of short text, or read a fraction as an ED", async () => {
+      mockCommittees([
+        { ...BRIGHTON_17_1, legDistrict: -1, electionDistrict: 7 },
+      ]);
+      const body = await importOk({
+        weightedTable: weightedFile([["007", 5], [7.5, 5], [-7, 5]]),
+      });
+      expect(body).toMatchObject({
+        matched: 0,
+        skipped: [{ reason: "unreadableLted", count: 3 }],
+      });
     });
 
     it("uses the LTED matrix to pick between towns without districts", async () => {

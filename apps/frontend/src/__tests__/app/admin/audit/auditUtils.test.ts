@@ -358,3 +358,20 @@ it("names a committee without a legislative district by its town and ED", () => 
     }),
   ).toBe("Jane Smith activated in Brighton ED 3 Seat 2");
 });
+
+it("names the committee of an entry with no member snapshot, with its district only when it has one", () => {
+  const summary = (legDistrict: number) =>
+    buildSummary({
+      action: AuditAction.MEMBER_ACTIVATED,
+      entityType: "CommitteeMembership",
+      entityId: "cm-1",
+      afterValue: {
+        status: "ACTIVE",
+        cityTown: "Brighton",
+        legDistrict,
+        electionDistrict: 3,
+      },
+    });
+  expect(summary(28)).toContain("Brighton LD 28 ED 3");
+  expect(summary(-1)).toContain("Brighton ED 3");
+});
