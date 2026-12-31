@@ -264,6 +264,8 @@ export function CommitteeMap({
           svg
         ) : (
           <StreetsOrSvg
+            // Another file starts over, with its own time limit.
+            key={streetsFor}
             {...pointer}
             {...drawing}
             boundaryFile={streetsFor}

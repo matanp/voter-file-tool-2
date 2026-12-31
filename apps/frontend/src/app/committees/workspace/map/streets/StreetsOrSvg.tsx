@@ -1,5 +1,5 @@
 "use client";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 
 import { LoadingRegion } from "~/components/ui/page-skeleton";
@@ -18,6 +18,9 @@ const REASONS: Record<StreetsProblem, string> = {
   streets: "its street files or drawing code didn't load",
 };
 
+/** After this a stalled start counts as failed, and the SVG map is drawn. */
+const START_TIMEOUT_MS = 20_000;
+
 const loadingMap = () => (
   <LoadingRegion label="Loading street map…" className="p-2">
     <Skeleton className="h-80 w-full" />
@@ -25,11 +28,15 @@ const loadingMap = () => (
 );
 
 /** `dynamic` remembers a failed download, so each mount makes its own and can try again. */
-const lazyStreetsMap = () =>
+const lazyStreetsMap = (onCode: () => void) =>
   dynamic<StreetsMapProps>(
     () =>
       import("./StreetsMap")
         .then((module) => module.StreetsMap)
+        .then((StreetsMap) => {
+          onCode();
+          return StreetsMap;
+        })
         .catch(() => LibraryFailed),
     { ssr: false, loading: loadingMap },
   );
@@ -57,8 +64,13 @@ function hasWebGl(): boolean {
 export function StreetsOrSvg({
   svg,
   ...map
-}: Omit<StreetsMapProps, "onProblem"> & { svg: React.ReactNode }) {
-  const [StreetsMap] = useState(lazyStreetsMap);
+}: Omit<StreetsMapProps, "onProblem" | "onDrawn"> & { svg: React.ReactNode }) {
+  const hasCode = useRef(false);
+  const [StreetsMap] = useState(() =>
+    lazyStreetsMap(() => {
+      hasCode.current = true;
+    }),
+  );
   const [problem, setProblem] = useState<StreetsProblem | null>(() =>
     hasWebGl() ? null : "webgl",
   );
@@ -66,7 +78,36 @@ export function StreetsOrSvg({
     (next: StreetsProblem) => setProblem((first) => first ?? next),
     [],
   );
-  if (problem === null) return <StreetsMap {...map} onProblem={onProblem} />;
+  const [drawn, setDrawn] = useState(false);
+  const onDrawn = useCallback(() => setDrawn(true), []);
+
+  // Here and not in the street map, so that it also covers downloading that map's code.
+  // A stalled stylesheet outlasts it: React shows no update while one it waits for is on its way, for
+  // up to 60 seconds from the last update.
+  const starting = problem === null && !drawn;
+  useEffect(() => {
+    if (!starting) return;
+    let timer = 0;
+    // A hidden tab draws nothing, so its time doesn't count.
+    const startTimer = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState === "hidden") return;
+      timer = window.setTimeout(
+        () => onProblem(hasCode.current ? "streets" : "library"),
+        START_TIMEOUT_MS,
+      );
+    };
+    document.addEventListener("visibilitychange", startTimer);
+    startTimer();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", startTimer);
+    };
+  }, [starting, onProblem]);
+
+  if (problem === null) {
+    return <StreetsMap {...map} onProblem={onProblem} onDrawn={onDrawn} />;
+  }
   return (
     <>
       <p role="status" className="border-b bg-amber-50 px-3 py-2 text-sm text-amber-900">

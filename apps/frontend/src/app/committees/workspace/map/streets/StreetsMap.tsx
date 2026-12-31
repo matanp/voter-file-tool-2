@@ -46,9 +46,6 @@ setWorkerUrl(
 const protocol = new Protocol();
 addProtocol("pmtiles", protocol.tile);
 
-/** After this a stalled start counts as failed, and the SVG map is drawn. */
-const START_TIMEOUT_MS = 20_000;
-
 /** The county office building, 39 West Main Street, from the state's address points. */
 const SAMPLE_PIN: [number, number] = [-77.613579, 43.155146];
 
@@ -71,6 +68,8 @@ export type StreetsMapProps = Omit<
   markedAreas: ReadonlySet<string>;
   markDashed: boolean;
   onProblem: (problem: StreetsProblem) => void;
+  /** Called once the map is up. Until then the caller limits how long it may take. */
+  onDrawn: () => void;
 };
 
 /** Diagonal stripes on a clear ground, drawn over the fill. Tiles with itself. */
@@ -268,13 +267,14 @@ export function StreetsMap({
   markedAreas,
   markDashed,
   onProblem,
+  onDrawn,
   ...pointer
 }: StreetsMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState<{
     map: MapLibre;
     file: LngLatFile;
-    onDrawn: () => void;
+    onIdle: () => void;
   } | null>(null);
   /** Hidden until the districts are over the streets, so it never shows one without the other. */
   const [drawn, setDrawn] = useState(false);
@@ -294,7 +294,6 @@ export function StreetsMap({
     const controller = new AbortController();
     const stop = () => {
       over = true;
-      window.clearTimeout(timer);
       controller.abort();
       // Removing the map loses its WebGL context on purpose, which `over` keeps from counting as a problem.
       map?.remove();
@@ -305,17 +304,6 @@ export function StreetsMap({
       stop();
       onProblem(problem);
     };
-    // A hidden tab draws nothing, so its time doesn't count.
-    let timer = 0;
-    const startTimer = () => {
-      window.clearTimeout(timer);
-      if (isDrawn || document.visibilityState === "hidden") return;
-      timer = window.setTimeout(() => fail("streets"), START_TIMEOUT_MS);
-    };
-    document.addEventListener("visibilitychange", startTimer, {
-      signal: controller.signal,
-    });
-    startTimer();
 
     const start = async () => {
       const streetsUrl = streetsFolder(
@@ -368,12 +356,12 @@ export function StreetsMap({
           return;
         }
         created.addImage("hatching", hatching(), { pixelRatio: 2 });
-        const onDrawn = () => {
+        const onIdle = () => {
           isDrawn = true;
-          window.clearTimeout(timer);
           setDrawn(true);
+          onDrawn();
         };
-        setReady({ map: created, file, onDrawn });
+        setReady({ map: created, file, onIdle });
       });
     };
     // Each failure has already been reported by `fail`.
@@ -383,7 +371,7 @@ export function StreetsMap({
       setReady(null);
       setDrawn(false);
     };
-  }, [boundaryFile, onProblem]);
+  }, [boundaryFile, onProblem, onDrawn]);
 
   useEffect(() => {
     ready?.map.getCanvas().setAttribute("aria-label", label);
@@ -399,7 +387,7 @@ export function StreetsMap({
     setData("ed-numbers", eds.numbers);
     setData("towns", townFeatures(shapes, file));
     setData("areas", areaFeatures(shapes, file));
-    void map.once("idle", ready.onDrawn);
+    void map.once("idle", ready.onIdle);
   }, [ready, shapes]);
 
   const { matching } = pointer;

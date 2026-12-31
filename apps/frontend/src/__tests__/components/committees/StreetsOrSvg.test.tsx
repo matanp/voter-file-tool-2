@@ -10,16 +10,20 @@ import type { StreetsMapProps } from "~/app/committees/workspace/map/streets/Str
 
 let mockLoads = 0;
 let mockBroken = false;
+let mockStalled = false;
 let reportProblem: StreetsMapProps["onProblem"] = () => undefined;
+let reportDrawn: StreetsMapProps["onDrawn"] = () => undefined;
 jest.mock("~/app/committees/workspace/map/streets/StreetsMap", () => {
   mockLoads += 1;
-  function StreetsMap({ onProblem }: StreetsMapProps) {
+  function StreetsMap({ onProblem, onDrawn }: StreetsMapProps) {
     reportProblem = onProblem;
+    reportDrawn = onDrawn;
     return <p>Street map</p>;
   }
   return {
     get StreetsMap() {
       if (mockBroken) throw new Error("the code didn't load");
+      if (mockStalled) return new Promise(() => undefined);
       return StreetsMap;
     },
   };
@@ -87,4 +91,51 @@ it("says when the code didn't load, and tries again when it is mounted again", a
   mockBroken = false;
   renderMap();
   expect(await screen.findByText("Street map")).toBeInTheDocument();
+});
+
+describe("the 20-second limit", () => {
+  let visibility: jest.SpyInstance;
+  beforeEach(() => {
+    allowWebGl();
+    jest.useFakeTimers();
+    visibility = jest.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  });
+  afterEach(() => {
+    mockStalled = false;
+    visibility.mockRestore();
+    jest.useRealTimers();
+  });
+  const wait = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+
+  it("covers downloading the street map's code", async () => {
+    mockStalled = true;
+    renderMap();
+    await wait(19_000);
+    expect(screen.queryByText("SVG map")).not.toBeInTheDocument();
+    await wait(1_000);
+    expect(screen.getByText("SVG map")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/its code didn't load/);
+  });
+
+  it("covers a street map that never draws, not counting time in a hidden tab", async () => {
+    visibility.mockReturnValue("hidden");
+    renderMap();
+    await wait(60_000);
+    expect(screen.getByText("Street map")).toBeInTheDocument();
+
+    visibility.mockReturnValue("visible");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await wait(19_000);
+    expect(screen.getByText("Street map")).toBeInTheDocument();
+    await wait(1_000);
+    expect(screen.getByRole("status")).toHaveTextContent(/street files or drawing code/);
+  });
+
+  it("ends once the map has drawn", async () => {
+    renderMap();
+    await wait(1_000);
+    act(() => reportDrawn());
+    await wait(60_000);
+    expect(screen.getByText("Street map")).toBeInTheDocument();
+  });
 });

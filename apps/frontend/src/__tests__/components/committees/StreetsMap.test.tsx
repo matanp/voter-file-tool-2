@@ -1,13 +1,24 @@
-/** How the street map starts: what it frames, and when it gives up. MapLibre is a stand-in, as jsdom has no WebGL. */
+/** How the street map starts: what it frames and draws, and when it gives up. MapLibre is a stand-in, as jsdom has no WebGL. */
 import React from "react";
 import { act, fireEvent, render } from "@testing-library/react";
 
 import type { EdShape } from "~/app/committees/workspace/map/mapModel";
+import { LEVEL_FILLS, NOT_MATCHING_FILL } from "~/app/committees/workspace/map/mapModel";
 import type * as LngLatFileModule from "~/app/committees/workspace/map/streets/lngLatFile";
 import { StreetsMap } from "~/app/committees/workspace/map/streets/StreetsMap";
+import { MAX_ZOOM } from "~/app/committees/workspace/map/streets/streetsModel";
 
-type MadeMap = {
+type MapOptions = {
   bounds: unknown;
+  container: HTMLElement;
+  transformConstrain: (center: unknown, zoom: number) => { zoom: number };
+  style: { layers: { id: string }[] };
+};
+type MadeMap = {
+  options: MapOptions;
+  sources: Map<string, { setData: jest.Mock<void, [unknown]> }>;
+  setFilter: jest.Mock<void, [string, unknown]>;
+  setFeatureState: jest.Mock;
   fitBounds: jest.Mock;
   remove: jest.Mock;
   queryRenderedFeatures: jest.Mock;
@@ -17,8 +28,16 @@ type MadeMap = {
 const mockMade: MadeMap[] = [];
 const mockGetHeader = jest.fn<Promise<unknown>, []>();
 const mockLoadOutlines = jest.fn<Promise<unknown>, []>();
+const mockAttribution = jest.fn<void, [unknown]>();
+let mockCannotMake = false;
 
-jest.mock("@protomaps/basemaps", () => ({ layers: () => [], namedFlavor: () => ({}) }));
+jest.mock("@protomaps/basemaps", () => ({
+  layers: () =>
+    ["earth", "roads_tunnels_minor", "roads_major", "boundaries", "pois"]
+      .map((id) => ({ id, type: "line" }))
+      .concat({ id: "places", type: "symbol" }),
+  namedFlavor: () => ({}),
+}));
 jest.mock("pmtiles", () => ({
   Protocol: class {
     add = jest.fn();
@@ -40,7 +59,12 @@ jest.mock("maplibre-gl", () => {
     setFeatureState = jest.fn();
     touchZoomRotate = { disableRotation: jest.fn() };
     keyboard = { disableRotation: jest.fn() };
-    getSource = () => ({ setData: jest.fn() });
+    sources = new Map<string, { setData: jest.Mock }>();
+    getSource = (id: string) => {
+      const source = this.sources.get(id) ?? { setData: jest.fn() };
+      this.sources.set(id, source);
+      return source;
+    };
     getCanvas = () => document.createElement("canvas");
     queryRenderedFeatures = jest.fn();
     canvasContainer = document.createElement("div");
@@ -57,10 +81,9 @@ jest.mock("maplibre-gl", () => {
     fire = (event: string, data?: unknown) => {
       for (const [e, listener] of this.listeners) if (e === event) listener(data);
     };
-    bounds: unknown;
     container: HTMLElement;
-    constructor(options: { bounds: unknown; container: HTMLElement }) {
-      this.bounds = options.bounds;
+    constructor(readonly options: MapOptions) {
+      if (mockCannotMake) throw new Error("no WebGL");
       this.container = options.container;
       this.container.append(this.canvasContainer);
       mockMade.push(this);
@@ -74,9 +97,18 @@ jest.mock("maplibre-gl", () => {
   return {
     Map: MockMap,
     Marker: MockMarker,
-    AttributionControl: jest.fn(),
+    AttributionControl: class {
+      constructor(options: unknown) {
+        mockAttribution(options);
+      }
+    },
     NavigationControl: jest.fn(),
-    LngLat: jest.fn(),
+    LngLat: class {
+      constructor(
+        readonly lng: number,
+        readonly lat: number,
+      ) {}
+    },
     addProtocol: jest.fn(),
     setWorkerUrl: jest.fn(),
   };
@@ -118,11 +150,15 @@ function shape(electionDistrict: number): EdShape {
 const first = shape(1);
 const second = shape(2);
 const onProblem = jest.fn();
+const onDrawn = jest.fn();
 const onSelectCommittee = jest.fn();
 /** Of the map's pane, which jsdom doesn't lay out. */
 let paneSize = 500;
 
-const map = (frame: EdShape[]) => (
+const map = (
+  frame: EdShape[],
+  changes: Partial<React.ComponentProps<typeof StreetsMap>> = {},
+) => (
   <StreetsMap
     boundaryFile="small.json"
     label="Map"
@@ -136,6 +172,8 @@ const map = (frame: EdShape[]) => (
     markDashed={false}
     onSelectCommittee={onSelectCommittee}
     onProblem={onProblem}
+    onDrawn={onDrawn}
+    {...changes}
   />
 );
 
@@ -151,8 +189,8 @@ function madeMap() {
 }
 
 /** Renders the map and brings it to where its style has loaded. */
-async function loadedMap(frame: EdShape[]) {
-  const view = render(map(frame));
+async function loadedMap(frame: EdShape[], changes?: Parameters<typeof map>[1]) {
+  const view = render(map(frame, changes));
   await act(async () => undefined);
   container(view).style.position = "relative"; // as MapLibre's stylesheet does
   act(() => madeMap().fire("load"));
@@ -161,6 +199,7 @@ async function loadedMap(frame: EdShape[]) {
 
 beforeEach(() => {
   mockMade.length = 0;
+  mockCannotMake = false;
   jest.clearAllMocks();
   paneSize = 500;
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => paneSize);
@@ -173,7 +212,6 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  jest.useRealTimers();
   jest.restoreAllMocks();
 });
 
@@ -181,7 +219,7 @@ it("frames what was picked while it loaded, before and after the map was made", 
   const view = render(map([first, second]));
   view.rerender(map([first]));
   await act(async () => undefined);
-  expect(madeMap().bounds).toEqual([0, 0, 1, 1]);
+  expect(madeMap().options.bounds).toEqual([0, 0, 1, 1]);
 
   view.rerender(map([second]));
   container(view).style.position = "relative"; // as MapLibre's stylesheet does
@@ -191,23 +229,6 @@ it("frames what was picked while it loaded, before and after the map was made", 
 
   view.rerender(map([{ ...second }]));
   expect(madeMap().fitBounds).toHaveBeenCalledTimes(1);
-});
-
-it("gives up after 20 seconds, not counting time in a hidden tab", () => {
-  jest.useFakeTimers();
-  const visibility = jest.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
-  render(map([first]));
-  act(() => jest.advanceTimersByTime(60_000));
-  expect(onProblem).not.toHaveBeenCalled();
-
-  visibility.mockReturnValue("visible");
-  act(() => {
-    document.dispatchEvent(new Event("visibilitychange"));
-    jest.advanceTimersByTime(19_000);
-  });
-  expect(onProblem).not.toHaveBeenCalled();
-  act(() => jest.advanceTimersByTime(1_000));
-  expect(onProblem).toHaveBeenCalledWith("streets");
 });
 
 it("gives up when MapLibre's stylesheet isn't there", async () => {
@@ -271,6 +292,7 @@ it("outlives an error once it has drawn, but not a lost WebGL context", async ()
   const view = await loadedMap([first]);
   act(() => madeMap().fire("idle"));
   expect(container(view).dataset.streetsMap).toBe("ready");
+  expect(onDrawn).toHaveBeenCalledTimes(1);
   act(() => madeMap().fire("error", { error: new Error("tile") }));
   expect(onProblem).not.toHaveBeenCalled();
 
@@ -289,4 +311,87 @@ it("opens the ED MapLibre finds under a click, and nothing where there is none",
   fireEvent.click(canvasContainer, { clientX: 30, clientY: 40 });
   expect(queryRenderedFeatures).toHaveBeenLastCalledWith([30, 40], { layers: ["ed-fill"] });
   expect(onSelectCommittee.mock.calls).toEqual([[2]]);
+
+  // The end of a drag, and the zoom buttons, which are outside the canvas.
+  fireEvent.click(canvasContainer, { buttons: 1 });
+  fireEvent.click(madeMap().options.container);
+  expect(onSelectCommittee).toHaveBeenCalledTimes(1);
+});
+
+it("gives up when MapLibre can't make a map", async () => {
+  mockCannotMake = true;
+  render(map([first]));
+  await act(async () => undefined);
+  expect(onProblem.mock.calls).toEqual([["webgl"]]);
+});
+
+it("hands MapLibre the outlines, fills and filters", async () => {
+  mockLoadOutlines.mockResolvedValue({
+    eds: { 1001: outline(0), 1002: outline(5) },
+    towns: { ROCHESTER: outline(0) },
+    areas: {},
+  });
+  const empty = { ...second, rollup: { ...second.rollup, filled: 0 } };
+  const view = await loadedMap([first], { shapes: [first, empty] });
+  const { sources, setFeatureState, setFilter } = madeMap();
+  const features = (source: string) => sources.get(source)?.setData.mock.lastCall?.[0];
+  expect(features("eds")).toMatchObject({ features: [{ id: 1001 }, { id: 1002 }] });
+  expect(features("ed-numbers")).toMatchObject({
+    features: [{ properties: { name: "1" } }, { properties: { name: "2" } }],
+  });
+  expect(features("towns")).toMatchObject({
+    features: [{ properties: { name: "ROCHESTER" } }],
+  });
+  expect(features("areas")).toMatchObject({ features: [{}] });
+  expect(setFeatureState.mock.calls).toEqual([
+    [{ source: "eds", id: 1001 }, { fill: LEVEL_FILLS[1], faded: false }],
+    [{ source: "eds", id: 1002 }, { fill: LEVEL_FILLS[0], faded: true }],
+  ]);
+  const filterOf = (layer: string): unknown =>
+    setFilter.mock.calls.filter(([id]) => id === layer).at(-1)?.[1];
+  expect(filterOf("ed-hatch")).toEqual(["in", ["id"], ["literal", [1002]]]);
+  expect(filterOf("selected")).toEqual(["in", ["id"], ["literal", []]]);
+
+  view.rerender(
+    map([first], {
+      shapes: [first, empty],
+      matching: new Set([1]),
+      selectedCommitteeId: 1,
+      markedAreas: new Set(["marked"]),
+    }),
+  );
+  expect(setFeatureState).toHaveBeenLastCalledWith(
+    { source: "eds", id: 1002 },
+    { fill: NOT_MATCHING_FILL, faded: true },
+  );
+  expect(filterOf("ed-hatch")).toEqual(["in", ["id"], ["literal", []]]);
+  expect(filterOf("selected")).toEqual(["in", ["id"], ["literal", [1001]]]);
+  expect(filterOf("selected-halo")).toEqual(["in", ["id"], ["literal", [1001]]]);
+  expect(filterOf("area-border")).toEqual(["in", ["get", "name"], ["literal", ["marked"]]]);
+});
+
+it("limits the view, credits OpenStreetMap and puts the fills under the roads", async () => {
+  await loadedMap([first]);
+  const { transformConstrain, style } = madeMap().options;
+  expect(transformConstrain({ lng: -77.6, lat: 43.2 }, 25).zoom).toBe(MAX_ZOOM);
+  expect(mockAttribution).toHaveBeenCalledWith({
+    compact: false,
+    customAttribution: expect.stringMatching(
+      /openstreetmap\.org\/copyright.*© OpenStreetMap/,
+    ) as string,
+  });
+  expect(style.layers.map((layer) => layer.id)).toEqual([
+    "earth",
+    "ed-fill",
+    "ed-hatch",
+    "roads_tunnels_minor",
+    "roads_major",
+    "ed-border",
+    "town-border",
+    "area-border",
+    "selected-halo",
+    "selected",
+    "places",
+    "ed-number",
+  ]);
 });
