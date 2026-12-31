@@ -162,10 +162,13 @@ const latAt = (y: number) =>
 /** MapLibre's world is this many pixels wide at zoom 0. */
 const WORLD_PX = 512;
 
+export const MAX_ZOOM = 18;
+
 /**
  * Keeps the view on `box`. MapLibre's own `maxBounds` never shows anything outside its box, so in a
  * pane of another shape it can't show the whole box. This one can: along an axis where the box is
  * smaller than the pane it is centred, and along the other the view stops at its edge.
+ * MapLibre skips its own `maxZoom` limit when it is given a constraint, so this applies that too.
  */
 export function keepOnBox(
   box: Box,
@@ -173,13 +176,13 @@ export function keepOnBox(
   center: { lng: number; lat: number },
   zoom: number,
 ): { lng: number; lat: number; zoom: number } {
-  if (pane.width <= 0 || pane.height <= 0) return { ...center, zoom };
+  if (pane.width <= 0 || pane.height <= 0) return { ...center, zoom: Math.min(zoom, MAX_ZOOM) };
   const [left, right] = [mercatorX(box[0]), mercatorX(box[2])];
   const [top, bottom] = [mercatorY(box[3]), mercatorY(box[1])];
   const wholeBox = Math.log2(
     Math.min(pane.width / (right - left), pane.height / (bottom - top)) / WORLD_PX,
   );
-  const kept = Math.max(zoom, wholeBox);
+  const kept = Math.min(Math.max(zoom, wholeBox), MAX_ZOOM);
   const px = WORLD_PX * 2 ** kept;
   const along = (at: number, from: number, to: number, panePx: number) => {
     const half = panePx / px / 2;

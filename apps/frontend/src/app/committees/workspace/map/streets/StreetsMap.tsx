@@ -33,6 +33,7 @@ import {
   edFeatures,
   edLooks,
   keepOnBox,
+  MAX_ZOOM,
   STREETS_BOX,
   streetsFolder,
   townFeatures,
@@ -176,6 +177,10 @@ const NUMBERS: AddLayerObject = {
   },
 };
 
+/** False while the map's pane is hidden, when MapLibre assumes 400 by 300 pixels. */
+const hasSize = (element: HTMLElement) =>
+  element.clientWidth > 0 && element.clientHeight > 0;
+
 const codesIn = (framed: string) => framed.split(",").map(Number);
 
 const emptySource = {
@@ -215,7 +220,8 @@ function createMap(
     container,
     bounds,
     fitBoundsOptions: { padding: 12 },
-    maxZoom: 18,
+    // Only turns the + button off there. `keepOnBox` is what stops the zoom.
+    maxZoom: MAX_ZOOM,
     dragRotate: false,
     touchPitch: false,
     renderWorldCopies: false,
@@ -328,8 +334,9 @@ export function StreetsMap({
         }),
       ]);
       if (over) return;
-      fitted.current = latestFramed.current;
-      const box = boxAround(codesIn(fitted.current), file) ?? STREETS_BOX;
+      const toFrame = latestFramed.current;
+      fitted.current = hasSize(element) ? toFrame : "";
+      const box = boxAround(codesIn(toFrame), file) ?? STREETS_BOX;
       try {
         map = createMap(element, streetsUrl, archive, box);
       } catch {
@@ -422,10 +429,19 @@ export function StreetsMap({
   }, [ready, markedAreas, markDashed]);
 
   useEffect(() => {
-    if (!ready || fitted.current === framed) return;
-    fitted.current = framed;
-    const box = boxAround(codesIn(framed), ready.file);
-    if (box) ready.map.fitBounds(box, { padding: 24, duration: 600 });
+    if (!ready) return;
+    const { map, file } = ready;
+    const fit = (duration: number) => {
+      if (fitted.current === framed || !hasSize(map.getContainer())) return;
+      fitted.current = framed;
+      const box = boxAround(codesIn(framed), file);
+      if (box) map.fitBounds(box, { padding: 24, duration });
+    };
+    fit(600);
+    // For a pick made while the pane was hidden.
+    const onResize = () => fit(0);
+    map.on("resize", onResize);
+    return () => void map.off("resize", onResize);
   }, [ready, framed]);
 
   const committeeAt = useCallback(

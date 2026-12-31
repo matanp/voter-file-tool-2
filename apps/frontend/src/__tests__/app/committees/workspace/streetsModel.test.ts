@@ -17,6 +17,7 @@ import {
   edFeatures,
   edLooks,
   keepOnBox,
+  MAX_ZOOM,
   STREETS_BOX,
   streetsFolder,
   townFeatures,
@@ -177,6 +178,11 @@ describe("where the view can go", () => {
     expect(far.lat).toBeCloseTo(middle.lat, 2);
     expect(keepOnBox(STREETS_BOX, wide, middle, 0).zoom).toBe(far.zoom);
     expect(far.zoom).toBeGreaterThan(9);
+  });
+
+  it("stops zooming in at the limit, also while the pane has no size", () => {
+    expect(keepOnBox(STREETS_BOX, wide, middle, 25).zoom).toBe(MAX_ZOOM);
+    expect(keepOnBox(STREETS_BOX, { width: 0, height: 0 }, middle, 25).zoom).toBe(MAX_ZOOM);
   });
 
   it("stops at the box's edges when zoomed in, and leaves a view inside alone", () => {
