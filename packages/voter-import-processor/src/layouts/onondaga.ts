@@ -22,6 +22,11 @@ const HOUSE_NUMBER = /^(\d+)(?:([A-Z])| (\d\/\d))?$/;
 const pad = (value: string, length: number) =>
   value.trim() && value.trim().padStart(length, '0');
 
+/** Where every ZIP starts with 0, military mail to Europe included. */
+const LEADING_ZERO_STATES = [
+  'AE', 'CT', 'MA', 'ME', 'NH', 'NJ', 'PR', 'RI', 'VI', 'VT',
+];
+
 const isNone = (value: string) => /^0*$/.test(value.trim());
 
 /**
@@ -181,7 +186,11 @@ export const onondagaLayout = defineLayout({
     mailingState: 'Mailing State',
     mailingZip: (get, note) => {
       const zip = get('Mailing Zip').trim();
-      if (!/^\d{3,4}$/.test(zip)) return zip;
+      // Elsewhere a short one is a typo or another country's postal code.
+      const lostZeros =
+        /^\d{3,4}$/.test(zip) &&
+        LEADING_ZERO_STATES.includes(get('Mailing State').trim());
+      if (!lostZeros) return zip;
       note('Mailing ZIP codes given back their leading zeros');
       return pad(zip, 5);
     },

@@ -12,7 +12,7 @@ jest.mock('../s3Utils', () => ({ streamFileFromR2: jest.fn() }));
 jest.mock('@voter-file-tool/shared-prisma', () => ({
   getMostRecentImportVersion: jest.fn(),
 }));
-// Parsing starts by deleting the entry's archive rows, so a refused import must never reach it.
+// Parsing replaces the entry's archive rows, so a refused import must never reach it.
 jest.mock('@voter-file-tool/voter-import-processor', () => ({
   VoterFileRefusedError: jest.requireActual<
     typeof import('@voter-file-tool/voter-import-processor')

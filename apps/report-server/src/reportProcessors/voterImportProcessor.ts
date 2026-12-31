@@ -77,7 +77,7 @@ async function runVoterImport(
       throw new Error("The import's file is not an uploaded voter file");
     }
 
-    // Before parsing, which first deletes this entry's archive rows.
+    // Before parsing, which replaces this entry's archive rows.
     await assertVersionStillCurrent(
       { year, recordEntryNumber },
       confirmedWarnings,

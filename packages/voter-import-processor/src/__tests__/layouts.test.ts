@@ -69,6 +69,16 @@ const refusal = (text: string, layout: 'monroe' | 'onondaga') =>
     (error: Error) => `${error.name}: ${error.message}`,
   );
 
+/** The message is saved and shown on the Reports page, so no value from a voter's row may be in it. */
+const expectNoCellIn = (message: string, rows: string) => {
+  const values = rows
+    .split(/[\r\n,"]+/)
+    .map((value) => value.trim())
+    // Shorter ones, such as "A" and "50", are also ordinary parts of a sentence.
+    .filter((value) => value.length > 3);
+  expect(values.filter((value) => message.includes(value))).toEqual([]);
+};
+
 const utc = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
 beforeEach(() => {
@@ -162,6 +172,7 @@ describe("Monroe's file", () => {
       'Row 1: Invalid date format',
     ],
     ['a blank date', rows[0].replace('3/14/1975 0:00:00', ''), 'Row 1: Invalid date'],
+    ['a malformed date', rows[0].replace('3/14/1975 0:00:00', '1975-03-14'), 'Row 1: Invalid date'],
     ['a later row of another width', `${rows[0]}\r\n${rows[1]},"N"`, 'Row 2 has 51 columns'],
     ['no rows', '', 'It has no voters'],
   ])('is refused with %s, before anything is written', async (_name, text, why) => {
@@ -169,7 +180,7 @@ describe("Monroe's file", () => {
     expect(message).toContain('VoterFileRefusedError: The file doesn\'t fit the layout "Monroe');
     expect(message).toContain(why);
     expect(message).toContain('Nothing was imported.');
-    expect(message).not.toMatch(/SAMPLE|ALEX/);
+    expectNoCellIn(message, text);
   });
 });
 
@@ -286,6 +297,17 @@ describe("Onondaga's file", () => {
     });
   });
 
+  it("leaves a short mailing ZIP alone where ZIPs don't start with 0", async () => {
+    const { voters, changedValues } = await importText(
+      fixture('onondaga.csv').replace('CAMBRIDGE,MA,2139', 'ZURICH,,8001'),
+      'onondaga',
+    );
+    expect(voters[0]).toMatchObject({ mailingZip: '8001' });
+    expect(changedValues).not.toHaveProperty(
+      'Mailing ZIP codes given back their leading zeros',
+    );
+  });
+
   it('may start with a byte order mark', async () => {
     const { voters } = await importText(`\uFEFF${fixture('onondaga.csv')}`, 'onondaga');
     expect(voters).toHaveLength(5);
@@ -303,6 +325,8 @@ describe("Onondaga's file", () => {
       'Column 33 of its header should be "Senate"',
     ],
     ['only a header', lines[0], 'It has no voters'],
+    ['a malformed date', text.replace('3/14/1975', '14-Mar-75'), 'Row 2: Invalid date'],
+    ['an unknown status', text.replace(',,A,INACTIVE', ',,PENDING,INACTIVE'), "Row 3: The voter's status"],
     ['an inactive voter', text.replace(',,A,INACTIVE', ',,I,INACTIVE'), "Row 3: The voter's status"],
     ['a blank registration date', text.replace('10/9/2012', ''), 'Row 2: Invalid date'],
     ["Monroe's kind of ID", text.replace('A12345', '990000001'), 'Row 2: The voter ID'],
@@ -310,6 +334,7 @@ describe("Onondaga's file", () => {
     const message = await refusal(file, 'onondaga');
     expect(message).toContain(why);
     expect(message).toContain('Nothing was imported.');
+    expectNoCellIn(message, file.split('\r\n').slice(1).join('\r\n'));
   });
 
   it("is refused in another county's database, as Monroe's is in this one", async () => {
