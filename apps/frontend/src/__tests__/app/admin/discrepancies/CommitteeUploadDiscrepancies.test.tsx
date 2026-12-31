@@ -288,3 +288,37 @@ describe("CommitteeUploadDiscrepancies", () => {
     ).toBeInTheDocument();
   });
 });
+
+it("names committees without a district by their town and ED", async () => {
+  const none = committee(5, "WHEATLAND", -1, 3);
+  serve(
+    json({
+      discrepanciesMap: [
+        ["V1", { committee: none, discrepancies: nameMismatch(1) }],
+        [
+          "V5",
+          {
+            committee: none,
+            discrepancies: {
+              VRCNUM: {
+                incoming: "V5",
+                existing: "",
+                fullRow: { name: "JORDAN MISSING" },
+              },
+            },
+          },
+        ],
+      ],
+      recordsWithDiscrepancies: [voter(1)],
+    }),
+  );
+  const user = await open();
+  expect(rowNames()).toContain("Wheatland ED 31 to review");
+  expect(
+    within(detail()).getByRole("heading", { name: "Wheatland · ED 3" }),
+  ).toBeInTheDocument();
+
+  await user.click(row(/No Voter ID/));
+  const cells = within(detail()).getByRole("row", { name: /JORDAN MISSING/ });
+  expect(cells).toHaveTextContent("WheatlandED 3");
+});

@@ -117,3 +117,22 @@ it("refreshes a stale preview after the server rejects its term", async () => {
     }),
   );
 });
+
+it("lists missing committees by ED alone where the town has no districts", async () => {
+  globalThis.fetch = jest.fn().mockResolvedValue(
+    mockJsonResponse({
+      ...preview("term-1"),
+      missing: [
+        { cityTown: "GREECE", legDistrict: 5, electionDistrict: 7 },
+        { cityTown: "WHEATLAND", legDistrict: -1, electionDistrict: 3 },
+      ],
+    }),
+  );
+  const { container } = render(
+    <TermsManagement initialTerms={[term("term-1", true)]} />,
+  );
+  await screen.findByRole("button", { name: "Create 2 committees" });
+  expect(container).toHaveTextContent(/LD 5 ED 7/);
+  expect(container).toHaveTextContent("WHEATLAND (1): ED 3");
+  expect(container).not.toHaveTextContent(/-1/);
+});

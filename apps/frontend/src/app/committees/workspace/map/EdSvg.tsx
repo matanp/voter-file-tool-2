@@ -2,13 +2,12 @@
 import React, { useCallback, useId, useMemo, useState } from "react";
 import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
-import type { BoundaryOutline } from "~/lib/boundaries/boundaryFile";
+import { ltedCode, type BoundaryOutline } from "~/lib/boundaries/boundaryFile";
 import { cn } from "~/lib/utils";
 import { formatTownName } from "../gridModel";
 import {
   EMPTY_STRIPE,
   LEVEL_FILLS,
-  ltedCode,
   NOT_MATCHING_FILL,
   seatLevel,
   type EdShape,

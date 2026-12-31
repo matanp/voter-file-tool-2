@@ -1,3 +1,4 @@
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 import { z } from "zod";
 import { fetchApi, parseApiResponse } from "~/lib/apiError";
 
@@ -24,7 +25,7 @@ const boundaryFileSchema = z
     crs: z.literal("EPSG:26918"),
     /** Easting and northing of position (0, 0). Northing goes up while positions go down. */
     origin: z.tuple([z.number(), z.number()]),
-    /** Keyed by LTED code: `legDistrict * 1000 + electionDistrict`. */
+    /** Keyed by `ltedCode`. */
     eds: z.record(
       z.string().regex(/^[1-9]\d*$/),
       outlineSchema.extend({ town: z.string().min(1) }),
@@ -66,9 +67,24 @@ export type BoundaryOutline = z.infer<typeof outlineSchema>;
 /** Built by `scripts/buildBoundaryFile.py`. */
 export type BoundaryFile = z.infer<typeof boundaryFileSchema>;
 
+/** Boundary files number "no district" 0, as in ward 000. The database stores it as -1. */
+function boundaryDistrict(legDistrict: number): number {
+  return hasLegDistrict({ legDistrict }) ? legDistrict : 0;
+}
+
+/** Key of an ED in `BoundaryFile.eds`: 17003 for LD 17 ED 3, or 3 for ED 3 of a town with no LDs. */
+export function ltedCode(committee: {
+  legDistrict: number;
+  electionDistrict: number;
+}): number {
+  return (
+    boundaryDistrict(committee.legDistrict) * 1000 + committee.electionDistrict
+  );
+}
+
 /** Key of a (town, LD) pair in `BoundaryFile.areas`. */
 export function areaKey(town: string, legDistrict: number): string {
-  return `${town}|${legDistrict}`;
+  return `${town}|${boundaryDistrict(legDistrict)}`;
 }
 
 function sameKeys(expected: Set<string>, record: Record<string, unknown>) {

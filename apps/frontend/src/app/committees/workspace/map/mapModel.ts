@@ -1,6 +1,7 @@
 import { legDistrictLabel, committeeLabelParts } from "@voter-file-tool/shared-validators";
 import {
   areaKey,
+  ltedCode,
   type BoundaryFile,
   type BoundaryOutline,
 } from "~/lib/boundaries/boundaryFile";
@@ -45,10 +46,6 @@ export function levelLabels(rollups: EdRollup[]): Record<SeatLevel, string> {
 }
 
 export type EdShape = BoundaryOutline & { rollup: EdRollup };
-
-export function ltedCode(r: { legDistrict: number; electionDistrict: number }) {
-  return r.legDistrict * 1000 + r.electionDistrict;
-}
 
 /**
  * Pairs committees with their outlines. A committee whose code belongs to another town in the file

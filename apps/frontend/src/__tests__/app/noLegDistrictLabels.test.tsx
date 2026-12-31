@@ -1,0 +1,89 @@
+/**
+ * Labels for a committee whose town has no legislative districts, stored as
+ * district -1, beside an ordinary one.
+ */
+import React from "react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { LtedCrosswalkTab } from "~/app/admin/lted-crosswalk/LtedCrosswalkTab";
+import { CommitteeContextHeader } from "~/app/committees/workspace/CommitteeContextHeader";
+import { formatLeaderAssignmentLabel } from "~/components/reports/leaderAssignmentLabel";
+import { jurisdictionLabel } from "~/lib/invites/display";
+import { fetchJsonResponse, installFetchMock } from "../utils/mocks";
+
+jest.mock("~/components/ui/use-toast", () => ({
+  useToast: () => ({ toast: jest.fn() }),
+}));
+
+describe("the committee heading", () => {
+  const header = (legDistrict: number) =>
+    render(
+      <CommitteeContextHeader
+        committee={{ cityTown: "WHEATLAND", legDistrict, electionDistrict: 3 }}
+        onBack={jest.fn()}
+      />,
+    ).container;
+
+  it("shows a district only when there is one", () => {
+    expect(header(-1)).not.toHaveTextContent(/LD/);
+    expect(header(17)).toHaveTextContent("LD 17");
+  });
+});
+
+it("names Leader assignments without a district by their town", () => {
+  expect(jurisdictionLabel("WHEATLAND", -1)).toBe("WHEATLAND");
+  expect(jurisdictionLabel("WHEATLAND", null)).toBe("WHEATLAND (all districts)");
+  expect(jurisdictionLabel("ROCHESTER", 17)).toBe("ROCHESTER — LD 17");
+  const label = (cityTown: string, legDistrict: number | null) =>
+    formatLeaderAssignmentLabel({ cityTown, legDistrict });
+  expect(label("WHEATLAND", -1)).toBe(label("WHEATLAND", null));
+  expect(label("ROCHESTER", 17)).toMatch(/ – LD 17$/);
+});
+
+describe("the crosswalk table", () => {
+  const row = (id: string, cityTown: string, legDistrict: number) => ({
+    id,
+    cityTown,
+    legDistrict,
+    electionDistrict: 3,
+    stateAssemblyDistrict: "133",
+    stateSenateDistrict: null,
+    congressionalDistrict: null,
+    countyLegDistrict: null,
+  });
+
+  beforeEach(() => {
+    const data = [row("a", "ROCHESTER", 17), row("b", "WHEATLAND", -1)];
+    installFetchMock(async () =>
+      fetchJsonResponse({
+        data,
+        total: 2,
+        page: 1,
+        pageSize: 25,
+        lastImported: null,
+        requireAssemblyDistrictMatch: false,
+        cityTowns: ["ROCHESTER", "WHEATLAND"],
+      }),
+    );
+  });
+
+  it("shows a dash for no district, and 0 in the form that edits it", async () => {
+    render(<LtedCrosswalkTab />);
+    const none = await screen.findByRole("row", { name: /WHEATLAND/ });
+    expect(within(none).getAllByRole("cell")[1]).toHaveTextContent("—");
+    const ordinary = screen.getByRole("row", { name: /ROCHESTER/ });
+    expect(within(ordinary).getAllByRole("cell")[1]).toHaveTextContent("17");
+
+    await userEvent.click(within(none).getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Leg District")).toHaveValue(0);
+  });
+
+  it("leaves no district out of the delete question", async () => {
+    render(<LtedCrosswalkTab />);
+    const none = await screen.findByRole("row", { name: /WHEATLAND/ });
+    await userEvent.click(within(none).getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      "mapping for WHEATLAND / ED 3.",
+    );
+  });
+});

@@ -281,3 +281,23 @@ describe("PetitionOutcomesClient analytics", () => {
     );
   });
 });
+
+it("offers a committee without a district by its town and ED", () => {
+  const [committee] = buildCommitteeList([]);
+  render(
+    <PetitionOutcomesClient
+      activeTermId="term-1"
+      termLabel="2024–2026"
+      committeeLists={[
+        committee!,
+        { ...committee!, id: 2, cityTown: "No Ward Town", legDistrict: -1 },
+      ]}
+    />,
+  );
+  expect(
+    screen.getByRole("option", { name: "Test City · ED 1 · Leg 1" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("option", { name: "No Ward Town · ED 1" }),
+  ).toBeInTheDocument();
+});

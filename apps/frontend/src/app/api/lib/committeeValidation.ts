@@ -7,7 +7,7 @@ import { PrivilegeLevel, Prisma, MembershipStatus } from "@prisma/client";
 import { NoActiveTermError } from "@voter-file-tool/shared-prisma";
 import {
   legDistrictLabel,
-  toDbSentinelValue,
+  LEG_DISTRICT_SENTINEL,
   type ErrorResponse,
 } from "@voter-file-tool/shared-validators";
 import type {
@@ -297,7 +297,7 @@ export async function validateReportJurisdictionAccess(
     if (Array.isArray(jurisdictions) && jurisdictions.length > 0) {
       const allowed = committeeMatchesJurisdictions(
         input.cityTown,
-        toDbSentinelValue(input.legDistrict),
+        input.legDistrict ?? LEG_DISTRICT_SENTINEL,
         jurisdictions,
       );
       if (!allowed) {

@@ -15,7 +15,7 @@ import {
   type EmptyArea,
   type EmptyAreas,
 } from "./emptyAreasModel";
-import { ltedCode } from "./mapModel";
+import { ltedCode } from "~/lib/boundaries/boundaryFile";
 import { areaPlace } from "./townTableModel";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 import type { ExpandedEds } from "./useExpandedEds";

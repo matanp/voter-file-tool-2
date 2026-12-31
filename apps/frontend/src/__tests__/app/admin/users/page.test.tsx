@@ -185,3 +185,28 @@ it("shows a Leader no accounts, and reads none", async () => {
   expect(prisma.user.findMany).not.toHaveBeenCalled();
   expect(prisma.privilegedUser.findMany).not.toHaveBeenCalled();
 });
+
+it.each(["-1", "0"])(
+  "offers a town without districts only as a whole, even from a link to ld=%s",
+  async (ld) => {
+    jest
+      .mocked(prisma.committeeList.findMany)
+      .mockResolvedValue([{ cityTown: "WHEATLAND", legDistrict: -1 }] as never);
+    render(await pageFor({ town: "WHEATLAND", ld }));
+
+    expect(screen.getByText("Assign a Leader to WHEATLAND")).toBeInTheDocument();
+    expect(
+      screen.getByText(/WHEATLAND has no legislative districts/),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Manage" }));
+    const picker = screen.getByRole("combobox", {
+      name: "Legislative district",
+    });
+    expect(picker).not.toHaveTextContent(/-1|0|All districts/);
+    await userEvent.click(picker);
+    expect(
+      (await screen.findAllByRole("option")).map((o) => o.textContent),
+    ).toEqual(["All districts"]);
+  },
+);

@@ -85,7 +85,7 @@ import {
   findEmptyAreas,
   type EmptyArea,
 } from "./map/emptyAreasModel";
-import { ltedCode } from "./map/mapModel";
+import { ltedCode } from "~/lib/boundaries/boundaryFile";
 import { MapSummary } from "./map/MapSummary";
 import { OpenCommitteeBar } from "./map/OpenCommitteeBar";
 import { TOWN_TABLE_HEADING_ID } from "./map/TownTable";

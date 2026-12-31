@@ -5,7 +5,7 @@ import {
   type AddressPoints,
   type Position,
 } from "~/lib/boundaries/addressPoints";
-import type { BoundaryFile } from "~/lib/boundaries/boundaryFile";
+import { ltedCode, type BoundaryFile } from "~/lib/boundaries/boundaryFile";
 
 /** Share of all voters whose address must be found, or the voter check proves little. */
 export const MIN_PLACED = 0.9;
@@ -62,12 +62,12 @@ export function compareCommittees(
   const inTerm = new Set<number>();
   const missing = new Set<number>();
   const wrongTown = new Set<number>();
-  for (const { cityTown, legDistrict, electionDistrict } of committees) {
-    const code = legDistrict * 1000 + electionDistrict;
+  for (const committee of committees) {
+    const code = ltedCode(committee);
     inTerm.add(code);
     const ed = file.eds[code];
     if (!ed) missing.add(code);
-    else if (ed.town !== cityTown) wrongTown.add(code);
+    else if (ed.town !== committee.cityTown) wrongTown.add(code);
   }
   const extra = Object.keys(file.eds)
     .map(Number)

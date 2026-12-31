@@ -363,3 +363,26 @@ describe("jurisdictionLabel", () => {
     ).toBe("Rochester LD 17, North Chili");
   });
 });
+
+it("shows a town without districts by name alone", () => {
+  const { container } = renderHome(
+    {
+      ...leaderSummary,
+      committees: {
+        ...leaderSummary.committees!,
+        jurisdictions: [
+          { cityTown: "WHEATLAND", legDistrict: null },
+          { cityTown: "ROCHESTER", legDistrict: 17 },
+        ],
+        top: [
+          rollup({ cityTown: "WHEATLAND", legDistrict: -1, electionDistrict: 3 }),
+          rollup({ committeeListId: 2 }),
+        ],
+      },
+    },
+    PrivilegeLevel.Leader,
+  );
+  expect(container).toHaveTextContent("Wheatland");
+  expect(container).toHaveTextContent("LD 17");
+  expect(container).not.toHaveTextContent(/LD -1|LD 0/);
+});

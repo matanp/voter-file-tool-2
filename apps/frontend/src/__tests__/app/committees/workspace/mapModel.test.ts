@@ -176,3 +176,15 @@ describe("names on the map", () => {
     expect(areaPlace({ cityTown: "GREECE", legDistrict: -1 })).toBe("Greece");
   });
 });
+
+it("draws the ED of a town with no LDs", () => {
+  const file = parseBoundaryFile({
+    ...small,
+    eds: { ...small.eds, "3": { ...small.eds["1001"], town: "WHEATLAND" } },
+    towns: { ...small.towns, WHEATLAND: small.towns.ROCHESTER },
+    areas: { ...small.areas, "WHEATLAND|0": small.areas["ROCHESTER|1"] },
+  });
+  const { shapes, missing } = matchShapes([rollup("WHEATLAND", -1, 3)], file);
+  expect(shapes).toHaveLength(1);
+  expect(missing).toEqual([]);
+});

@@ -69,7 +69,7 @@ const committeeLists = [
   {
     id: 2,
     cityTown: "BRIGHTON",
-    legDistrict: 0,
+    legDistrict: -1,
     electionDistrict: 2,
     termId: "term-1",
     ltedWeight: null,

@@ -42,6 +42,11 @@ export type TownTableProps = {
   pickOpens: "zoom" | "list";
 };
 
+function ldCount(areas: { legDistrict: number }[]): string {
+  const count = areas.filter(hasLegDistrict).length;
+  return count === 1 ? "1 LD" : `${count} LDs`;
+}
+
 export function TownTable({
   rollups,
   coverage,
@@ -218,7 +223,7 @@ export function TownTable({
                               <AreaCoverageLinks coverage={coverage} area={onlyArea} />
                             </>
                           ) : (
-                            `${town.areas.filter(hasLegDistrict).length} LDs`
+                            ldCount(town.areas)
                           )}
                         </span>
                       </span>

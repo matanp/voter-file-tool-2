@@ -341,3 +341,20 @@ describe("auditUtils entity type labels", () => {
     ).toBe("Term activated: 2026–2028");
   });
 });
+
+it("names a committee without a legislative district by its town and ED", () => {
+  const subject = { ...membershipSubject, legDistrict: -1 };
+  expect(formatCommitteeLocation(subject)).toBe("Brighton ED 3");
+  expect(formatCommitteeContext(subject)).toBe(
+    "Brighton ED 3 · Seat 2 · 2024–2026",
+  );
+  expect(
+    buildSummary({
+      action: AuditAction.MEMBER_ACTIVATED,
+      entityType: "CommitteeMembership",
+      entityId: "cm-1",
+      afterValue: { status: "ACTIVE", seatNumber: 2 },
+      metadata: { subject },
+    }),
+  ).toBe("Jane Smith activated in Brighton ED 3 Seat 2");
+});
