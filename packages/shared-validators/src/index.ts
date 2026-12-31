@@ -3,6 +3,7 @@ export * from './schemas/designatedPetition';
 export * from './schemas/ldCommittees';
 export * from './schemas/voterRecord';
 export * from './schemas/report';
+export * from './schemas/reportTimings';
 export * from './schemas/committeeDiscrepancy';
 export * from './schemas/committeeRosterImport';
 export * from './schemas/committeeTerm';

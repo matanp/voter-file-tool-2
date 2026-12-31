@@ -4,6 +4,7 @@ import { AblyProvider, ChannelProvider, useChannel } from "ably/react";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAblyClient, isRealtimeEnabled } from "~/lib/ably";
+import { noteReportHeard } from "~/lib/analytics";
 import {
   fetchReportStatus,
   type ReportStatusResponse,
@@ -32,9 +33,10 @@ interface ReportStatusTrackerProps {
  * `finish` returns whether the status was final.
  */
 function useReportFinisher({
+  reportId,
   onComplete,
   onError,
-}: Omit<ReportStatusTrackerProps, "reportId">) {
+}: ReportStatusTrackerProps) {
   // The latest callbacks, without re-subscribing or restarting the poll.
   const callbacks = useRef({ onComplete, onError });
   callbacks.current = { onComplete, onError };
@@ -46,6 +48,7 @@ function useReportFinisher({
       if (status !== "COMPLETED" && status !== "FAILED") return false;
       if (finished.current) return true;
       finished.current = true;
+      noteReportHeard(reportId);
       setDone(true);
       if (status === "COMPLETED") {
         if (url) callbacks.current.onComplete?.(url);
@@ -54,7 +57,7 @@ function useReportFinisher({
       }
       return true;
     },
-    [],
+    [reportId],
   );
   return { finish, done };
 }

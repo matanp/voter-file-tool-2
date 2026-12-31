@@ -31,6 +31,7 @@ import {
   createWebhookSignature,
   isStartJobSigned,
   postReportCallback,
+  validSentryTrace,
 } from './webhookUtils';
 import { MAX_JOB_JSON_BYTES, gunzipJob, isTooLarge } from './jobBody';
 import { version } from './version';
@@ -67,6 +68,7 @@ import {
   startRecurringBoeFlaggingSchedule,
   type WorkerJob,
 } from './jobOrchestration';
+import { currentJobTimings, timeStage, withJobTimings } from './jobTimings';
 import {
   captureFailure,
   invalidStartJobBody,
@@ -75,9 +77,16 @@ import {
 
 const QUEUE_CONCURRENCY = 2;
 
+/** `performance.now()` when each job was queued. */
+const queuedTimes = new WeakMap<WorkerJob, number>();
+
+/** The `sentry-trace` header each job arrived with, sent back on its callback. */
+const requestTraces = new WeakMap<WorkerJob, string>();
+
 const q = async.queue(async (requestData: WorkerJob) => {
   try {
-    await processJob(requestData);
+    const queuedAt = queuedTimes.get(requestData) ?? performance.now();
+    await withJobTimings(queuedAt, () => processJob(requestData));
   } catch (error) {
     console.error('Queue worker error:', error);
   }
@@ -87,6 +96,7 @@ const q = async.queue(async (requestData: WorkerJob) => {
 // restart would lose a job, so every job has to be queued through here.
 const QUEUE_EMPTY_MESSAGE = 'Job queue is empty';
 const enqueueJob = (job: WorkerJob) => {
+  queuedTimes.set(job, performance.now());
   q.push(job);
   console.log(`Queued ${job.type} job ${job.jobId}`);
 };
@@ -197,6 +207,9 @@ app.post(
 
       const requestData: EnrichedReportData = validationResult.data;
 
+      const trace = validSentryTrace(req.get('sentry-trace'));
+      if (trace) requestTraces.set(requestData, trace);
+
       const jobsAhead = q.length();
 
       enqueueJob(requestData);
@@ -252,6 +265,11 @@ async function processJob(jobData: WorkerJob) {
     ? startScanCheckIn(recurringBoeSchedule.intervalHours)
     : undefined;
 
+  const trace = requestTraces.get(jobData);
+  const traceHeaders: Record<string, string> = trace
+    ? { 'sentry-trace': trace }
+    : {};
+
   // When the success callback can't be sent, the catch below tries an error callback, which
   // usually fails the same way. That is one failure, so only the first is reported.
   let callbackFailed = false;
@@ -272,13 +290,17 @@ async function processJob(jobData: WorkerJob) {
       console.log('Fetching committee data from database...');
       const committeeData =
         jobData.type === 'committeeRoster'
-          ? await fetchCommitteeRosterData(
-              jobData.scope,
-              jobData.cityTown,
-              jobData.legDistrict,
+          ? await timeStage('database', () =>
+              fetchCommitteeRosterData(
+                jobData.scope,
+                jobData.cityTown,
+                jobData.legDistrict,
+              ),
             )
-          : await fetchCommitteeData();
-      const payload = mapCommitteesToReportShape(committeeData);
+          : await timeStage('database', fetchCommitteeData);
+      const payload = await timeStage('build', () =>
+        mapCommitteesToReportShape(committeeData),
+      );
       console.log(`Fetched ${payload.length} committee groups from database`);
       const rosterConfig =
         jobData.type === 'committeeRoster'
@@ -296,9 +318,8 @@ async function processJob(jobData: WorkerJob) {
         );
       } else {
         console.log('Processing committee report as PDF...');
-        const html = generateCommitteeReportHTMLChunks(
-          payload,
-          rosterConfig?.pdfColumns,
+        const html = await timeStage('build', () =>
+          generateCommitteeReportHTMLChunks(payload, rosterConfig?.pdfColumns),
         );
         await generatePDFAndUpload(html, true, fileName);
       }
@@ -311,9 +332,9 @@ async function processJob(jobData: WorkerJob) {
       // Don't hold the Prisma rows in a variable: they'd stay alive next to the converted copies
       // for the whole export, and a 20,000-row export has to fit under the heap cap in
       // ecosystem.config.js.
-      const apiRecords = (await fetchVoterRecords(jobData.searchQuery)).map(
-        convertPrismaVoterRecordToAPI
-      );
+      const apiRecords = (
+        await timeStage('database', () => fetchVoterRecords(jobData.searchQuery))
+      ).map(convertPrismaVoterRecordToAPI);
       console.log(`Found ${apiRecords.length} voter records`);
 
       await generateUnifiedXLSXAndUpload(
@@ -362,18 +383,22 @@ async function processJob(jobData: WorkerJob) {
       }
 
       console.log('Fetching sign-in sheet data...');
-      const data = await fetchSignInSheetData(scope, cityTown, legDistrict);
+      const data = await timeStage('database', () =>
+        fetchSignInSheetData(scope, cityTown, legDistrict),
+      );
       console.log(`Fetched ${data.length} committees for sign-in sheet`);
       const contactInfoDate = formatContactInfoDate(
-        await fetchLatestVoterImportCompletedAt(),
+        await timeStage('database', fetchLatestVoterImportCompletedAt),
         new Date(),
       );
-      const html = generateSignInSheetHTMLChunks(data, {
-        ...resolveSignInSheetTitleScope({ scope, cityTown, legDistrict }),
-        meetingName,
-        meetingDate,
-        contactInfoDate,
-      });
+      const html = await timeStage('build', () =>
+        generateSignInSheetHTMLChunks(data, {
+          ...resolveSignInSheetTitleScope({ scope, cityTown, legDistrict }),
+          meetingName,
+          meetingDate,
+          contactInfoDate,
+        }),
+      );
       await generatePDFAndUpload(html, false, fileName, {
         format: 'Legal',
         landscape: true,
@@ -394,17 +419,21 @@ async function processJob(jobData: WorkerJob) {
             : cityTown ?? 'Jurisdiction';
 
       console.log('Fetching designation weight data...');
-      const data = await fetchDesignationWeights(scope, cityTown, legDistrict);
+      const data = await timeStage('database', () =>
+        fetchDesignationWeights(scope, cityTown, legDistrict),
+      );
       console.log(`Fetched ${data.length} committees for designation weight summary`);
 
       if (jobData.format === 'xlsx') {
         await generateDesignationWeightSummaryXLSXAndUpload(data, scope, fileName);
       } else {
-        const html = generateDesignationWeightSummaryHTML(
-          data,
-          scope,
-          scopeDescription,
-          reportAuthor,
+        const html = await timeStage('build', () =>
+          generateDesignationWeightSummaryHTML(
+            data,
+            scope,
+            scopeDescription,
+            reportAuthor,
+          ),
         );
         await generatePDFAndUpload(html, true, fileName, {
           format: 'Letter',
@@ -419,16 +448,15 @@ async function processJob(jobData: WorkerJob) {
         throw new Error('cityTown is required when scope is jurisdiction');
       }
 
-      const vacancyRows = await fetchVacancyData(
-        scope,
-        vacancyFilter,
-        cityTown,
-        legDistrict,
+      const vacancyRows = await timeStage('database', () =>
+        fetchVacancyData(scope, vacancyFilter, cityTown, legDistrict),
       );
       if (jobData.format === 'xlsx') {
         await generateVacancyReportXLSXAndUpload(vacancyRows, fileName);
       } else {
-        const html = generateVacancyReportHTML(vacancyRows, reportAuthor);
+        const html = await timeStage('build', () =>
+          generateVacancyReportHTML(vacancyRows, reportAuthor),
+        );
         await generatePDFAndUpload(html, true, fileName);
       }
     } else if (jobData.type === 'changesReport') {
@@ -442,22 +470,16 @@ async function processJob(jobData: WorkerJob) {
         throw new Error('cityTown is required when scope is jurisdiction');
       }
 
-      const changesRows = await fetchChangesData(
-        scope,
-        dateFrom,
-        dateTo,
-        cityTown,
-        legDistrict,
-        { includePetitionOutcomes: jobData.includePetitionOutcomes },
+      const changesRows = await timeStage('database', () =>
+        fetchChangesData(scope, dateFrom, dateTo, cityTown, legDistrict, {
+          includePetitionOutcomes: jobData.includePetitionOutcomes,
+        }),
       );
       if (jobData.format === 'xlsx') {
         await generateChangesReportXLSXAndUpload(changesRows, fileName);
       } else {
-        const html = generateChangesReportHTML(
-          changesRows,
-          dateFrom,
-          dateTo,
-          reportAuthor,
+        const html = await timeStage('build', () =>
+          generateChangesReportHTML(changesRows, dateFrom, dateTo, reportAuthor),
         );
         await generatePDFAndUpload(html, true, fileName);
       }
@@ -469,10 +491,8 @@ async function processJob(jobData: WorkerJob) {
         throw new Error('cityTown is required when scope is jurisdiction');
       }
 
-      const petitionRows = await fetchPetitionOutcomesData(
-        scope,
-        cityTown,
-        legDistrict,
+      const petitionRows = await timeStage('database', () =>
+        fetchPetitionOutcomesData(scope, cityTown, legDistrict),
       );
       if (jobData.format === 'xlsx') {
         await generatePetitionOutcomesReportXLSXAndUpload(
@@ -480,9 +500,8 @@ async function processJob(jobData: WorkerJob) {
           fileName,
         );
       } else {
-        const html = generatePetitionOutcomesReportHTML(
-          petitionRows,
-          reportAuthor,
+        const html = await timeStage('build', () =>
+          generatePetitionOutcomesReportHTML(petitionRows, reportAuthor),
         );
         await generatePDFAndUpload(html, true, fileName);
       }
@@ -507,6 +526,7 @@ async function processJob(jobData: WorkerJob) {
         url: fileName || undefined, // Empty string becomes undefined for voter imports
         jobId,
         ...(metadata ? { metadata } : {}),
+        timings: currentJobTimings(),
       };
       const callbackPayload = JSON.stringify(callbackPayloadData);
 
@@ -518,6 +538,7 @@ async function processJob(jobData: WorkerJob) {
 
       const callbackHeaders: Record<string, string> = {
         'Content-Type': 'application/json',
+        ...traceHeaders,
       };
       if (callbackSignature) {
         callbackHeaders['x-webhook-signature'] = callbackSignature;
@@ -544,10 +565,10 @@ async function processJob(jobData: WorkerJob) {
     }
 
     // Create error callback payload
-    const errorCallbackPayloadData = jobFailedPayload(
-      jobData.jobId,
-      error as Error
-    );
+    const errorCallbackPayloadData: ReportCompleteWebhookPayload = {
+      ...jobFailedPayload(jobData.jobId, error as Error),
+      timings: currentJobTimings(),
+    };
     const errorCallbackPayload = JSON.stringify(errorCallbackPayloadData);
 
     // Create new webhook signature for the error callback payload
@@ -558,6 +579,7 @@ async function processJob(jobData: WorkerJob) {
 
     const errorCallbackHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
+      ...traceHeaders,
     };
     if (errorCallbackSignature) {
       errorCallbackHeaders['x-webhook-signature'] = errorCallbackSignature;

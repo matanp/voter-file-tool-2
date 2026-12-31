@@ -430,3 +430,40 @@ describe('reportCompleteWebhookPayloadSchema - metadata', () => {
     ).toBe(false);
   });
 });
+
+describe('reportCompleteWebhookPayloadSchema - timings', () => {
+  const base = { success: true, jobId: 'cjld2cjxh0000qzrmn831i7rn' };
+  const timings = {
+    queueMs: 5,
+    totalMs: 900,
+    slices: 2,
+    stages: { database: { ms: 100, count: 1 }, print: { ms: 400, count: 2 } },
+  };
+  const parse = (sent: unknown) =>
+    reportCompleteWebhookPayloadSchema.parse({ ...base, timings: sent }).timings;
+
+  it('keeps the timings, and drops every key it does not know', () => {
+    expect(parse(timings)).toEqual(timings);
+    expect(
+      parse({
+        ...timings,
+        fileName: 'Jane Example.pdf',
+        stages: {
+          ...timings.stages,
+          'Jane Example': { ms: 1, count: 1 },
+          print: { ms: 400, count: 2, search: 'Example' },
+        },
+      }),
+    ).toEqual(timings);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['text', 'Jane Example'],
+    ['a stage with text', { ...timings, stages: { print: { ms: 'Jane', count: 1 } } }],
+    ['a negative time', { ...timings, queueMs: -1 }],
+  ])('accepts the payload without timings when they are %s', (_, sent) => {
+    expect(parse(sent)).toBeUndefined();
+  });
+});

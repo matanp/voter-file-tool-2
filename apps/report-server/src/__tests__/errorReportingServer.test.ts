@@ -9,6 +9,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { reportTimingsSchema } from '@voter-file-tool/shared-validators';
 import { ABSENTEE_STANDARD_BALLOT_REQUEST_HEADERS } from '../reportTypes/absenteeStandardBallotRequest';
 import { MAX_JOB_JSON_BYTES } from '../jobBody';
 import { createWebhookSignature } from '../webhookUtils';
@@ -104,8 +105,10 @@ describe('the server', () => {
   let frontend: Awaited<ReturnType<typeof listen>>;
   let r2: Awaited<ReturnType<typeof listen>>;
   const children: ChildProcess[] = [];
-  let callbacks: { success: boolean }[] = [];
+  let callbacks: { success: boolean; type?: string; timings?: unknown }[] = [];
+  let callbackTraces: unknown[] = [];
   let callbackStatus = 200;
+  let r2DelayMs = 0;
 
   const start = async (env: Record<string, string> = {}, preload?: string[]) => {
     const port = await freePort();
@@ -135,7 +138,15 @@ describe('the server', () => {
         credentials: 'omit',
       });
     const getVersion = () => fetch(`http://127.0.0.1:${port}/version`);
-    return { output, post, getVersion, postJob: (job: unknown) => post(gzipSync(JSON.stringify(job))) };
+    return {
+      output,
+      post,
+      getVersion,
+      postJob: (job: unknown, headers: Record<string, string> = {}) => {
+        const body = gzipSync(JSON.stringify(job));
+        return post(body, { ...sign(body), ...headers });
+      },
+    };
   };
 
   /** Every event sent once the server has had time to send one too many. */
@@ -149,24 +160,27 @@ describe('the server', () => {
 
   beforeAll(async () => {
     sentry = await startSentryListener();
-    frontend = await listen((body) => {
+    frontend = await listen((body, req) => {
       callbacks.push(JSON.parse(body));
+      callbackTraces.push(req.headers['sentry-trace']);
       return { status: callbackStatus, body: 'refused for Jane Voterly' };
     });
     const row = ABSENTEE_STANDARD_BALLOT_REQUEST_HEADERS.map(() => '1').join(',');
     const csv = `${ABSENTEE_STANDARD_BALLOT_REQUEST_HEADERS.join(',')}\n${row}\n`;
-    r2 = await listen((_, req) =>
-      req.method === 'GET'
-        ? { status: 200, body: csv }
-        : { status: 200, body: '', headers: { ETag: '"x"' } }
-    );
+    r2 = await listen(async (_, req) => {
+      if (req.method !== 'GET') return { status: 200, body: '', headers: { ETag: '"x"' } };
+      await new Promise((resolve) => setTimeout(resolve, r2DelayMs));
+      return { status: 200, body: csv };
+    });
   });
   beforeEach(() => {
     sentry.events.length = 0;
     sentry.bodies.length = 0;
     sentry.checkIns.length = 0;
     callbacks = [];
+    callbackTraces = [];
     callbackStatus = 200;
+    r2DelayMs = 0;
   });
   afterAll(async () => {
     for (const child of children) child.kill();
@@ -195,6 +209,55 @@ describe('the server', () => {
         expect.objectContaining({ failure: 'job', job_type: 'voterList', report_id: REPORT_ID }),
       ]);
       expect(callbacks).toEqual([expect.objectContaining({ success: false })]);
+    });
+
+    it("sends a finished job's timings, with nothing from the job in them", async () => {
+      const trace = `${'a'.repeat(32)}-${'b'.repeat(16)}-1`;
+      await server.postJob(absentee, { 'sentry-trace': trace });
+      await waitFor(() => callbacks.length === 1, 'the callback');
+      const time = expect.any(Number);
+      // Exactly these fields.
+      expect(callbacks[0]?.timings).toEqual({
+        queueMs: time,
+        totalMs: time,
+        stages: {
+          readFile: { ms: time, count: 1 },
+          build: { ms: time, count: 3 },
+          upload: { ms: time, count: 1 },
+        },
+      });
+      expect(callbackTraces).toEqual([trace]);
+    });
+
+    it('sends the trace of a job that failed', async () => {
+      const trace = `${'c'.repeat(32)}-${'d'.repeat(16)}-1`;
+      await server.postJob(voterList, { 'sentry-trace': trace });
+      await waitFor(() => callbacks.length === 1, 'the callback');
+      expect(callbacks[0]).toMatchObject({ success: false });
+      expect(callbackTraces).toEqual([trace]);
+      await settledEvents();
+    });
+
+    it('times how long a third job waits behind two', async () => {
+      r2DelayMs = 1000;
+      for (let i = 0; i < 3; i++) await server.postJob(absentee);
+      await waitFor(() => callbacks.length === 3, 'the callbacks');
+      const queued = callbacks.map(({ timings }) => reportTimingsSchema.parse(timings).queueMs);
+      expect(Math.max(...queued.slice(0, 2))).toBeLessThan(500);
+      expect(queued[2]).toBeGreaterThanOrEqual(500);
+    });
+
+    it('sends the timings of a job that failed, and no trace header that is not one', async () => {
+      await server.postJob(voterList, { 'sentry-trace': 'Jane Voterly' });
+      await waitFor(() => callbacks.length === 1, 'the callback');
+      expect(callbacks[0]).toMatchObject({ success: false });
+      expect(callbacks[0]?.timings).toEqual({
+        queueMs: expect.any(Number),
+        totalMs: expect.any(Number),
+        stages: {},
+      });
+      expect(callbackTraces).toEqual([undefined]);
+      await settledEvents();
     });
 
     it('refuses a scan, which only the server itself may queue', async () => {
@@ -285,6 +348,79 @@ describe('the server', () => {
     ]);
   });
 
+  it('times the same stages for every report type', async () => {
+    const { postJob } = await start({}, [path.join(__dirname, 'fixtures/fakeData.ts')]);
+    const scoped = { scope: 'countywide' };
+    const dates = { dateFrom: '2026-01-01', dateTo: '2026-02-01' };
+    const petition = {
+      candidates: [{ name: 'Jane Voterly', office: 'Office', address: '1 Main St' }],
+      vacancyAppointments: [{ name: 'Jane Voterly', address: '1 Main St' }],
+      party: 'Party',
+      electionDate: '2026-06-23',
+      numPages: 1,
+    };
+    const chrome = { chromeLaunch: 1, setContent: 1, print: 1, chromeClose: 1 };
+    const pdf = { database: 1, build: 1, ...chrome, upload: 1 };
+    const xlsx = { database: 1, build: 1, upload: 1 };
+    // Committee reports also regroup their rows, which counts as building.
+    const cases: [object, Record<string, number>][] = [
+      [{ type: 'ldCommittees', format: 'pdf' }, { ...pdf, build: 2 }],
+      [{ type: 'ldCommittees', format: 'xlsx', includeFields: [] }, { ...xlsx, build: 2 }],
+      [{ type: 'committeeRoster', format: 'pdf', ...scoped }, { ...pdf, build: 2 }],
+      [{ type: 'committeeRoster', format: 'xlsx', ...scoped }, { ...xlsx, build: 2 }],
+      [{ type: 'voterList', format: 'xlsx', searchQuery: voterList.searchQuery, includeFields: [] }, xlsx],
+      [{ type: 'signInSheet', format: 'pdf', ...scoped }, { ...pdf, database: 2 }],
+      [{ type: 'designationWeightSummary', format: 'pdf', ...scoped }, pdf],
+      [{ type: 'designationWeightSummary', format: 'xlsx', ...scoped }, xlsx],
+      [{ type: 'vacancyReport', format: 'pdf', ...scoped }, pdf],
+      [{ type: 'vacancyReport', format: 'xlsx', ...scoped }, xlsx],
+      [{ type: 'changesReport', format: 'pdf', ...scoped, ...dates }, pdf],
+      [{ type: 'changesReport', format: 'xlsx', ...scoped, ...dates }, xlsx],
+      [{ type: 'petitionOutcomesReport', format: 'pdf', ...scoped }, pdf],
+      [{ type: 'petitionOutcomesReport', format: 'xlsx', ...scoped }, xlsx],
+      [{ type: 'designatedPetition', format: 'pdf', payload: petition }, { build: 1, ...chrome, upload: 1 }],
+    ];
+    for (const [job, counts] of cases) {
+      callbacks = [];
+      const response = await postJob({
+        name: 'Jane Voterly',
+        reportAuthor: 'Jane Voterly',
+        jobId: REPORT_ID,
+        ...job,
+      });
+      expect([job, response.status]).toEqual([job, 200]);
+      await waitFor(() => callbacks.length === 1, 'the callback');
+      const [callback] = callbacks;
+      const timings = reportTimingsSchema.parse(callback?.timings);
+      const ran = Object.entries(timings.stages).map(([stage, { count }]) => [stage, count]);
+      expect([job, callback?.success, Object.fromEntries(ran)]).toEqual([job, true, counts]);
+      expect(JSON.stringify(callback?.timings)).not.toMatch(/voterly/i);
+    }
+  });
+
+  it("sends only a voter import's queue wait and total", async () => {
+    const { postJob } = await start({}, [path.join(__dirname, 'fixtures/fakeData.ts')]);
+    const response = await postJob({
+      type: 'voterImport',
+      format: 'txt',
+      name: 'Voterly import',
+      reportAuthor: 'Jane Voterly',
+      jobId: REPORT_ID,
+      fileKey: 'voter-file-uploads/Voterly.txt',
+      fileName: 'Voterly.txt',
+      year: new Date().getFullYear(),
+      recordEntryNumber: 1,
+    });
+    expect(response.status).toBe(200);
+    await waitFor(() => callbacks.length === 1, 'the callback');
+    expect(callbacks[0]).toMatchObject({ success: true });
+    expect(callbacks[0]?.timings).toEqual({
+      queueMs: expect.any(Number),
+      totalMs: expect.any(Number),
+      stages: {},
+    });
+  });
+
   // finish-jobs.sh relies on this order to know when a restart loses nothing.
   it('logs that the queue is empty at the start and once every queued job is done', async () => {
     const { output, postJob } = await start();
@@ -292,7 +428,7 @@ describe('the server', () => {
       output().match(/^(Queued \w+ job|Job queue is empty|Server is running on)/gm);
     await waitFor(() => queueLines()?.length === 2, 'the first empty queue');
     const jobs = [voterList, absentee, voterList, absentee];
-    await Promise.all(jobs.map(postJob));
+    await Promise.all(jobs.map((job) => postJob(job)));
     await waitFor(() => callbacks.length === jobs.length, 'the callbacks');
     await waitFor(() => queueLines()?.at(-1) === 'Job queue is empty', 'the queue to empty');
     expect(queueLines()?.slice(0, 2)).toEqual(['Server is running on', 'Job queue is empty']);

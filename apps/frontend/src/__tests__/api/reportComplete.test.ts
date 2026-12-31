@@ -1,5 +1,5 @@
 import { refusalMetadata } from "~/lib/reportRefusal";
-import { JobStatus, type Report } from "@prisma/client";
+import { JobStatus, Prisma, ReportType, type Report } from "@prisma/client";
 import { POST } from "~/app/api/reportComplete/route";
 import { reportCompleteVerifier } from "~/app/api/reportComplete/reportCompleteVerifier";
 import { createWebhookSignature } from "~/lib/webhookUtils";
@@ -330,5 +330,125 @@ describe("POST /api/reportComplete", () => {
       expect.stringContaining("Ably status publish failed"),
       expect.any(Error),
     );
+  });
+
+  describe("with the job's timings", () => {
+    const timings = {
+      queueMs: 100,
+      totalMs: 2000,
+      slices: 1,
+      stages: { database: { ms: 500, count: 1 }, print: { ms: 900, count: 1 } },
+    };
+    const setAttributes = jest.fn();
+    const saved = () =>
+      prismaMock.report.updateMany.mock.calls[0]![0].data.timings;
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date("2026-12-01T12:00:05Z") });
+      setAttributes.mockReset();
+      const span = { setAttributes } as unknown as Sentry.Span;
+      jest.mocked(Sentry.getActiveSpan).mockReturnValue(span);
+      jest.mocked(Sentry.getRootSpan).mockReturnValue(span);
+      prismaMock.report.findUnique.mockResolvedValue(
+        selectedRow<
+          Pick<
+            Report,
+            | "status"
+            | "metadata"
+            | "generatedById"
+            | "attempt"
+            | "ReportType"
+            | "requestedAt"
+          >
+        >({
+          status: JobStatus.PROCESSING,
+          metadata: null,
+          generatedById: "user-7",
+          attempt: 1,
+          ReportType: ReportType.SignInSheet,
+          requestedAt: new Date("2026-12-01T12:00:00Z"),
+        }),
+      );
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.mocked(Sentry.getActiveSpan).mockReset();
+    });
+
+    it("saves them and sends only fixed names, numbers and ids to Sentry", async () => {
+      const res = await POST(
+        signedRequest({
+          ...completed,
+          url: "Jane Example/Sign-in for Jane Example.pdf",
+          timings: { ...timings, search: "Jane Example" },
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(saved()).toEqual(timings);
+      // Exactly these fields.
+      expect(setAttributes.mock.calls).toEqual([
+        [
+          {
+            "report.id": JOB_ID,
+            "report.type": "SignInSheet",
+            "report.format": "pdf",
+            "report.success": true,
+            "report.elapsed_ms": 5000,
+            "report.queue_ms": 100,
+            "report.job_ms": 2000,
+            "report.outside_job_ms": 2900,
+            "report.slices": 1,
+            "report.stage.database_ms": 500,
+            "report.stage.print_ms": 900,
+            "report.untimed_ms": 600,
+          },
+        ],
+      ]);
+    });
+
+    it("saves a failed job's timings, and nothing of its error", async () => {
+      await POST(
+        signedRequest({
+          success: false,
+          jobId: JOB_ID,
+          error: "Jane Example",
+          timings,
+        }),
+      );
+      expect(saved()).toEqual(timings);
+      expect(JSON.stringify(setAttributes.mock.calls)).not.toContain("Jane");
+      expect(setAttributes).toHaveBeenCalledWith(
+        expect.objectContaining({
+          "report.success": false,
+          "report.format": "none",
+        }),
+      );
+    });
+
+    it.each([
+      ["no timings", undefined],
+      ["timings it can't read", { queueMs: "Jane Example" }],
+    ])("saves the report when it comes with %s", async (_, sent) => {
+      const res = await POST(signedRequest({ ...completed, timings: sent }));
+      expect(res.status).toBe(200);
+      expect(prismaMock.report.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: JobStatus.COMPLETED,
+            timings: Prisma.DbNull,
+          }) as unknown,
+        }),
+      );
+      expect(setAttributes).not.toHaveBeenCalled();
+    });
+
+    it("records nothing for an answer it skips", async () => {
+      jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      prismaMock.report.updateMany.mockResolvedValue({ count: 0 });
+      await POST(signedRequest({ ...completed, timings }));
+      expect(setAttributes).not.toHaveBeenCalled();
+      jest.mocked(console.warn).mockRestore();
+    });
   });
 });

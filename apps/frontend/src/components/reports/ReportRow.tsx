@@ -111,6 +111,7 @@ function reportOpened(
 ) {
   handlers.onOpened(report);
   track("report_downloaded", {
+    report_id: report.id,
     report_type: report.reportType,
     // Lowercase, as report_requested's format is.
     format: (report.fileType ?? "unknown").toLowerCase(),

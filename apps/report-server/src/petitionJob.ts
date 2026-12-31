@@ -2,6 +2,7 @@ import type {
   CalendarDate,
   ReportWarningsMetadata,
 } from '@voter-file-tool/shared-validators';
+import { timeStage } from './jobTimings';
 import {
   petitionOverflowWarnings,
   readPetitionOverflowSheets,
@@ -47,12 +48,14 @@ export async function processPetitionJob(
   fileName: string,
   deps: PetitionJobDeps,
 ): Promise<{ metadata?: ReportWarningsMetadata }> {
-  const html = deps.generateHTML(
-    input.candidates,
-    input.vacancyAppointments,
-    input.party,
-    input.electionDate,
-    input.numPages,
+  const html = await timeStage('build', () =>
+    deps.generateHTML(
+      input.candidates,
+      input.vacancyAppointments,
+      input.party,
+      input.electionDate,
+      input.numPages,
+    ),
   );
   let overflowSheets: number[] = [];
   await deps.generatePDFAndUpload(

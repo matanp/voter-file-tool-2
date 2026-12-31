@@ -678,6 +678,8 @@ model Report {
   options       Json?
   /// Goes up by one on each rerun. An answer from an earlier attempt's job is ignored.
   attempt       Int        @default(1)
+  /// How long the latest attempt's job took, by stage: `ReportTimings` in shared-validators.
+  timings       Json?
 
   @@index([generatedById])
   @@index([status])

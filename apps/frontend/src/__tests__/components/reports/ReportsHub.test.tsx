@@ -487,6 +487,7 @@ describe("ReportsHub rows", () => {
     await userEvent.click(link);
 
     expect(mockCapture).toHaveBeenCalledWith("report_downloaded", {
+      report_id: "shared",
       report_type: "CommitteeReport",
       format: "xlsx",
       via: "download",
@@ -1722,6 +1723,7 @@ describe("ReportsHub Try again", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New report" })).toHaveFocus();
     expect(mockCapture).toHaveBeenCalledWith("report_requested", {
+      report_id: "f1",
       report_type: "VacancyReport",
       report_key: "vacancyReport",
       format: "xlsx",
