@@ -132,15 +132,15 @@ it('saves a full last batch once', async () => {
   expect(bulkSaveVoterRecords).toHaveBeenCalledTimes(1);
 });
 
-it("says that earlier voters are saved when a row after the first batch doesn't fit", async () => {
+it("says how many voters are saved when a row after the first batch doesn't fit", async () => {
   const { prisma } = setup();
   const file = Readable.from(
-    Buffer.from(ROW.repeat(5000) + ROW.replace('990000001', '')),
+    Buffer.from(ROW.repeat(7499) + ROW.replace('990000001', '') + ROW),
   );
 
   await expect(
     parseVoterFileFromStream(file, 2026, 1, prisma, 'monroe'),
   ).rejects.toThrow(
-    /Row 5001: The voter ID .* voters from the rows before it are already saved/,
+    /Row 7500: The voter ID .* The first 5,000 voters are already saved, and the rest aren't/,
   );
 });

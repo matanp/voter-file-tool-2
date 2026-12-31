@@ -66,8 +66,11 @@ It checks these before it writes anything:
 - anything below that is wrong in the first 5,000 rows
 
 Any row stops the import if its number of columns differs from the first row's, its voter ID isn't in the county's format,
-a date is malformed or blank where the layout doesn't allow that, or its status is one the layout doesn't accept. After the
-first 5,000 rows, the voters already saved stay saved.
+a date isn't a real day written `mm/dd/yyyy` or is blank where the layout doesn't allow that, or its status is one the
+layout doesn't accept. Voters are saved 5,000 at a time, and the full batches before that row stay saved.
+
+**Check the order of the date parts before loading:** in a `dd/mm/yyyy` file, a date such as `05/03/2012` gives no error and
+is saved wrong. The import stops at the first day above 12.
 
 Neither county's file says which county it is for, so a different county's file in exactly the same format isn't caught.
 
@@ -117,7 +120,6 @@ Neither county's file says which county it is for, so a different county's file 
 
   These are the app's names for the fields; they don't appear in the file. Up to 15 vote-history columns follow, which
   the import doesn't read. The voter ID is 9 digits. Fields 28, 37 and 38 must be `mm/dd/yyyy` in every row.
-  **Check the order of the date parts before loading:** `yyyy/mm/dd` or `dd/mm/yyyy` gives no error and saves wrong dates.
 - **Files from before 2020** have no email column, and the import refuses them.
 
 ### Onondaga

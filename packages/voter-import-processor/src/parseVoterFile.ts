@@ -64,7 +64,7 @@ export async function parseVoterFileFromPath(
 /**
  * Imports a voter file from a stream. Nothing is written until the county, the header or column
  * count, and the first `BUFFER_SIZE` rows have been checked. A later row that doesn't fit stops
- * the import with the rows before it saved.
+ * the import, with only the full batches before it saved.
  */
 export async function parseVoterFileFromStream(
   stream: Readable,
@@ -101,6 +101,7 @@ export async function parseVoterFileFromStream(
   // Buffer for batch processing
   let recordBuffer: Prisma.VoterRecordArchiveCreateManyInput[] = [];
   let writing = false;
+  let savedCount = 0;
 
   const saveBuffer = async () => {
     if (!writing) {
@@ -111,6 +112,7 @@ export async function parseVoterFileFromStream(
     const stats = await bulkSaveVoterRecords(recordBuffer, prisma);
     totalCreated += stats.created;
     totalUpdated += stats.updated;
+    savedCount += recordBuffer.length;
     recordBuffer = [];
   };
 
@@ -118,7 +120,7 @@ export async function parseVoterFileFromStream(
     new VoterFileRefusedError(
       `The file doesn't fit the layout "${VOTER_FILE_LAYOUTS[layoutId].name}". ${problem} ` +
         (writing
-          ? "The import stopped there, and voters from the rows before it are already saved."
+          ? `The import stopped there. The first ${savedCount.toLocaleString("en-US")} voters are already saved, and the rest aren't. Fix the file and import it again under the same number.`
           : "Nothing was imported."),
     );
 

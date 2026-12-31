@@ -147,7 +147,7 @@ describe("Monroe's file", () => {
       originalRegDate: utc('2012-10-09'),
       statevid: 'NY990000000000000011',
     });
-    expect(voters[2]).toMatchObject({ CC_WD_Village: 'E', street: '' });
+    expect(voters[2]).toMatchObject({ CC_WD_Village: 'E', street: '', L_T: '' });
     expect(voters[2]).not.toHaveProperty('houseNum');
     // The third voter has no city, so nothing of theirs is listed.
     expect(dropdowns).toMatchObject({
@@ -316,6 +316,22 @@ describe("Onondaga's file", () => {
       'onondaga',
     );
     expect(voters[4]).toMatchObject({ houseNum: 45, halfAddress: '1/2' });
+  });
+
+  it("counts an election district that isn't a number", async () => {
+    const lines = fixture('onondaga.csv').split('\r\n');
+    const cells = lines[1].split(',');
+    const district = lines[0].split(',').indexOf('District');
+    expect(cells[district]).toBe('4');
+    cells[district] = '4A';
+    lines[1] = cells.join(',');
+
+    const { voters, changedValues } = await importText(lines.join('\r\n'), 'onondaga');
+    expect(voters[0]).not.toHaveProperty('electionDistrict');
+    expect(changedValues).toHaveProperty(
+      "Election districts left blank because they aren't a number",
+      1,
+    );
   });
 
   it('may start with a byte order mark', async () => {

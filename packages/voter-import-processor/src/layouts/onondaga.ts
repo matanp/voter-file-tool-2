@@ -6,8 +6,8 @@ const MONTHS = [
 ];
 
 /**
- * The two numbers Excel took for a date: "2-Jan" was typed as 1/2 or 1-2, and "Dec-14" as
- * 12/14 or 12-14. Null for anything else.
+ * The two numbers Excel took for a date: "2-Jan" was typed as 1/2 or 1-2, and "Dec-32",
+ * where 32 can't be a day, as 12/32 or 12-32. Null for anything else.
  */
 function numbersExcelMadeADate(value: string): [string, string] | null {
   const match = /^(?:(\d{1,2})-([A-Z][a-z]{2})|([A-Z][a-z]{2})-(\d{2}))$/.exec(value);
@@ -211,7 +211,14 @@ export const onondagaLayout = defineLayout({
     gender: 'Gender',
     DOB: 'Date of Birth',
     L_T: (get) => pad(get('Ward', 1), 3),
-    electionDistrict: (get) => get('District', 1),
+    electionDistrict: (get, note) => {
+      const district = get('District', 1);
+      if (district.trim() && !/^\d+$/.test(district.trim())) {
+        note("Election districts left blank because they aren't a number");
+        return '';
+      }
+      return district;
+    },
     countyLegDistrict: (get) => pad(get('County Leg'), 2),
     stateAssmblyDistrict: 'Assembly',
     stateSenateDistrict: 'Senate',

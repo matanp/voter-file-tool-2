@@ -176,7 +176,18 @@ export function convertStringToDateTime(dateString: string): Date {
 
   // UTC midnight, so the stored calendar day doesn't depend on the importing
   // machine's time zone. mm - 1 because JS months are 0-indexed.
-  return new Date(Date.UTC(yyyy, mm - 1, dd));
+  const date = new Date(Date.UTC(yyyy, mm - 1, dd));
+  // Date.UTC turns month 31 or February 30 into a later day, and a two-digit year into 19xx.
+  const isRealDay =
+    date.getUTCFullYear() === yyyy &&
+    date.getUTCMonth() === mm - 1 &&
+    date.getUTCDate() === dd;
+  if (yyyy < 1000 || !isRealDay) {
+    throw new VoterFileRefusedError(
+      'Invalid date. Expected a real day as mm/dd/yyyy',
+    );
+  }
+  return date;
 }
 
 /**
