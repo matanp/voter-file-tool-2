@@ -1,6 +1,6 @@
 # Shared by the commands in scripts/local/. Source it (Bash 3.2 or later); don't run it.
-# File descriptors 8 and 9 hold the locks. Start every child that can outlive its caller with 8>&- 9>&-, or it keeps
-# the lock.
+# File descriptors 7, 8 and 9 hold the locks. Start every child that can outlive its caller with 7>&- 8>&- 9>&-, or it
+# keeps the lock.
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 FRONTEND=$ROOT/apps/frontend
@@ -67,14 +67,15 @@ load_settings() {
   chmod 700 "$LOCAL_STATE_DIR"   # the logs can hold voter data
 }
 
-# take_lock run|backup SECONDS WHAT: wait up to SECONDS for the lock, saying that WHAT holds it. The lock goes when this
-# process ends, however it ends. Take "run" before "backup" when a command needs both.
+# take_lock git|run|backup SECONDS WHAT: wait up to SECONDS for the lock, saying that WHAT holds it. The lock goes when
+# this process ends, however it ends. A command that needs more than one takes them in that order.
 # The backup lock is per backup folder, because several checkouts can share one. It's kept in the home folder, not with
 # the backups, because locks aren't reliable on a Windows drive.
 # perl, because macOS has no flock command. Its lock belongs to the descriptor it shares with this shell.
 take_lock() {
   local fd=9 folder dir=${XDG_STATE_HOME:-$HOME/.local/state}/voter-file-tool
   case $1 in
+    git) exec 7>>"$LOCAL_STATE_DIR/git.lock"; fd=7 ;;
     run) exec 8>>"$LOCAL_STATE_DIR/run.lock"; fd=8 ;;
     backup)
       mkdir -p "$dir"
@@ -132,7 +133,7 @@ spawn() {
   shift
   [[ ! -f $log ]] || mv -f "$log" "$log.previous"
   perl -MPOSIX=setsid -e 'setsid() != -1 or die "setsid: $!\n"; exec { $ARGV[0] } @ARGV or die "$ARGV[0]: $!\n"' \
-    "$@" </dev/null >"$log" 2>&1 8>&- 9>&- &
+    "$@" </dev/null >"$log" 2>&1 7>&- 8>&- 9>&- &
   SPAWNED=$!
   disown "$SPAWNED"   # or Bash reports its end on our output
 }
@@ -239,6 +240,20 @@ latest_migration() {
     where finished_at is not null and rolled_back_at is null"
 }
 
+# applied_migrations: the migrations in the database, one per line: app/<name> for the app's own, and ext/<name> for those
+# of packages/extensions, which keeps its tables in another schema. Counts one that failed partway, because it may have
+# changed something.
+applied_migrations() {
+  local schemas schema kind
+  schemas=$(query "select quote_ident(schemaname), case schemaname when 'public' then 'app' else 'ext' end
+    from pg_tables where tablename = '_prisma_migrations'") || return 1
+  while IFS='|' read -r schema kind; do
+    [[ -n $schema ]] || continue
+    query "select distinct '$kind/' || migration_name from $schema._prisma_migrations where rolled_back_at is null" ||
+      return 1
+  done <<<"$schemas"
+}
+
 # Says so if the database's migrations aren't exactly this code's. Compares every name, not the latest: migrations can
 # reach main out of name order, so a database can have the latest one and lack an earlier one.
 note_migrations() {
@@ -256,9 +271,13 @@ note_migrations() {
 
 # --- Backups ---
 # Each is a folder, <UTC time>-<kind>, holding database.dump and info ("name: value" lines). It gets that name only once
-# both files are complete, so a folder with the name is a whole backup. Names sort by time.
+# both files are complete, so a folder with the name is a whole backup. Names sort by time. While a go-back might still
+# need one to put things back, it also holds an empty file, needed, and isn't deleted to make room.
 
 BACKUP_NAME='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z-(undo|routine)$'
+
+# Tells this database's backups from another's: checkouts can share a backup folder.
+database_id() { echo "$DATABASE_NAME, port $DATABASE_PORT"; }
 
 # list_backups [KIND]: names, newest first.
 list_backups() {
@@ -271,7 +290,8 @@ list_backups() {
   done | sort -r
 }
 
-# backup_info NAME FIELD, where FIELD is taken (seconds since 1970), kind, label, commit or migration.
+# backup_info NAME FIELD, where FIELD is taken (seconds since 1970), kind, label, commit, migration (the app's latest),
+# migrations (all of them, as applied_migrations names them, with spaces between) or database (as database_id prints it).
 backup_info() { sed -n "s/^$2: //p" "$LOCAL_BACKUP_DIR/$1/info"; }
 
 format_time() {
