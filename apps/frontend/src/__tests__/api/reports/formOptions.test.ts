@@ -68,6 +68,21 @@ describe("GET /api/reports/formOptions", () => {
     });
   });
 
+  it("never looks up jurisdictions for a Leader session without a user id", async () => {
+    mockAuthSession(
+      createMockSession({
+        user: { id: undefined, privilegeLevel: PrivilegeLevel.Leader },
+      }),
+    );
+    // Prisma drops an undefined userId, so the query would return other Leaders' rows.
+    prismaMock.userJurisdiction.findMany.mockResolvedValue([
+      jurisdictionRow("BRIGHTON", null),
+    ]);
+
+    await expectErrorResponse(await GET(request()), 401, "Please log in");
+    expect(prismaMock.userJurisdiction.findMany).not.toHaveBeenCalled();
+  });
+
   it("returns 500 when the choices can't be loaded", async () => {
     mockAuthSession(
       createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
