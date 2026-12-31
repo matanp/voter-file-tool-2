@@ -7,11 +7,13 @@ import { Skeleton } from "~/components/ui/skeleton";
 import type { StreetsMapProps } from "./StreetsMap";
 
 /** What stopped the street map. */
-export type StreetsProblem = "webgl" | "library" | "outlines" | "streets";
+export type StreetsProblem = "webgl" | "library" | "styles" | "outlines" | "streets";
 
 const REASONS: Record<StreetsProblem, string> = {
   webgl: "this browser can't draw it, or stopped drawing it (WebGL)",
   library: "its code didn't load",
+  // Next.js doesn't ask for a stylesheet twice, so the switch can't try this one again.
+  styles: "its styles didn't load. Reload the page to try again",
   outlines: "its district outlines didn't load",
   streets: "its street files or drawing code didn't load",
 };
@@ -50,7 +52,7 @@ function hasWebGl(): boolean {
 
 /**
  * The street map, or `svg` with one line saying why the street map can't be drawn. It doesn't try
- * again until it is mounted again, as turning the switch off and on does.
+ * again until it is mounted again, as turning the switch off and on does, or the page is reloaded.
  */
 export function StreetsOrSvg({
   svg,

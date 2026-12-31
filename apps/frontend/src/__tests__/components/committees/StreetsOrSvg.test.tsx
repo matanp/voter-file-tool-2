@@ -63,6 +63,7 @@ it("draws the SVG map and says why without WebGL, and doesn't load the street ma
 
 it.each([
   ["webgl", /stopped drawing it/],
+  ["styles", /styles didn't load. Reload the page/],
   ["outlines", /district outlines didn't load/],
   ["streets", /street files or drawing code didn't load/],
 ] as const)("goes back to the SVG map on a %s problem", async (problem, reason) => {

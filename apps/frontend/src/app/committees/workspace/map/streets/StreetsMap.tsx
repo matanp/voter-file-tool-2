@@ -176,14 +176,6 @@ const NUMBERS: AddLayerObject = {
   },
 };
 
-/** Next.js never asks again for a stylesheet that failed, so the next time the map is mounted would fail too. */
-function reloadFailedStylesheets() {
-  const links = document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]');
-  for (const link of links) {
-    if (!link.sheet) link.replaceWith(link.cloneNode());
-  }
-}
-
 const codesIn = (framed: string) => framed.split(",").map(Number);
 
 const emptySource = {
@@ -358,14 +350,14 @@ export function StreetsMap({
       pin.getElement().setAttribute("aria-label", pinName);
       created.on("webglcontextlost", () => fail("webgl"));
       // Once the map is up, a tile that fails leaves a gap in the streets, not in the districts.
-      created.on("error", () => {
+      created.on("error", ({ error }) => {
+        console.error("Street map:", error);
         if (!isDrawn) fail("streets");
       });
       created.on("load", () => {
         // The stylesheet can fail on its own, which leaves the credit and buttons out of place.
         if (getComputedStyle(element).position !== "relative") {
-          reloadFailedStylesheets();
-          fail("library");
+          fail("styles");
           return;
         }
         created.addImage("hatching", hatching(), { pixelRatio: 2 });

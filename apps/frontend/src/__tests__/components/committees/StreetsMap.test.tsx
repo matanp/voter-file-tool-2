@@ -170,14 +170,9 @@ it("gives up after 20 seconds, not counting time in a hidden tab", () => {
   expect(onProblem).toHaveBeenCalledWith("streets");
 });
 
-it("asks again for a stylesheet that failed, so the next try can work", async () => {
-  const dead = document.createElement("link");
-  dead.rel = "stylesheet";
-  document.head.append(dead);
+it("gives up when MapLibre's stylesheet isn't there", async () => {
   render(map([first]));
   await act(async () => undefined);
   act(() => madeMap().fire("load"));
-  expect(onProblem).toHaveBeenCalledWith("library");
-  expect(dead.isConnected).toBe(false);
-  expect(document.head.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(1);
+  expect(onProblem).toHaveBeenCalledWith("styles");
 });
