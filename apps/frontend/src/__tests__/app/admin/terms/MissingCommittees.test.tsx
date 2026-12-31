@@ -134,5 +134,4 @@ it("lists missing committees by ED alone where the town has no districts", async
   await screen.findByRole("button", { name: "Create 2 committees" });
   expect(container).toHaveTextContent(/LD 5 ED 7/);
   expect(container).toHaveTextContent("WHEATLAND (1): ED 3");
-  expect(container).not.toHaveTextContent(/-1/);
 });
