@@ -6,12 +6,15 @@ import type { EdShape } from "~/app/committees/workspace/map/mapModel";
 import { LEVEL_FILLS, NOT_MATCHING_FILL } from "~/app/committees/workspace/map/mapModel";
 import type * as LngLatFileModule from "~/app/committees/workspace/map/streets/lngLatFile";
 import { StreetsMap } from "~/app/committees/workspace/map/streets/StreetsMap";
-import { MAX_ZOOM } from "~/app/committees/workspace/map/streets/streetsModel";
+import { MAX_ZOOM, STREETS_BOX } from "~/app/committees/workspace/map/streets/streetsModel";
 
 type MapOptions = {
   bounds: unknown;
   container: HTMLElement;
-  transformConstrain: (center: unknown, zoom: number) => { zoom: number };
+  transformConstrain: (
+    center: { lng: number; lat: number },
+    zoom: number,
+  ) => { center: { lng: number; lat: number }; zoom: number };
   style: { layers: { id: string }[] };
 };
 type MadeMap = {
@@ -28,6 +31,7 @@ type MadeMap = {
 const mockMade: MadeMap[] = [];
 const mockGetHeader = jest.fn<Promise<unknown>, []>();
 const mockLoadOutlines = jest.fn<Promise<unknown>, []>();
+const mockLoadStyles = jest.fn<Promise<void>, [string, AbortSignal]>();
 const mockAttribution = jest.fn<void, [unknown]>();
 let mockCannotMake = false;
 
@@ -113,6 +117,9 @@ jest.mock("maplibre-gl", () => {
     setWorkerUrl: jest.fn(),
   };
 }, { virtual: true });
+jest.mock("~/app/committees/workspace/map/streets/mapStyles", () => ({
+  loadMapStyles: (url: string, signal: AbortSignal) => mockLoadStyles(url, signal),
+}));
 jest.mock("~/app/committees/workspace/map/streets/lngLatFile", () => {
   return {
     ...jest.requireActual<typeof LngLatFileModule>(
@@ -192,7 +199,6 @@ function madeMap() {
 async function loadedMap(frame: EdShape[], changes?: Parameters<typeof map>[1]) {
   const view = render(map(frame, changes));
   await act(async () => undefined);
-  container(view).style.position = "relative"; // as MapLibre's stylesheet does
   act(() => madeMap().fire("load"));
   return view;
 }
@@ -205,6 +211,7 @@ beforeEach(() => {
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => paneSize);
   jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => paneSize);
   mockGetHeader.mockResolvedValue({});
+  mockLoadStyles.mockResolvedValue();
   mockLoadOutlines.mockResolvedValue({
     eds: { 1001: outline(0), 1002: outline(5) },
     towns: {},
@@ -222,7 +229,6 @@ it("frames what was picked while it loaded, before and after the map was made", 
   expect(madeMap().options.bounds).toEqual([0, 0, 1, 1]);
 
   view.rerender(map([second]));
-  container(view).style.position = "relative"; // as MapLibre's stylesheet does
   act(() => madeMap().fire("load"));
   expect(madeMap().fitBounds).toHaveBeenCalledTimes(1);
   expect(madeMap().fitBounds).toHaveBeenCalledWith([5, 5, 6, 6], expect.anything());
@@ -231,11 +237,23 @@ it("frames what was picked while it loaded, before and after the map was made", 
   expect(madeMap().fitBounds).toHaveBeenCalledTimes(1);
 });
 
-it("gives up when MapLibre's stylesheet isn't there", async () => {
+it("gives up when MapLibre's stylesheet fails to load", async () => {
+  mockLoadStyles.mockRejectedValue(new Error("404"));
   render(map([first]));
   await act(async () => undefined);
-  act(() => madeMap().fire("load"));
-  expect(onProblem).toHaveBeenCalledWith("styles");
+  expect(onProblem.mock.calls).toEqual([["styles"]]);
+  expect(mockMade).toHaveLength(0);
+});
+
+it("waits for MapLibre's stylesheet, and drops the download when it is unmounted", async () => {
+  mockLoadStyles.mockReturnValue(new Promise(() => undefined));
+  const view = render(map([first]));
+  await act(async () => undefined);
+  expect(mockMade).toHaveLength(0);
+  const signal = mockLoadStyles.mock.lastCall?.[1];
+  expect(signal?.aborted).toBe(false);
+  view.unmount();
+  expect(signal?.aborted).toBe(true);
 });
 
 it("frames a pick made while its pane was hidden once the pane shows", async () => {
@@ -335,7 +353,12 @@ it("hands MapLibre the outlines, fills and filters", async () => {
   const view = await loadedMap([first], { shapes: [first, empty] });
   const { sources, setFeatureState, setFilter } = madeMap();
   const features = (source: string) => sources.get(source)?.setData.mock.lastCall?.[0];
-  expect(features("eds")).toMatchObject({ features: [{ id: 1001 }, { id: 1002 }] });
+  expect(features("eds")).toMatchObject({
+    features: [
+      { id: 1001, geometry: { type: "MultiPolygon" } },
+      { id: 1002, geometry: { type: "MultiPolygon" } },
+    ],
+  });
   expect(features("ed-numbers")).toMatchObject({
     features: [{ properties: { name: "1" } }, { properties: { name: "2" } }],
   });
@@ -374,6 +397,9 @@ it("limits the view, credits OpenStreetMap and puts the fills under the roads", 
   await loadedMap([first]);
   const { transformConstrain, style } = madeMap().options;
   expect(transformConstrain({ lng: -77.6, lat: 43.2 }, 25).zoom).toBe(MAX_ZOOM);
+  const { center } = transformConstrain({ lng: -70, lat: 50 }, 13);
+  expect(center.lng).toBeLessThan(STREETS_BOX[2]);
+  expect(center.lat).toBeLessThan(STREETS_BOX[3]);
   expect(mockAttribution).toHaveBeenCalledWith({
     compact: false,
     customAttribution: expect.stringMatching(

@@ -1,6 +1,5 @@
 "use client";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import "maplibre-gl/dist/maplibre-gl.css";
 import { layers as streetLayers, namedFlavor, type Flavor } from "@protomaps/basemaps";
 import {
   addProtocol,
@@ -26,6 +25,7 @@ import {
 } from "../mapModel";
 import { MapPointer, type MapPointerProps } from "../MapPointer";
 import { loadLngLatFile, type LngLatFile } from "./lngLatFile";
+import { loadMapStyles } from "./mapStyles";
 import type { StreetsProblem } from "./StreetsOrSvg";
 import {
   areaFeatures,
@@ -320,6 +320,10 @@ export function StreetsMap({
           fail("streets");
           throw error;
         }),
+        loadMapStyles(streetsUrl, controller.signal).catch((error: unknown) => {
+          fail("styles");
+          throw error;
+        }),
       ]);
       if (over) return;
       const toFrame = latestFramed.current;
@@ -350,11 +354,6 @@ export function StreetsMap({
         if (!isDrawn) fail("streets");
       });
       created.on("load", () => {
-        // The stylesheet can fail on its own, which leaves the credit and buttons out of place.
-        if (getComputedStyle(element).position !== "relative") {
-          fail("styles");
-          return;
-        }
         created.addImage("hatching", hatching(), { pixelRatio: 2 });
         const onIdle = () => {
           isDrawn = true;

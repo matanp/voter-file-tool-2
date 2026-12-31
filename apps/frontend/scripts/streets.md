@@ -6,7 +6,7 @@ The committee map can be drawn over streets (`src/app/committees/workspace/map/s
 
 `public/boundaries/<name>.lnglat.json`, committed. `buildBoundaryFile.py` writes it beside each boundary file; its docstring has the command.
 
-## Streets, fonts and icons
+## Streets, fonts, icons and stylesheet
 
 One folder, which `NEXT_PUBLIC_STREETS_URL` names. It is about 21 MB and never committed: `public/streets/` is gitignored.
 To make it, from `apps/frontend` with Go installed (use a recent day's build from https://maps.protomaps.com/builds):
@@ -26,7 +26,10 @@ curl -f -o public/streets/fonts/OFL.txt "$ASSETS/fonts/OFL.txt"
 for file in light.json light.png light@2x.json light@2x.png; do
   curl -f -o "public/streets/sprites/$file" "$ASSETS/sprites/v4/$file"
 done
+cp node_modules/maplibre-gl/dist/maplibre-gl.css public/streets/
 ```
+
+`maplibre-gl.css` must match the installed `maplibre-gl`. Copy it again, here and to any other host, when that package is upgraded.
 
 The box is also `STREETS_BOX` in `streetsModel.ts`, where the map stops panning. Change both together.
 
@@ -40,3 +43,4 @@ A host other than the app's own must allow the app's origin (CORS), `Range` requ
 - Fonts: Noto Sans, SIL Open Font License (`fonts/OFL.txt`).
 - Icons: from [protomaps/basemaps-assets](https://github.com/protomaps/basemaps-assets), derived from
   [tangrams/icons](https://github.com/tangrams/icons), MIT.
+- `maplibre-gl.css`: MapLibre GL JS, BSD 3-Clause.

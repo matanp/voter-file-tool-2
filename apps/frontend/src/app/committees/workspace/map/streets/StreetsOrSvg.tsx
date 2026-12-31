@@ -12,8 +12,7 @@ export type StreetsProblem = "webgl" | "library" | "styles" | "outlines" | "stre
 const REASONS: Record<StreetsProblem, string> = {
   webgl: "this browser can't draw it, or stopped drawing it (WebGL)",
   library: "its code didn't load",
-  // Next.js doesn't ask for a stylesheet twice, so the switch can't try this one again.
-  styles: "its styles didn't load. Reload the page to try again",
+  styles: "its styles didn't load",
   outlines: "its district outlines didn't load",
   streets: "its street files or drawing code didn't load",
 };
@@ -59,7 +58,7 @@ function hasWebGl(): boolean {
 
 /**
  * The street map, or `svg` with one line saying why the street map can't be drawn. It doesn't try
- * again until it is mounted again, as turning the switch off and on does, or the page is reloaded.
+ * again until it is mounted again, as turning the switch off and on does.
  */
 export function StreetsOrSvg({
   svg,
@@ -82,8 +81,6 @@ export function StreetsOrSvg({
   const onDrawn = useCallback(() => setDrawn(true), []);
 
   // Here and not in the street map, so that it also covers downloading that map's code.
-  // A stalled stylesheet outlasts it: React shows no update while one it waits for is on its way, for
-  // up to 60 seconds from the last update.
   const starting = problem === null && !drawn;
   useEffect(() => {
     if (!starting) return;
