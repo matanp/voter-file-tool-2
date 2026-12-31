@@ -398,6 +398,29 @@ describe('the server', () => {
     }
   });
 
+  it("sends only a voter import's queue wait and total", async () => {
+    const { postJob } = await start({}, [path.join(__dirname, 'fixtures/fakeData.ts')]);
+    const response = await postJob({
+      type: 'voterImport',
+      format: 'txt',
+      name: 'Voterly import',
+      reportAuthor: 'Jane Voterly',
+      jobId: REPORT_ID,
+      fileKey: 'voter-file-uploads/Voterly.txt',
+      fileName: 'Voterly.txt',
+      year: new Date().getFullYear(),
+      recordEntryNumber: 1,
+    });
+    expect(response.status).toBe(200);
+    await waitFor(() => callbacks.length === 1, 'the callback');
+    expect(callbacks[0]).toMatchObject({ success: true });
+    expect(callbacks[0]?.timings).toEqual({
+      queueMs: expect.any(Number),
+      totalMs: expect.any(Number),
+      stages: {},
+    });
+  });
+
   // finish-jobs.sh relies on this order to know when a restart loses nothing.
   it('logs that the queue is empty at the start and once every queued job is done', async () => {
     const { output, postJob } = await start();
