@@ -30,9 +30,10 @@ function accessDeniedUrl(email: string): string {
 }
 
 /**
- * Whether this sign-in proves who the person is: Google has verified the email,
- * or the Google account is already connected here. A connected account is
- * identified by Google's id for it, so its email doesn't need to be verified.
+ * Whether to accept this Google account: Google says its email was verified, or
+ * the account is already connected here. A connected account is identified by
+ * Google's id for it, so its email doesn't need to be verified. A verified email
+ * can still be one that has since passed to someone else.
  */
 async function googleAccountIsTrusted(
   account: Account | null | undefined,
