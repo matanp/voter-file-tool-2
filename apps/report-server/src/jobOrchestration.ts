@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   EnrichedReportData,
   ImportVersionWarningCode,
+  VoterFileLayoutId,
 } from '@voter-file-tool/shared-validators';
 
 /** Rescans eligibility. Only the worker queues it: after a voter import, and on a schedule. */
@@ -29,6 +30,7 @@ export type VoterImportStats = {
   recordsCreated: number;
   recordsUpdated: number;
   dropdownsUpdated: boolean;
+  changedValues: Record<string, number>;
 };
 
 export const DEFAULT_JOB_ORCHESTRATION: JobOrchestrationMap = {
@@ -181,6 +183,7 @@ type ProcessVoterImportJobOptions = BuildFollowUpJobsOptions & {
     recordEntryNumber: number,
     jobId: string,
     confirmedWarnings: ImportVersionWarningCode[],
+    layout: VoterFileLayoutId,
   ) => Promise<VoterImportStats>;
   enqueueJob: (job: WorkerJob) => void;
 };
@@ -198,6 +201,7 @@ export async function processVoterImportJob(
     jobData.recordEntryNumber,
     jobData.jobId,
     jobData.confirmedWarnings ?? [],
+    jobData.layout,
   );
 
   const followUpJobs = buildFollowUpJobs(jobData, {
@@ -215,6 +219,7 @@ export async function processVoterImportJob(
       recordsCreated: importStats.recordsCreated,
       recordsUpdated: importStats.recordsUpdated,
       dropdownsUpdated: importStats.dropdownsUpdated,
+      changedValues: importStats.changedValues,
     },
     followUpJobs,
   };

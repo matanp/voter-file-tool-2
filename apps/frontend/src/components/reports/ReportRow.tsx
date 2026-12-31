@@ -31,6 +31,7 @@ import { track } from "~/lib/analytics";
 import { formatRecentInstant } from "~/lib/dateUtils";
 import { cn } from "~/lib/utils";
 import type { HubReport } from "~/lib/reportsHub";
+import type { VoterImportMetadata } from "~/types/reportMetadata";
 import { RenameField } from "./RenameField";
 import {
   formatReportType,
@@ -41,6 +42,16 @@ import {
   shortReportTitle,
 } from "./reportUtils";
 import { reportForm } from "./reportTypeLinks";
+
+/** One line each: voters created and updated, then what the file's layout changed. */
+function importCounts(stats: VoterImportMetadata): string {
+  return [
+    `${stats.recordsCreated.toLocaleString()} created, ${stats.recordsUpdated.toLocaleString()} updated`,
+    ...Object.entries(stats.changedValues ?? {}).map(
+      ([what, count]) => `${what}: ${count.toLocaleString()}`,
+    ),
+  ].join("\n");
+}
 
 /** What the report is, in the slot before its name. */
 function RowGlyph({
@@ -399,7 +410,7 @@ export function ReportRow({
                         // Phones have room for one of the count and the badge.
                         noVotersUpdated && "max-md:hidden",
                       )}
-                      title={`${report.importStats.recordsCreated.toLocaleString()} created, ${report.importStats.recordsUpdated.toLocaleString()} updated`}
+                      title={importCounts(report.importStats)}
                     >
                       {report.importStats.recordsProcessed.toLocaleString()}{" "}
                       records

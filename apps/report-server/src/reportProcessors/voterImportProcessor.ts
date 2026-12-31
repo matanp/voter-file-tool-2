@@ -3,6 +3,7 @@
 
 import { streamFileFromR2 } from "../s3Utils";
 import {
+  VoterFileRefusedError,
   parseVoterFileFromStream,
   type ParseResult,
 } from "@voter-file-tool/voter-import-processor";
@@ -15,6 +16,7 @@ import {
   sameImportMessage,
   type ImportVersion,
   type ImportVersionWarningCode,
+  type VoterFileLayoutId,
 } from "@voter-file-tool/shared-validators";
 import { JobRefusedError } from "../jobRefusedError";
 import { prisma } from "../lib/prisma";
@@ -65,9 +67,10 @@ async function runVoterImport(
   recordEntryNumber: number,
   jobId: string,
   confirmedWarnings: ImportVersionWarningCode[],
+  layout: VoterFileLayoutId,
 ): Promise<ParseResult> {
   console.log(`Starting voter import for job ${jobId}...`);
-  console.log(`File: ${fileKey}, Year: ${year}, Entry: ${recordEntryNumber}`);
+  console.log(`File: ${fileKey}, Year: ${year}, Entry: ${recordEntryNumber}, Layout: ${layout}`);
 
   try {
     if (!isUploadKey(fileKey, VOTER_FILE_UPLOAD_PREFIX)) {
@@ -92,6 +95,7 @@ async function runVoterImport(
       year,
       recordEntryNumber,
       prisma,
+      layout,
     );
 
     console.log("Import statistics:", result);
@@ -100,6 +104,8 @@ async function runVoterImport(
     return result;
   } catch (error) {
     console.error(`Error processing voter import for job ${jobId}:`, error);
-    throw error;
+    throw error instanceof VoterFileRefusedError
+      ? new JobRefusedError(error.message)
+      : error;
   }
 }

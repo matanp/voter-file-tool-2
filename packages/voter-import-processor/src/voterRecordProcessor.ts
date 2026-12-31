@@ -3,6 +3,7 @@
 import type { Prisma, PrismaClient, VoterRecord } from '@prisma/client';
 import { calendarDateFromDb } from '@voter-file-tool/shared-validators';
 import type { VoterRecordArchiveStrings } from './types';
+import { VoterFileRefusedError } from './voterFileRefusedError';
 
 /**
  * Fields to update in batch update query, organized by type for proper SQL casting
@@ -61,7 +62,9 @@ function formatSqlValue(
   type: 'string' | 'integer' | 'date' | 'boolean',
 ): string {
   if (value === null || value === undefined) {
-    return 'NULL';
+    // Without the type, Postgres reads a column that is blank in the whole batch as text, and
+    // refuses to save it as a number or a date.
+    return type === 'integer' || type === 'date' ? `NULL::${type}` : 'NULL';
   }
 
   switch (type) {
@@ -152,17 +155,23 @@ async function batchUpdateVoterRecords(
 export function convertStringToDateTime(dateString: string): Date {
   const parts: string[] = dateString.replace(/"/g, '').split('/');
   if (parts.length !== 3) {
-    throw new Error('Invalid date format. Expected mm/dd/yyyy');
+    throw new VoterFileRefusedError(
+      'Invalid date format. Expected mm/dd/yyyy',
+    );
   }
 
   const [mm, dd, yyyy] = parts.map((part) => parseInt(part, 10));
 
   if (mm === undefined || dd === undefined || yyyy === undefined) {
-    throw new Error('Invalid date format. Expected mm/dd/yyyy');
+    throw new VoterFileRefusedError(
+      'Invalid date format. Expected mm/dd/yyyy',
+    );
   }
 
   if (isNaN(mm) || isNaN(dd) || isNaN(yyyy)) {
-    throw new Error('Invalid date format. Expected mm/dd/yyyy');
+    throw new VoterFileRefusedError(
+      'Invalid date format. Expected mm/dd/yyyy',
+    );
   }
 
   // UTC midnight, so the stored calendar day doesn't depend on the importing
@@ -274,7 +283,8 @@ export function transformVoterRecord(
     ) {
       voterRecord = {
         ...voterRecord,
-        [key]: convertStringToDateTime(value ?? ''),
+        // Null, unlike blank, means the file's layout lets this date be missing.
+        [key]: value === null ? null : convertStringToDateTime(value ?? ''),
       };
     } else {
       voterRecord = {

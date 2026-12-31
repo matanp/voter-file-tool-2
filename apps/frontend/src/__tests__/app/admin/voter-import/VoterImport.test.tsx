@@ -54,7 +54,13 @@ beforeEach(() => {
 
 describe("VoterImport", () => {
   it("opens at the entry after the latest import and shows that import", async () => {
-    render(<VoterImport latestImport={latest} currentYear={2026} />);
+    render(
+      <VoterImport
+        layouts={["monroe"]}
+        latestImport={latest}
+        currentYear={2026}
+      />,
+    );
 
     expect(year()).toHaveValue(2026);
     expect(entry()).toHaveValue(2);
@@ -67,6 +73,7 @@ describe("VoterImport", () => {
     await waitFor(() =>
       expect(mockMutate).toHaveBeenCalledWith(
         expect.objectContaining({
+          layout: "monroe",
           year: 2026,
           recordEntryNumber: 2,
           confirmedWarnings: [],
@@ -75,19 +82,59 @@ describe("VoterImport", () => {
     );
   });
 
+  it("names the county's only layout, and asks when there are several", () => {
+    const { rerender } = render(
+      <VoterImport
+        layouts={["monroe"]}
+        latestImport={null}
+        currentYear={2026}
+      />,
+    );
+    expect(screen.getByLabelText("File Layout")).toHaveTextContent(
+      "Monroe County voter file",
+    );
+
+    rerender(
+      <VoterImport
+        layouts={["monroe", "onondaga"]}
+        latestImport={null}
+        currentYear={2026}
+      />,
+    );
+    submit();
+    expect(screen.getByText("Choose the file's layout")).toBeInTheDocument();
+    expect(mockUpload).not.toHaveBeenCalled();
+  });
+
   it("opens at entry 1 when nothing was imported, or not this year", () => {
     const { rerender } = render(
-      <VoterImport latestImport={null} currentYear={2026} />,
+      <VoterImport
+        layouts={["monroe"]}
+        latestImport={null}
+        currentYear={2026}
+      />,
     );
     expect(entry()).toHaveValue(1);
 
-    rerender(<VoterImport latestImport={latest} currentYear={2027} />);
+    rerender(
+      <VoterImport
+        layouts={["monroe"]}
+        latestImport={latest}
+        currentYear={2027}
+      />,
+    );
     expect(year()).toHaveValue(2027);
     expect(entry()).toHaveValue(1);
   });
 
   it("lets a field be cleared and retyped", async () => {
-    render(<VoterImport latestImport={latest} currentYear={2026} />);
+    render(
+      <VoterImport
+        layouts={["monroe"]}
+        latestImport={latest}
+        currentYear={2026}
+      />,
+    );
 
     await userEvent.clear(entry());
     expect(entry()).toHaveValue(null);
@@ -96,7 +143,13 @@ describe("VoterImport", () => {
   });
 
   it("stops an older version before the upload", () => {
-    render(<VoterImport latestImport={latest} currentYear={2026} />);
+    render(
+      <VoterImport
+        layouts={["monroe"]}
+        latestImport={latest}
+        currentYear={2026}
+      />,
+    );
 
     type(year(), "2025");
     submit();
@@ -107,21 +160,36 @@ describe("VoterImport", () => {
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
-  it.each(["2024", "2028"])("refuses the year %s before the upload", (value) => {
-    render(<VoterImport latestImport={null} currentYear={2026} />);
-    type(screen.getByLabelText("Import Name"), "Test import");
-    type(year(), value);
-    // Skips the browser's own min and max check, which would stop a click first.
-    fireEvent.submit(year().closest("form")!);
+  it.each(["2024", "2028"])(
+    "refuses the year %s before the upload",
+    (value) => {
+      render(
+        <VoterImport
+          layouts={["monroe"]}
+          latestImport={null}
+          currentYear={2026}
+        />,
+      );
+      type(screen.getByLabelText("Import Name"), "Test import");
+      type(year(), value);
+      // Skips the browser's own min and max check, which would stop a click first.
+      fireEvent.submit(year().closest("form")!);
 
-    expect(
-      screen.getByText("Year must be last year, this year or next year"),
-    ).toBeInTheDocument();
-    expect(mockUpload).not.toHaveBeenCalled();
-  });
+      expect(
+        screen.getByText("Year must be last year, this year or next year"),
+      ).toBeInTheDocument();
+      expect(mockUpload).not.toHaveBeenCalled();
+    },
+  );
 
   it("asks before importing the same entry again, and sends the confirmation", async () => {
-    render(<VoterImport latestImport={latest} currentYear={2026} />);
+    render(
+      <VoterImport
+        layouts={["monroe"]}
+        latestImport={latest}
+        currentYear={2026}
+      />,
+    );
 
     type(entry(), "1");
     expect(
@@ -145,7 +213,13 @@ describe("VoterImport", () => {
   });
 
   it("unticks the confirmation when the version changes", async () => {
-    render(<VoterImport latestImport={latest} currentYear={2026} />);
+    render(
+      <VoterImport
+        layouts={["monroe"]}
+        latestImport={latest}
+        currentYear={2026}
+      />,
+    );
 
     type(entry(), "20");
     await userEvent.click(screen.getByRole("checkbox"));
@@ -156,7 +230,13 @@ describe("VoterImport", () => {
   });
 
   it("goes back to the suggested version after a successful submit", async () => {
-    render(<VoterImport latestImport={latest} currentYear={2026} />);
+    render(
+      <VoterImport
+        layouts={["monroe"]}
+        latestImport={latest}
+        currentYear={2026}
+      />,
+    );
     type(year(), "2027");
     type(entry(), "5");
     await userEvent.click(screen.getByRole("checkbox"));
@@ -178,7 +258,11 @@ describe("VoterImport", () => {
       return Promise.reject(error);
     });
     const { rerender } = render(
-      <VoterImport latestImport={latest} currentYear={2026} />,
+      <VoterImport
+        layouts={["monroe"]}
+        latestImport={latest}
+        currentYear={2026}
+      />,
     );
 
     submit();
@@ -191,6 +275,7 @@ describe("VoterImport", () => {
     // What the refresh brings: another import of entry 2 finished meanwhile.
     rerender(
       <VoterImport
+        layouts={["monroe"]}
         latestImport={{ year: 2026, recordEntryNumber: 2 }}
         currentYear={2026}
       />,

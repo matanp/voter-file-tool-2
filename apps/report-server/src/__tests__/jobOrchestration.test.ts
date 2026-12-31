@@ -17,6 +17,7 @@ describe('buildFollowUpJobs', () => {
     fileName: 'boe-2026.txt',
     year: 2026,
     recordEntryNumber: 12,
+    layout: 'monroe',
     reportAuthor: 'system',
     jobId: 'cm1234567890abcdef123456',
   };
@@ -55,6 +56,7 @@ describe('processVoterImportJob', () => {
     fileName: 'boe-2026.txt',
     year: 2026,
     recordEntryNumber: 12,
+    layout: 'monroe',
     reportAuthor: 'system',
     jobId: 'cm1234567890abcdef123456',
   };
@@ -65,6 +67,7 @@ describe('processVoterImportJob', () => {
       recordsCreated: 20,
       recordsUpdated: 80,
       dropdownsUpdated: true,
+      changedValues: { 'Values changed': 3 },
     });
     const enqueueJobMock = jest.fn();
 
@@ -83,6 +86,7 @@ describe('processVoterImportJob', () => {
       voterImportJob.recordEntryNumber,
       voterImportJob.jobId,
       ['sameEntry'],
+      'monroe',
     );
     expect(enqueueJobMock).toHaveBeenCalledTimes(1);
     expect(enqueueJobMock).toHaveBeenCalledWith(
@@ -97,6 +101,7 @@ describe('processVoterImportJob', () => {
       recordsCreated: 20,
       recordsUpdated: 80,
       dropdownsUpdated: true,
+      changedValues: { 'Values changed': 3 },
     });
   });
 });

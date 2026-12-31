@@ -242,6 +242,26 @@ describe("/api/generateReport", () => {
         expect(response.status).toBe(200);
       });
 
+      it("refuses another county's file and sends no job", async () => {
+        const response = await POST(importRequest({ layout: "onondaga" }));
+
+        expect(response.status).toBe(409);
+        const body = await parseJsonResponse<ErrorResponseBody>(response);
+        expect(body.error).toContain("another county's voters");
+        expect(prismaMock.report.create).not.toHaveBeenCalled();
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+      });
+
+      it("reads a request without a layout as Monroe's, and refuses it elsewhere", async () => {
+        process.env.DATABASE_COUNTY_CODE = "34";
+        try {
+          const response = await POST(importRequest({}));
+          expect(response.status).toBe(409);
+        } finally {
+          delete process.env.DATABASE_COUNTY_CODE;
+        }
+      });
+
       it("starts the first import into an empty database", async () => {
         prismaMock.voterRecord.findFirst.mockResolvedValue(null);
         const response = await POST(importRequest({ recordEntryNumber: 1 }));

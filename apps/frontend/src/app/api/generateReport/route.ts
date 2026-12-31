@@ -8,6 +8,7 @@ import {
   validateReportType,
   isScopedReportData,
   checkImportVersion,
+  layoutCountyRefusal,
 } from "@voter-file-tool/shared-validators";
 import { withPrivilege, type PrivilegedSession } from "../lib/withPrivilege";
 import prisma from "~/lib/prisma";
@@ -79,6 +80,8 @@ export const POST = withPrivilege(
     await assertMayGenerate(reportData, session.user);
 
     if (reportData.type === "voterImport") {
+      const countyRefusal = layoutCountyRefusal(reportData.layout);
+      if (countyRefusal) throw new HttpError(409, countyRefusal);
       await assertImportVersionAllowed(reportData);
     }
 

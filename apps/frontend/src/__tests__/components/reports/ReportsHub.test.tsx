@@ -265,6 +265,7 @@ describe("ReportsHub rows", () => {
               recordsCreated,
               recordsUpdated,
               dropdownsUpdated: true,
+              changedValues: { "House numbers left blank": 1200 },
             },
           }),
         ],
@@ -274,7 +275,10 @@ describe("ReportsHub rows", () => {
       expect(screen.queryAllByText("No voters updated")).toHaveLength(
         marked ? 1 : 0,
       );
-      expect(screen.getByText("10 records")).toBeInTheDocument();
+      expect(screen.getByText("10 records")).toHaveAttribute(
+        "title",
+        `${recordsCreated} created, ${recordsUpdated} updated\nHouse numbers left blank: 1,200`,
+      );
     },
   );
 

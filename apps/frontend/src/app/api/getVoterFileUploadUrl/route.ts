@@ -14,7 +14,11 @@ import { readJson } from "~/app/api/lib/routeErrors";
 const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB limit for voter files
 
 // Valid voter file content types
-const VALID_VOTER_FILE_CONTENT_TYPES = ["text/plain", "text/csv"] as const;
+const VALID_VOTER_FILE_CONTENT_TYPES = [
+  "text/plain",
+  "text/csv",
+  "application/vnd.ms-excel", // What Windows calls a .csv file once Excel is installed
+] as const;
 
 // Each field is checked below, so a missing one gets its own 400 message.
 const uploadRequestSchema = z.object({
@@ -55,9 +59,9 @@ async function getVoterFileUploadUrlHandler(
   }
 
   // Validate file extension
-  if (!fileName.endsWith(".txt")) {
+  if (!/\.(txt|csv)$/i.test(fileName)) {
     return NextResponse.json(
-      { error: "Only .txt files are allowed for voter file uploads" },
+      { error: "Only .txt and .csv files are allowed for voter file uploads" },
       { status: 400 },
     );
   }
@@ -66,7 +70,7 @@ async function getVoterFileUploadUrlHandler(
   if (!isValidVoterFileContentType(contentType)) {
     return NextResponse.json(
       {
-        error: "Invalid content type. Only text/plain and text/csv are allowed",
+        error: "Invalid content type. Only text and CSV files are allowed",
         allowedTypes: VALID_VOTER_FILE_CONTENT_TYPES,
         providedType: contentType,
       },

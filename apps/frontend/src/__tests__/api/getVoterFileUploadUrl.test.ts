@@ -81,13 +81,13 @@ describe("/api/getVoterFileUploadUrl", () => {
       );
     });
 
-    it("should return 400 when file does not end with .txt", async () => {
+    it("should return 400 when the file is not a .txt or .csv", async () => {
       mockAuthSession(
         createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
       );
 
       const request = createMockRequest({
-        fileName: "voters.csv",
+        fileName: "voters.xlsx",
         fileSize: 1024,
         contentType: "text/plain",
       });
@@ -96,9 +96,26 @@ describe("/api/getVoterFileUploadUrl", () => {
       await expectErrorResponse(
         response,
         400,
-        "Only .txt files are allowed for voter file uploads",
+        "Only .txt and .csv files are allowed for voter file uploads",
       );
     });
+
+    it.each(["text/csv", "application/vnd.ms-excel"])(
+      "accepts a .csv file sent as %s",
+      async (contentType) => {
+        mockAuthSession(
+          createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
+        );
+        const response = await POST(
+          createMockRequest({
+            fileName: "Voters.CSV",
+            fileSize: 1024,
+            contentType,
+          }),
+        );
+        expect(response.status).toBe(200);
+      },
+    );
 
     it("should return 400 for invalid content type", async () => {
       mockAuthSession(
