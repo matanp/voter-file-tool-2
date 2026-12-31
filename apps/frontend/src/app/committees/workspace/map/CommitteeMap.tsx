@@ -19,6 +19,7 @@ import {
   zoomedOut,
   zoomName,
 } from "./mapModel";
+import { StreetsOrSvg } from "./streets/StreetsOrSvg";
 import type { BoundaryFileState } from "./useBoundaryFile";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 
@@ -43,10 +44,13 @@ export type CommitteeMapProps = {
   /** Whether areas are outlined by Leader coverage. */
   markCoverage: boolean;
   onMarkCoverageChange: (marking: boolean) => void;
+  /** The boundary file's name, to draw the map over streets; null for the SVG map. */
+  streetsFor?: string | null;
 };
 
 /** Too small to use at county zoom, so it is also drawn enlarged. */
 const CITY = "ROCHESTER";
+const NO_AREAS: ReadonlySet<string> = new Set();
 const WHOLE_COUNTY: MapZoom = { town: null, ld: null };
 
 export function CommitteeMap({
@@ -62,6 +66,7 @@ export function CommitteeMap({
   onZoom,
   markCoverage,
   onMarkCoverageChange,
+  streetsFor = null,
 }: CommitteeMapProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const file = boundaries.status === "ready" ? boundaries.file : null;
@@ -128,6 +133,50 @@ export function CommitteeMap({
     selectedCommitteeId,
     markDashed: marks.mark === "noLeader",
   };
+  const label = `Map of seats filled in ${viewName ?? "the county"}. The counts by town and the List say the same in words.`;
+  const pointer = { rollups, matching, coverage, onSelectCommittee };
+  const svg = (
+    <MapPointer
+      {...pointer}
+      className={cn(
+        "flex flex-1 flex-col gap-2 p-2 lg:min-h-[380px] lg:flex-row",
+        showCity ? "min-h-[600px]" : "min-h-[380px]",
+      )}
+    >
+      <EdSvg
+        {...drawing}
+        label={label}
+        shapes={shapes}
+        frame={frame}
+        towns={towns}
+        names={wholeCounty ? "towns" : "eds"}
+        outlinedEds={outlinedEds}
+        markedAreas={markedAreas}
+        className="flex-[3]"
+      />
+      {showCity && (
+        <div className="flex min-h-0 min-w-0 flex-[2] flex-col rounded border">
+          <button
+            type="button"
+            className="px-2 py-1 text-left text-xs font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+            onClick={() => zoomTo({ town: CITY, ld: null })}
+          >
+            {formatTownName(CITY)}, enlarged
+          </button>
+          <EdSvg
+            {...drawing}
+            label={`${formatTownName(CITY)}, enlarged`}
+            shapes={city}
+            frame={city}
+            towns={cityTowns}
+            names="none"
+            markedAreas={cityAreas}
+            className="flex-1"
+          />
+        </div>
+      )}
+    </MapPointer>
+  );
 
   return (
     <div
@@ -210,51 +259,21 @@ export function CommitteeMap({
           <Skeleton className="h-80 w-full" />
         </LoadingRegion>
       )}
-      {frame.length > 0 && (
-        <MapPointer
-          rollups={rollups}
-          matching={matching}
-          coverage={coverage}
-          onSelectCommittee={onSelectCommittee}
-          className={cn(
-            "flex flex-1 flex-col gap-2 p-2 lg:min-h-[380px] lg:flex-row",
-            showCity ? "min-h-[600px]" : "min-h-[380px]",
-          )}
-        >
-          <EdSvg
+      {frame.length > 0 &&
+        (streetsFor === null ? (
+          svg
+        ) : (
+          <StreetsOrSvg
+            {...pointer}
             {...drawing}
-            label={`Map of seats filled in ${viewName ?? "the county"}. The counts by town and the List say the same in words.`}
+            boundaryFile={streetsFor}
+            label={label}
             shapes={shapes}
             frame={frame}
-            towns={towns}
-            names={wholeCounty ? "towns" : "eds"}
-            outlinedEds={outlinedEds}
-            markedAreas={markedAreas}
-            className="flex-[3]"
+            markedAreas={markCoverage ? marks.areas : NO_AREAS}
+            svg={svg}
           />
-          {showCity && (
-            <div className="flex min-h-0 min-w-0 flex-[2] flex-col rounded border">
-              <button
-                type="button"
-                className="px-2 py-1 text-left text-xs font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
-                onClick={() => zoomTo({ town: CITY, ld: null })}
-              >
-                {formatTownName(CITY)}, enlarged
-              </button>
-              <EdSvg
-                {...drawing}
-                label={`${formatTownName(CITY)}, enlarged`}
-                shapes={city}
-                frame={city}
-                towns={cityTowns}
-                names="none"
-                markedAreas={cityAreas}
-                className="flex-1"
-              />
-            </div>
-          )}
-        </MapPointer>
-      )}
+        ))}
     </div>
   );
 }

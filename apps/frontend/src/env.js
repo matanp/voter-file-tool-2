@@ -40,6 +40,8 @@ export const env = createEnv({
       .refine((zone) => zone === undefined || isTimeZone(zone), {
         message: "Must be an IANA time zone, e.g. America/New_York",
       }),
+    // Folder of the street map's files, e.g. /streets (scripts/streets.md). Unset, there is no street map.
+    NEXT_PUBLIC_STREETS_URL: z.string().optional(),
   },
 
   /**
@@ -49,6 +51,7 @@ export const env = createEnv({
   runtimeEnv: {
     NODE_ENV: process.env.NODE_ENV,
     NEXT_PUBLIC_APP_TIME_ZONE: process.env.NEXT_PUBLIC_APP_TIME_ZONE,
+    NEXT_PUBLIC_STREETS_URL: process.env.NEXT_PUBLIC_STREETS_URL,
     // DATABASE_URL: process.env.DATABASE_URL,
     AUTH_SECRET: process.env.AUTH_SECRET,
     AUTH_GOOGLE_ID: process.env.AUTH_GOOGLE_ID,
