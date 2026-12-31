@@ -38,4 +38,5 @@ A host other than the app's own must allow the app's origin (CORS), `Range` requ
 
 - Street data: OpenStreetMap, ODbL. "© OpenStreetMap" must stay visible on the map.
 - Fonts: Noto Sans, SIL Open Font License (`fonts/OFL.txt`).
-- Icons: from [protomaps/basemaps-assets](https://github.com/protomaps/basemaps-assets).
+- Icons: from [protomaps/basemaps-assets](https://github.com/protomaps/basemaps-assets), derived from
+  [tangrams/icons](https://github.com/tangrams/icons), MIT.

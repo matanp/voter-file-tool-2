@@ -176,6 +176,14 @@ const NUMBERS: AddLayerObject = {
   },
 };
 
+/** Next.js never asks again for a stylesheet that failed, so the next time the map is mounted would fail too. */
+function reloadFailedStylesheets() {
+  const links = document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]');
+  for (const link of links) {
+    if (!link.sheet) link.replaceWith(link.cloneNode());
+  }
+}
+
 const codesIn = (framed: string) => framed.split(",").map(Number);
 
 const emptySource = {
@@ -356,6 +364,7 @@ export function StreetsMap({
       created.on("load", () => {
         // The stylesheet can fail on its own, which leaves the credit and buttons out of place.
         if (getComputedStyle(element).position !== "relative") {
+          reloadFailedStylesheets();
           fail("library");
           return;
         }
