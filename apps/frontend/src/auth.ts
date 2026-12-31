@@ -49,7 +49,7 @@ async function googleAccountIsTrusted(
     where: { provider_providerAccountId: { provider, providerAccountId } },
     select: { userId: true },
   });
-  return connected !== null;
+  return Boolean(connected);
 }
 
 /**

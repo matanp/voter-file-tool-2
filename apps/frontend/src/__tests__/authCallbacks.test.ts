@@ -188,12 +188,16 @@ describe("the signIn callback in ~/auth, for an existing user", () => {
     }
   });
 
-  it("refuses a different person while someone is signed in, changing nothing", async () => {
+  it("refuses a different person while someone is signed in, before looking at their email's verification, changing nothing", async () => {
     mockAuth.mockResolvedValue({ user: { email: "someone.else@example.com" } });
+    prismaMock.account.findUnique.mockResolvedValue(null);
 
-    expect(await signIn({ id: "google-sub", email: EMAIL })).toBe(
-      "/error?error=SignedInAsSomeoneElse",
-    );
+    expect(
+      await signIn(
+        { id: "google-sub", email: EMAIL },
+        { email_verified: false },
+      ),
+    ).toBe("/error?error=SignedInAsSomeoneElse");
     expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 
