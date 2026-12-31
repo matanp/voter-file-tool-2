@@ -153,7 +153,7 @@ keep_changed_files() {
   stuck+=$'\n'$(only_in "$(awk '/^160000/ { sub(/^[^\t]*\t/, "  "); print }' <<<"$listed")" "$repos")
   stuck=$(only_in "$(sed 's|/$||' <<<"$stuck")" "")
   [[ -z $stuck ]] ||
-    die "Nothing was put back yet, because these would be lost and can't be copied. They may be in a git repo of their own. Move them out of this folder:"$'\n'"$stuck"$'\n'"Then run: scripts/local/go-back --cancel"
+    die "Nothing was put back yet, because these would be lost and can't be copied. They may be in a git repo of their own, or have a name that differs from a saved file's only in letter case. Move them out of this folder:"$'\n'"$stuck"$'\n'"Then run: scripts/local/go-back --cancel"
   tree=$(GIT_INDEX_FILE=$index g write-tree 2>>"$GIT_LOG") || return 1
   rm -f "$index"
   [[ $tree != "$(g rev-parse 'HEAD^{tree}')" ]] || return 0
@@ -276,7 +276,7 @@ run() {
     say "Nothing was undone. Going back would also undo a change from the online copy that hasn't been shown yet. Look again first: scripts/local/go-back $NAME"
     exit 2
   fi
-  way=$(files_in_the_way "$TARGET")
+  way=$(files_in_the_way "$TARGET") || die "Couldn't check the files here, so nothing was undone. Details: $GIT_LOG"
   [[ -z $way ]] ||
     die "Nothing was undone. That version has files that would replace ones here that were never saved. Move or rename these first:"$'\n'"$way"
 
@@ -296,7 +296,7 @@ run() {
   [[ $(g rev-parse HEAD) == "$SAVED" && -z $(g status --porcelain) ]] ||
     die "$stopped Files changed while this ran, so try again."
   # Again, because the backup can take a while, and git replaces an ignored file even with --keep.
-  way=$(files_in_the_way "$TARGET")
+  way=$(files_in_the_way "$TARGET") || die "$stopped The files here couldn't be checked. Details: $GIT_LOG"
   [[ -z $way ]] || die "$stopped That version has files that would replace new ones here. Move or rename these first:"$'\n'"$way"
 
   STAGE=code PUSHING=

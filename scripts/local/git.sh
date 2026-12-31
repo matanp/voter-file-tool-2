@@ -202,14 +202,17 @@ copy_index() {
   cp "$index" "$INDEX_COPY" || die "Couldn't get ready to save, so nothing was saved."
 }
 
-# tracked PATH: whether git tracks this very file, and not just files in a folder of that name. On a disk that ignores
-# letter case, Foo.ts and foo.ts are the same file.
+# on_disk PATH: the pathspec for whatever is at PATH. On a disk that ignores letter case, Foo.ts and foo.ts are the same file.
+on_disk() {
+  if [[ $(g config --type=bool core.ignorecase) == true ]]; then echo ":(literal,icase)$1"; else echo ":(literal)$1"; fi
+}
+
+# tracked PATH: whether git tracks this very file, and not just files in a folder of that name.
 tracked() {
-  local entry found= magic=literal
-  [[ $(g config --type=bool core.ignorecase) != true ]] || magic=literal,icase
+  local entry found=
   while IFS= read -r -d '' entry; do
     [[ ${#entry} != "${#1}" ]] || found=1
-  done < <(g ls-files -z -- ":($magic)$1")
+  done < <(g ls-files -z -- "$(on_disk "$1")")
   [[ -n $found ]]
 }
 
@@ -232,10 +235,10 @@ files_in_the_way() {
     if [[ -n $top ]]; then
       tracked "$top" || echo "$top"
     elif [[ -d $ROOT/$path ]]; then
-      g ls-files --others -z -- ":(literal)$path" | tr '\0' '\n'
+      g ls-files --others -z -- "$(on_disk "$path")" | tr '\0' '\n'
       # Git leaves some repos, and what's in them, out of that list.
       [[ -z $repo ]] || echo "$repo/"
-      find "$ROOT/$path" -name .git -prune -print | while IFS= read -r dir; do
+      find "$ROOT/$path" -name .git -prune -print 2>>"$GIT_LOG" | while IFS= read -r dir; do
         dir=${dir#"$ROOT/"}
         echo "${dir%.git}"
       done
@@ -314,7 +317,8 @@ bring_in() {
       2>>"$GIT_LOG"); } || { NOT_PUSHED="The online copy's changes couldn't be brought in. Details: $GIT_LOG"; return 0; }
     record_own "$result"
   fi
-  way=$(files_in_the_way "$result")
+  way=$(files_in_the_way "$result") ||
+    { NOT_PUSHED="The files here couldn't be checked, so the online copy's changes weren't brought in. Details: $GIT_LOG"; return 0; }
   if [[ -n $way ]]; then
     NOT_PUSHED="The online copy has files that would replace ones here that were never saved. Move or rename these first:"$'\n'"$way"
   elif gq merge --ff-only --no-overwrite-ignore "$result"; then

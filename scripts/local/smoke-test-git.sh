@@ -817,6 +817,35 @@ run 0 go-back --cancel --yes
 head_is "$HAD"
 equal "$(cat "$LAPTOP/cased.ts")" "same" "the renamed file"
 clean
+
+if [[ $(here config --type=bool core.ignorecase) == true ]]; then
+  begin "never-saved files in a folder named like a file, except for letter case, aren't lost"
+  echo "old" >"$LAPTOP/notes"
+  run 0 save "With notes"
+  NOTES=$(checkpoint save)
+  rm "$LAPTOP/notes" && echo "/Notes/" >>"$LAPTOP/.gitignore"
+  run 0 save "Without notes"
+  mkdir "$LAPTOP/Notes" && echo "never saved" >"$LAPTOP/Notes/mine.ts"
+  run 2 go-back "$NOTES"
+  run 1 go-back "$NOTES" --yes
+  says "Notes/mine.ts"
+  equal "$(cat "$LAPTOP/Notes/mine.ts")" "never saved" "the file in the folder"
+  chmod 000 "$LAPTOP/Notes"
+  run 1 go-back "$NOTES" --yes
+  chmod 755 "$LAPTOP/Notes"
+  says "nothing was undone"
+  rm -r "$LAPTOP/Notes"
+
+  echo "a file" >"$LAPTOP/plans"
+  run 0 save "With plans"
+  HAD=$(here rev-parse HEAD)
+  cut_off "$NOTES"
+  mkdir "$LAPTOP/Plans" && echo "never saved" >"$LAPTOP/Plans/mine.ts"
+  run 0 go-back --cancel --yes
+  head_is "$HAD"
+  equal "$(here show "checkpoint/$(checkpoint kept):Plans/mine.ts")" "never saved" "the file in the folder"
+  clean
+fi
 }
 
 test_repos() {
