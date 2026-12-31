@@ -297,15 +297,25 @@ describe("Onondaga's file", () => {
     });
   });
 
-  it("leaves a short mailing ZIP alone where ZIPs don't start with 0", async () => {
-    const { voters, changedValues } = await importText(
-      fixture('onondaga.csv').replace('CAMBRIDGE,MA,2139', 'ZURICH,,8001'),
+  it.each([
+    ['PR', '601', '00601'],
+    ['MA', '213', '213'],
+    ['NY', '1320', '1320'],
+    ['', '8001', '8001'],
+  ])('reads mailing state "%s" and ZIP %s as %s', async (state, zip, saved) => {
+    const { voters } = await importText(
+      fixture('onondaga.csv').replace('MA,2139', `${state},${zip}`),
       'onondaga',
     );
-    expect(voters[0]).toMatchObject({ mailingZip: '8001' });
-    expect(changedValues).not.toHaveProperty(
-      'Mailing ZIP codes given back their leading zeros',
+    expect(voters[0]).toMatchObject({ mailingZip: saved });
+  });
+
+  it('saves a fraction that is in both columns once', async () => {
+    const { voters } = await importText(
+      fixture('onondaga.csv').replace('45 1/2,,', '45 1/2,2-Jan,'),
+      'onondaga',
     );
+    expect(voters[4]).toMatchObject({ houseNum: 45, halfAddress: '1/2' });
   });
 
   it('may start with a byte order mark', async () => {
@@ -334,7 +344,10 @@ describe("Onondaga's file", () => {
     const message = await refusal(file, 'onondaga');
     expect(message).toContain(why);
     expect(message).toContain('Nothing was imported.');
-    expectNoCellIn(message, file.split('\r\n').slice(1).join('\r\n'));
+    const voterRows = file
+      .split('\r\n')
+      .filter((line) => !line.startsWith('Voter Id,'));
+    expectNoCellIn(message, voterRows.join('\r\n'));
   });
 
   it("is refused in another county's database, as Monroe's is in this one", async () => {

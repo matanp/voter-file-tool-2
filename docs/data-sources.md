@@ -128,6 +128,9 @@ Neither county's file says which county it is for, so a different county's file 
   - `L_T` is the ward, saved as three digits. `000` means the town has no wards.
   - `CC_WD_Village` is `COUNCIL` and the council district's number in Syracuse, and the village's name elsewhere.
   - `lastUpdate`, `email` and `resAddrLine3` have no column, so they stay empty.
+- **Town names are wrong in the app for now.** `townCode` is the file's town number, and the app knows only Monroe's town
+  codes: Camillus is `030`, which is Hamlin in Monroe. Don't set up committees in an Onondaga database until the app has
+  that county's town list.
 - **Status:** the import doesn't save it, and refuses a file with any code but `A`.
 - **Cleaned on the way in:** what Excel did to the file (`1/2` turned into `2-Jan`, leading zeros lost), house numbers with
   a letter or fraction, and incomplete ZIP+4 endings. The import counts each kind of change. Hover over the record count

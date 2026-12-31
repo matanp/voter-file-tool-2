@@ -22,10 +22,9 @@ const HOUSE_NUMBER = /^(\d+)(?:([A-Z])| (\d\/\d))?$/;
 const pad = (value: string, length: number) =>
   value.trim() && value.trim().padStart(length, '0');
 
-/** Where every ZIP starts with 0, military mail to Europe included. */
-const LEADING_ZERO_STATES = [
-  'AE', 'CT', 'MA', 'ME', 'NH', 'NJ', 'PR', 'RI', 'VI', 'VT',
-];
+/** Where every ZIP starts with one zero, military mail to Europe included. */
+const ONE_ZERO_STATES = ['AE', 'CT', 'MA', 'ME', 'NH', 'NJ', 'RI', 'VT'];
+const TWO_ZERO_STATES = ['PR', 'VI'];
 
 const isNone = (value: string) => /^0*$/.test(value.trim());
 
@@ -163,7 +162,10 @@ export const onondagaLayout = defineLayout({
         note('Half addresses that Excel had turned into dates, changed back');
         half = numbers.join('/');
       }
-      return [house?.[2] ?? house?.[3], half].filter(Boolean).join(' ');
+      // Both columns can hold the same fraction.
+      return [...new Set([house?.[2] ?? house?.[3], half])]
+        .filter(Boolean)
+        .join(' ');
     },
     resAddrLine2: 'Address Line 2',
     resAddrLine3: null,
@@ -187,9 +189,10 @@ export const onondagaLayout = defineLayout({
     mailingZip: (get, note) => {
       const zip = get('Mailing Zip').trim();
       // Elsewhere a short one is a typo or another country's postal code.
+      const state = get('Mailing State').trim();
       const lostZeros =
-        /^\d{3,4}$/.test(zip) &&
-        LEADING_ZERO_STATES.includes(get('Mailing State').trim());
+        (/^\d{4}$/.test(zip) && ONE_ZERO_STATES.includes(state)) ||
+        (/^\d{3}$/.test(zip) && TWO_ZERO_STATES.includes(state));
       if (!lostZeros) return zip;
       note('Mailing ZIP codes given back their leading zeros');
       return pad(zip, 5);
