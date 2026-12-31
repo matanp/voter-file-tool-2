@@ -421,6 +421,31 @@ describe("seatReconciliation", () => {
       expect(summary.direction).toBe("decrease");
     });
 
+    it("4 -> 2 deletes only the given term's excess seats", async () => {
+      const vacantSeat = {
+        committeeListId: 1,
+        seatNumber: 3,
+        isPetitioned: false,
+        weight: null,
+      };
+      setupDecreaseMocks([], [
+        { ...vacantSeat, id: "active-3", termId: DEFAULT_ACTIVE_TERM_ID },
+        { ...vacantSeat, id: "historical-3", termId: HISTORICAL_TERM_ID },
+      ]);
+      prismaMock.seat.deleteMany.mockResolvedValue({ count: 1 });
+
+      await reconcileSeatsForMaxSeatsChange(prismaMock, {
+        termId: DEFAULT_ACTIVE_TERM_ID,
+        oldMaxSeats: 4,
+        newMaxSeats: 2,
+      });
+
+      expect(prismaMock.seat.deleteMany).toHaveBeenCalledTimes(1);
+      expect(prismaMock.seat.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: ["active-3"] } },
+      });
+    });
+
     it("4 -> 2 rejects when an active-term seat 3 or 4 is petitioned", async () => {
       setupDecreaseMocks([], [
         {
