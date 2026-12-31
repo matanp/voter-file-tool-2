@@ -34,6 +34,7 @@ import {
   edLooks,
   keepOnBox,
   STREETS_BOX,
+  streetsFolder,
   townFeatures,
 } from "./streetsModel";
 
@@ -175,6 +176,8 @@ const NUMBERS: AddLayerObject = {
   },
 };
 
+const codesIn = (framed: string) => framed.split(",").map(Number);
+
 const emptySource = {
   type: "geojson" as const,
   data: { type: "FeatureCollection" as const, features: [] },
@@ -269,8 +272,12 @@ export function StreetsMap({
   } | null>(null);
   /** Hidden until the districts are over the streets, so it never shows one without the other. */
   const [drawn, setDrawn] = useState(false);
-  const latest = useRef({ frame, label });
-  latest.current = { frame, label };
+  // By value: `frame` is a new array whenever the committees reload, which mustn't move the map.
+  const framed = frame.map((s) => ltedCode(s.rollup)).join();
+  const latestFramed = useRef(framed);
+  latestFramed.current = framed;
+  /** The EDs the map was last fitted to. */
+  const fitted = useRef("");
 
   useEffect(() => {
     const element = container.current;
@@ -292,13 +299,23 @@ export function StreetsMap({
       stop();
       onProblem(problem);
     };
-    const timer = window.setTimeout(() => fail("streets"), START_TIMEOUT_MS);
+    // A hidden tab draws nothing, so its time doesn't count.
+    let timer = 0;
+    const startTimer = () => {
+      window.clearTimeout(timer);
+      if (isDrawn || document.visibilityState === "hidden") return;
+      timer = window.setTimeout(() => fail("streets"), START_TIMEOUT_MS);
+    };
+    document.addEventListener("visibilitychange", startTimer, {
+      signal: controller.signal,
+    });
+    startTimer();
 
     const start = async () => {
-      const streetsUrl = new URL(
-        (process.env.NEXT_PUBLIC_STREETS_URL ?? "").replace(/\/+$/, ""),
+      const streetsUrl = streetsFolder(
+        process.env.NEXT_PUBLIC_STREETS_URL ?? "",
         window.location.origin,
-      ).href;
+      );
       const archive = new PMTiles(`${streetsUrl}/monroe.pmtiles`);
       const [file] = await Promise.all([
         loadLngLatFile(boundaryFile, controller.signal).catch((error: unknown) => {
@@ -311,8 +328,8 @@ export function StreetsMap({
         }),
       ]);
       if (over) return;
-      const box =
-        boxAround(latest.current.frame.map((s) => ltedCode(s.rollup)), file) ?? STREETS_BOX;
+      fitted.current = latestFramed.current;
+      const box = boxAround(codesIn(fitted.current), file) ?? STREETS_BOX;
       try {
         map = createMap(element, streetsUrl, archive, box);
       } catch {
@@ -403,18 +420,11 @@ export function StreetsMap({
     ready.map.setPaintProperty("area-border", "line-dasharray", markDashed ? [2, 1] : undefined);
   }, [ready, markedAreas, markDashed]);
 
-  // By value: `frame` is a new array whenever the committees reload, which mustn't move the map.
-  const framed = frame.map((s) => ltedCode(s.rollup)).join();
-  const fitted = useRef<string | null>(null);
   useEffect(() => {
-    if (!ready) {
-      fitted.current = null;
-      return;
-    }
-    const moves = fitted.current !== null && fitted.current !== framed;
+    if (!ready || fitted.current === framed) return;
     fitted.current = framed;
-    const box = boxAround(framed.split(",").map(Number), ready.file);
-    if (moves && box) ready.map.fitBounds(box, { padding: 24, duration: 600 });
+    const box = boxAround(codesIn(framed), ready.file);
+    if (box) ready.map.fitBounds(box, { padding: 24, duration: 600 });
   }, [ready, framed]);
 
   const committeeAt = useCallback(

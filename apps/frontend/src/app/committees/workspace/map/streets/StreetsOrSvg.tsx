@@ -13,7 +13,7 @@ const REASONS: Record<StreetsProblem, string> = {
   webgl: "this browser can't draw it, or stopped drawing it (WebGL)",
   library: "its code didn't load",
   outlines: "its district outlines didn't load",
-  streets: "its street files didn't load",
+  streets: "its street files or drawing code didn't load",
 };
 
 const loadingMap = () => (
@@ -22,14 +22,15 @@ const loadingMap = () => (
   </LoadingRegion>
 );
 
-const StreetsMap = dynamic<StreetsMapProps>(
-  () =>
-    import("./StreetsMap").then(
-      (module) => module.StreetsMap,
-      () => LibraryFailed,
-    ),
-  { ssr: false, loading: loadingMap },
-);
+/** `dynamic` remembers a failed download, so each mount makes its own and can try again. */
+const lazyStreetsMap = () =>
+  dynamic<StreetsMapProps>(
+    () =>
+      import("./StreetsMap")
+        .then((module) => module.StreetsMap)
+        .catch(() => LibraryFailed),
+    { ssr: false, loading: loadingMap },
+  );
 
 function LibraryFailed({ onProblem }: StreetsMapProps) {
   React.useEffect(() => onProblem("library"), [onProblem]);
@@ -55,6 +56,7 @@ export function StreetsOrSvg({
   svg,
   ...map
 }: Omit<StreetsMapProps, "onProblem"> & { svg: React.ReactNode }) {
+  const [StreetsMap] = useState(lazyStreetsMap);
   const [problem, setProblem] = useState<StreetsProblem | null>(() =>
     hasWebGl() ? null : "webgl",
   );

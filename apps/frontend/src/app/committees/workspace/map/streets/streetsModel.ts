@@ -22,6 +22,11 @@ export type Box = [number, number, number, number];
 /** The rectangle the street file covers. */
 export const STREETS_BOX: Box = [-78.0089, 42.9308, -77.3633, 43.3846];
 
+/** The folder `NEXT_PUBLIC_STREETS_URL` names, with no slash at the end. */
+export function streetsFolder(setting: string, origin: string): string {
+  return new URL(setting, origin).href.replace(/\/+$/, "");
+}
+
 /** Millionths of a degree, wide of any place on Earth. */
 const FAR = 1e9;
 

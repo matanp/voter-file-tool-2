@@ -18,6 +18,7 @@ import {
   edLooks,
   keepOnBox,
   STREETS_BOX,
+  streetsFolder,
   townFeatures,
 } from "~/app/committees/workspace/map/streets/streetsModel";
 import { parseBoundaryFile } from "~/lib/boundaries/boundaryFile";
@@ -181,4 +182,14 @@ describe("where the view can go", () => {
     const halfPane = (wide.width / 2 / (512 * 2 ** 13)) * 360;
     expect(west.lng).toBeCloseTo(STREETS_BOX[0] + halfPane, 6);
   });
+});
+
+it.each([
+  ["/streets", "https://app.test/streets"],
+  ["/streets/", "https://app.test/streets"],
+  ["https://streets.test", "https://streets.test"],
+  ["https://streets.test/", "https://streets.test"],
+  ["https://streets.test/2026-12-30/", "https://streets.test/2026-12-30"],
+])("finds the street files at %s", (setting, folder) => {
+  expect(streetsFolder(setting, "https://app.test")).toBe(folder);
 });
