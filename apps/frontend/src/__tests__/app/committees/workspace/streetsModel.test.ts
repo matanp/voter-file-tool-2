@@ -99,11 +99,17 @@ describe("the outline file", () => {
     await expect(loadLngLatFile("a.json", new AbortController().signal)).rejects.toThrow();
   });
 
-  it("covers every ED and town of the published boundary file, inside the streets' box", async () => {
+  it("covers every ED, town and area of the published boundary file, inside the streets' box", async () => {
     installFetchMock(async () => fetchJsonResponse(publishedLngLat));
     const file = await loadLngLatFile("a.json", new AbortController().signal);
     expect(Object.keys(file.eds)).toEqual(Object.keys(published.eds));
     expect(Object.keys(file.towns)).toEqual(Object.keys(published.towns));
+    // A town with one LD has no area of its own: its town outline stands in.
+    const areas = Object.keys(published.areas);
+    const townOf = (area: string) => area.split("|")[0];
+    const sharesItsTown = (area: string) =>
+      areas.some((other) => other !== area && townOf(other) === townOf(area));
+    expect(Object.keys(file.areas).sort()).toEqual(areas.filter(sharesItsTown).sort());
     const [west, south, east, north] = boxAround(Object.keys(file.eds).map(Number), file) ?? [];
     expect(west).toBeGreaterThanOrEqual(STREETS_BOX[0]);
     expect(south).toBeGreaterThanOrEqual(STREETS_BOX[1]);
