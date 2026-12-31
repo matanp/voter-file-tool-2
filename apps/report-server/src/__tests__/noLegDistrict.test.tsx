@@ -154,7 +154,7 @@ describe('a town with no legislative districts', () => {
 
   it('is named without one on a sign-in sheet narrowed to it', () => {
     const [sheet] = buildSignInSheets(
-      [{ ...place(-1), members: [] }],
+      [place(-1)],
       { cityTown: 'WHEATLAND', legDistrict: -1 },
     );
     expect(sheet?.committeeLabel).toBe('Wheatland');
