@@ -9,7 +9,7 @@ import type { NextRequest } from "next/server";
 import { POST as createElectionDate } from "~/app/api/admin/electionDates/route";
 import { POST as createElectionDates } from "~/app/api/admin/electionDates/bulk/route";
 import { POST as createMeeting } from "~/app/api/admin/meetings/route";
-import { POST as recordPetitionOutcome } from "~/app/api/admin/petition-outcomes/record/route";
+import { POST as previewPetitionResult } from "~/app/api/admin/petition-outcomes/preview/route";
 import { POST as createTerm } from "~/app/api/admin/terms/route";
 import { PUT as updateTerm } from "~/app/api/admin/terms/[id]/route";
 import { POST as reportExit } from "~/app/api/committee/exitReport/route";
@@ -92,12 +92,11 @@ const CASES: Case[] = [
   },
   {
     name: "a petition's primary",
-    handler: recordPetitionOutcome,
+    handler: previewPetitionResult,
     body: (day) => ({
       committeeListId: 1,
-      seatNumber: 1,
       primaryDate: day,
-      candidates: [{ voterRecordId: "V1", outcome: "UNOPPOSED" }],
+      candidates: [{ voterRecordId: "V1" }],
     }),
     field: "primaryDate",
   },

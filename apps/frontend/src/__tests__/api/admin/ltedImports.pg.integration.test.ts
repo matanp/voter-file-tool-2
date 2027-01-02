@@ -319,8 +319,7 @@ describePg("LTED imports (PostgreSQL)", () => {
       weightedPost(weightedTable([{ LTED: "17002", "Weighted Vote": weight }]));
 
     it("doesn't deadlock with a transaction that updates a seat, then adds a row to its committee", async () => {
-      // The order petition-outcomes/record uses. There the new row is a membership;
-      // any row that references the committee takes the same foreign-key lock.
+      // Any row that references the committee takes the same foreign-key lock.
       let importing: ReturnType<typeof importStoredAs> | undefined;
       await prisma.$transaction(
         async (tx) => {

@@ -491,6 +491,8 @@ has a membership side effect.
      membership row (deleted out from under the resolution) is also
      `membership_diverged`, not a crash. `activatedAt` makes this version-aware so
      a remove-then-re-add onto the same status/seat is caught (see "Undo window").
+     A petition win recorded for the member since the accept is `membership_diverged`
+     too: it leaves a sitting member's status, seat and `activatedAt` as they were.
 3. Reverse by `resolution` + `membershipOutcome`:
    - **`none`** (already-active accept) → no membership change; just reopen.
    - **`created`** → transition to `REMOVED` using the field set in "Design

@@ -270,6 +270,7 @@ export async function loadCommitteeDetail({
     isAdmin,
     limit: COMMITTEE_DETAIL_HISTORY_LIMIT,
     memberships,
+    committeeListId: committee.id,
   });
 
   const detail: CommitteeDetailResponse = {

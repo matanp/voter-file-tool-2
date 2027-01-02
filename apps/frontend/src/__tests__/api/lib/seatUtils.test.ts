@@ -293,7 +293,7 @@ describe("seatUtils", () => {
           action: "MEMBER_ACTIVATED",
         },
         orderBy: { timestamp: "desc" },
-        select: { afterValue: true },
+        select: { afterValue: true, metadata: true },
       });
       expect(prismaMock.committeeMembership.update).toHaveBeenCalledWith({
         where: { id: "m-1" },

@@ -80,6 +80,25 @@ describePg("Membership write fixes (PostgreSQL)", () => {
     };
   }
 
+  /** Checks a petition result, then records it. */
+  async function recordPetition(votes: Record<string, number | undefined>) {
+    const data = {
+      committeeListId,
+      primaryDate: "2026-06-23",
+      candidates: Object.entries(votes).map(([voterRecordId, voteCount]) => ({
+        voterRecordId,
+        voteCount,
+      })),
+    };
+    const route = "~/app/api/admin/petition-outcomes";
+    const preview = await call(`${route}/preview/route`, data);
+    if (preview.status !== 200) return preview;
+    return call(`${route}/record/route`, {
+      ...data,
+      previewToken: preview.body.previewToken,
+    });
+  }
+
   beforeAll(async () => {
     prisma = (await import("~/lib/prisma")).default;
   });
@@ -294,25 +313,11 @@ describePg("Membership write fixes (PostgreSQL)", () => {
         activatedAt: new Date(),
       });
       const flag = await pendingFlag(incumbent, "PARTY_MISMATCH");
-      const challenger = await voter();
-
-      const result = await call(
-        "~/app/api/admin/petition-outcomes/record/route",
-        {
-          committeeListId,
-          termId: TERM_ID,
-          seatNumber: 1,
-          primaryDate: "2026-06-23",
-          candidates: [
-            { voterRecordId: challenger, outcome: "WON_PRIMARY", voteCount: 9 },
-            {
-              voterRecordId: incumbent.voterRecordId,
-              outcome: "LOST_PRIMARY",
-              voteCount: 3,
-            },
-          ],
-        },
-      );
+      const result = await recordPetition({
+        [await voter()]: 9,
+        [await voter()]: 8,
+        [incumbent.voterRecordId]: 3,
+      });
       expect(result.status).toBe(200);
       expect(
         await prisma.eligibilityFlag.findUniqueOrThrow({
@@ -369,18 +374,7 @@ describePg("Membership write fixes (PostgreSQL)", () => {
         resignationLetterFileName: "letter.pdf",
       });
 
-      const result = await call(
-        "~/app/api/admin/petition-outcomes/record/route",
-        {
-          committeeListId,
-          termId: TERM_ID,
-          seatNumber: 1,
-          primaryDate: "2026-06-23",
-          candidates: [
-            { voterRecordId: m.voterRecordId, outcome: "UNOPPOSED" },
-          ],
-        },
-      );
+      const result = await recordPetition({ [m.voterRecordId]: undefined });
       expect(result.status).toBe(200);
 
       const row = await read(m.id);
@@ -412,25 +406,11 @@ describePg("Membership write fixes (PostgreSQL)", () => {
         removalReason: "PARTY_CHANGE",
         removalNotes: "changed party",
       });
-      const winner = await voter();
-
-      const result = await call(
-        "~/app/api/admin/petition-outcomes/record/route",
-        {
-          committeeListId,
-          termId: TERM_ID,
-          seatNumber: 1,
-          primaryDate: "2026-06-23",
-          candidates: [
-            { voterRecordId: winner, outcome: "WON_PRIMARY", voteCount: 9 },
-            {
-              voterRecordId: m.voterRecordId,
-              outcome: "LOST_PRIMARY",
-              voteCount: 3,
-            },
-          ],
-        },
-      );
+      const result = await recordPetition({
+        [await voter()]: 9,
+        [await voter()]: 8,
+        [m.voterRecordId]: 3,
+      });
       expect(result.status).toBe(200);
       expect(await read(m.id)).toMatchObject({
         status: "PETITIONED_LOST",
@@ -445,23 +425,7 @@ describePg("Membership write fixes (PostgreSQL)", () => {
   describe("4. an unknown voter in petition results", () => {
     it("is a 404 that names the voter, and records nothing", async () => {
       const known = await voter();
-      const result = await call(
-        "~/app/api/admin/petition-outcomes/record/route",
-        {
-          committeeListId,
-          termId: TERM_ID,
-          seatNumber: 1,
-          primaryDate: "2026-06-23",
-          candidates: [
-            { voterRecordId: known, outcome: "WON_PRIMARY", voteCount: 9 },
-            {
-              voterRecordId: "PGWF-NOPE",
-              outcome: "LOST_PRIMARY",
-              voteCount: 3,
-            },
-          ],
-        },
-      );
+      const result = await recordPetition({ [known]: 9, "PGWF-NOPE": 3 });
       expect(result.status).toBe(404);
       expect(result.body.error).toContain("PGWF-NOPE");
       expect(await prisma.committeeMembership.count()).toBe(0);

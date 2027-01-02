@@ -190,7 +190,7 @@ export async function confirmSubmittedMembership(
   // Another decision may have landed while this waited. Without the re-read, a
   // second accept of a candidate who took the last seat finds a full committee,
   // and the capacity reject below overwrites the member the first one seated.
-  // The row lock keeps a reject, which doesn't take the committee lock, out too.
+  // The row lock keeps out a write that doesn't take the committee lock too.
   await tx.$queryRaw`
     SELECT "id"
     FROM "CommitteeMembership"
@@ -430,6 +430,15 @@ export async function rejectSubmittedMembership(
   if (!membership) {
     return { kind: "notFound" };
   }
+
+  // The committee before the member, as an accept does: a meeting batch that rejects and then
+  // accepts would otherwise hold a member's row while it waits for the committee.
+  await tx.$queryRaw`
+    SELECT id
+    FROM "CommitteeList"
+    WHERE id = ${membership.committeeListId}
+    FOR NO KEY UPDATE
+  `;
 
   const beforeSnapshot = {
     status: "SUBMITTED" as const,

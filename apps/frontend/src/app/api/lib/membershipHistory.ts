@@ -39,6 +39,10 @@ import {
   readStoredCalendarDate,
 } from "@voter-file-tool/shared-validators";
 import {
+  findReopenedResults,
+  isWinOfReopenedResult,
+} from "~/app/api/lib/reopenedPetitionResults";
+import {
   type HistoryEvent,
   type HistorySource,
   historySourceSchema,
@@ -55,6 +59,8 @@ export const MEMBERSHIP_HISTORY_ACTIONS = [
   "MEMBER_EXIT_REPORTED",
   "MEMBER_EXIT_REPORT_REJECTED",
   "PETITION_RECORDED",
+  "PETITION_CORRECTED",
+  "PETITION_REOPENED",
 ] as const satisfies readonly AuditAction[];
 
 export const MEMBERSHIP_ENTITY_TYPE = "CommitteeMembership";
@@ -190,6 +196,8 @@ export type BuildHistoryOptions = {
    * so only the newest one links the letter; rows arrive newest first.
    */
   resignationsSeen?: Set<string>;
+  /** `findReopenedResults` of the committee. A win in one of these isn't an activation. */
+  reopenedResults?: ReadonlySet<string>;
 };
 
 const submissionMetadataSchema = z
@@ -257,10 +265,10 @@ function toOutcome(
  * - `MEMBER_ACTIVATED` from an Admin's direct add may name a meeting in its
  *   metadata; it stays an `activated` event carrying that meeting.
  * - `MEMBER_ACTIVATED` from a petition win is folded into `petition_outcome`
- *   for Admins. Non-Admins never see petition results: `PETITION_RECORDED`
+ *   for Admins. Non-Admins never see petition results: `PETITION_*`
  *   rows are dropped, and that ACTIVATED row becomes a plain `activated`
  *   event with `source: "other"` and no petition fields.
- * - Seat-entity `PETITION_RECORDED` rows are not queried; one event per
+ * - The committee's own `PETITION_*` rows are not queried; one event per
  *   candidate comes from the membership-entity rows.
  */
 export function buildHistoryEvents(
@@ -359,6 +367,9 @@ export function buildHistoryEvents(
         if (after.meetingRecordId != null) break;
         if (metadata.source === "petition_outcome") {
           if (isAdmin) break; // Admins see the petition_outcome event instead.
+          if (isWinOfReopenedResult(row.metadata, options.reopenedResults ?? new Set())) {
+            break;
+          }
           // POLICY: petition results are Admin-only. A Leader sees that the
           // member was activated, with nothing that names the petition.
           events.push({
@@ -446,7 +457,9 @@ export function buildHistoryEvents(
           rejectionNote: adminOnly(isAdmin, metadata.rejectionNote),
         });
         break;
-      case "PETITION_RECORDED": {
+      case "PETITION_RECORDED":
+      case "PETITION_CORRECTED":
+      case "PETITION_REOPENED": {
         // POLICY: petition outcomes are Admin-only (see the activated case).
         if (!isAdmin) break;
         const outcome = toOutcome(metadata, after);
@@ -464,6 +477,12 @@ export function buildHistoryEvents(
             metadata.source === "discrepancy_undo"
               ? (true as const)
               : undefined,
+          change:
+            row.action === "PETITION_CORRECTED"
+              ? "corrected"
+              : row.action === "PETITION_REOPENED"
+                ? "reopened"
+                : undefined,
         });
         break;
       }
@@ -480,12 +499,13 @@ export type LoadHistoryParams = {
   limit: number;
   /** The committee's memberships for the term (every status); the loader indexes them. */
   memberships: readonly HistoryMembershipRow[];
+  committeeListId: number;
 };
 
 const ADMIN_HISTORY_ACTIONS: AuditAction[] = [...MEMBERSHIP_HISTORY_ACTIONS];
 /** A non-Admin's query skips petition rows: they never become that reader's events. */
 const NON_ADMIN_HISTORY_ACTIONS: AuditAction[] = ADMIN_HISTORY_ACTIONS.filter(
-  (action) => action !== "PETITION_RECORDED",
+  (action) => !action.startsWith("PETITION_"),
 );
 
 async function loadMeetings(
@@ -518,8 +538,11 @@ async function loadMeetings(
 export async function loadMembershipHistory(
   params: LoadHistoryParams,
 ): Promise<{ events: HistoryEvent[]; hasMore: boolean }> {
-  const { isAdmin, limit, memberships } = params;
+  const { isAdmin, limit, memberships, committeeListId } = params;
   if (memberships.length === 0) return { events: [], hasMore: false };
+  const reopenedResults = isAdmin
+    ? undefined
+    : await findReopenedResults(prisma, committeeListId);
 
   const membershipsById = new Map(memberships.map((m) => [m.id, m]));
   const membershipsByVoterRecordId = new Map(
@@ -563,6 +586,7 @@ export async function loadMembershipHistory(
         membershipsByVoterRecordId,
         meetingsById: new Map(meetings.map((m) => [m.id, m])),
         resignationsSeen,
+        reopenedResults,
       }),
     );
 

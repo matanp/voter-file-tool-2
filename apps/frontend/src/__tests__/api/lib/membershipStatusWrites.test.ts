@@ -20,10 +20,6 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "resubmits a reused row: into SUBMITTED, from a status that isn't ACTIVE",
   },
-  "app/api/admin/petition-outcomes/record/route.ts": {
-    count: 1,
-    reason: "re-records a winner who is already ACTIVE and stays ACTIVE",
-  },
 };
 
 const WRITE = /\.committeeMembership\s*\.\s*(update|updateMany|upsert)\s*\(|UPDATE\s+"CommitteeMembership"/g;

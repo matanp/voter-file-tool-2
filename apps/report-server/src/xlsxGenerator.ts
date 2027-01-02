@@ -481,7 +481,7 @@ export async function generatePetitionOutcomesReportXLSXAndUpload(
       r.cityTown,
       r.legDistrict,
       r.electionDistrict,
-      r.seatNumber,
+      r.seatNumber ?? '',
       r.candidateName,
       r.voteCount ?? '',
       r.outcome,

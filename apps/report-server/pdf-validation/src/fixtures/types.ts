@@ -94,7 +94,7 @@ export type OutcomeRowSpec = {
   cityTown: string;
   legDistrict: number;
   electionDistrict: number;
-  seatNumber: number;
+  seatNumber: number | null;
   candidateName: string;
   voteCount: number | null;
   outcome: Outcome;

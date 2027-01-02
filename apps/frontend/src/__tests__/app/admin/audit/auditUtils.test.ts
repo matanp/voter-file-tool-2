@@ -82,6 +82,23 @@ describe("auditUtils membership subject", () => {
         metadata: { subject: membershipSubject },
       }),
     ).toBe("Petition outcome recorded for Brighton LD 28 ED 3 Seat 2");
+
+    expect(
+      buildSummary({
+        entityType: "CommitteeMembership",
+        entityId: "cm-1",
+        action: AuditAction.PETITION_CORRECTED,
+        metadata: { subject: membershipSubject },
+      }),
+    ).toBe("Petition result corrected: Jane Smith, Brighton LD 28 ED 3");
+    expect(
+      buildSummary({
+        entityType: "CommitteeList",
+        entityId: "1",
+        action: AuditAction.PETITION_REOPENED,
+        afterValue: { cityTown: "Brighton", legDistrict: 28, electionDistrict: 3 },
+      }),
+    ).toBe("Petition result reopened: Brighton LD 28 ED 3");
   });
 });
 

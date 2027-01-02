@@ -105,6 +105,20 @@ async function undoCommitteeDiscrepancyHandler(
       ) {
         return { kind: "membership_diverged" as const };
       }
+      // A petition win leaves a sitting member's status, seat and activatedAt as they were.
+      if (
+        currentMembership?.petitionSeatNumber != null &&
+        (await tx.seat.count({
+          where: {
+            committeeListId: currentMembership.committeeListId,
+            termId: currentMembership.termId,
+            seatNumber: currentMembership.petitionSeatNumber,
+            petitionOutcomeRecordedAt: { gte: discrepancy.resolvedAt },
+          },
+        })) > 0
+      ) {
+        return { kind: "membership_diverged" as const };
+      }
 
       const voterRecord = await tx.voterRecord.findUnique({
         where: { VRCNUM },

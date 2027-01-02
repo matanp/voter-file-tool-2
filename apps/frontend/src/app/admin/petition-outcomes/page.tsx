@@ -1,6 +1,6 @@
 import React from "react";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
-import { getActiveTermId } from "~/app/api/lib/committeeValidation";
+import { getActiveTermId, getGovernanceConfig } from "~/app/api/lib/committeeValidation";
 import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
 import prisma from "~/lib/prisma";
 import { PetitionOutcomesClient } from "./PetitionOutcomesClient";
@@ -48,9 +48,9 @@ export default async function PetitionOutcomesPage({
       cityTown: true,
       legDistrict: true,
       electionDistrict: true,
-      seats: { orderBy: { seatNumber: "asc" }, select: { id: true, seatNumber: true, petitionOutcomeRecordedAt: true } },
     },
   });
+  const { maxSeatsPerLted } = await getGovernanceConfig();
   const params = await searchParams;
   const parsedCommitteeListId = Number(params.committeeListId);
   const initialCommitteeListId = Number.isInteger(parsedCommitteeListId)
@@ -61,9 +61,9 @@ export default async function PetitionOutcomesPage({
     <div className="w-full p-6">
       <h1 className="primary-header mb-6">Petition & Primary Outcomes</h1>
       <PetitionOutcomesClient
-        activeTermId={activeTermId}
         termLabel={term?.label ?? ""}
         committeeLists={committeeLists}
+        maxSeats={maxSeatsPerLted}
         initialCommitteeListId={initialCommitteeListId}
       />
     </div>

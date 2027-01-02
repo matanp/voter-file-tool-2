@@ -11,12 +11,13 @@
  * `pnpm --filter voter-file-tool test:pg`; skips without a local test URL.
  */
 import { PrivilegeLevel, type Prisma, type PrismaClient } from "@prisma/client";
+import { calendarDateSchema } from "@voter-file-tool/shared-validators";
 import type { NextRequest } from "next/server";
 import type * as MembershipExit from "~/app/api/lib/membershipExit";
 import type * as Savepoint from "~/app/api/lib/savepoint";
 import type * as CommitteeValidation from "~/app/api/lib/committeeValidation";
 import type * as Eligibility from "~/lib/eligibility";
-import type { POST as PetitionPost } from "~/app/api/admin/petition-outcomes/record/route";
+import type * as PetitionRecorder from "~/app/api/lib/petitionResultRecorder";
 import type { POST as DecisionsPost } from "~/app/api/admin/meetings/[meetingId]/decisions/route";
 import { MEMBER_CHANGED_MESSAGE } from "~/app/api/lib/exitReportAccess";
 import { ALREADY_IN_ANOTHER_COMMITTEE_ERROR } from "~/app/api/lib/committeeValidation";
@@ -80,7 +81,7 @@ describePg("Replacement pairing across petitions and meeting batches (PostgreSQL
   let exits: typeof MembershipExit;
   let validation: typeof CommitteeValidation;
   let savepoint: typeof Savepoint;
-  let petitionPost: typeof PetitionPost;
+  let petitions: typeof PetitionRecorder;
   let decisionsPost: typeof DecisionsPost;
   let committeeListId: number;
   let meetingRecordId: string;
@@ -90,9 +91,7 @@ describePg("Replacement pairing across petitions and meeting batches (PostgreSQL
     exits = await import("~/app/api/lib/membershipExit");
     validation = await import("~/app/api/lib/committeeValidation");
     savepoint = await import("~/app/api/lib/savepoint");
-    ({ POST: petitionPost } = await import(
-      "~/app/api/admin/petition-outcomes/record/route"
-    ));
+    petitions = await import("~/app/api/lib/petitionResultRecorder");
     ({ POST: decisionsPost } = await import(
       "~/app/api/admin/meetings/[meetingId]/decisions/route"
     ));
@@ -142,7 +141,9 @@ describePg("Replacement pairing across petitions and meeting batches (PostgreSQL
 
   let voterCount = 0;
   async function member(
-    data: Omit<Prisma.CommitteeMembershipUncheckedCreateInput, "voterRecordId" | "committeeListId" | "termId">,
+    data: Omit<Prisma.CommitteeMembershipUncheckedCreateInput, "voterRecordId" | "committeeListId" | "termId"> & {
+      committeeListId?: number;
+    },
   ) {
     voterCount += 1;
     const VRCNUM = `PGPD${voterCount}`;
@@ -182,28 +183,32 @@ describePg("Replacement pairing across petitions and meeting batches (PostgreSQL
 
   describe("petition outcomes", () => {
     it.each([
-      { label: "loses", outcomes: ["WON_PRIMARY", "LOST_PRIMARY"] as const, status: "PETITIONED_LOST" },
-      { label: "ties", outcomes: ["TIE", "TIE"] as const, status: "PETITIONED_TIE" },
+      { label: "loses", votes: 5, status: "PETITIONED_LOST" },
+      { label: "ties", votes: 10, status: "PETITIONED_TIE" },
     ])(
       "unpairs a candidate who $label, leaving the outgoing report pending",
-      async ({ outcomes, status }) => {
+      async ({ votes, status }) => {
         const { outgoing, candidate, reportedAt } = await pairedReplacement(1);
-        const rival = await member({ status: "SUBMITTED", submittedById: LEADER_ID });
-
-        const response = await petitionPost(
-          jsonRequest({
-            committeeListId,
-            termId: TERM_ID,
-            seatNumber: 2,
-            primaryDate: "2026-06-23",
-            candidates: [
-              { voterRecordId: rival.voterRecordId, voteCount: 10, outcome: outcomes[0] },
-              { voterRecordId: candidate.voterRecordId, voteCount: outcomes[1] === "TIE" ? 10 : 5, outcome: outcomes[1] },
-            ],
-          }),
+        // A primary fills all four seats, so the outgoing member has to be in it.
+        const rivals = [];
+        for (let i = 0; i < 3; i++) rivals.push(await member({ status: "SUBMITTED" }));
+        const data = {
+          committeeListId,
+          primaryDate: calendarDateSchema.parse("2026-06-23"),
+          candidates: [
+            { voterRecordId: outgoing.voterRecordId, voteCount: 40 },
+            { voterRecordId: rivals[0]!.voterRecordId, voteCount: 30 },
+            { voterRecordId: rivals[1]!.voterRecordId, voteCount: 20 },
+            { voterRecordId: rivals[2]!.voterRecordId, voteCount: 10 },
+            { voterRecordId: candidate.voterRecordId, voteCount: votes },
+          ],
+        };
+        const { previewToken } = await petitions.previewPetitionResult(data);
+        await petitions.recordPetitionResult(
+          { userId: ADMIN_ID, userRole: PrivilegeLevel.Admin },
+          { ...data, previewToken },
         );
 
-        expect(response.status).toBe(200);
         expect(await read(candidate.id)).toMatchObject({ status });
         expect(await read(outgoing.id)).toMatchObject({
           status: "ACTIVE",
@@ -322,6 +327,33 @@ describePg("Replacement pairing across petitions and meeting batches (PostgreSQL
 
       await expect(batch).rejects.toThrow(/current transaction is aborted/);
       expect(await read(a.id)).toMatchObject({ rejectionNote: null });
+    });
+
+    it("locks its committees in id order, whatever order the decisions come in", async () => {
+      const other = await prisma.committeeList.create({
+        data: { cityTown: "PG LOCK ORDER", legDistrict: 9, electionDistrict: 9, termId: TERM_ID },
+      });
+      const first = await member({ status: "SUBMITTED" });
+      const second = await member({ status: "SUBMITTED", committeeListId: other.id });
+      const meeting = await prisma.meetingRecord.create({
+        data: { meetingDate: new Date("2026-02-05"), createdById: ADMIN_ID },
+      });
+      let batch: Promise<Response> | undefined;
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "CommitteeList" WHERE id = ${committeeListId} FOR UPDATE`;
+        batch = decisionsPost(
+          jsonRequest({
+            decisions: [second, first].map((m) => ({ membershipId: m.id, decision: "reject" })),
+          }),
+          { params: Promise.resolve({ meetingId: meeting.id }) },
+        );
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        // Fails if the batch already holds this one while it waits for the first.
+        await tx.$queryRaw`SELECT id FROM "CommitteeList" WHERE id = ${other.id} FOR UPDATE NOWAIT`;
+      });
+      expect((await batch)?.status).toBe(200);
+      expect(await read(first.id)).toMatchObject({ status: "REJECTED" });
+      expect(await read(second.id)).toMatchObject({ status: "REJECTED" });
     });
 
     it("keeps the transaction usable after a database error inside a savepoint", async () => {

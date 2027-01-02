@@ -118,9 +118,17 @@ _Avoid_: merge, correction, synonym
 The record of how a committee's membership changed during a Committee Term: who was submitted, accepted, rejected, added, resigned, or removed, when, and by whom. It holds only what was actually recorded at the time; anything not recorded is left out, never reconstructed.
 _Avoid_: audit log (for this view), activity feed, changelog
 
+**Petition Result**:
+Who petitioned for one committee, their votes, and who won. There is one per committee, covering all its seats: the top vote-getters win, one for each seat, and with no more candidates than seats everyone is unopposed. An Admin can fix its votes or date while the winners stay the same, or reopen it, with a reason, to enter it again.
+_Avoid_: seat outcome, primary results (for one committee)
+
 **Election Outcome**:
-A petition candidate's result in the primary for a committee seat: won, lost, or tied. Visible to Admins only.
-_Avoid_: petition outcome context, petition result
+One candidate's part of a Petition Result: won, unopposed, lost, or tied. Visible to Admins only.
+_Avoid_: petition outcome context
+
+**Petitioned Seat**:
+A seat won by petition, or left vacant because candidates tied for it. It stays petitioned for the whole term, so whoever is appointed to it carries the same weight as an elected member.
+_Avoid_: elected seat, weighted seat
 
 **LTED Weight**:
 The voting weight of one seat in a committee's election district, set by an Admin or imported from the county's weighted table (`Weighted Vote`). Every seat in the district has this weight; it is not divided among them. Multiplied by the petitioned seats, it gives the committee's **Base Weight**.
