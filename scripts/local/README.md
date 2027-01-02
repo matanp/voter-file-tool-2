@@ -12,6 +12,8 @@ development, use `pnpm dev` (see [docs/LOCAL_DEVELOPMENT.md](../../docs/LOCAL_DE
 | `save` | Commits the changes to the code, brings in what's new on `origin`'s `main`, and pushes |
 | `commit-skill` | Commits files in `.claude/skills/`, which git ignores |
 | `go-back` | Lists the saves and updates, says what going back to one would undo, and does it |
+| `extensions-migrate` | Makes and applies migrations for the tables that `packages/extensions` keeps in a schema of its own |
+| `load-roster` | Says what loading a committee roster into the active term would do, and does it if told to. Needs the app running |
 
 Each has `--help`. They run on Linux (including WSL2) and macOS, and need:
 
@@ -41,6 +43,27 @@ scripts/local/stop &&
 ```
 
 If the database has migrations that the code doesn't, this won't remove them: update the code.
+
+## Tables of your own
+
+A downstream copy can keep tables of its own, described in `packages/extensions/prisma/schema.prisma`, in a Postgres schema
+next to the app's `public`. `extensions-migrate` does nothing until that file describes one. It never signs in as the app's
+database user. It uses a role that can only read `public`, and refuses one that can do more.
+
+1. **Make the roles and the shadow database** with `extensions-roles.sql`, which has the command and the names it needs at the top.
+   Run it again after restoring a backup from before the first time, or after `prisma migrate reset`.
+2. **Add two addresses to `apps/frontend/.env`.** They differ only in the database, and nothing else has to be set: the role and
+   schema are read from them.
+
+   ```sh
+   EXTENSIONS_DATABASE_URL="postgresql://OWNER:PASSWORD@localhost:5432/DATABASE?schema=SCHEMA"
+   EXTENSIONS_SHADOW_DATABASE_URL="postgresql://OWNER:PASSWORD@localhost:5432/SHADOW?schema=SCHEMA"
+   ```
+
+3. **In the schema file,** read `url` and `shadowDatabaseUrl` from those two, and give the client an `output` of its own, or it
+   replaces the app's.
+
+Don't make foreign keys to the app's tables (the role can't), and never name `public` or turn on `multiSchema` in the schema file.
 
 ## Saving and going back
 
@@ -84,5 +107,5 @@ settings needs care.
   lock there: they aren't reliable on a Windows drive.
 - **Bash 3.2 or later**, which is what macOS has.
 
-`smoke-test.sh` and `smoke-test-git.sh` cover them in CI, against their own Postgres, throwaway repos and made-up data. They leave out the build and the servers, so
+`smoke-test.sh`, `smoke-test-git.sh` and `smoke-test-data.sh` cover them in CI, against their own Postgres, throwaway repos and made-up data. They leave out the build and the servers that `start` runs, so
 after changing `start`, run it for real.
