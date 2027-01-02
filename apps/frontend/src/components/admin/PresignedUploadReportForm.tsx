@@ -108,6 +108,7 @@ export function PresignedUploadReportForm({
       return;
     }
 
+    generateReportMutation.markClicked();
     try {
       const fileKey = fileUpload.fileKey ?? (await fileUpload.upload());
       const basePayload = spec.buildPayload({

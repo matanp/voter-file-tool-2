@@ -676,8 +676,6 @@ export const createMeetingSchema = z
   })
   .strict();
 
-export type CreateMeetingData = z.infer<typeof createMeetingSchema>;
-
 export const bulkDecisionSchema = z
   .object({
     decisions: z

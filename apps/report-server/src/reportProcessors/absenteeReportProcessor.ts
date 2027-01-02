@@ -10,6 +10,7 @@ import {
   AbsenteeStatisticsCalculator,
   AbsenteeReportExporter,
 } from './absentee';
+import { timeStage } from '../jobTimings';
 
 /**
  * Processes absentee ward/town report by analyzing CSV data and generating XLSX
@@ -38,8 +39,8 @@ export async function processAbsenteeReport(
 
     // Step 2: Calculate statistics
     const statisticsCalculator = new AbsenteeStatisticsCalculator();
-    const statistics = statisticsCalculator.calculateStatistics(
-      dataResult.rows
+    const statistics = await timeStage('build', () =>
+      statisticsCalculator.calculateStatistics(dataResult.rows)
     );
     console.log('Statistics calculated:', statistics.summaryMetrics);
 

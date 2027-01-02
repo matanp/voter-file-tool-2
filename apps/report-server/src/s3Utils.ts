@@ -2,6 +2,7 @@ import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { config } from 'dotenv';
 import { Readable } from 'stream';
+import { timeStage } from './jobTimings';
 
 config();
 
@@ -92,7 +93,7 @@ export async function uploadFileToR2(
       },
     });
 
-    await upload.done();
+    await timeStage('upload', () => upload.done());
     console.log(`${fileType.toUpperCase()} Upload successful`);
     return true;
   } catch (err) {

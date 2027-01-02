@@ -219,6 +219,24 @@ describePg("rerunning a failed report (PostgreSQL)", () => {
     });
   });
 
+  it("keeps the timings of the latest attempt only", async () => {
+    const timings = (queueMs: number) => ({ queueMs, totalMs: 9, stages: {} });
+    await makeFailed({ status: JobStatus.PROCESSING });
+    await answer({ success: false, jobId: ID, timings: timings(1) });
+    expect((await find()).timings).toEqual(timings(1));
+
+    await rerun();
+    expect((await find()).timings).toBeNull();
+
+    await answer({ success: true, jobId: ID, timings: timings(1) });
+    expect((await find()).timings).toBeNull();
+
+    const retry = { success: true, jobId: jobs()[0]!.jobId };
+    await answer({ ...retry, timings: timings(2) });
+    await answer({ ...retry, timings: timings(3) });
+    expect((await find()).timings).toEqual(timings(2));
+  });
+
   it("starts one job for several clicks at once", async () => {
     await makeFailed();
 

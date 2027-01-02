@@ -7,7 +7,7 @@ import { COMMITTEE_ATTRIBUTE } from "./EdSvg";
 import { committeeName } from "./mapModel";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 
-function committeeAt(event: React.MouseEvent): number | null {
+function svgCommitteeAt(event: React.MouseEvent): number | null {
   const shape =
     event.target instanceof Element
       ? event.target.closest(`[${COMMITTEE_ATTRIBUTE}]`)
@@ -15,22 +15,27 @@ function committeeAt(event: React.MouseEvent): number | null {
   return shape ? Number(shape.getAttribute(COMMITTEE_ATTRIBUTE)) : null;
 }
 
+export type MapPointerProps = {
+  rollups: EdRollup[];
+  matching: ReadonlySet<number>;
+  coverage: LeaderCoverage;
+  onSelectCommittee: (committeeListId: number) => void;
+  /** The `committeeListId` under the pointer. By default, that of the SVG shape there. */
+  committeeAt?: (event: React.MouseEvent) => number | null;
+  className?: string;
+  children: React.ReactNode;
+};
+
 /** Hover details beside the pointer, and opening an ED by click, for the drawings inside it. */
 export function MapPointer({
   rollups,
   matching,
   coverage,
   onSelectCommittee,
+  committeeAt = svgCommitteeAt,
   className,
   children,
-}: {
-  rollups: EdRollup[];
-  matching: ReadonlySet<number>;
-  coverage: LeaderCoverage;
-  onSelectCommittee: (committeeListId: number) => void;
-  className?: string;
-  children: React.ReactNode;
-}) {
+}: MapPointerProps) {
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const byId = useMemo(
     () => new Map(rollups.map((r) => [r.committeeListId, r])),

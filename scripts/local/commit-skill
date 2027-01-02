@@ -1,0 +1,52 @@
+#!/bin/bash
+# Save skill files, which git ignores, on this computer. scripts/local/save then pushes them.
+#
+#   scripts/local/commit-skill "Taught it to make petition charts" .claude/skills/petition-charts [PATH...]
+#
+# Each PATH is a file or folder in .claude/skills/, or one that was deleted from there. Nothing else is saved with them.
+# Exits with 1 if nothing was saved.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$ROOT/scripts/local/git.sh"
+
+main() {
+  local label path base paths=()
+  case ${1:-} in
+    -h | --help) show_help; exit 0 ;;
+    -*) die "Unknown option $1 (see --help)." ;;
+  esac
+  [[ $# -ge 2 && -n ${1//[[:space:]]/} && $1 != *[[:cntrl:]]* ]] ||
+    die "Give a one-line description in quotes, then the skill's files (see --help)."
+  label=$1
+  shift
+  for path in "$@"; do
+    path=${path#./}
+    [[ $path == /* ]] || path=$(pwd -P)/$path
+    path=${path%/}
+    [[ $path == "$ROOT"/.claude/skills/?* && $path/ != */../* && $path/ != */./* ]] ||
+      die "Nothing was saved: $path isn't in .claude/skills/."
+    paths+=("${path#"$ROOT"/}")
+  done
+  load_settings
+  git_setup
+  take_lock git 600 "another save or go-back"
+  check_repo
+  base=$(last_merged_upstream) ||
+    die "Can't tell which upstream version this copy has, so nothing was saved. Try: git fetch upstream"
+  export GIT_LITERAL_PATHSPECS=1
+  copy_index
+  if ! gq add -A -f -- "${paths[@]}"; then
+    mv -f "$INDEX_COPY" "${INDEX_COPY%.before-save}"
+    die "Git couldn't add those files, so nothing was saved. Check that they exist. Details: $GIT_LOG"
+  fi
+  if gq diff --cached --quiet HEAD -- "${paths[@]}"; then
+    rm -f "$INDEX_COPY"
+    say "Those files are already saved."
+    exit 0
+  fi
+  commit_staged "$label" "$base" "$INDEX_COPY" "${paths[@]}"
+  make_checkpoint save "$label" || say "Note: this save won't be in go-back's list. Details: $GIT_LOG"
+  say "Saved on this computer: $label"
+  say "It isn't pushed yet: scripts/local/save does that."
+}
+main "$@"; exit

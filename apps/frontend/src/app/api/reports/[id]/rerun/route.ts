@@ -61,6 +61,7 @@ async function rerunReportHandler(
       requestedAt: new Date(),
       completedAt: null,
       metadata: Prisma.DbNull,
+      timings: Prisma.DbNull,
     },
   });
   if (count === 0) throw new HttpError(409, NOT_FAILED);

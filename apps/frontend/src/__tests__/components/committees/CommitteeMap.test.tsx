@@ -373,3 +373,12 @@ describe("when something is missing", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+it("draws the whole SVG map, with the reason, when streets are asked for without WebGL", async () => {
+  await renderMap({ streetsFor: boundaryFile });
+  expect(screen.getByText(/Showing the simple map/)).toBeInTheDocument();
+  expect(mainMap().querySelectorAll("[data-map-committee]")).toHaveLength(ALL.length);
+  expect(screen.getByRole("img", { name: "Rochester, enlarged" })).toBeInTheDocument();
+  await user.click(ed(50001));
+  expect(onSelectCommittee).toHaveBeenCalledWith(50001);
+});

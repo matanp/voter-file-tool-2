@@ -1,4 +1,8 @@
-import { createWebhookSignature, postReportCallback } from "../webhookUtils";
+import {
+  createWebhookSignature,
+  postReportCallback,
+  validSentryTrace,
+} from "../webhookUtils";
 
 /**
  * Tests for webhookUtils.
@@ -101,4 +105,19 @@ describe("postReportCallback", () => {
     ).rejects.toBe(sendError);
     expect(onFailure.mock.calls).toEqual([[sendError]]);
   });
+});
+
+describe("validSentryTrace", () => {
+  const ids = `${"a".repeat(32)}-${"b".repeat(16)}`;
+
+  it.each([ids, `${ids}-1`, `${ids}-0`])("accepts %s", (header) => {
+    expect(validSentryTrace(header)).toBe(header);
+  });
+
+  it.each([undefined, "", "Jane Example", `${ids}-1\r\nx: y`, `${ids}-Jane`])(
+    "refuses %j",
+    (header) => {
+      expect(validSentryTrace(header)).toBeUndefined();
+    },
+  );
 });

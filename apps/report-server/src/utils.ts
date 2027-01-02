@@ -5,6 +5,7 @@ import { PETITION_FIT_SCRIPT } from './petitionFit';
 import CommitteeReport, { paginateCommittees } from './components/CommitteeReport';
 import puppeteer, { type Page } from 'puppeteer';
 import { uploadFileToR2 } from './s3Utils';
+import { recordSlices, timeStage } from './jobTimings';
 import { mergeTaggedPdfs } from './pdfMerge';
 import { PDFDocument } from 'pdf-lib';
 import { Readable } from 'stream';
@@ -132,12 +133,15 @@ export async function generatePDFAndUpload(
     printBackground: true,
   } as const;
 
+  recordSlices(slices.length);
+
   if (slices.length === 1) {
     console.log('generating pdf');
     await withPage(slices[0], async (page) => {
       if (inspectPage) await inspectPage(page);
-      const pdfStream = (await page.createPDFStream(
-        pdfOptions,
+      // Resolves once Chrome has printed. The upload then reads the PDF out of Chrome.
+      const pdfStream = (await timeStage('print', () =>
+        page.createPDFStream(pdfOptions),
       )) as unknown as Readable;
       console.log('started upload via stream');
       await uploadPdf(pdfStream, fileName);
@@ -148,10 +152,14 @@ export async function generatePDFAndUpload(
   const parts: Uint8Array[] = [];
   for (const [i, html] of slices.entries()) {
     console.log(`generating pdf part ${i + 1} of ${slices.length}`);
-    parts.push(await withPage(html, (page) => page.pdf(pdfOptions)));
+    parts.push(
+      await withPage(html, (page) =>
+        timeStage('print', () => page.pdf(pdfOptions)),
+      ),
+    );
   }
   console.log('merging pdf parts');
-  const merged = await mergePdfParts(parts);
+  const merged = await timeStage('merge', () => mergePdfParts(parts));
   // A view over the merged bytes, not a copy: a big report's PDF is already held once.
   await uploadPdf(
     Readable.from([Buffer.from(merged.buffer, merged.byteOffset, merged.byteLength)]),
@@ -164,17 +172,19 @@ async function withPage<T>(
   html: string,
   use: (page: Page) => Promise<T>,
 ): Promise<T> {
-  const browser = await puppeteer.launch(PUPPETEER_LAUNCH_OPTIONS);
+  const browser = await timeStage('chromeLaunch', () =>
+    puppeteer.launch(PUPPETEER_LAUNCH_OPTIONS),
+  );
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(120 * 1000);
     // Waits for the load event, so for the stylesheet: the only thing a report page fetches.
-    await page.setContent(html);
+    await timeStage('setContent', () => page.setContent(html));
     console.log('page content set');
     return await use(page);
   } finally {
     // Always close Chrome, or a failed report leaves it running and eats the 1 GB box's memory.
-    await browser.close();
+    await timeStage('chromeClose', () => browser.close());
   }
 }
 

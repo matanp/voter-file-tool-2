@@ -142,7 +142,7 @@ function renderTab(
     <GlobalContext.Provider
       value={{ actingPrivilege, setActingPrivilege: () => undefined }}
     >
-      <SeatsWeightTab committeeId={2} detail={d} onRefresh={onRefresh} />
+      <SeatsWeightTab onAction={jest.fn()} detail={d} onRefresh={onRefresh} />
     </GlobalContext.Provider>
   );
   const result = render(ui(detail));

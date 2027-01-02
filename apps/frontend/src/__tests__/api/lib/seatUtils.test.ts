@@ -88,6 +88,37 @@ describe("seatUtils", () => {
       );
     });
 
+    it("reads only this committee's seats in this term and creates exactly the missing ones", async () => {
+      prismaMock.seat.count.mockResolvedValue(3);
+      prismaMock.seat.findMany.mockResolvedValue(
+        selectedRow<SeatNumberRow[]>([{ seatNumber: 1 }, { seatNumber: 2 }, { seatNumber: 4 }]),
+      );
+      prismaMock.seat.createMany.mockResolvedValue({ count: 1 });
+      prismaMock.committeeList.findUnique.mockResolvedValue(
+        selectedRow<LtedWeightRow>({ ltedWeight: null }),
+      );
+
+      await ensureSeatsExist(7, "term-1");
+
+      expect(prismaMock.seat.count).toHaveBeenCalledWith({
+        where: { committeeListId: 7, termId: "term-1" },
+      });
+      expect(prismaMock.seat.findMany).toHaveBeenCalledWith({
+        where: { committeeListId: 7, termId: "term-1" },
+        select: { seatNumber: true },
+      });
+      expect(prismaMock.committeeList.findUnique).toHaveBeenCalledWith({
+        where: { id: 7 },
+        select: { ltedWeight: true },
+      });
+      expect(prismaMock.seat.createMany).toHaveBeenCalledWith({
+        data: [
+          { committeeListId: 7, termId: "term-1", seatNumber: 3, isPetitioned: false, weight: null },
+        ],
+        skipDuplicates: true,
+      });
+    });
+
     it("does not create when count already equals maxSeatsPerLted", async () => {
       prismaMock.seat.count.mockResolvedValue(4);
 

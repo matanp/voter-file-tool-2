@@ -60,3 +60,6 @@ certs/
 
 # stryker temp files
 .stryker-tmp
+
+# The street map's tiles, fonts and icons (scripts/streets.md)
+/public/streets/

@@ -1,8 +1,10 @@
 import prisma from "~/lib/prisma";
 import { type NextRequest, NextResponse } from "next/server";
-import { PrivilegeLevel, type Prisma } from "@prisma/client";
+import { type CommitteeMembership, Prisma, PrivilegeLevel } from "@prisma/client";
 import { withPrivilege } from "~/app/api/lib/withPrivilege";
 import { committeeDataSchema } from "~/lib/validations/committee";
+import { pendingSubmissionMetadataSchema } from "~/app/api/lib/committeeDetail";
+import { CLEARED_CYCLE_FIELDS } from "~/app/api/lib/membershipExit";
 import { meetingRecordExists } from "~/app/api/lib/meetingRecords";
 import { toDbSentinelValue } from "@voter-file-tool/shared-validators";
 import {
@@ -20,7 +22,6 @@ import {
 } from "~/app/api/lib/seatUtils";
 import type { Session } from "next-auth";
 import { logAuditEventOrThrow } from "~/lib/auditLog";
-import { CLEARED_LETTER_FIELDS } from "~/lib/resignationLetter";
 import {
   type IneligibilityReason,
   validateEligibility,
@@ -34,6 +35,24 @@ import { VOTER_NAME_SELECT } from "~/lib/personName";
 
 function ineligible(reasons: IneligibilityReason[]): HttpError {
   return new HttpError(422, "INELIGIBLE", { reasons });
+}
+
+/**
+ * What the Leader entered on a Submission that is still pending; nothing for any other row.
+ * The row is the only place their note is stored, so dropping it here would lose it for good.
+ */
+function pendingSubmissionDetails(
+  row: Pick<CommitteeMembership, "status" | "submissionMetadata"> | null,
+): { requestNotes?: string; email?: string; phone?: string } {
+  if (row?.status !== "SUBMITTED") return {};
+  const { requestNotes, email, phone } = pendingSubmissionMetadataSchema.parse(
+    row.submissionMetadata ?? {},
+  );
+  return {
+    ...(requestNotes ? { requestNotes } : {}),
+    ...(email ? { email } : {}),
+    ...(phone ? { phone } : {}),
+  };
 }
 
 async function addCommitteeHandler(req: NextRequest, session: Session) {
@@ -52,7 +71,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
 
   // SRS 2.1a — store in submissionMetadata only; never write to VoterRecord
   // SRS §2.2 — eligibilityWarnings merged after validation (below)
-  const submissionMetadata: Record<string, unknown> = {};
+  const submissionMetadata: Record<string, string> = {};
   if (email?.trim()) submissionMetadata.email = email.trim();
   if (phone?.trim()) submissionMetadata.phone = phone.trim();
 
@@ -168,20 +187,6 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
 
       // SRS §2.2 — Persist warning snapshot and include in audit
       const eligibilityWarnings = eligibility.warnings;
-      const metadataForDb: Prisma.InputJsonValue = {
-        ...submissionMetadata,
-        ...(eligibilityWarnings.length > 0
-          ? {
-              eligibilityWarnings:
-                eligibilityWarnings as unknown as Prisma.InputJsonValue,
-            }
-          : {}),
-      };
-      const metadataForDbOrUndefined =
-        Object.keys(metadataForDb as Record<string, unknown>).length > 0
-          ? metadataForDb
-          : undefined;
-
       const auditMetadata =
         eligibility.bypassedReasons?.length &&
         eligibilityOptions?.overrideReason
@@ -204,19 +209,50 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
       });
 
       // Check for existing CommitteeMembership (idempotent — any non-terminal status)
-      const existingMembership = await tx.committeeMembership.findUnique({
-        where: {
-          voterRecordId_committeeListId_termId: {
-            voterRecordId: memberId,
-            committeeListId: committee.id,
-            termId: activeTermId,
+      const readExisting = () =>
+        tx.committeeMembership.findUnique({
+          where: {
+            voterRecordId_committeeListId_termId: {
+              voterRecordId: memberId,
+              committeeListId: committee.id,
+              termId: activeTermId,
+            },
           },
-        },
-      });
+        });
+      let existingMembership = await readExisting();
+
+      // Only a row that will be reused is locked: waiting for an ACTIVE one can deadlock
+      // with a petition outcome, which locks the row before the committee.
+      if (
+        existingMembership &&
+        existingMembership.status !== ACTIVE_MEMBERSHIP_STATUS
+      ) {
+        await tx.$queryRaw`
+          SELECT id
+          FROM "CommitteeMembership"
+          WHERE id = ${existingMembership.id}
+          FOR UPDATE
+        `;
+        // A resubmission doesn't take the committee lock, so one may have landed since the
+        // first read. Writing from that read would erase its contact details.
+        existingMembership = await readExisting();
+      }
 
       if (existingMembership?.status === ACTIVE_MEMBERSHIP_STATUS) {
         return { kind: "idempotent" } as const;
       }
+
+      const metadataForDb: Prisma.InputJsonObject = {
+        ...pendingSubmissionDetails(existingMembership),
+        ...submissionMetadata,
+        ...(eligibilityWarnings.length > 0
+          ? {
+              eligibilityWarnings:
+                eligibilityWarnings as unknown as Prisma.InputJsonValue,
+            }
+          : {}),
+      };
+      const hasMetadata = Object.keys(metadataForDb).length > 0;
 
       // SRS §7.1: Reject if voter is already ACTIVE in another committee for this term
       if (
@@ -260,22 +296,11 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
               ...seat,
               existing: existingMembership,
               data: {
+                ...CLEARED_CYCLE_FIELDS,
                 activatedAt: new Date(),
-                confirmedAt: null,
-                resignedAt: null,
-                removedAt: null,
-                rejectedAt: null,
-                rejectionNote: null,
-                resignationDateReceived: null,
-                resignationMethod: null,
-                removalReason: null,
-                removalNotes: null,
-                petitionVoteCount: null,
-                petitionPrimaryDate: null,
-                ...CLEARED_LETTER_FIELDS,
-                // An earlier cycle's meeting doesn't describe this activation.
                 meetingRecordId: meetingRecordId ?? null,
-                submissionMetadata: metadataForDbOrUndefined,
+                // `undefined` would leave the earlier cycle's metadata on the row.
+                submissionMetadata: hasMetadata ? metadataForDb : Prisma.DbNull,
               },
             }
           : {
@@ -285,7 +310,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
                 voterRecordId: memberId,
                 activatedAt: new Date(),
                 meetingRecordId,
-                submissionMetadata: metadataForDbOrUndefined,
+                submissionMetadata: hasMetadata ? metadataForDb : undefined,
               },
             },
       );

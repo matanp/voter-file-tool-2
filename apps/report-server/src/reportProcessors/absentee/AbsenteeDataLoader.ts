@@ -8,6 +8,7 @@ import {
 } from '../../reportTypes/absenteeStandardBallotRequest';
 import { CsvProcessor } from '../../utils/csvProcessor';
 import { downloadFileFromR2 } from '../../s3Utils';
+import { startStage, timeStage } from '../../jobTimings';
 
 export interface AbsenteeDataLoadResult {
   rows: AbsenteeStandardBallotRequestRow[];
@@ -22,7 +23,10 @@ export class AbsenteeDataLoader {
    * Loads and validates CSV data for absentee report processing
    */
   async loadData(): Promise<AbsenteeDataLoadResult> {
-    const csvBuffer = await downloadFileFromR2(this.csvFileKey);
+    const csvBuffer = await timeStage('readFile', () =>
+      downloadFileFromR2(this.csvFileKey)
+    );
+    const endBuild = startStage('build');
 
     const csvContent = csvBuffer.toString('utf-8');
 
@@ -33,6 +37,7 @@ export class AbsenteeDataLoader {
     );
 
     const result = await csvProcessor.loadData();
+    endBuild();
 
     return {
       rows: result.rows,

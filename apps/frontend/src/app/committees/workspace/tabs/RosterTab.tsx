@@ -14,9 +14,6 @@ import { rosterRowActions, rosterRowKey as rowKey } from "./roster/rowActions";
 import type { CommitteeTabProps } from "./types";
 import { personName } from "~/lib/personName";
 
-/** Only when rendered outside `CommitteeTabs` (which always passes `onAction`). */
-const noop = () => undefined;
-
 /** e.g. "Actions for seat 2", "Add member for seat 2", "Actions for Sam Loose". */
 function rowActionLabel(row: SeatRosterRow, action: string): string {
   if (row.seatNumber !== null) return `${action} for seat ${row.seatNumber}`;
@@ -28,7 +25,7 @@ function rowActionLabel(row: SeatRosterRow, action: string): string {
 
 export function RosterTab({
   detail,
-  onAction = noop,
+  onAction,
   tabLink,
 }: CommitteeTabProps) {
   // Client visibility only (skills/auth-check-patterns). Contact is already

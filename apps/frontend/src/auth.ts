@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
-import NextAuth from "next-auth";
+import NextAuth, { type Account, type Profile } from "next-auth";
 import Google from "next-auth/providers/google";
 import {
   authEmailsEqual,
@@ -30,6 +30,29 @@ function accessDeniedUrl(email: string): string {
 }
 
 /**
+ * Whether to accept this Google account: Google says its email was verified, or
+ * the account is already connected here. A connected account is identified by
+ * Google's id for it, so its email doesn't need to be verified. A verified email
+ * can still be one that has since passed to someone else.
+ */
+async function googleAccountIsTrusted(
+  account: Account | null | undefined,
+  profile: Profile | undefined,
+): Promise<boolean> {
+  // Google's documentation shows the flag both as a boolean and as text.
+  const emailVerified: unknown = profile?.email_verified;
+  if (emailVerified === true || emailVerified === "true") return true;
+  if (!account) return false;
+
+  const { provider, providerAccountId } = account;
+  const connected = await prisma.account.findUnique({
+    where: { provider_providerAccountId: { provider, providerAccountId } },
+    select: { userId: true },
+  });
+  return Boolean(connected);
+}
+
+/**
  * The email this browser is already signed in with while a sign-in runs. Null
  * when signed out, and also when the session can't be read.
  */
@@ -48,7 +71,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     session({ session, user }) {
       return toAppSession({ user, expires: session.expires });
     },
-    async signIn({ user }) {
+    async signIn({ user, account, profile }) {
       if (!user.email) return false;
 
       user.email = canonicalizeAuthEmail(user.email);
@@ -58,6 +81,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       const signedInAs = await liveSessionEmail();
       if (signedInAs && !authEmailsEqual(signedInAs, user.email)) {
         return "/error?error=SignedInAsSomeoneElse";
+      }
+
+      if (!(await googleAccountIsTrusted(account, profile))) {
+        return "/error?error=GoogleEmailNotVerified";
       }
 
       const existingUser = await prisma.user.findUnique({
