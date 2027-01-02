@@ -18,6 +18,7 @@ Choose one:
 - Ensure `apps/frontend/.env` has `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, and `POSTGRES_PRISMA_URL` (see [apps/frontend/.env.example](../apps/frontend/.env.example)).
 - If the database already exists: run `pnpm dev`, which starts it, then `pnpm db_migrate` after pulling new migrations, then restart `pnpm dev`: connections opened before a migration can fail after it.
 - The compose file is `compose.yaml` at the repo root: `postgres:17` (Neon production's major), container `vft-postgres-1`, data in the named volume `vft_pgdata`. It takes `POSTGRES_*` from `apps/frontend/.env`: the scripts pass it with `--env-file`, and `setup-dev-db.sh` links a root `.env` to it (`ln -s apps/frontend/.env .env`) so a bare `docker compose` works.
+- Postgres accepts connections from this machine only. A branch whose `compose.yaml` publishes the port without `127.0.0.1` opens it to the whole network again, and restarts it, when you run `pnpm dev` or `setup-dev-db.sh` there. Merge `main` into that branch first.
 
 #### Moving from the old container
 
