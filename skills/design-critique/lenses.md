@@ -31,7 +31,7 @@ Lens: content and labels. Read every heading, label, button, status, count, empt
 would. Flag jargon, terms that change between screens for the same thing, labels that don't say what will happen,
 numbers without units or scope ("weight 128.5" of what?), text the user has to read twice, and actions that
 don't say whether they act now or ask someone else (does "Submit" add the member, or send a request?). Use the domain's own
-words (CONTEXT.md's glossary, as the brief gives it) as the yardstick: a term of art the user knows is fine; a term
+words (GLOSSARY.md, as the brief gives it) as the yardstick: a term of art the user knows is fine; a term
 the app made up is not. Propose the replacement wording.
 ```
 

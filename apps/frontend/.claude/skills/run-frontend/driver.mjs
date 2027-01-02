@@ -98,7 +98,14 @@ const runAxe = async (page) => {
 const measureTargets = (page) => page.evaluate(() => {
   const sel = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=checkbox], [role=radio], [role=switch], [role=menuitem], [role=option]';
   const els = [...document.querySelectorAll(sel)].map((el) => ({ el, r: el.getBoundingClientRect() }))
-    .filter(({ el, r }) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility !== 'hidden');
+    .filter(({ el, r }) => {
+      if (!(r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight)) return false;
+      // Not a target: hidden, inert or click-through controls, such as the aria-hidden input a Radix checkbox adds
+      // inside a form.
+      const cs = getComputedStyle(el);
+      return cs.visibility !== 'hidden' && cs.pointerEvents !== 'none' && Number(cs.opacity) > 0 &&
+        !el.closest('[aria-hidden="true"], [inert]');
+    });
   const small = (r) => r.width < 24 || r.height < 24;
   const centre = (r) => [r.left + r.width / 2, r.top + r.height / 2];
   const circleHitsBox = ([cx, cy], b) => Math.hypot(cx - Math.max(b.left, Math.min(cx, b.right)), cy - Math.max(b.top, Math.min(cy, b.bottom))) < 12;
