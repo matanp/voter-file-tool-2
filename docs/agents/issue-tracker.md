@@ -4,8 +4,12 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 
 ## Where the tracker lives
 
-- **One live copy.** `.scratch` is in the main checkout and is ignored by this repo. In every other worktree,
-  `.scratch` is a symlink to that copy, so all agents read and write the same files.
+- **One live copy**, in `/Users/Shared/vft-tracker` on the maintainer's Mac. `.scratch` in the main checkout is a
+  symlink to it, and in every other worktree a symlink to the main checkout's, so all agents read and write the same
+  files. This repo ignores `.scratch`. Use the `.scratch` path in commands: some tools recognize tickets by it.
+- **Who can read it.** The `claudecode` macOS user can read the tracker but can't write it: whoever can change a repo's
+  git hooks or config can run code as the person who uses it. Keep secrets out. `.claude/` and the `data/` folders
+  are closed to `claudecode`; run `chmod 700` on any new `data/` folder.
 - **Edits take effect immediately.** They aren't tied to a branch or a PR. Never `git add` `.scratch` to this repo.
 - **`.scratch` is its own git repo** (private, `origin` is `opensource-politics-docs`).
 - **Commit every tracker edit as you make it**, directly, with no branch, PR or approval:
@@ -18,8 +22,9 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   session's changes. Leave them for that session, or for wrap-up to report.
 - **Hooks (every machine, once):** in the main checkout, `cp scripts/git-hooks/post-checkout
   scripts/git-hooks/pre-push .git/hooks/`. Git shares them with every worktree. Re-copy after either file changes.
-- **Fresh clone:** also `git clone <private tracker repo> .scratch` in the main checkout (needs access), then turn on
-  its format check: `git -C .scratch config core.hooksPath .githooks`.
+- **Fresh clone:** also link the main checkout's `.scratch` to the live copy, `ln -s /Users/Shared/vft-tracker .scratch`.
+  On another machine, `git clone <private tracker repo> .scratch` there instead (needs access), then turn on its
+  format check: `git -C .scratch config core.hooksPath .githooks`.
 - **The format check** refuses a tracker commit that adds a malformed `Status:`, `PR:` or `## Reviews and QA` line, a
   `deferred` ticket with no `Reopen when:` line, a ticket number already taken, a malformed handoff block (see
   "Handoffs"), or a decision with a part missing (see "Decisions"). Fix the lines it names and commit again; don't
@@ -31,11 +36,11 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - **Remote agents** (cloud sessions, remote-isolation subagents) don't get the tracker. Paste the ticket into their
   prompt.
 - **Worktree-isolated agents** (`isolation: "worktree"` subagents) can read the tracker through the symlink but
-  can't write or commit it: Claude Code's isolation guard resolves the symlink to the main checkout and refuses.
+  can't write or commit it: Claude Code's isolation guard refuses.
   Have them report ticket changes back to the parent session, which writes and commits them. Their worktree may
   also lack the symlink; they can run `scripts/link-scratch.sh` to read tickets.
 - **Don't check out a pre-untrack branch in the main checkout.** Git overwrites ignored files when it switches
-  branches, so it would replace the live tracker with that branch's copy, and switching back deletes it. Use a
+  branches, so it would replace the `.scratch` link with that branch's stale copy, and switching back deletes it. Use a
   worktree for old branches. To update `main` there, run `git fetch` then `git checkout -B main origin/main`.
   For the same reason, never run `git clean -x` or `-X` in the main checkout.
 - **Search it by path.** `.scratch` is gitignored, so repo-wide `rg` and the Grep tool skip it. Search
