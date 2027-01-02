@@ -535,7 +535,9 @@ export async function fetchChangesData(
     where: membershipWhere,
     include: {
       voterRecord: true,
-      committeeList: true,
+      committeeList: {
+        include: { seats: { where: { petitionOutcomeRecordedAt: { not: null } } } },
+      },
     },
   });
 
@@ -564,9 +566,31 @@ export async function fetchChangesData(
 
     const candidates: { changeType: ChangesReportRow['changeType']; changeDate: Date; details: string }[] = [];
 
+    // A sitting member who wins keeps their earlier activatedAt, so their win is dated by the primary.
+    const wonSeat = m.membershipType === 'PETITIONED'
+      ? cl.seats.find((s) => s.seatNumber === m.petitionSeatNumber)
+      : undefined;
+    const wonWhileSitting =
+      !!m.activatedAt &&
+      !!wonSeat?.petitionOutcomeRecordedAt &&
+      m.activatedAt < wonSeat.petitionOutcomeRecordedAt;
+    if (
+      includePetitionOutcomes &&
+      wonWhileSitting &&
+      m.petitionPrimaryDate &&
+      m.petitionPrimaryDate >= fromInclusive &&
+      m.petitionPrimaryDate < toExclusive
+    ) {
+      candidates.push({
+        changeType: 'Petition Won',
+        changeDate: m.petitionPrimaryDate,
+        details: m.petitionVoteCount != null ? `${m.petitionVoteCount} votes` : '',
+      });
+    }
+
     if (m.activatedAt && m.activatedAt >= fromInclusive && m.activatedAt < toExclusive) {
       const changeType: ChangesReportRow['changeType'] =
-        includePetitionOutcomes && m.membershipType === 'PETITIONED'
+        includePetitionOutcomes && m.membershipType === 'PETITIONED' && !wonWhileSitting
           ? 'Petition Won'
           : 'Added';
       candidates.push({
@@ -595,11 +619,10 @@ export async function fetchChangesData(
       m.petitionPrimaryDate >= fromInclusive &&
       m.petitionPrimaryDate < toExclusive
     ) {
-      const details = m.petitionVoteCount != null
-        ? `${m.petitionVoteCount} votes`
-        : m.status === 'PETITIONED_TIE'
-          ? 'Tie'
-          : '';
+      const details = [
+        m.status === 'PETITIONED_TIE' && 'Tie',
+        m.petitionVoteCount != null && `${m.petitionVoteCount} votes`,
+      ].filter(Boolean).join(', ');
       candidates.push({
         changeType: 'Petition Lost',
         changeDate: m.petitionPrimaryDate,
@@ -629,7 +652,8 @@ export type PetitionOutcomeRow = {
   cityTown: string;
   legDistrict: number;
   electionDistrict: number;
-  seatNumber: number;
+  /** Null for a candidate who won no seat. */
+  seatNumber: number | null;
   candidateName: string;
   voteCount: number | null;
   outcome: 'Won' | 'Unopposed' | 'Lost' | 'Tie';
@@ -637,19 +661,43 @@ export type PetitionOutcomeRow = {
 };
 
 /**
- * Maps MembershipStatus + seat candidate count to human-readable outcome label.
+ * Maps MembershipStatus to a human-readable outcome label. A primary is for all
+ * the committee's seats, so it had one or it didn't.
  */
 export function getPetitionOutcomeLabel(
   status: string,
   membershipType: string | null,
-  seatCandidateCount: number,
+  hadPrimary: boolean,
 ): 'Won' | 'Unopposed' | 'Lost' | 'Tie' {
   if (status === 'PETITIONED_LOST') return 'Lost';
   if (status === 'PETITIONED_TIE') return 'Tie';
   if (status === 'ACTIVE' && membershipType === 'PETITIONED') {
-    return seatCandidateCount === 1 ? 'Unopposed' : 'Won';
+    return hadPrimary ? 'Won' : 'Unopposed';
   }
   return 'Lost';
+}
+
+/**
+ * The committees whose latest petition result was a contested primary. Read from the recorded
+ * result, because someone who lost can be appointed later and stop being a losing candidate.
+ */
+async function fetchCommitteesWithPrimary(committeeListIds: number[]): Promise<Set<number>> {
+  const results = await prisma.auditLog.findMany({
+    where: {
+      entityType: 'CommitteeList',
+      entityId: { in: committeeListIds.map(String) },
+      action: 'PETITION_RECORDED',
+    },
+    orderBy: { timestamp: 'asc' },
+    select: { entityId: true, metadata: true },
+  });
+  const contested = new Map<number, boolean>();
+  for (const { entityId, metadata } of results) {
+    const outcomes = (metadata as { candidateOutcomes?: { outcome: string }[] } | null)
+      ?.candidateOutcomes;
+    contested.set(Number(entityId), outcomes?.some((c) => c.outcome !== 'UNOPPOSED') ?? false);
+  }
+  return new Set([...contested].filter(([, isContested]) => isContested).map(([id]) => id));
 }
 
 /**
@@ -713,39 +761,38 @@ export async function fetchPetitionOutcomesData(
     },
   });
 
-  // PETITIONED_LOST memberships have petitionSeatNumber === null (per ticket: "Lost primary; seatNumber is null").
-  // Group them under synthetic seat 0 for display.
+  // A candidate who lost or tied ran for no seat in particular, so they have no petitionSeatNumber.
   for (const m of lostOrTie) {
     const cl = m.committeeList;
     if (scope === 'jurisdiction') {
       if (cl.cityTown !== cityTown) continue;
       if (legDistrict != null && cl.legDistrict !== legDistrict) continue;
     }
-    const seatNum = m.petitionSeatNumber ?? 0;
-    const key = `${cl.id}|${m.termId}|${seatNum}`;
+    const key = `${cl.id}|${m.termId}|${m.petitionSeatNumber}`;
     const list = petBySeat.get(key) ?? [];
     list.push(m);
     petBySeat.set(key, list);
   }
 
+  const committeesWithPrimary = await fetchCommitteesWithPrimary([
+    ...new Set([...petBySeat.values()].flat().map((m) => m.committeeList.id)),
+  ]);
   const rows: PetitionOutcomeRow[] = [];
 
   for (const [, candidates] of petBySeat) {
     if (candidates.length === 0) continue;
     const first = candidates[0];
     const cl = first.committeeList;
-    const seatNum = first.petitionSeatNumber ?? candidates.find((c) => c.petitionSeatNumber != null)?.petitionSeatNumber ?? 0;
-    const count = candidates.length;
 
     for (const m of candidates) {
       const name = formatVoterName(m.voterRecord) || m.voterRecord.VRCNUM;
-      const outcome = getPetitionOutcomeLabel(m.status, m.membershipType ?? null, count);
+      const outcome = getPetitionOutcomeLabel(m.status, m.membershipType ?? null, committeesWithPrimary.has(cl.id));
       rows.push({
         committeeListId: cl.id,
         cityTown: cl.cityTown,
         legDistrict: cl.legDistrict,
         electionDistrict: cl.electionDistrict,
-        seatNumber: seatNum,
+        seatNumber: m.petitionSeatNumber,
         candidateName: name,
         voteCount: m.petitionVoteCount,
         outcome,
@@ -758,7 +805,9 @@ export async function fetchPetitionOutcomesData(
     if (a.cityTown !== b.cityTown) return a.cityTown.localeCompare(b.cityTown);
     if (a.legDistrict !== b.legDistrict) return a.legDistrict - b.legDistrict;
     if (a.electionDistrict !== b.electionDistrict) return a.electionDistrict - b.electionDistrict;
-    return a.seatNumber - b.seatNumber;
+    return (a.seatNumber ?? Infinity) === (b.seatNumber ?? Infinity)
+      ? 0
+      : (a.seatNumber ?? Infinity) - (b.seatNumber ?? Infinity);
   });
 
   return rows;

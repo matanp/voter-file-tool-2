@@ -94,7 +94,7 @@ export interface AnalyticsEvents {
     via: "download" | "view" | "auto";
     ms_since_request: number | null;
   };
-  /** An Admin recorded a seat's petition outcome on /admin/petition-outcomes. */
+  /** An Admin recorded a committee's petition result on /admin/petition-outcomes. */
   petition_outcome_recorded: {
     outcome: "success" | "error";
     /** Candidates with a Voter ID, the ones sent. */

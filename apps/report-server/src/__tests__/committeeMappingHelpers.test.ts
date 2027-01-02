@@ -30,6 +30,9 @@ jest.mock('../lib/prisma', () => ({
     committeeMembership: {
       findMany: jest.fn(),
     },
+    auditLog: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     report: {
       findFirst: jest.fn(),
     },
@@ -41,6 +44,7 @@ type MockPrisma = {
   committeeList: { findMany: jest.Mock };
   committeeGovernanceConfig: { findFirst: jest.Mock };
   committeeMembership: { findMany: jest.Mock };
+  auditLog: { findMany: jest.Mock };
   report: { findFirst: jest.Mock };
 };
 
@@ -721,6 +725,7 @@ describe('fetchChangesData', () => {
         cityTown: 'ROCHESTER',
         legDistrict: 1,
         electionDistrict: 42,
+        seats: [] as { seatNumber: number; petitionOutcomeRecordedAt: Date }[],
       },
     };
   }
@@ -816,6 +821,34 @@ describe('fetchChangesData', () => {
         },
         {
           ...base,
+          id: 'm-sitting-winner',
+          status: 'ACTIVE',
+          membershipType: 'PETITIONED',
+          removedAt: null,
+          petitionSeatNumber: 1,
+          activatedAt: new Date('2026-03-01T15:00:00Z'),
+          petitionVoteCount: 90,
+          petitionPrimaryDate: primaryDate,
+          voterRecord: { VRCNUM: 'VRC-S', firstName: 'Sid', lastName: 'Sitting' },
+          committeeList: {
+            ...base.committeeList,
+            seats: [
+              { seatNumber: 1, petitionOutcomeRecordedAt: new Date('2026-07-06T18:00:00Z') },
+            ],
+          },
+        },
+        {
+          ...base,
+          id: 'm-tie-votes',
+          status: 'PETITIONED_TIE',
+          membershipType: 'PETITIONED',
+          removedAt: null,
+          petitionVoteCount: 20,
+          petitionPrimaryDate: primaryDate,
+          voterRecord: { VRCNUM: 'VRC-V', firstName: 'Val', lastName: 'Votes' },
+        },
+        {
+          ...base,
           id: 'm-lost',
           status: 'PETITIONED_LOST',
           membershipType: 'PETITIONED',
@@ -857,6 +890,40 @@ describe('fetchChangesData', () => {
       ];
     }
 
+    it.each([
+      ['the month they joined', '2026-03-01', '2026-03-31', [['2026-03-01', 'Added', '']]],
+      [
+        'the month of the primary',
+        '2026-06-01',
+        '2026-06-30',
+        [['2026-06-23', 'Petition Won', '120 votes']],
+      ],
+    ])('dates a sitting member\'s win by the primary: %s', async (_label, from, to, expected) => {
+      const base = buildRemovedMembership(primaryDate);
+      prismaMock.committeeMembership.findMany.mockResolvedValue([
+        {
+          ...base,
+          status: 'ACTIVE',
+          membershipType: 'PETITIONED',
+          removedAt: null,
+          petitionSeatNumber: 1,
+          activatedAt: new Date('2026-03-01T15:00:00Z'),
+          petitionVoteCount: 120,
+          petitionPrimaryDate: new Date('2026-06-23'),
+          committeeList: {
+            ...base.committeeList,
+            seats: [
+              { seatNumber: 1, petitionOutcomeRecordedAt: new Date('2026-07-02T15:00:00Z') },
+            ],
+          },
+        },
+      ]);
+      const rows = await fetchChangesData('countywide', from, to, undefined, undefined, {
+        includePetitionOutcomes: true,
+      });
+      expect(rows.map((r) => [r.changeDate, r.changeType, r.details])).toEqual(expected);
+    });
+
     function summarize(rows: Awaited<ReturnType<typeof fetchChangesData>>) {
       return rows
         .map((r) => [r.memberName, r.changeType, r.details])
@@ -882,7 +949,9 @@ describe('fetchChangesData', () => {
       expect(summarize(rows)).toEqual([
         ['Ann Q Appointed JR', 'Added', ''],
         ['Lou Lost', 'Petition Lost', '47 votes'],
+        ['Sid Sitting', 'Petition Won', '90 votes'],
         ['Tia Tie', 'Petition Lost', 'Tie'],
+        ['Val Votes', 'Petition Lost', 'Tie, 20 votes'],
         ['Win Ner', 'Petition Won', '120 votes'],
       ]);
     });
@@ -975,6 +1044,64 @@ describe('fetchPetitionOutcomesData', () => {
     ]);
   });
 
+  it('labels a contested committee winner Won, and lists the candidates without a seat last', async () => {
+    prismaMock.committeeTerm.findFirst.mockResolvedValue({ id: 'term-1' });
+    const candidate = (
+      electionDistrict: number,
+      name: string,
+      status: string,
+      petitionSeatNumber: number | null,
+    ) => ({
+      termId: 'term-1',
+      status,
+      membershipType: 'PETITIONED',
+      petitionSeatNumber,
+      petitionVoteCount: 10,
+      petitionPrimaryDate: null,
+      committeeList: {
+        id: electionDistrict,
+        cityTown: 'BRIGHTON',
+        legDistrict: 16,
+        electionDistrict,
+      },
+      voterRecord: { VRCNUM: name, firstName: name, lastName: 'SAMPLE' },
+    });
+    prismaMock.committeeMembership.findMany
+      .mockResolvedValueOnce([
+        candidate(1, 'ANA', 'ACTIVE', 1),
+        candidate(2, 'UMA', 'ACTIVE', 1),
+        // The loser here has since been appointed, so no row says there was a primary.
+        candidate(3, 'WES', 'ACTIVE', 1),
+      ])
+      .mockResolvedValueOnce([
+        candidate(1, 'LEO', 'PETITIONED_LOST', null),
+        candidate(1, 'TIA', 'PETITIONED_TIE', null),
+      ]);
+    const recorded = (entityId: string, ...outcomes: string[]) => ({
+      entityId,
+      metadata: { candidateOutcomes: outcomes.map((outcome) => ({ outcome })) },
+    });
+    prismaMock.auditLog.findMany.mockResolvedValueOnce([
+      recorded('1', 'UNOPPOSED'),
+      recorded('1', 'WON', 'LOST', 'TIE'),
+      recorded('2', 'WON', 'LOST'),
+      recorded('2', 'UNOPPOSED'),
+      recorded('3', 'WON', 'LOST'),
+    ]);
+
+    const rows = await fetchPetitionOutcomesData('countywide');
+
+    expect(
+      rows.map((r) => [r.electionDistrict, r.candidateName, r.seatNumber, r.outcome]),
+    ).toEqual([
+      [1, 'ANA SAMPLE', 1, 'Won'],
+      [1, 'LEO SAMPLE', null, 'Lost'],
+      [1, 'TIA SAMPLE', null, 'Tie'],
+      [2, 'UMA SAMPLE', 1, 'Unopposed'],
+      [3, 'WES SAMPLE', 1, 'Won'],
+    ]);
+  });
+
   it('tells a Jr. from a Sr. by the suffix', async () => {
     prismaMock.committeeTerm.findFirst.mockResolvedValue({ id: 'term-1' });
     const candidate = (suffixName: string) => ({
@@ -1014,22 +1141,22 @@ describe('fetchPetitionOutcomesData', () => {
 
 describe('getPetitionOutcomeLabel', () => {
   it('returns Lost for PETITIONED_LOST', () => {
-    expect(getPetitionOutcomeLabel('PETITIONED_LOST', 'PETITIONED', 2)).toBe(
+    expect(getPetitionOutcomeLabel('PETITIONED_LOST', 'PETITIONED', true)).toBe(
       'Lost',
     );
   });
   it('returns Tie for PETITIONED_TIE', () => {
-    expect(getPetitionOutcomeLabel('PETITIONED_TIE', 'PETITIONED', 2)).toBe(
+    expect(getPetitionOutcomeLabel('PETITIONED_TIE', 'PETITIONED', true)).toBe(
       'Tie',
     );
   });
-  it('returns Unopposed when ACTIVE and single candidate', () => {
-    expect(getPetitionOutcomeLabel('ACTIVE', 'PETITIONED', 1)).toBe(
+  it('returns Unopposed when ACTIVE and there was no primary', () => {
+    expect(getPetitionOutcomeLabel('ACTIVE', 'PETITIONED', false)).toBe(
       'Unopposed',
     );
   });
-  it('returns Won when ACTIVE and multiple candidates', () => {
-    expect(getPetitionOutcomeLabel('ACTIVE', 'PETITIONED', 3)).toBe('Won');
+  it('returns Won when ACTIVE after a primary', () => {
+    expect(getPetitionOutcomeLabel('ACTIVE', 'PETITIONED', true)).toBe('Won');
   });
 });
 

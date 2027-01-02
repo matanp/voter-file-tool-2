@@ -10,7 +10,7 @@
  * reported in `results` like every other per-item failure.
  */
 
-import { PrivilegeLevel, type Prisma } from "@prisma/client";
+import { Prisma, PrivilegeLevel } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "~/lib/prisma";
 import { bulkDecisionSchema } from "~/lib/validations/committee";
@@ -111,6 +111,18 @@ async function bulkDecisionsHandler(
 
   const results = await prisma.$transaction(async (tx) => {
     const decisionResults: DecisionResult[] = [];
+
+    // Every committee in one order, so two batches with the same committees can't deadlock.
+    await tx.$queryRaw`
+      SELECT id
+      FROM "CommitteeList"
+      WHERE id IN (
+        SELECT "committeeListId" FROM "CommitteeMembership"
+        WHERE id IN (${Prisma.join(decisions.map((d) => d.membershipId))})
+      )
+      ORDER BY id
+      FOR NO KEY UPDATE
+    `;
 
     for (const { membershipId, decision, rejectionNote } of decisions) {
       const membership = await tx.committeeMembership.findUnique({

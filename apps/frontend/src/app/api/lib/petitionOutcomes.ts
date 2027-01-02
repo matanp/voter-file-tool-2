@@ -3,8 +3,9 @@
  * `GET /api/committee/[committeeListId]/detail`.
  *
  * A petition outcome is a CommitteeMembership with `membershipType =
- * PETITIONED` and a `petitionSeatNumber`; its `status` is the outcome
- * (ACTIVE won, PETITIONED_LOST, PETITIONED_TIE).
+ * PETITIONED`; its `status` is the outcome (ACTIVE won, PETITIONED_LOST,
+ * PETITIONED_TIE). A winner also has a `petitionSeatNumber`; without one, an
+ * ACTIVE row is a member added as Petitioned, not a recorded result.
  */
 
 import type { MembershipStatus, Prisma } from "@prisma/client";
@@ -18,7 +19,10 @@ export function petitionOutcomeWhere(filters: {
 }): Prisma.CommitteeMembershipWhereInput {
   return {
     membershipType: "PETITIONED",
-    petitionSeatNumber: { not: null },
+    OR: [
+      { petitionSeatNumber: { not: null } },
+      { status: { in: ["PETITIONED_LOST", "PETITIONED_TIE"] } },
+    ],
     termId: filters.termId,
     committeeListId: filters.committeeListId,
   };

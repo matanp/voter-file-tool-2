@@ -1,5 +1,5 @@
 /**
- * Schema-level tests for the request, petition outcome, meeting, bulk decision and jurisdiction
+ * Schema-level tests for the request, petition result, meeting, bulk decision and jurisdiction
  * schemas in validations/committee.ts.
  */
 
@@ -12,54 +12,48 @@ import {
   bulkDecisionSchema,
   createMeetingSchema,
   inviteJurisdictionSchema,
-  recordPetitionOutcomeSchema,
+  recordPetitionResultSchema,
 } from "~/lib/validations/committee";
 
-type Outcome = "WON_PRIMARY" | "LOST_PRIMARY" | "TIE" | "UNOPPOSED";
-
-function petitionOutcome(
-  outcomes: Outcome[],
+function petitionResult(
+  voterRecordIds: string[],
   overrides: Record<string, unknown> = {},
 ) {
   return {
     committeeListId: 1,
-    seatNumber: 1,
     primaryDate: "2026-06-23",
-    candidates: outcomes.map((outcome, i) => ({
-      voterRecordId: `NY00000${i + 1}`,
-      outcome,
-    })),
+    candidates: voterRecordIds.map((voterRecordId) => ({ voterRecordId })),
+    previewToken: "token-1",
     ...overrides,
   };
 }
 
-describe("recordPetitionOutcomeSchema", () => {
-  it.each([
-    ["one winner and two losers", ["WON_PRIMARY", "LOST_PRIMARY", "LOST_PRIMARY"]],
-    ["one unopposed candidate", ["UNOPPOSED"]],
-    ["an all-TIE result", ["TIE", "TIE"]],
-  ] as [string, Outcome[]][])("accepts %s", (_label, outcomes) => {
-    expect(recordPetitionOutcomeSchema.safeParse(petitionOutcome(outcomes)).success).toBe(true);
-  });
-
-  it.each([
-    ["two winners", ["WON_PRIMARY", "WON_PRIMARY"]],
-    ["no winner among non-TIE outcomes", ["LOST_PRIMARY", "TIE"]],
-  ] as [string, Outcome[]][])("rejects %s", (_label, outcomes) => {
-    expect(recordPetitionOutcomeSchema.safeParse(petitionOutcome(outcomes)).success).toBe(false);
+describe("recordPetitionResultSchema", () => {
+  it("accepts candidates with or without votes, and a reason to seat one", () => {
+    const body = petitionResult([], {
+      candidates: [
+        { voterRecordId: "NY000001", voteCount: 12 },
+        { voterRecordId: "NY000002", overrideReason: "Certified" },
+      ],
+    });
+    expect(recordPetitionResultSchema.safeParse(body).success).toBe(true);
   });
 
   it.each(["", "   ", "not-a-date"])("rejects primaryDate %j", (primaryDate) => {
-    const result = recordPetitionOutcomeSchema.safeParse(
-      petitionOutcome(["UNOPPOSED"], { primaryDate }),
-    );
-    expect(result.success).toBe(false);
+    const body = petitionResult(["NY000001"], { primaryDate });
+    expect(recordPetitionResultSchema.safeParse(body).success).toBe(false);
   });
 
-  it("rejects the same candidate twice", () => {
-    const body = petitionOutcome(["WON_PRIMARY", "LOST_PRIMARY"]);
-    body.candidates[1]!.voterRecordId = body.candidates[0]!.voterRecordId;
-    expect(recordPetitionOutcomeSchema.safeParse(body).success).toBe(false);
+  it.each([
+    ["no candidates", petitionResult([])],
+    ["the same candidate twice", petitionResult(["NY000001", "NY000001"])],
+    ["a result that wasn't previewed", petitionResult(["NY000001"], { previewToken: undefined })],
+    [
+      "an outcome, which the app works out",
+      petitionResult([], { candidates: [{ voterRecordId: "NY000001", outcome: "WON" }] }),
+    ],
+  ])("rejects %s", (_label, body) => {
+    expect(recordPetitionResultSchema.safeParse(body).success).toBe(false);
   });
 });
 

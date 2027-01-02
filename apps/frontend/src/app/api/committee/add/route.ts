@@ -221,8 +221,7 @@ async function addCommitteeHandler(req: NextRequest, session: Session) {
         });
       let existingMembership = await readExisting();
 
-      // Only a row that will be reused is locked: waiting for an ACTIVE one can deadlock
-      // with a petition outcome, which locks the row before the committee.
+      // Only a row that will be reused needs the lock: an ACTIVE one is left as it is.
       if (
         existingMembership &&
         existingMembership.status !== ACTIVE_MEMBERSHIP_STATUS

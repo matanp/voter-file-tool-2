@@ -97,6 +97,8 @@ enum AuditAction {
   VALUE_ALIAS_CREATED
   VALUE_ALIAS_DELETED
   PRIVILEGE_CHANGED
+  PETITION_CORRECTED
+  PETITION_REOPENED
 }
 
 enum DiscrepancyResolution {
@@ -420,15 +422,19 @@ model Seat {
   term            CommitteeTerm @relation(fields: [termId], references: [id])
   termId          String
   seatNumber      Int           // 1–maxSeatsPerLted
-  // The seat was won by petition this term. Set when a PETITIONED member is first seated, or
-  // returns to their previous seat (activateMembershipInSeat), and by the petition-outcomes
-  // recorder when the outcome has a winner. One petition win flags one seat: a returning winner
-  // reseated elsewhere doesn't flag the new seat. A seat stays petitioned after its winner
-  // leaves and someone is appointed. Cleared only when a discrepancy accept that set it is
-  // undone, and not once the outcome is recorded (clearSeatPetitionedByUndoneAccept).
+  // The seat was petitioned for this term. Set when a PETITIONED member is first seated, or
+  // returns to their previous seat (activateMembershipInSeat), and by the petition result
+  // recorder for each seat it fills and each seat left vacant by a tie. Activating a returning
+  // winner in another seat doesn't flag the new one. Recording a result does, and leaves the
+  // flag on any seat they won before, so one person can account for two. A seat stays
+  // petitioned after its winner leaves and someone is appointed. Cleared when a discrepancy
+  // accept that set it is undone, unless a result covers the seat
+  // (clearSeatPetitionedByUndoneAccept), and put back to its earlier value when the result is
+  // reopened.
   isPetitioned    Boolean       @default(false)
-  // When an Admin recorded this seat's petition/primary outcome. Null until then. This, not
-  // isPetitioned, is the recorder's "outcome already recorded" latch.
+  // When an Admin recorded the committee's petition result, on each seat that result filled or
+  // left tied. Null on the others. A committee with any seat set has a result, and the recorder
+  // refuses another until it is reopened.
   petitionOutcomeRecordedAt DateTime?
   weight          Decimal?     // = CommitteeList.ltedWeight (per seat) — null until LTED weight known
 
@@ -462,7 +468,7 @@ model CommitteeRequest {
 // ============================================================================
 // SRS §6 — Authoritative record of a voter's relationship to a committee.
 // Replaces VoterRecord.committeeId (deferred removal to ticket 3.0).
-// Never deleted — status transitions only.
+// Never deleted, except when a petition result that created the row is reopened.
 // ============================================================================
 model CommitteeMembership {
   id              String           @id @default(cuid())
@@ -542,13 +548,16 @@ model CommitteeMembership {
 
   petitionVoteCount   Int?
   petitionPrimaryDate DateTime? @db.Date
-  // SRS 2.6 — ties candidate/outcome to a specific seat for petition workflow
+  // SRS 2.6 — the seat a petition winner got. Null for a candidate who lost or tied: a primary
+  // is for the whole committee, so they ran for no seat in particular.
   petitionSeatNumber  Int?
   eligibilityFlags    EligibilityFlag[]
 
   // NOTE: A partial unique index (WHERE status = 'ACTIVE') on (voterRecordId, termId)
   // exists in prisma/migrations/20260704230000_committee_membership_one_active_per_term/migration.sql
-  // — Prisma does not support partial indexes.
+  // — Prisma does not support partial indexes. Another, on (committeeListId, termId, seatNumber),
+  // allows one ACTIVE member per seat:
+  // prisma/migrations/20261229010000_one_active_member_per_seat/migration.sql
   @@unique([voterRecordId, committeeListId, termId])
   @@index([committeeListId, termId, status])
   @@index([termId, status])

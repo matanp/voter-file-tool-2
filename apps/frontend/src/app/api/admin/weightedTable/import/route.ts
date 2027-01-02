@@ -374,8 +374,8 @@ async function importHandler(req: NextRequest, session: PrivilegedSession) {
       if (matched > 0) {
         // Locks the rows, so a weight edited by hand during the import is either
         // recorded here as the old weight or saved after the import. FOR UPDATE would
-        // also block inserts that reference the committee, and so could deadlock with
-        // recording a petition outcome.
+        // also block inserts that reference the committee, and so could deadlock with a
+        // transaction that updates one of its seats before it adds a row.
         changes = await tx.$queryRaw<WeightChange[]>`
           WITH locked AS (
             SELECT c.id, c."cityTown", c."legDistrict", c."electionDistrict", c."ltedWeight"
