@@ -14,8 +14,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/smoke-lib.sh"
 PART=${1:-}
 [[ $PART =~ ^(extensions|roster)$ ]] || die "Say which part: extensions or roster (see --help)."
 mkdir "$WORK/bin"
+REAL_DOCKER=$(command -v docker)
 # A docker that can't back up, for the tests that put this folder on the PATH.
-printf '#!/bin/bash\n[[ "$*" != *pg_dump* ]] || exit 1\nexec "%s" "$@"\n' "$(command -v docker)" >"$WORK/bin/docker"
+printf '#!/bin/bash\n[[ "$*" != *pg_dump* ]] || exit 1\nexec "%s" "$@"\n' "$REAL_DOCKER" >"$WORK/bin/docker"
 chmod +x "$WORK/bin/docker"
 
 # public's tables, rows and rights. Newer versions of pg_dump print a random \restrict token.
@@ -24,6 +25,20 @@ public_state() {
 }
 
 test_extensions() {
+# In a throwaway copy of the repo's layout, for a packages/extensions of its own. It also keeps restore from refusing because
+# of the development server that the other part runs from the real checkout.
+REPO=$WORK/repo
+mkdir -p "$REPO/scripts" "$REPO/packages/extensions/prisma"
+cp -R "$HERE" "$REPO/scripts/local"
+rm -f "$REPO/scripts/local/settings.env"
+ln -s "$ROOT/apps" "$REPO/apps"
+cp "$ROOT/packages/extensions/package.json" "$REPO/packages/extensions/"
+ln -s "$ROOT/packages/extensions/node_modules" "$REPO/packages/extensions/node_modules"
+git -C "$REPO" init -q
+git -C "$REPO" -c user.name=Smoke -c user.email=smoke@example.com commit -q --allow-empty -m "Empty"
+REAL_HERE=$HERE
+HERE=$REPO/scripts/local
+
 # --- The roles ---
 
 OWNER=smoke_owner READER=smoke_reader SHADOW=${DATABASE_NAME%_test}_shadow_test
@@ -62,19 +77,8 @@ for role in $OWNER $READER; do as $role 'select * from public.after_restore, pub
 refused $OWNER 'insert into public.after_restore values (1)'
 query 'drop table public.after_restore, public.made_later, own.things'
 
-# --- extensions-migrate, in a throwaway copy of the repo's layout ---
+# --- extensions-migrate ---
 
-REPO=$WORK/repo
-mkdir -p "$REPO/scripts" "$REPO/packages/extensions/prisma"
-cp -R "$HERE" "$REPO/scripts/local"
-rm -f "$REPO/scripts/local/settings.env"
-ln -s "$ROOT/apps" "$REPO/apps"
-cp "$ROOT/packages/extensions/package.json" "$REPO/packages/extensions/"
-ln -s "$ROOT/packages/extensions/node_modules" "$REPO/packages/extensions/node_modules"
-git -C "$REPO" init -q
-git -C "$REPO" -c user.name=Smoke -c user.email=smoke@example.com commit -q --allow-empty -m "Empty"
-REAL_HERE=$HERE
-HERE=$REPO/scripts/local
 SCHEMA=$REPO/packages/extensions/prisma/schema.prisma
 MIGRATIONS=$REPO/packages/extensions/prisma/migrations
 ON_SERVER=localhost:$DATABASE_PORT
@@ -143,6 +147,14 @@ says 'the column "body" of "Note"'
 says 'the table "Note", c'
 [[ $LAST != *'table a'* && $LAST != *'table b'* && $LAST != *constraint* && $LAST != *'column not'* ]] || fail "it lists something that isn't a deletion"
 rm -r "$MIGRATIONS/29990101000000_by_hand"
+write_schema 'model Note {' '  id Int @id' '  label String @default("a; b")' '}'
+run 2 extensions-migrate semicolon
+says 'the column "body" of "Note"'
+rm -r "$MIGRATIONS"/*_semicolon
+
+begin "a long schema file is still read to its end"
+write_schema 'model Note {' '  id Int @id' '  body String' '}' "$(perl -e 'print "// a comment to make the file long\n" x 5000')"
+for i in 1 2 3; do run 0 extensions-migrate; says "already has every migration"; says "Regenerated the client"; done
 
 begin "a failed backup leaves the database as it was"
 write_schema 'model Note {' '  id Int @id' '  body String' '}' 'model Other {' '  id Int @id' '}'
@@ -155,7 +167,8 @@ run 1 extensions-migrate --after-backup 2020-01-01T00-00-00Z-undo
 says "no backup of this database"
 run 0 backup --undo "Taken by the caller"
 NOW=$(count)
-(take_lock run 5 nothing; run 0 extensions-migrate --after-backup "$(newest undo)")
+write_schema 'model Note {' '  id Int @id' '  body String' '  later String?' '}' 'model Other {' '  id Int @id' '}'
+(take_lock run 5 nothing; run 0 extensions-migrate --after-backup "$(newest undo)"; says "changes with no migration yet")
 equal "$(migrations)" 3 "migrations applied"
 equal "$(count)" "$NOW" "number of backups"
 
@@ -190,6 +203,7 @@ done <<RIGHTS
 grant references on public."VoterRecord" to $OWNER|revoke references on public."VoterRecord" from $OWNER
 grant update ("lastName") on public."VoterRecord" to $OWNER|revoke update ("lastName") on public."VoterRecord" from $OWNER
 grant create on schema public to $OWNER|revoke create on schema public from $OWNER
+grant update on sequence public."CommitteeList_id_seq" to $OWNER|revoke update on sequence public."CommitteeList_id_seq" from $OWNER
 grant pg_write_all_data to $OWNER|revoke pg_write_all_data from $OWNER
 alter role $OWNER superuser|alter role $OWNER nosuperuser
 RIGHTS
@@ -206,7 +220,13 @@ cp "$SCHEMA" "$WORK/schema"
 sed 's/env("EXTENSIONS_DATABASE_URL")/env("POSTGRES_PRISMA_URL")/' "$WORK/schema" >"$SCHEMA"
 run 1 extensions-migrate
 says "has to read its url from EXTENSIONS_DATABASE_URL"
+sed 's/^  url .*/&\n  directUrl = env("POSTGRES_PRISMA_URL")/' "$WORK/schema" | perl -pe 's/\\n/\n/' >"$SCHEMA"
+run 1 extensions-migrate
+says "Remove directUrl"
 cp "$WORK/schema" "$SCHEMA"
+EXTENSIONS_DATABASE_URL="postgresql://$OWNER:wrong@$ON_SERVER/$DATABASE_NAME?schema=own" \
+  run 1 extensions-migrate --after-backup "$(newest undo)"
+says "couldn't be started, so the database wasn't changed"
 equal "$(migrations)" "$HAD" "migrations applied"
 equal "$(public_state)" "$STATE" "public after all the migrations"
 HERE=$REAL_HERE
@@ -240,6 +260,7 @@ ROSTER="$WORK/a roster.txt"
   row 1009 UNKNOWN PITTSFORD/059/002-CC-Democratic
   row "$SURNAME" SHIFTED PITTSFORD/059/002-CC-Democratic
   row 1003 CAL "$SURNAME"
+  row 1004 DEE PITTSFORD/059/003-CC-Democratic
 } >"$ROSTER"
 query "insert into \"CommitteeTerm\" (id, label, \"startDate\", \"endDate\", \"isActive\") values
     ('smoke-term', '$TERM_LABEL', '2026-07-01', '2028-06-30', true) ;
@@ -247,31 +268,34 @@ query "insert into \"CommitteeTerm\" (id, label, \"startDate\", \"endDate\", \"i
   insert into \"VoterRecord\" (\"VRCNUM\", \"firstName\", \"lastName\", \"houseNum\", street, city, state, \"zipCode\",
       \"latestRecordEntryYear\", \"latestRecordEntryNumber\")
     select '00000100' || n, name, '$SURNAME', 1, 'MADE UP LN', 'PITTSFORD', 'NY', '14534', 2026, 1
-    from (values (1, 'ADA'), (2, 'BEA'), (3, 'CAL')) as v (n, name);
-  insert into \"CommitteeList\" (id, \"cityTown\", \"legDistrict\", \"electionDistrict\", \"termId\") values (9001, 'PITTSFORD', 59, 1, 'smoke-term');
+    from (values (1, 'ADA'), (2, 'BEA'), (3, 'CAL'), (4, 'DEE')) as v (n, name);
+  insert into \"CommitteeList\" (id, \"cityTown\", \"legDistrict\", \"electionDistrict\", \"termId\") values (9001, 'PITTSFORD', 59, 1, 'smoke-term'), (9003, 'PITTSFORD', 59, 3, 'smoke-term');
   insert into \"CommitteeMembership\" (id, \"voterRecordId\", \"committeeListId\", \"termId\", status, \"membershipType\", \"seatNumber\")
     select 'm' || n, '00000100' || n, 9001, 'smoke-term', 'ACTIVE', 'PETITIONED', n - 1 from (values (2), (3)) as v (n)"
 nothing_left() {
   equal "$(query "select count(*) from \"Session\"")" 0 "sessions"
-  equal "$(find "$FRONTEND/data" -name 'load-roster-*' | wc -l | tr -d ' ')" 0 "copies of the roster"
+  equal "$(find "$FRONTEND/data" -name '.load-roster-copy-*' | wc -l | tr -d ' ')" 0 "copies of the roster"
 }
+start_app() {
+  start_service web smoke env -u NODE_ENV POSTGRES_PRISMA_URL="$DATABASE_URL" AUTH_URL="http://localhost:$PORT" \
+    NEXTAUTH_URL="http://localhost:$PORT" AUTH_TRUST_HOST=true AUTH_SECRET=smoke AUTH_GOOGLE_ID=x AUTH_GOOGLE_SECRET=x \
+    R2_ACCESS_KEY_ID=x R2_SECRET_ACCESS_KEY=x SKIP_ENV_VALIDATION=1 NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_PUBLIC_SENTRY_DSN= NEXT_PUBLIC_POSTHOG_KEY= ABLY_API_KEY= \
+    bash -c 'cd "$1" && exec node_modules/.bin/next dev --port "$2"' _ "$FRONTEND" "$PORT"
+  for ((i = 0; i < 240; i++)); do
+    [[ $(curl -s -o /dev/null --max-time 60 -w '%{http_code}' "http://127.0.0.1:$PORT/api/auth/session" || true) != 200 ]] || break
+    service_running web || { tail -n 30 "$LOGS/web.log" >&2; fail "the app stopped"; }
+    sleep 0.5
+  done
+  ((i < 240)) || { tail -n 30 "$LOGS/web.log" >&2; fail "the app didn't answer"; }
+}
+trap 'stop_service web "the test app" >/dev/null 2>&1 || true; cleanup' EXIT
 active() { query "select string_agg(\"voterRecordId\", ',' order by \"voterRecordId\") from \"CommitteeMembership\" where status = 'ACTIVE'"; }
 
 begin "load-roster says so when the app isn't running, or there's no local-admin or no single active term"
 run 1 load-roster "$ROSTER"
 says "The app isn't running"
-start_service web smoke env -u NODE_ENV POSTGRES_PRISMA_URL="$DATABASE_URL" AUTH_URL="http://localhost:$PORT" \
-  NEXTAUTH_URL="http://localhost:$PORT" AUTH_TRUST_HOST=true AUTH_SECRET=smoke AUTH_GOOGLE_ID=x AUTH_GOOGLE_SECRET=x \
-  R2_ACCESS_KEY_ID=x R2_SECRET_ACCESS_KEY=x SKIP_ENV_VALIDATION=1 NEXT_TELEMETRY_DISABLED=1 \
-  NEXT_PUBLIC_SENTRY_DSN= NEXT_PUBLIC_POSTHOG_KEY= ABLY_API_KEY= \
-  bash -c 'cd "$1" && exec node_modules/.bin/next dev --port "$2"' _ "$FRONTEND" "$PORT"
-trap 'stop_service web "the test app" >/dev/null 2>&1 || true; cleanup' EXIT
-for ((i = 0; i < 240; i++)); do
-  [[ $(curl -s -o /dev/null --max-time 60 -w '%{http_code}' "http://127.0.0.1:$PORT/api/auth/session" || true) != 200 ]] || break
-  service_running web || { tail -n 30 "$LOGS/web.log" >&2; fail "the app stopped"; }
-  sleep 0.5
-done
-((i < 240)) || { tail -n 30 "$LOGS/web.log" >&2; fail "the app didn't answer"; }
+start_app
 run 1 load-roster "$ROSTER"
 says "More than one committee term is active"
 query "update \"CommitteeTerm\" set \"isActive\" = false where id <> 'smoke-term'"
@@ -282,10 +306,12 @@ query "insert into \"User\" (id, email, \"privilegeLevel\", \"updatedAt\") value
 begin "a dry run says what would happen, writes nothing, and leaves no copy or session"
 STATE=$(public_state)
 mkdir -p "$FRONTEND/data"
-echo old >"$FRONTEND/data/load-roster-left-by-a-killed-run"
+echo old >"$FRONTEND/data/.load-roster-copy-left-by-a-killed-run"
+query "insert into \"Session\" (\"sessionToken\", \"userId\", expires, \"updatedAt\") values ('load-roster-abc', 'local-admin', now() + interval '7 days', now())"
+echo load-roster-abc >"$LOCAL_STATE_DIR/load-roster-sign-in"
 run 0 load-roster "$ROSTER"
 says "Active term: $TERM_LABEL"
-says "To add: 1 person"
+says "To add: 2 people"
 says "Already in their committee: 1 person"
 says "another one): 1 person"
 says "PITTSFORD LD 59 ED 1: 1"
@@ -328,16 +354,81 @@ wait "$LOCKER"
 equal "$got" 143 "exit code"
 nothing_left
 
-begin "applying loads it after a backup"
+begin "a term that changes during the backup stops it"
+printf '#!/bin/bash\n[[ "$*" != *pg_dump* ]] || "%s" exec "%s" psql -q -U "%s" -d "%s" -c "%s" || exit 1\nexec "%s" "$@"\n' \
+  "$REAL_DOCKER" "$LOCAL_PG_CONTAINER" "$PG_SUPERUSER" "$DATABASE_NAME" \
+  "update \\\"CommitteeTerm\\\" set \\\"isActive\\\" = not \\\"isActive\\\"" "$REAL_DOCKER" >"$WORK/bin/docker"
+PATH=$WORK/bin:$PATH run 1 load-roster "$ROSTER" --apply "$TERM_LABEL"
+says "The active term changed"
+query 'update "CommitteeTerm" set "isActive" = not "isActive"'
+equal "$(public_state)" "$STATE" "the database afterwards"
+nothing_left
+
+# hold SQL: keep a transaction open until let_go.
+hold() {
+  query "begin; $1; select pg_sleep(60); commit" >/dev/null 2>&1 & LOCKER=$!
+  sleep 1
+}
+let_go() {
+  query "select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and query like '%pg_sleep(60)%' and pid <> pg_backend_pid()" >/dev/null
+  wait "$LOCKER" || true
+}
+blocked() {
+  local i
+  for ((i = 0; i < 150; i++)); do
+    [[ $(query "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") == 0 ]] || return 0
+    sleep 0.1
+  done
+  fail "nothing waited for the lock"
+}
+
+begin "an app that stops partway through an apply: says so and how to undo it, and the next run finishes the job"
+# The first committee loads; the other waits.
+hold 'select 1 from "CommitteeList" where id = 9003 for update'
+"$HERE/load-roster" "$ROSTER" --apply "$TERM_LABEL" >"$WORK/partway" 2>&1 & one=$!
+blocked
+stop_service web "the test app" >/dev/null
+got=0
+wait "$one" || got=$?
+LAST=$(cat "$WORK/partway")
+echo "$LAST" >>"$OUTPUT"
+let_go
+equal "$got" 1 "exit code"
+says "some of the roster may be loaded"
+says "scripts/local/restore $(newest undo)"
+equal "$(active)" "000001001,000001002" "the active members, with one committee loaded"
+nothing_left
+start_app
+run 0 load-roster "$ROSTER" --apply "$TERM_LABEL"
+says "Loaded. Added: 1 person. Removed: 0 people."
+equal "$(active)" "000001001,000001002,000001004" "the active members"
+nothing_left
+
+begin "stopping it during an apply warns that the app may go on"
+query "update \"CommitteeMembership\" set status = 'REMOVED', \"seatNumber\" = null where \"voterRecordId\" = '000001004'"
+hold 'select 1 from "CommitteeList" where id = 9003 for update'
+"$HERE/load-roster" "$ROSTER" --apply "$TERM_LABEL" >"$WORK/partway" 2>&1 & one=$!
+blocked
+kill -TERM "$one"
+got=0
+wait "$one" || got=$?
+LAST=$(cat "$WORK/partway")
+echo "$LAST" >>"$OUTPUT"
+equal "$got" 143 "exit code"
+says "the app may still be loading it"
+[[ $LAST != *"Loaded."* ]] || fail "it says the roster was loaded"
+nothing_left
+let_go
+for ((i = 0; i < 50; i++)); do [[ $(active) != *000001004 ]] || break; sleep 0.2; done
+
+begin "a file that's already loaded changes nobody, and applying always takes a backup"
 HAD=$(count)
 run 0 load-roster "$ROSTER" --apply "$TERM_LABEL"
-says "Loaded. Added: 1 person. Removed: 1 person."
+says "Loaded. Added: 0 people. Removed: 0 people."
 says "To undo: scripts/local/restore $(newest undo)"
-equal "$(active)" "000001001,000001002" "the active members"
+equal "$(active)" "000001001,000001002,000001004" "the active members"
 equal "$(count)" "$((HAD + 1))" "number of backups"
 nothing_left
-run 0 load-roster "$ROSTER" --apply "$TERM_LABEL"
-says "Loaded. Added: 0 people. Removed: 0 people."
 
 begin "no voter data in any output"
 ! grep -q "$SURNAME\|00000100" "$OUTPUT" || fail "a made-up voter's details were printed"

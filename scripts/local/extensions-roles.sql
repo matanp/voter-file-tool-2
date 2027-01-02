@@ -10,7 +10,8 @@
 --
 -- Run it as the superuser that applies the app's migrations, because the grants on tables made later cover only the ones
 -- made by the role that ran this. It's safe to run again, and has to be after public is dropped and made again (`prisma
--- migrate reset`) or a backup from before the first run is restored: both lose the grants.
+-- migrate reset`) or a backup from before the first run is restored: both lose the grants. On a new database server, run it
+-- before restoring a later backup too: the restore fails if the roles it grants to don't exist.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL client_min_messages = warning;
@@ -29,6 +30,7 @@ ALTER SCHEMA :"schema" OWNER TO :"owner";
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON SCHEMA public FROM :"owner", :"reader";
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM :"owner", :"reader";
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM :"owner", :"reader";
 GRANT USAGE ON SCHEMA public TO :"owner", :"reader";
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO :"owner", :"reader";
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO :"owner", :"reader";

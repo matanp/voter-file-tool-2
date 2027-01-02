@@ -63,7 +63,7 @@ function printPlan({ counts, removals, rejectedRows, capacityFailures }) {
   console.log(`Rows read: ${counts.entries}, of which ${counts.matchedVoters} are in the voter file`);
   console.log(`To add: ${people(counts.activations)}`);
   console.log(`Already in their committee: ${people(counts.unchanged)}`);
-  console.log(`To remove, because the file doesn't list them in that committee (this includes moves to another one): ${people(counts.removals)}`);
+  console.log(`To remove, because the file doesn't list them in that committee or their row can't be read (this includes moves to another one): ${people(counts.removals)}`);
   for (const [committee, group] of groupBy(removals, (r) => townName(r.committee))) {
     console.log(`  ${committee}: ${group.length}`);
   }

@@ -36,7 +36,8 @@ ensure_postgres
 LOG=$LOGS/load-roster.log
 : >"$LOG"
 
-ACTIVE=$(query "select label from \"CommitteeTerm\" where \"isActive\"" 2>>"$LOG") ||
+active_term() { query "select label from \"CommitteeTerm\" where \"isActive\"" 2>>"$LOG"; }
+ACTIVE=$(active_term) ||
   die "Couldn't read the active term from the database. Details: $LOG"
 [[ -n $ACTIVE ]] || die "No committee term is active. Set one in the app under Admin > Terms."
 [[ $ACTIVE != *$'\n'* ]] || die "More than one committee term is active, so a roster could load into the wrong one. Set the right one in the app under Admin > Terms."
@@ -48,16 +49,24 @@ say "Active term: $ACTIVE"
 
 # The app reads only from this folder, and git ignores it.
 DATA=$FRONTEND/data
-COPY= TOKEN= APPLYING=
+COPY= ASKING= APPLYING=
+# Holds the sign-in's token while there is one, so that if this is killed, the next run can delete it. The app extends a
+# sign-in to a week when it's first used, whatever it was made with.
+SIGN_IN=$LOCAL_STATE_DIR/load-roster-sign-in
 sign_out() {
-  [[ -n $TOKEN ]] || return 0
-  query "delete from \"Session\" where \"sessionToken\" = '$TOKEN'" >>"$LOG" 2>&1 && TOKEN=
+  local token
+  [[ -f $SIGN_IN ]] || return 0
+  token=$(cat "$SIGN_IN")
+  [[ ! $token =~ ^load-roster-[0-9a-f]+$ ]] ||
+    query "delete from \"Session\" where \"sessionToken\" = '$token'" >>"$LOG" 2>&1 || return 1
+  rm -f "$SIGN_IN"
 }
 cleanup() {
   local code=$?
   trap '' INT TERM HUP
+  [[ -z $ASKING ]] || kill "$ASKING" 2>/dev/null || true
   [[ -z $COPY ]] || rm -f "$COPY" || { say "Couldn't delete the copy of the roster, $COPY. Delete it yourself." >&2; code=1; }
-  sign_out || { say "Couldn't delete this command's temporary sign-in. It expires within 10 minutes of when it was made. Details: $LOG" >&2; code=1; }
+  sign_out || { say "Couldn't delete this command's temporary sign-in. It can last a week, but the next run of scripts/local/load-roster deletes it. Details: $LOG" >&2; code=1; }
   [[ -z $APPLYING ]] || say "This stopped before the app finished, so some of the roster may be loaded, and the app may still be loading it. To undo: scripts/local/stop, then scripts/local/restore $BACKUP" >&2
   exit "$code"
 }
@@ -66,26 +75,29 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
-# Left by a run that was killed. The lock means no other one from this checkout is using them; another checkout may share
-# the database, so only sessions that have run out go.
-rm -f "$DATA"/load-roster-*
-query "delete from \"Session\" where \"sessionToken\" like 'load-roster-%' and \"createdAt\" < now() at time zone 'utc' - interval '1 hour'" \
-  >>"$LOG" 2>&1 || die "Couldn't tidy up after an earlier run. Details: $LOG"
+# Left by a run that was killed. The lock means no other one is using them.
+rm -f "$DATA"/.load-roster-copy-*
+sign_out || die "Couldn't tidy up after an earlier run. Details: $LOG"
 
 umask 077
 mkdir -p "$DATA"
-COPY=$DATA/load-roster-$(openssl rand -hex 8)
+COPY=$DATA/.load-roster-copy-$(openssl rand -hex 8)
 cp "$FILE" "$COPY" || die "Couldn't copy the roster to $DATA."
 
 # ask_app plan|apply: signed in only for the one request.
 ask_app() {
-  local code=0
-  TOKEN=load-roster-$(openssl rand -hex 32)
+  local code=0 token
+  token=load-roster-$(openssl rand -hex 32)
+  echo "$token" >"$SIGN_IN"
   # expires and updatedAt hold UTC without a time zone.
   query "insert into \"Session\" (\"sessionToken\", \"userId\", expires, \"updatedAt\") values
-    ('$TOKEN', 'local-admin', now() at time zone 'utc' + interval '10 minutes', now() at time zone 'utc')" >>"$LOG" 2>&1 ||
+    ('$token', 'local-admin', now() at time zone 'utc' + interval '10 minutes', now() at time zone 'utc')" >>"$LOG" 2>&1 ||
     die "Couldn't sign in to the app. Details: $LOG"
-  SESSION_TOKEN=$TOKEN node "$ROOT/scripts/local/load-roster.mjs" "$1" "$LOCAL_APP_PORT" "${COPY##*/}" || code=$?
+  # In the background, because Bash acts on a signal only once a foreground command has ended.
+  SESSION_TOKEN=$token node "$ROOT/scripts/local/load-roster.mjs" "$1" "$LOCAL_APP_PORT" "${COPY##*/}" 7>&- 8>&- 9>&- &
+  ASKING=$!
+  wait "$ASKING" || code=$?
+  ASKING=
   sign_out || die "Couldn't sign out again. Details: $LOG"
   return "$code"
 }
@@ -104,6 +116,7 @@ OUT=$("$ROOT/scripts/local/backup" --undo "Before loading a committee roster int
   die "There's no backup to go back to, so nothing was loaded."
 say "$OUT"
 [[ $OUT =~ Backup\ saved:\ ([^ ]+) ]] && BACKUP=${BASH_REMATCH[1]} || die "The backup didn't say its name, so nothing was loaded."
+[[ $(active_term) == "$ACTIVE" ]] || die "The active term changed in the meantime, so nothing was loaded."
 APPLYING=1
 code=0
 ask_app apply || code=$?

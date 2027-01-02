@@ -14,7 +14,8 @@
 #   --allow-drops   go ahead even if a migration deletes a table or column, and the data in it. Without this it says which
 #                   ones, leaves the database as it is, and exits with 2
 #
-# It takes an undo backup before it changes the database, and changes nothing if that fails. The app can stay open.
+# It takes an undo backup before it changes the database, and changes nothing if that fails. The app can stay open, but pages
+# that use a changed table can fail until it's restarted.
 # It needs EXTENSIONS_DATABASE_URL and EXTENSIONS_SHADOW_DATABASE_URL in apps/frontend/.env, and the roles they sign in
 # with: see "Tables of your own" in scripts/local/README.md.
 # Settings: scripts/local/settings.example.env.
@@ -45,7 +46,8 @@ if [[ ! -f $SCHEMA_FILE ]]; then
   say "packages/extensions has no database tables of its own (no prisma/schema.prisma), so there's nothing to do."
   exit 0
 fi
-schema_has() { sed 's|//.*||' "$SCHEMA_FILE" | grep -Eq "^[[:space:]]*$1"; }
+# Not grep -q: it stops reading at the first match, and pipefail would then turn a match into a failure.
+schema_has() { sed 's|//.*||' "$SCHEMA_FILE" | grep -E "^[[:space:]]*$1" >/dev/null; }
 # The migrations the code has, one per line.
 code_migrations() {
   local file
@@ -63,6 +65,8 @@ fi
 schema_has 'url[[:space:]]*=[[:space:]]*env\("EXTENSIONS_DATABASE_URL"\)' &&
   schema_has 'shadowDatabaseUrl[[:space:]]*=[[:space:]]*env\("EXTENSIONS_SHADOW_DATABASE_URL"\)' ||
   die "The datasource in packages/extensions/prisma/schema.prisma has to read its url from EXTENSIONS_DATABASE_URL and its shadowDatabaseUrl from EXTENSIONS_SHADOW_DATABASE_URL."
+! schema_has 'directUrl[[:space:]]*=' ||
+  die "Remove directUrl from the datasource in packages/extensions/prisma/schema.prisma: migrations would use it in place of EXTENSIONS_DATABASE_URL."
 
 load_settings
 load_database
@@ -100,9 +104,12 @@ owner_query() {
 # Every role it could act as, not only its own rights.
 CAN_WRITE=$(owner_query "select exists (select from pg_roles r where pg_has_role(current_user, r.oid, 'MEMBER') and (
   r.rolsuper or has_schema_privilege(r.oid, 'public', 'CREATE') or exists (
-    select from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f') and (
-      has_table_privilege(r.oid, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') or
-      has_any_column_privilege(r.oid, c.oid, 'INSERT, UPDATE, REFERENCES')))))") ||
+    select from pg_class c where c.relnamespace = 'public'::regnamespace and case
+      when c.relkind in ('r', 'p', 'v', 'm', 'f') then
+        has_table_privilege(r.oid, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') or
+        has_any_column_privilege(r.oid, c.oid, 'INSERT, UPDATE, REFERENCES')
+      when c.relkind = 'S' then has_sequence_privilege(r.oid, c.oid, 'USAGE, UPDATE')
+      else false end)))") ||
   die "Couldn't sign in to the database as $OWNER, the role in EXTENSIONS_DATABASE_URL. $ROLES_HELP Details: $LOG"
 [[ $CAN_WRITE == f ]] ||
   die "The role in EXTENSIONS_DATABASE_URL, $OWNER, can change the app's own tables, so a mistake in a migration could damage them. Nothing was changed. $ROLES_HELP"
@@ -119,15 +126,20 @@ prisma() (
     CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1 "$PRISMA" "$@" 2>>"$LOG"
 )
 
-APPLIED= FAILED_BEFORE=
-if [[ $(owner_query "select to_regclass('$SCHEMA._prisma_migrations') is not null") == t ]]; then
+# Sets APPLIED to the migrations the database has, one per line, and UNFINISHED to one that failed partway.
+read_migrations() {
+  local found
+  APPLIED= UNFINISHED=
+  found=$(owner_query "select to_regclass('$SCHEMA._prisma_migrations') is not null") || return 1
+  [[ $found == t ]] || return 0
   APPLIED=$(owner_query "select distinct migration_name from $SCHEMA._prisma_migrations
     where finished_at is not null and rolled_back_at is null") &&
-    FAILED_BEFORE=$(owner_query "select min(migration_name) from $SCHEMA._prisma_migrations
-      where finished_at is null and rolled_back_at is null") || die "Couldn't read the database's migrations. Details: $LOG"
-fi
-[[ -z $FAILED_BEFORE ]] ||
-  die "The migration $FAILED_BEFORE failed partway earlier. First go back to the backup taken just before it: scripts/local/restore --list"
+    UNFINISHED=$(owner_query "select min(migration_name) from $SCHEMA._prisma_migrations
+      where finished_at is null and rolled_back_at is null")
+}
+read_migrations || die "Couldn't read the database's migrations. Details: $LOG"
+[[ -z $UNFINISHED ]] ||
+  die "The migration $UNFINISHED failed partway earlier. First go back to the backup taken just before it: scripts/local/restore --list"
 only_in() { LC_ALL=C comm -23 <(LC_ALL=C sort <<<"$1") <(LC_ALL=C sort <<<"$2"); }
 UNKNOWN=$(only_in "$APPLIED" "$(code_migrations)")
 [[ -z $UNKNOWN ]] ||
@@ -139,7 +151,13 @@ trap 'rm -f "$DRAFT"' EXIT
 FROM=(--from-migrations prisma/migrations --shadow-database-url "$SHADOW_URL")
 [[ -n $(code_migrations) ]] || FROM=(--from-empty)
 CHANGED=0
-[[ -n $BACKUP ]] || prisma migrate diff "${FROM[@]}" --to-schema-datamodel prisma/schema.prisma --script --exit-code >"$DRAFT" || CHANGED=$?
+prisma migrate diff "${FROM[@]}" --to-schema-datamodel prisma/schema.prisma --script --exit-code >"$DRAFT" || CHANGED=$?
+# The caller that took the backup gets its migrations applied either way.
+if [[ -n $BACKUP ]]; then
+  ((CHANGED != 2)) ||
+    say "Note: the schema file has changes with no migration yet. To make one: scripts/local/extensions-migrate NAME"
+  CHANGED=0
+fi
 case $CHANGED in
   0) [[ -z $NAME ]] || say "The schema file has no changes that need a new migration." ;;
   2)
@@ -159,7 +177,8 @@ if [[ -n $PENDING ]]; then
   while read -r migration; do FILES+=("$MIGRATIONS/$migration/migration.sql"); done <<<"$PENDING"
   # COLUMN is optional in SQL, so any other DROP in an ALTER TABLE counts unless it's one of the kinds that keep the data.
   DROPS=$(perl -0777 -ne '
-    s{(\x27(?:[^\x27]|\x27\x27)*\x27|"(?:[^"]|"")*")|--[^\n]*|/\*.*?\*/}{$1 // " "}gse;
+    # Comments go, and so do semicolons in quotes, which do not end a statement.
+    s{(\x27(?:[^\x27]|\x27\x27)*\x27|"(?:[^"]|"")*")|--[^\n]*|/\*.*?\*/}{defined $1 ? $1 =~ tr/;/ /r : " "}gse;
     my ($migration) = $ARGV =~ m{([^/]+)/[^/]+$};
     my $name = qr/(?:"(?:[^"]|"")*"|[\w.])+/;
     for (split /;/) {
@@ -191,9 +210,14 @@ if [[ -n $PENDING ]]; then
     [[ $OUT =~ Backup\ saved:\ ([^ ]+) ]] && BACKUP=${BASH_REMATCH[1]} ||
       die "The backup didn't say its name, so the database wasn't changed. $RETRY"
   fi
-  prisma migrate deploy --schema prisma/schema.prisma >>"$LOG" ||
+  BEFORE=$APPLIED
+  if ! prisma migrate deploy --schema prisma/schema.prisma >>"$LOG"; then
+    ! read_migrations || [[ -n $UNFINISHED || $APPLIED != "$BEFORE" ]] ||
+      die "The migrations couldn't be started, so the database wasn't changed. $RETRY Details: $LOG"
     die "A migration failed, so the tables may be only partly changed. Put them back with scripts/local/restore $BACKUP --yes, then correct the migration's SQL. $RETRY Details: $LOG"
+  fi
   say "Applied $COUNT migration(s). To undo: scripts/local/restore $BACKUP"
+  say "If the app is running, restart it: pages that use a changed table can fail until then."
 else
   say "The database already has every migration."
 fi

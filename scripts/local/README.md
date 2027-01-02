@@ -51,7 +51,8 @@ next to the app's `public`. `extensions-migrate` does nothing until that file de
 database user. It uses a role that can only read `public`, and refuses one that can do more.
 
 1. **Make the roles and the shadow database** with `extensions-roles.sql`, which has the command and the names it needs at the top.
-   Run it again after restoring a backup from before the first time, or after `prisma migrate reset`.
+   Run it again after restoring a backup from before the first time, or after `prisma migrate reset`. On a new database
+   server, run it before restoring any later backup, because the restore fails without the roles.
 2. **Add two addresses to `apps/frontend/.env`.** They differ only in the database, and nothing else has to be set: the role and
    schema are read from them.
 
@@ -60,8 +61,8 @@ database user. It uses a role that can only read `public`, and refuses one that 
    EXTENSIONS_SHADOW_DATABASE_URL="postgresql://OWNER:PASSWORD@localhost:5432/SHADOW?schema=SCHEMA"
    ```
 
-3. **In the schema file,** read `url` and `shadowDatabaseUrl` from those two, and give the client an `output` of its own, or it
-   replaces the app's.
+3. **In the schema file,** read `url` and `shadowDatabaseUrl` from those two, and set the client's
+   `output` to `../generated/client`. Git ignores that folder, and without an `output` the client replaces the app's.
 
 Don't make foreign keys to the app's tables (the role can't), and never name `public` or turn on `multiSchema` in the schema file.
 
