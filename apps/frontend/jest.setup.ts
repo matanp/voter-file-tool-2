@@ -108,11 +108,13 @@ jest.mock("~/auth", () => ({
   auth: jest.fn(),
 }));
 
-// Sentry reports nothing in unit tests; `captureException` is a jest.fn so
-// tests can assert on what a route reports.
+// Sentry reports nothing in unit tests; these are jest.fns so tests
+// can assert on what a route reports.
 jest.mock("@sentry/nextjs", () => ({
   ...jest.requireActual<Record<string, unknown>>("@sentry/nextjs"),
   captureException: jest.fn(),
+  getActiveSpan: jest.fn(),
+  getRootSpan: jest.fn(),
 }));
 
 // Unit tests never reach R2: every s3Utils call is a jest.fn (the real module
@@ -123,7 +125,6 @@ jest.mock("~/lib/s3Utils", () => ({
   getPresignedReadUrl: jest.fn(async () => "https://r2.test/read"),
   getPresignedUploadUrl: jest.fn(async () => "https://r2.test/upload"),
   getPresignedSizedUploadUrl: jest.fn(async () => "https://r2.test/upload"),
-  getFileMetadata: jest.fn(async () => null),
   headObject: jest.fn(async () => null),
   readObjectPrefix: jest.fn(async () => new Uint8Array()),
   copyObject: jest.fn(async () => "copied"),

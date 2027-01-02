@@ -58,7 +58,7 @@ export function rosterRowActions(
     return [
       {
         label: isAdmin ? "Add member" : "Submit candidate",
-        action: { kind: "add-member", committee, seatNumber: row.seatNumber },
+        action: { kind: "add-member", committee },
       },
     ];
   }

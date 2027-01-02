@@ -81,14 +81,6 @@ export interface SummaryMetrics {
   returnRate: number;
 }
 
-// Summary statistics for quick overview
-export interface SummaryStatistics {
-  totalRequested: number;
-  totalReturned: number;
-  overallReturnPercentage: number;
-  wardTownCount: number;
-}
-
 // Daily return curve entry with party breakdown
 export interface DailyReturnEntry {
   date: string;
@@ -103,11 +95,6 @@ export interface DailyReturnEntry {
 // Simplified main result interface
 export interface AbsenteeStatisticsResult {
   totalRecords: number;
-  wardTownCount: number;
-  deliveryMethodCount: number;
-  stSenCount: number;
-  stLegCount: number;
-  countyLegCount: number;
   summaryMetrics: SummaryMetrics;
   dailyReturnCurve: DailyReturnEntry[];
   statistics: WardTownStatistics[];
@@ -207,11 +194,6 @@ export class AbsenteeStatisticsCalculator {
 
       const result: AbsenteeStatisticsResult = {
         totalRecords: rows.length,
-        wardTownCount: wardTownResult.count,
-        deliveryMethodCount: deliveryMethodResult.count,
-        stSenCount: stSenResult.count,
-        stLegCount: stLegResult.count,
-        countyLegCount: countyLegResult.count,
         summaryMetrics,
         dailyReturnCurve,
         statistics: wardTownResult.statistics,
@@ -427,17 +409,5 @@ export class AbsenteeStatisticsCalculator {
     }
 
     console.log('Input data validation passed');
-  }
-
-  /**
-   * Gets summary statistics for quick overview
-   */
-  getSummaryStatistics(result: AbsenteeStatisticsResult): SummaryStatistics {
-    return {
-      totalRequested: result.summaryMetrics.requested,
-      totalReturned: result.summaryMetrics.ballotsReturned,
-      overallReturnPercentage: result.summaryMetrics.returnRate,
-      wardTownCount: result.wardTownCount,
-    };
   }
 }

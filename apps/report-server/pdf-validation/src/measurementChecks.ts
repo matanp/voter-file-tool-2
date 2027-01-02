@@ -11,7 +11,7 @@ import { mib, stats } from './memory';
 import type { FailureScenariosFile, ScenarioResult } from './scenarios';
 
 /** A sampling gap this long could hide a peak, so the comparison needs a look. */
-export const MAX_TRUSTED_GAP_MS = 1_000;
+const MAX_TRUSTED_GAP_MS = 1_000;
 
 export type MemoryGroup = {
   fixtureId: string;
@@ -35,7 +35,7 @@ export type MemoryGroup = {
 
 const peakOf = (r: MeasuredRender, metric: MemoryMetric): number | null => (metric === 'chromePeakKb' ? r.render?.chrome.peakKb : r.render?.harness.peakKb) ?? null;
 
-export function groupMeasurements(m: MeasurementsFile): Omit<MemoryGroup, 'thresholds' | 'status' | 'notes'>[] {
+function groupMeasurements(m: MeasurementsFile): Omit<MemoryGroup, 'thresholds' | 'status' | 'notes'>[] {
   const keys = [...new Set(m.renders.map((r) => `${r.fixtureId}\0${r.browser}`))];
   return keys.map((k) => {
     const reps = m.renders.filter((r) => `${r.fixtureId}\0${r.browser}` === k).sort((a, b) => a.repetition - b.repetition);

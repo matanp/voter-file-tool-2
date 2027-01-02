@@ -18,7 +18,6 @@
  */
 import React, { useId, useState } from "react";
 import Link from "next/link";
-import type { SimpleApiResponse } from "@voter-file-tool/shared-validators";
 
 import { Button } from "~/components/ui/button";
 import { useApiMutation } from "~/hooks/useApiMutation";
@@ -117,7 +116,7 @@ export function PendingSubmissionItem({
   /** Set once the server took the decision; the refreshed detail drops the item. */
   const [decided, setDecided] = useState<PendingDecision | null>(null);
 
-  const mutation = useApiMutation<SimpleApiResponse, HandleRequestPayload>(
+  const mutation = useApiMutation<unknown, HandleRequestPayload>(
     "/api/committee/handleRequest",
     "POST",
   );

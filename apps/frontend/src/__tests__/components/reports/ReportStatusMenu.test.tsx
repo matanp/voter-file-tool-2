@@ -251,6 +251,7 @@ describe("when ready clears", () => {
     await userEvent.click(link);
     expect(button()).toHaveAccessibleName("Recent reports");
     expect(mockCapture).toHaveBeenCalledWith("report_downloaded", {
+      report_id: "sheet",
       report_type: "SignInSheet",
       format: "pdf",
       via: "view",
@@ -602,15 +603,18 @@ describe("analytics", () => {
 
   it("records how a report ended, and then how its rerun ended, once each", async () => {
     await renderMenu();
-    trackReportRequested("sheet", { type: "signInSheet", format: "pdf" });
+    trackReportRequested("sheet", { type: "signInSheet", format: "pdf" }, 0);
     await moveTo([running()]);
     await moveTo([failed()]);
     await moveTo([failed()]);
     const props = {
+      report_id: "sheet",
       report_type: "SignInSheet",
       report_key: "signInSheet",
       format: "pdf",
       ms_since_request: 60_000,
+      ms_click_to_ready: expect.any(Number) as unknown,
+      tab_was_hidden: false,
     };
     expect(ends()).toEqual([["report_failed", props]]);
 
@@ -627,6 +631,33 @@ describe("analytics", () => {
     ]);
   });
 
+  it("counts a rerun's time to ready from its click", async () => {
+    recent = [failed()];
+    await renderMenu();
+    await userEvent.click(button()!);
+    recent = [running({ requestedAt: at(4) })];
+    let now = 7000;
+    const clock = jest.spyOn(performance, "now").mockImplementation(() => now);
+    rerunAnswer = () => {
+      now += 1000;
+      return fetchJsonResponse({ reportId: "sheet", jobsAhead: 0 });
+    };
+    await userEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+    await waitFor(() =>
+      expect(button()).toHaveAccessibleName("Recent reports: 1 generating"),
+    );
+    now += 2500;
+    await moveTo([ready({ requestedAt: at(4), finishedAt: at(6) })]);
+    clock.mockRestore();
+
+    expect(ends()).toEqual([
+      [
+        "report_completed",
+        expect.objectContaining({ ms_click_to_ready: 3500 }),
+      ],
+    ]);
+  });
+
   it("doesn't take an answer from before a rerun for the rerun's end", async () => {
     recent = [failed()];
     await renderMenu();
@@ -636,7 +667,7 @@ describe("analytics", () => {
     await moveTo(recent);
 
     recent = [running({ requestedAt: at(4) })];
-    trackReportRequested("sheet", { type: "signInSheet", format: "pdf" });
+    trackReportRequested("sheet", { type: "signInSheet", format: "pdf" }, 0);
     await mutated("/api/reports/sheet/rerun");
     await act(async () => old(fetchJsonResponse(before)));
 

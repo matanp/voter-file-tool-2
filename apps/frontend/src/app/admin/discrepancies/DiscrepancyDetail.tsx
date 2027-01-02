@@ -88,7 +88,6 @@ export function EdDiscrepancyDetail({
       <div className="max-xl:[&_td]:px-2 max-xl:[&_th:first-child]:w-24 max-xl:[&_th]:px-2 [&_td]:align-top">
         <VoterRecordTable
           records={ed.records}
-          fieldsList={[]}
           fullWidth
           seeMoreDetailsText="Details"
           extraHeaders={["Discrepancies"]}

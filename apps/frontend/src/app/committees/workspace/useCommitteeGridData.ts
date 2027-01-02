@@ -43,7 +43,6 @@ export type CommitteeGridData = {
   /** Filter values available to the caller. */
   scopeFilters: RosterFilters | null;
   status: CommitteeGridStatus;
-  error: string | null;
   /** Reloads the grid from the first page (retry, or after a mutation). */
   reload: () => void;
 };
@@ -64,14 +63,7 @@ async function fetchGridPage(cursor: number | null, signal: AbortSignal) {
     signal,
   });
   if (!response.ok) {
-    let message = `Failed to load committees (status ${response.status})`;
-    try {
-      const body = (await response.json()) as { error?: unknown };
-      if (typeof body.error === "string") message = body.error;
-    } catch {
-      // keep the status message
-    }
-    throw new Error(message);
+    throw new Error(`Failed to load committees (status ${response.status})`);
   }
   return rosterResponseSchema.parse(await response.json());
 }
@@ -90,7 +82,6 @@ export function useCommitteeGridData(
   const [status, setStatus] = useState<CommitteeGridStatus>(
     seed ? "ready" : "loading",
   );
-  const [error, setError] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
@@ -100,7 +91,6 @@ export function useCommitteeGridData(
 
     async function drain() {
       setStatus("loading");
-      setError(null);
       let cursor: number | null = null;
       let loaded: EdRollup[] = [];
       let first = true;
@@ -119,9 +109,8 @@ export function useCommitteeGridData(
           cursor = page.nextCursor !== cursor ? page.nextCursor : null;
           setStatus(cursor === null ? "ready" : "loading-more");
         } while (cursor !== null);
-      } catch (err) {
+      } catch {
         if (signal.aborted) return;
-        setError(err instanceof Error ? err.message : "Failed to load committees");
         setStatus("error");
       }
     }
@@ -132,5 +121,5 @@ export function useCommitteeGridData(
 
   const reload = useCallback(() => setGeneration((g) => g + 1), []);
 
-  return { rollups, summary, scopeFilters, status, error, reload };
+  return { rollups, summary, scopeFilters, status, reload };
 }

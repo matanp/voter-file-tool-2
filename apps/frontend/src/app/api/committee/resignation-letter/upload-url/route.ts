@@ -28,7 +28,7 @@ import {
   getActiveTermId,
 } from "~/app/api/lib/committeeValidation";
 import { leaderMayActOnCommittee } from "~/app/api/lib/exitReportAccess";
-import { isActualAdmin } from "~/app/api/lib/resignationLetterAccess";
+import { hasPrivilegeFor } from "~/lib/utils";
 import { issueLetterUpload } from "~/app/api/lib/resignationLetterStorage";
 import { letterUploadSchema } from "~/lib/validations/committee";
 
@@ -91,7 +91,10 @@ async function uploadUrlHandler(req: NextRequest, session: PrivilegedSession) {
     );
   }
   // A Leader attaches a letter only while filing; a filed report isn't edited.
-  if (!isActualAdmin(privilegeLevel) && membership.exitReportedAt !== null) {
+  if (
+    !hasPrivilegeFor(privilegeLevel, PrivilegeLevel.Admin) &&
+    membership.exitReportedAt !== null
+  ) {
     return failure(409, "An exit has already been reported for this member");
   }
 

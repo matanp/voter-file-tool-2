@@ -79,7 +79,7 @@ const loadCount = (fetchMock: ReturnType<typeof serve>) =>
   fetchMock.mock.calls.filter(([url]) => url === SUBMISSIONS_URL).length;
 
 const renderTable = () =>
-  render(<PendingSubmissionsTable meetingId="mtg-1" activeTermId="term-1" />);
+  render(<PendingSubmissionsTable meetingId="mtg-1" />);
 
 async function openDialog(action: "Confirm" | "Reject", names: string[]) {
   const user = userEvent.setup();

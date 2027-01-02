@@ -1,6 +1,7 @@
 /** How the voter list form says its report failed or finished. */
 import React from "react";
 import { act, render, renderHook, screen } from "@testing-library/react";
+import posthog from "posthog-js";
 import userEvent from "@testing-library/user-event";
 import { VoterListReportForm } from "~/app/voter-list-reports/VoterListReportForm";
 import {
@@ -75,6 +76,7 @@ async function generateThenRefuse() {
 
 beforeEach(() => {
   mockTracker = null;
+  jest.mocked(posthog.capture).mockReset();
   resetOpenedReports();
 });
 
@@ -117,5 +119,13 @@ it("counts a report it downloads by itself as opened", async () => {
   expect(click).toHaveBeenCalledTimes(1);
   const { result } = renderHook(() => useOpenedReports());
   expect([...result.current]).toEqual(["v1"]);
+  expect(posthog.capture).toHaveBeenCalledWith(
+    "report_downloaded",
+    expect.objectContaining({
+      report_id: "v1",
+      report_type: "VoterList",
+      via: "auto",
+    }),
+  );
   click.mockRestore();
 });

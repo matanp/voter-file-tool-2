@@ -1,6 +1,6 @@
 // Core voter file parsing logic
 
-import { Readable } from "stream";
+import type { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { createReadStream } from "fs";
 import csv from "csv-parser";
@@ -35,21 +35,7 @@ async function cleanupDB(
     },
   });
 
-  return { archive: deletedRecords.count, voterRecords: 0 };
-}
-
-/**
- * Parse voter file from a Buffer (for R2/S3 uploads)
- */
-export async function parseVoterFileFromBuffer(
-  buffer: Buffer,
-  year: number,
-  recordEntryNumber: number,
-  prisma: PrismaClient,
-): Promise<ParseResult> {
-  // Convert Buffer to Readable stream
-  const stream = Readable.from(buffer);
-  return parseVoterFileFromStream(stream, year, recordEntryNumber, prisma);
+  return deletedRecords.count;
 }
 
 /**
@@ -67,7 +53,6 @@ export async function parseVoterFileFromPath(
 
 /**
  * Parse voter file from a Readable stream
- * Core parsing logic shared by both buffer and path-based parsing
  */
 export async function parseVoterFileFromStream(
   stream: Readable,
@@ -83,18 +68,8 @@ export async function parseVoterFileFromStream(
   download.catch(() => undefined); // Handled once parsing starts, below.
 
   // Clean up existing data
-  const { archive, voterRecords } = await cleanupDB(
-    year,
-    recordEntryNumber,
-    prisma,
-  );
-  console.log(
-    "Deleted",
-    archive,
-    "archives and",
-    voterRecords,
-    "voter records",
-  );
+  const archive = await cleanupDB(year, recordEntryNumber, prisma);
+  console.log("Deleted", archive, "archives");
 
   // Clear dropdown lists for fresh start
   clearDropdownLists();
@@ -121,9 +96,7 @@ export async function parseVoterFileFromStream(
         parser.pause();
         try {
           const voterRecord = transformVoterRecord(row, year, recordEntryNumber);
-          if (voterRecord) {
-            recordBuffer.push(voterRecord);
-          }
+          recordBuffer.push(voterRecord);
 
           count++;
           if (count % PRINT_COUNT === 0) {

@@ -154,4 +154,17 @@ describe("loadScopedReportFormData", () => {
     expect(result.committeeLists).toHaveLength(2);
     expect(getUserJurisdictionMock().findMany).not.toHaveBeenCalled();
   });
+
+  it("asks only for the active term's committees for Admin", async () => {
+    prismaMock.committeeList.findMany.mockResolvedValue([]);
+
+    await loadScopedReportFormData({
+      id: "admin-1",
+      privilegeLevel: PrivilegeLevel.Admin,
+    });
+
+    expect(prismaMock.committeeList.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { termId: DEFAULT_ACTIVE_TERM_ID } }),
+    );
+  });
 });

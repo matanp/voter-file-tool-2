@@ -7,7 +7,6 @@
 import { useId, startTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { type SimpleSuccessResponse } from "@voter-file-tool/shared-validators";
 
 import { Button } from "~/components/ui/button";
 import { StatusBadge } from "~/components/ui/status-badge";
@@ -30,7 +29,7 @@ export const RequestRow: React.FC<RequestRowProps> = ({ request }) => {
   const ids = useId();
 
   const handleRequestMutation = useApiMutation<
-    SimpleSuccessResponse,
+    { message: string },
     {
       membershipId: string;
       acceptOrReject: "reject";

@@ -247,8 +247,18 @@ describe("PetitionOutcomesClient analytics", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Record outcome" }));
     const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Primary date:").parentElement).toHaveTextContent(
+      "Primary date: Jun 23, 2026",
+    );
     await userEvent.click(within(dialog).getByRole("button", { name: "Record outcome" }));
   }
+
+  it("confirms the date in words and submits it as YYYY-MM-DD", async () => {
+    await recordOutcome();
+    expect(mutateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ primaryDate: "2026-06-23" }),
+    );
+  });
 
   it("records a successful outcome with the filled candidate count", async () => {
     await recordOutcome();

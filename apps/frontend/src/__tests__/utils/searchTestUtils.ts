@@ -174,7 +174,6 @@ export const testSearchFields: {
   },
   streetField: {
     ...findBaseSearchFieldInCompound("address", "street")!,
-    allowMultiple: false, // Override to test single street search
     value: "Main St",
     id: "test-street-1",
   },

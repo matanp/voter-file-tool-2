@@ -35,7 +35,6 @@
     --border: var(--medium-gray);
     --input: var(--medium-gray);
     --ring: 142.1 76.2% 36.3%;
-    --radius: 0.5rem;
 
     /* Height of the app bar. The header reads it; full-height views subtract it. */
     --app-bar-height: 3rem;

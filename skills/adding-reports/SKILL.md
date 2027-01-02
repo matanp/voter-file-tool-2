@@ -136,6 +136,7 @@ In [apps/report-server/src/index.ts](../../apps/report-server/src/index.ts) `pro
 1. Add `fetch*Data` + row type in [committeeMappingHelpers.ts](../../apps/report-server/src/committeeMappingHelpers.ts) (or appropriate module).
 2. Add HTML/XLSX generators in [utils.ts](../../apps/report-server/src/utils.ts) or a dedicated module.
 3. Wire a new `else if (jobData.type === 'myNewReport')` branch (or register in `scopeReportHandlers/` when that follow-up lands).
+4. Time its stages with [jobTimings.ts](../../apps/report-server/src/jobTimings.ts): wrap the fetch in `timeStage('database', …)` and the HTML or workbook in `timeStage('build', …)`. Printing and uploading are timed already. Stages must not nest.
 
 Preserve existing asymmetries (e.g. `committeeRoster` shares `ldCommittees` XLSX wiring).
 

@@ -16,6 +16,7 @@ import {
   cleanupMocks,
 } from "~/__tests__/utils/searchTestUtils";
 import { firstCallArg } from "~/__tests__/utils/testUtils";
+import { SearchFieldProcessor } from "~/lib/searchFieldProcessor";
 import type { SearchField } from "~/types/searchFields";
 import type { SearchMode } from "~/lib/useSearchModePreference";
 
@@ -63,7 +64,10 @@ describe("Record search quick name box", () => {
     await user.type(screen.getByLabelText("Last name"), "Smith{Enter}");
 
     expect(handleSubmit).toHaveBeenCalledTimes(1);
-    expect(nameValues(submittedRows())).toEqual({ lastName: ["Smith"] });
+    expect(nameValues(submittedRows())).toStrictEqual({ lastName: ["Smith"] });
+    expect(
+      SearchFieldProcessor.convertSearchFieldsToSearchQuery(submittedRows()),
+    ).toStrictEqual([{ field: "lastName", values: ["Smith"] }]);
   });
 });
 

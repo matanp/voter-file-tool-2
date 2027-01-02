@@ -1,4 +1,3 @@
-import React from "react";
 import AdminPageAccessDenied from "~/components/admin/AdminPageAccessDenied";
 import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
 import { CommitteeUploadDiscrepancies } from "./CommitteeUploadDiscrepancies";

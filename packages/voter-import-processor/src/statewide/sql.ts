@@ -81,9 +81,8 @@ export function transformSql(): string {
  * anything that could depend on it.
  */
 export const TABLE_STRUCTURE_SQL = `
-SELECT kind, drop_sql, create_sql FROM (
+SELECT drop_sql, create_sql FROM (
   SELECT
-    'constraint' AS kind,
     CASE c.contype WHEN 'p' THEN 1 WHEN 'u' THEN 2 ELSE 3 END AS create_order,
     format('ALTER TABLE %s DROP CONSTRAINT %I', c.conrelid::regclass, c.conname) AS drop_sql,
     format('ALTER TABLE %s ADD CONSTRAINT %I %s', c.conrelid::regclass, c.conname,
@@ -92,7 +91,6 @@ SELECT kind, drop_sql, create_sql FROM (
   WHERE c.conrelid = '"StatewideVoter"'::regclass AND c.contype IN ('p', 'u', 'f')
   UNION ALL
   SELECT
-    'index',
     4,
     format('DROP INDEX %s', i.indexrelid::regclass),
     pg_get_indexdef(i.indexrelid)

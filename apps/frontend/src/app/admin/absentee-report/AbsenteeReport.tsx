@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import {
   PresignedUploadReportForm,
   type PresignedUploadReportFormSpec,
@@ -9,7 +8,7 @@ import { type ReportTypeKey } from "@voter-file-tool/shared-validators";
 
 const ABSENTEE_REPORT_TYPE: ReportTypeKey = "absenteeReport";
 
-export const absenteeReportSpec: PresignedUploadReportFormSpec = {
+const absenteeReportSpec: PresignedUploadReportFormSpec = {
   title: "Absentee Ward/Town Report",
   nameField: {
     id: "absenteeReportName",

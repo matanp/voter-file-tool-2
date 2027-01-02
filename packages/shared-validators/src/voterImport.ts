@@ -13,13 +13,3 @@ export function isImportYear(year: number, currentYear?: number): boolean {
   const { min, max } = importYearRange(currentYear);
   return year >= min && year <= max;
 }
-
-/**
- * Voter import result statistics
- */
-export interface VoterImportResult {
-  recordsProcessed: number;
-  recordsCreated: number;
-  recordsUpdated: number;
-  dropdownsUpdated: boolean;
-}

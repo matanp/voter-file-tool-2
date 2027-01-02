@@ -16,6 +16,7 @@ export function useRerunReport(): (
   const { mutate } = useApiMutation<{ reportId: string }>("/api/reports");
   return useCallback(
     async (reportId, options) => {
+      const clickedAt = performance.now();
       try {
         await mutate(undefined, `/api/reports/${reportId}/rerun`);
       } catch (error) {
@@ -23,7 +24,7 @@ export function useRerunReport(): (
         recheckAfterFailedStart(error);
         throw error;
       }
-      trackReportRequested(reportId, options);
+      trackReportRequested(reportId, options, clickedAt);
     },
     [mutate],
   );

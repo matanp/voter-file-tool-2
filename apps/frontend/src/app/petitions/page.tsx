@@ -41,7 +41,6 @@ const PetitionsPage: React.FC = async () => {
   return (
     <div className="w-full p-4">
       <GeneratePetitionForm
-        parties={dropdownLists.party.filter((p) => p !== "BLK" && p !== "OTH")}
         electionDates={electionDates}
         officeNames={officeNames}
       />

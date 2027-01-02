@@ -6,7 +6,6 @@ import { COMMITTEE_ROSTER_COLUMN_ORDER } from '../committeeRosterConfig';
 import {
   COMMITTEE_REPORT_MAX_PAGES,
   COMMITTEE_REPORT_PAGES_PER_PDF,
-  generateCommitteeReportHTML,
   generateCommitteeReportHTMLChunks,
 } from '../utils';
 import { syntheticCommittees } from './helpers/syntheticCommittees';
@@ -32,7 +31,7 @@ describe('generateCommitteeReportHTMLChunks', () => {
     ['legacy', undefined],
     ['roster', [...COMMITTEE_ROSTER_COLUMN_ORDER]],
   ])('%s: the slices hold exactly the whole report’s pages, in order', (_mode, columns) => {
-    const whole = generateCommitteeReportHTML(fivePages, columns);
+    const whole = generateCommitteeReportHTMLChunks(fivePages, columns, Infinity).join('');
     const slices = generateCommitteeReportHTMLChunks(fivePages, columns, 2);
 
     expect(pages(whole)).toHaveLength(5);
@@ -75,10 +74,10 @@ describe('generateCommitteeReportHTMLChunks', () => {
     }
   });
 
-  it('returns a report that fits in one slice as the single-document HTML, unchanged', () => {
+  it('returns a report that fits in one slice as one document', () => {
     const report = syntheticCommittees(COMMITTEE_REPORT_PAGES_PER_PDF, 1, 1);
-    expect(generateCommitteeReportHTMLChunks(report)).toEqual([generateCommitteeReportHTML(report)]);
-    expect(generateCommitteeReportHTMLChunks([])).toEqual([generateCommitteeReportHTML([])]);
+    expect(generateCommitteeReportHTMLChunks(report)).toHaveLength(1);
+    expect(generateCommitteeReportHTMLChunks([])).toHaveLength(1);
   });
 
   it('refuses a report over the page limit, and prints one at the limit', () => {

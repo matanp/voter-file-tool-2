@@ -13,6 +13,7 @@ import {
   expectErrorResponse,
   createMockGovernanceConfig,
   createMockMembership,
+  createMockVoterRecord,
   expectMembershipUpdate,
   expectMembershipExitWrite,
   expectAuditLogCreate,
@@ -491,6 +492,72 @@ describe("/api/committee/handleRequest", () => {
       const body = (await response.json()) as { reasons?: string[] };
       expect(body.reasons).toContain("ALREADY_IN_ANOTHER_COMMITTEE");
       expect(getMembershipMock(prismaMock).update).not.toHaveBeenCalled();
+    });
+
+    describe("Admin override of an eligibility stop", () => {
+      const setupPartyMismatch = () => {
+        mockAuthSession(
+          createMockSession({ user: { privilegeLevel: PrivilegeLevel.Admin } }),
+        );
+        setupEligibilityPass(prismaMock);
+        prismaMock.voterRecord.findUnique.mockResolvedValue(
+          createMockVoterRecord({ party: "REP" }),
+        );
+        stubMembershipRows(prismaMock, [
+          createMockMembership({ status: "SUBMITTED" }),
+        ]);
+        prismaMock.committeeGovernanceConfig.findFirst.mockResolvedValue(
+          createMockGovernanceConfig({ nonOverridableIneligibilityReasons: [] }),
+        );
+        getMembershipMock(prismaMock).update.mockResolvedValue(
+          createMockMembership({ status: "ACTIVE" }),
+        );
+      };
+
+      it("should refuse the request without an override", async () => {
+        setupPartyMismatch();
+
+        const response = await POST(
+          createMockRequest(createMockHandleRequestData()),
+        );
+
+        expect(response.status).toBe(422);
+        expect(await response.json()).toEqual({
+          error: "INELIGIBLE",
+          reasons: ["PARTY_MISMATCH"],
+        });
+        expect(getMembershipMock(prismaMock).update).not.toHaveBeenCalled();
+      });
+
+      it("should accept with an override and audit what it bypassed", async () => {
+        setupPartyMismatch();
+
+        const response = await POST(
+          createMockRequest(
+            createMockHandleRequestData({
+              forceAdd: true,
+              overrideReason: "Executive Committee approved",
+            }),
+          ),
+        );
+
+        await expectSuccessResponse(
+          response,
+          { message: "Request accepted" },
+          200,
+        );
+        expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledWith(
+          expectAuditLogCreate({
+            action: "MEMBER_ACTIVATED",
+            entityId: "membership-test-id-001",
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+            metadata: expect.objectContaining({
+              bypassedReasons: ["PARTY_MISMATCH"],
+              overrideReason: "Executive Committee approved",
+            }),
+          }),
+        );
+      });
     });
 
     it("should return 422 INELIGIBLE on P2002 active-per-term conflict during accept", async () => {

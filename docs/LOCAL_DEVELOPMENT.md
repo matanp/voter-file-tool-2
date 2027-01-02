@@ -58,12 +58,15 @@ apps/frontend/.claude/skills/run-frontend/session.sh --db vft_synthetic --user s
 - The same seed and code give the same data. Invite expiry and import dates are relative to the build time; terms are fixed (`2024-2026` past, `2026-2028` active).
 - Personas (IDs, emails, jurisdictions in each term) are listed in `apps/frontend/scripts/synthetic/personas.json`; refer to them by key or ID. The town and district layout, with the scenario each ED carries, is in `scripts/synthetic/geography.ts`.
 - When the build finishes it writes a JSON marker as the database comment (`select shobj_description(oid, 'pg_database') from pg_database where datname = current_database()`). A database with no marker is a half-finished build.
+- CI builds it on every PR that changes more than Markdown, compares row counts with the generator and loads a few pages as each persona. To run that check here, start the app on the database, then from `apps/frontend` run `pnpm db:synthetic:smoke --url http://localhost:3000` with `POSTGRES_PRISMA_URL` set to it. The pages and the text they must show are in `scripts/synthetic/smoke.ts`; a new persona needs an entry there.
+- `pnpm test:e2e` runs three flows in a headless browser against the same app and database: a Leader's candidate is accepted onto a roster, a reported exit is confirmed, and record search finds a voter by name and by birth date. CI runs it after the page loads. From `apps/frontend`, set `POSTGRES_PRISMA_URL`, and `E2E_BASE_URL` if the app isn't on port 3000; the first time, run `PLAYWRIGHT_SKIP_BROWSER_GC=1 pnpm exec playwright install --only-shell chromium`. Without that variable, the install can delete browsers that other tools use. Each run fills one seat in ROCHESTER LD 17 ED 4 and empties one in ED 1, so rebuild the database after four runs, and before `db:synthetic:smoke`, which checks the row counts. A failed test leaves a trace in `apps/frontend/.test-results/e2e`. The flows are in `apps/frontend/e2e/`.
 - Voters go through the real import (`parseVoterFileFromPath`, twice, so the archive has two versions) and flags through `runBoeEligibilityFlagging`. Committee members are seeded as imported rows with no history.
 
 ### Option B – Connect to a remote database
 
 - Set `POSTGRES_PRISMA_URL` in both `apps/frontend/.env` and `apps/report-server/.env` to the connection string of a remote dev copy, not production.
 - No Docker required.
+- `setup-dev-db.sh` and `pnpm db_migrate` refuse a remote database, so neither can migrate it.
 
 ### Migrating production
 

@@ -6,8 +6,8 @@ import { BROWSERS, sha256File, type BrowserName } from './common';
  * into the run directory as llm-review.json. It can only add problems: `defect` fails the item
  * unless a human accepts it, `question` makes it needs-review, `none` records a clean page.
  */
-export const SEVERITIES = ['defect', 'question', 'none'] as const;
-export type Severity = (typeof SEVERITIES)[number];
+const SEVERITIES = ['defect', 'question', 'none'] as const;
+type Severity = (typeof SEVERITIES)[number];
 export type LlmFinding = { fixture: string; browser: BrowserName; page: number; finding: string; severity: Severity };
 export type LlmReview = { runId: string; checklistSha256: string; reviewer: string; reviewedAt: string; findings: LlmFinding[] };
 

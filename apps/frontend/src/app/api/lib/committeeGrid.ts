@@ -26,17 +26,10 @@ function toFilters(
   pairs: Array<{ cityTown: string; legDistrict: number }>,
 ): RosterFilters {
   const towns: string[] = [];
-  const legDistricts: RosterFilters["legDistricts"] = [];
-  const seenPairs = new Set<string>();
-  for (const { cityTown, legDistrict } of pairs) {
+  for (const { cityTown } of pairs) {
     if (!towns.includes(cityTown)) towns.push(cityTown);
-    const key = `${cityTown}\u0000${String(legDistrict)}`;
-    if (!seenPairs.has(key)) {
-      seenPairs.add(key);
-      legDistricts.push({ cityTown, legDistrict });
-    }
   }
-  return { towns, legDistricts };
+  return { towns, legDistricts: pairs };
 }
 
 export type CommitteeGrid = {

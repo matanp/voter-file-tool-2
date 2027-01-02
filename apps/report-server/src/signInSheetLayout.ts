@@ -4,7 +4,7 @@
  * from them, so a column change here moves both together.
  */
 
-export const CSS_PX_PER_INCH = 96;
+const CSS_PX_PER_INCH = 96;
 
 /** Legal landscape. */
 export const PAGE_WIDTH_IN = 14;
@@ -36,7 +36,7 @@ export type SignInSheetColumnKey =
 export const FIRST_PROXY_COLUMN: SignInSheetColumnKey = 'proxyName';
 
 /** Fitted text is measured against this share of a cell's content width. */
-export const TEXT_FIT_SAFETY = 0.9;
+const TEXT_FIT_SAFETY = 0.9;
 
 const TABLE_WIDTH_PX =
   (PAGE_WIDTH_IN - 2 * PAGE_PADDING_X_IN) * CSS_PX_PER_INCH;

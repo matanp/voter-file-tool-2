@@ -18,7 +18,7 @@
     "postinstall": "prisma generate --schema=../../apps/frontend/prisma/schema.prisma",
     "build": "prisma generate --schema=../../apps/frontend/prisma/schema.prisma && tsc -p tsconfig.build.json",
     "dev": "tsc --watch",
-    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "clean": "rm -rf dist",
     "prebuild": "pnpm clean",
     "test": "jest",
     "typecheck:test": "tsc --noEmit",

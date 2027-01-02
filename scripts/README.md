@@ -13,9 +13,9 @@ Scripts live in two places:
 | **`scripts/`** (report server deploy) | Deploy `origin/main`, not your local checkout, to the report server; needs a `report-server` host in your `~/.ssh/config` | `pnpm deploy:report-server` (runs `deploy-lightsail.sh` on the server) |
 | **`scripts/`** (tracker) | Link a worktree's `.scratch` to the live issue tracker; see `docs/agents/issue-tracker.md` | `link-scratch.sh`, `git-hooks/post-checkout` and `git-hooks/pre-push` (copy into `.git/hooks/`) |
 | **`scripts/`** (production database) | Apply pending migrations to production; maintainer only, see [docs/LOCAL_DEVELOPMENT.md](../docs/LOCAL_DEVELOPMENT.md#migrating-production) | `db-deploy-prod.mjs` (`pnpm db:deploy:prod`) |
-| **`scripts/`** (after a merge) | Wait until production serves a commit; `--help` lists the exit codes | `wait-for-deploy.sh <sha>` |
+| **`scripts/`** (after a merge) | Wait until production, or the report server, runs a commit; `--help` lists the exit codes | `wait-for-deploy.sh <sha>`, `wait-for-deploy.sh <sha> --report-server` |
 | **`scripts/`** (local file storage) | Shell functions that run `rclone serve s3` over a folder in place of R2; sourced, not run | `local-storage.sh` (used by `serve.sh --local-storage`) |
-| **`scripts/local/`** | Run the app day to day on one computer: a production build that keeps running, with backups; see [its README](local/README.md) | `start`, `stop`, `backup`, `restore` |
+| **`scripts/local/`** | Run the app day to day on one computer: a production build that keeps running, with backups; see [its README](local/README.md) | `start`, `stop`, `backup`, `restore`, `save`, `commit-skill`, `go-back` |
 | **`scripts/review/`** | Whole-app review tooling | `pnpm review:freeze`, `review:scans`, `review:gate`, `review:doctor` |
 | **`apps/frontend/scripts/`** | App-specific one-off scripts | `seedLtedCrosswalk.ts` (LTED crosswalk from Excel), `buildBoundaryFile.py` (map boundary file from the county shapefile), `buildAddressPoints.py` and `checkBoundaryFile.ts` (check that file against a term, and turn its map on); steps are at the top of each script |
 | **`apps/frontend/prisma/`** | Prisma seed (standard location) | `seed.ts` |
@@ -57,9 +57,10 @@ Artifacts live under `.review/runs/<run-id>/` (active run: read `.review/current
 ```bash
 pnpm dev                         # Postgres + report-server + frontend (scripts/dev.sh; --port N, --report-port M, --no-db, --log-dir DIR, --keep-logs K); logs in logs/web.log, logs/report.log
 pnpm db:setup                    # Docker DB setup (or ./scripts/setup-dev-db.sh)
-pnpm db:setup -- --fresh         # Same, with --fresh flag
+pnpm db:setup --fresh            # Same, with --fresh flag
 pnpm check:test-types            # Typecheck every package that has tests, tests included (runs in CI)
 pnpm check:api-routes            # Every API method uses exactly one auth wrapper (runs in CI)
+pnpm check:locks                 # No new FOR UPDATE on a table a foreign key points at, since origin/main (runs in CI)
 pnpm db:seed-lted-crosswalk      # LTED crosswalk seed (optional path as arg)
 pnpm db:seed-lted-crosswalk -- path/to/2024\ LTED\ Matrix.xlsx
 ```
@@ -100,8 +101,8 @@ POSTGRES_PRISMA_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost
 
 ```bash
 pnpm db:setup                       # Use existing database if present
-pnpm db:setup -- --fresh           # Remove old volume, start fresh
-pnpm db:setup -- --help            # Show usage info
+pnpm db:setup --fresh               # Remove old volume, start fresh
+pnpm db:setup --help                # Show usage info
 # Or directly:
 ./scripts/setup-dev-db.sh           # Use existing database if present
 ./scripts/setup-dev-db.sh --fresh   # Remove old volume, start fresh
@@ -119,7 +120,7 @@ pnpm db:setup --fresh   # Remove old volume, start fresh
 ### What the Script Does
 
 1. **Checks Docker daemon** - Verifies Docker Desktop is running
-2. **Validates environment** - Checks for `.env` file and required variables
+2. **Validates environment** - Checks for `.env` file and required variables, and stops if `POSTGRES_PRISMA_URL` isn't the local database
 3. **Handles existing data** - Prompts you to keep or remove existing database
 4. **Manages containers** - Stops, removes, and starts Docker containers
 5. **Waits for Postgres** - Ensures database is ready before proceeding
@@ -156,6 +157,9 @@ pnpm db:setup --fresh   # Remove old volume, start fresh
 
 #### "Missing required environment variables"
 **Solution**: Ensure all required variables are set in your `.env` file.
+
+#### "POSTGRES_PRISMA_URL must point at the local database"
+**Solution**: The setup script and `pnpm db_migrate` only migrate `localhost` or `127.0.0.1`, on `POSTGRES_PORT`. Use the `POSTGRES_PRISMA_URL` shown above.
 
 #### "Postgres failed to become ready"
 **Solution**: 
@@ -228,7 +232,7 @@ Then restart `pnpm dev` if it was running.
 
 #### Reset database (testing/debugging):
 ```bash
-pnpm db:setup -- --fresh
+pnpm db:setup --fresh
 # or: ./scripts/setup-dev-db.sh --fresh
 ```
 

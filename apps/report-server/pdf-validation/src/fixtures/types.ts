@@ -75,7 +75,7 @@ export type VacancyRowSpec = {
 };
 
 export const CHANGE_TYPES = ['Added', 'Resigned', 'Removed', 'Confirmed', 'Petition Won', 'Petition Lost'] as const;
-export type ChangeType = (typeof CHANGE_TYPES)[number];
+type ChangeType = (typeof CHANGE_TYPES)[number];
 
 export type ChangesRowSpec = {
   memberName: string;
@@ -141,7 +141,7 @@ export type FixtureInput =
     };
 
 /** Background colour expected behind a word, sampled from the rasterized page. */
-export type ColorSample = { word: string; expected: 'green' | 'amber' | 'white'; occurrences: number };
+type ColorSample = { word: string; expected: 'green' | 'amber' | 'white'; occurrences: number };
 
 export type Expectations = {
   paper: Paper;

@@ -1,3 +1,4 @@
+import { formatCalendarDate } from '@voter-file-tool/shared-validators';
 import type { PetitionOutcomeRow } from '../committeeMappingHelpers';
 import { formatGenerationDate } from '../generationDate';
 
@@ -80,7 +81,7 @@ function PetitionOutcomesReport({ rows, reportAuthor }: PetitionOutcomesReportPr
                       {r.voteCount != null ? r.voteCount : '—'}
                     </td>
                     <td className="border border-gray-400 px-2 py-1">{r.outcome}</td>
-                    <td className="border border-gray-400 px-2 py-1">{r.primaryDate ?? '—'}</td>
+                    <td className="border border-gray-400 px-2 py-1">{r.primaryDate ? formatCalendarDate(r.primaryDate, 'medium') : '—'}</td>
                   </tr>
                 ))}
               </tbody>

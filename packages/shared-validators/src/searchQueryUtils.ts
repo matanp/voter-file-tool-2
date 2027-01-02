@@ -6,6 +6,7 @@ import {
   isValuesSearchField,
   isDateValuesSearchField,
   isDateRangeSearchField,
+  isNameFieldName,
 } from './searchQueryFieldGuards';
 import { halfAddressSearchValues } from './voterFormat';
 
@@ -23,39 +24,6 @@ function utcDayStart(iso: string): Date | null {
 
 function nextUtcDayStart(dayStart: Date): Date {
   return new Date(dayStart.getTime() + DAY_MS);
-}
-
-const NAME_FIELDS = new Set<string>([
-  searchableFieldEnum.enum.firstName,
-  searchableFieldEnum.enum.lastName,
-]);
-
-/**
- * Creates Prisma query conditions for finding records with valid emails
- * @returns Prisma where conditions for valid emails
- */
-export function getValidEmailConditions(): Prisma.VoterRecordWhereInput {
-  return {
-    AND: [{ email: { not: null } }, { email: { not: '' } }],
-    NOT: {
-      OR: [
-        // Missing @
-        { email: { not: { contains: '@' } } },
-        // Starts or ends with @
-        { email: { startsWith: '@' } },
-        { email: { endsWith: '@' } },
-        // Missing dot (no domain part)
-        { email: { not: { contains: '.' } } },
-        // Starts or ends with dot
-        { email: { startsWith: '.' } },
-        { email: { endsWith: '.' } },
-        // Contains spaces
-        { email: { contains: ' ' } },
-        // Double @ (should only be one)
-        { email: { contains: '@@' } },
-      ],
-    },
-  };
 }
 
 /**
@@ -210,7 +178,7 @@ export function buildPrismaWhereClause(
         } else if (dayConditions.length > 1) {
           andConditions.push({ OR: dayConditions });
         }
-      } else if (NAME_FIELDS.has(fieldField as string)) {
+      } else if (isNameFieldName(fieldField)) {
         // For name fields, convert to uppercase and use OR condition for multiple values
         const upperCaseValues = validValues.map((value: unknown) =>
           String(value).trim().toUpperCase()

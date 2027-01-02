@@ -129,6 +129,29 @@ describe("/api/committee/eligibility", () => {
     ).toHaveBeenCalledTimes(1);
   });
 
+  it.each<[string, Record<string, string>]>([
+    ["missing", {}],
+    ["empty", { committeeListId: "" }],
+    ["zero", { committeeListId: "0" }],
+    ["negative", { committeeListId: "-1" }],
+    ["a fraction", { committeeListId: "1.5" }],
+    ["not a number", { committeeListId: "abc" }],
+  ])("returns 400 when committeeListId is %s", async (_case, params) => {
+    const response = (await GET(
+      createMockRequest(
+        {},
+        { voterRecordId: "TEST123456", ...params },
+        { method: "GET" },
+      ),
+    )) as Response;
+
+    expect(response.status).toBe(400);
+    expect(await parseJsonResponse<{ error: string }>(response)).toEqual({
+      error: "committeeListId must be a positive integer",
+    });
+    expect(prismaMock.committeeList.findUnique).not.toHaveBeenCalled();
+  });
+
   describe("replacements on a full committee (4/4)", () => {
     const OUTGOING_ID = "membership-outgoing-1";
     const outgoing = createMockMembership({
