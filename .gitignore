@@ -42,6 +42,9 @@ committee-diff.json
 /.local-app/
 /scripts/local/settings.env
 
+# The database client that scripts/local/extensions-migrate makes
+/packages/extensions/generated/
+
 # Python bytecode (infrastructure/tests)
 __pycache__/
 *.pyc

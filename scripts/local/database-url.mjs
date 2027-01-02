@@ -1,11 +1,14 @@
 // Prints the app's database URL, its port and its database name, one per line. Refuses a host that isn't this machine.
+// Given another variable's name as a second argument, it does the same for that one, whose URL must name a Postgres schema
+// (`?schema=`), and adds its user and schema. That URL is printed with no other options, because some can change who it
+// connects as.
 // Reads the .env files in the order `next start` does and never prints a value in an error.
 // Uses only Node's standard library, so a backup can be restored when node_modules is missing or broken.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
 
-const NAME = "POSTGRES_PRISMA_URL";
+const NAME = process.argv[3] ?? "POSTGRES_PRISMA_URL";
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
 function fail(message) {
@@ -47,6 +50,15 @@ if (!LOCAL_HOSTS.includes(url.hostname.toLowerCase()) || hidesHost) {
 const database = decodeURIComponent(url.pathname.slice(1));
 if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(database)) fail(`${NAME} has no database name, or an unusual one.`);
 
-console.log(raw);
-console.log(url.port || "5432");
-console.log(database);
+if (process.argv[3] === undefined) {
+  console.log(raw);
+  console.log(url.port || "5432");
+  console.log(database);
+} else {
+  const plainName = /^[a-z_][a-z0-9_]*$/;
+  const schema = url.searchParams.get("schema") ?? "";
+  if (!plainName.test(url.username)) fail(`${NAME} has no user name, or an unusual one.`);
+  if (!plainName.test(schema)) fail(`${NAME} has to end in ?schema= and the name of a Postgres schema.`);
+  url.search = `?schema=${schema}`;
+  console.log([url.href, url.port || "5432", database, url.username, schema].join("\n"));
+}

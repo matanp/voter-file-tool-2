@@ -15,11 +15,13 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "bash generate-client.sh && tsc",
     "dev": "tsc --watch",
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "devDependencies": {
+    "@prisma/client": "^5.15.0",
+    "prisma": "^5.15.0",
     "typescript": "^5.4.5"
   },
   "files": [

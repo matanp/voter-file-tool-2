@@ -355,6 +355,12 @@ importers:
 
   packages/extensions:
     devDependencies:
+      '@prisma/client':
+        specifier: ^5.15.0
+        version: 5.15.0(prisma@5.15.0)
+      prisma:
+        specifier: ^5.15.0
+        version: 5.15.0
       typescript:
         specifier: ^5.4.5
         version: 5.9.2
@@ -3129,7 +3135,6 @@ packages:
         optional: true
     dependencies:
       prisma: 5.15.0
-    dev: false
 
   /@prisma/debug@5.15.0:
     resolution: {integrity: sha512-QpEAOjieLPc/4sMny/WrWqtpIAmBYsgqwWlWwIctqZO0AbhQ9QcT6x2Ut3ojbDo/pFRCCA1Z1+xm2MUy7fAkZA==}

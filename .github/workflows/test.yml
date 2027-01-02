@@ -266,7 +266,7 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           # Each test wants a new database.
-          for part in save go_back choices mishaps cut_off leftovers swaps repos; do
+          for part in save go_back choices mishaps cut_off leftovers swaps repos extensions deletions roster; do
             psql "$POSTGRES_PRISMA_URL" -c "CREATE DATABASE scripts_local_${part}_test TEMPLATE scripts_local_test"
           done
 
@@ -274,6 +274,19 @@ jobs:
         env:
           LOCAL_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: scripts/local/smoke-test.sh
+
+      - name: scripts/local extensions-migrate and load-roster test
+        env:
+          LOCAL_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          server=${POSTGRES_PRISMA_URL%/*} pids=()
+          for part in extensions deletions roster; do
+            POSTGRES_PRISMA_URL=$server/scripts_local_${part}_test scripts/local/smoke-test-data.sh "$part" &
+            pids+=($!)
+          done
+          failed=0
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          exit "$failed"
 
       - name: scripts/local save and go-back test
         env:
