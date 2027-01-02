@@ -61,10 +61,12 @@ export async function snapScrolled(page, snap, name, anchor, maxParts = 6) {
       const seenTo = before + el.clientHeight; // in the scroller's content coordinates
       el.scrollTop = before + el.clientHeight - step;
       const moved = el.scrollTop - before;
-      // Does anything inside the anchor end below what the last shot showed?
+      // Does any content inside the anchor end below what the last shot showed? Leaves only: a min-h-screen wrapper
+      // (PageContainer) ends at the filler's bottom without holding anything there.
       const origin = el === document.scrollingElement ? -el.scrollTop : el.getBoundingClientRect().top - el.scrollTop;
       let low = 0;
       for (const n of a.querySelectorAll('*')) {
+        if (n.firstElementChild) continue;
         const r = n.getBoundingClientRect();
         if (r.height > 1 && r.width > 1) low = Math.max(low, r.bottom - origin); // not 1 px screen-reader text
       }

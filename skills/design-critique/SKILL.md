@@ -55,15 +55,19 @@ shots stay in `.scratch/.../data/`, and voter names, addresses, user names and e
 
 1. **Stack:** :3003 against `vft_ust`, the port and DB that simulated user testing uses. Take UST's run lock for
    the whole capture, so no persona run starts meanwhile (its reset would end your session, and your cleanup would
-   sign its persona out). If taking it fails ("file exists"), a UST run holds them: stop and wait, and never reset.
-   Leave :3000 and :3002 alone. From the repo root:
+   sign its persona out). If taking it fails ("file exists"), read the lock: a line starting `design-critique` is
+   yours from an earlier try, so re-run only the reset line; anything else is a UST run holding them: stop and wait,
+   and never reset. Leave :3000 and :3002 alone. From the repo root:
    ```bash
    LOCK=$(realpath .scratch)/user-story-testing/data/.ust-run.lock
    (set -o noclobber; echo "design-critique <target> started=$(date -u +%FT%TZ) pid=$$" >"$LOCK") &&
      UST_RUN_LOCKED=1 apps/frontend/.claude/skills/run-frontend/reset-ust-db.sh   # --rebuild-base if migrations changed
    ```
-   Then serve, in the background, unless :3003 already serves this checkout's build (`lsof -tiTCP:3003
-   -sTCP:LISTEN`, and its log's first line). A server from another checkout is someone else's: ask before stopping it.
+   Then serve, in the background. If :3003 is already taken (`lsof -tiTCP:3003 -sTCP:LISTEN` prints a PID), reuse it
+   only when it serves this checkout's current build: its directory (`lsof -a -p <pid> -d cwd -Fn`) is this
+   checkout's `apps/frontend` (`pwd -P` there), and `apps/frontend/.next-ust/ust-build.txt` equals
+   `apps/frontend/.claude/skills/run-frontend/build-stamp.sh`'s output. Otherwise it is someone else's server (UST
+   usually serves the main checkout there): ask before stopping it.
    ```bash
    apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost
    ```
@@ -92,8 +96,9 @@ shots stay in `.scratch/.../data/`, and voter names, addresses, user names and e
    badge and stops on an HTTP error, the not-found or error page, or Next's error dialog. Open every PNG: a
    capture showing a spinner, an error or the wrong user is redone, not critiqued. Then clean up:
    `session.sh --db vft_ust --cleanup`; stop the :3003 server only if you started it (stop its background task, or
-   the PID `lsof -tiTCP:3003 -sTCP:LISTEN` gave right after it started); and release the lock only if it is yours:
-   `[[ $(cat "$LOCK") == design-critique* ]] && rm "$LOCK"`.
+   the PID `lsof -tiTCP:3003 -sTCP:LISTEN` gave right after it started); and release the lock only if it is yours
+   (each command runs in a fresh shell, so set `LOCK` again):
+   `LOCK=$(realpath .scratch)/user-story-testing/data/.ust-run.lock; [[ $(cat "$LOCK") == design-critique* ]] && rm "$LOCK"`.
 4. **Manifest:** write `$OUT/MANIFEST.md`. Per step: what the user does and what they're after, its files (noting
    phone-only steps), and from the log any wait of 1 s or more (`settle`) and layout shift (`shift`). Planned: the
    ticket path, which shots are "before" (per role) and which "prototype", and which roles or states the ticket
