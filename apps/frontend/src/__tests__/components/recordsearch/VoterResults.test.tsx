@@ -518,6 +518,28 @@ describe("advanced builder with results (ui-makeover/12)", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("adds only the searched fields a row doesn't already show", async () => {
+    const { user } = await search([
+      voter(1, { email: "alex@example.com", telephone: "5855550100" }),
+    ]);
+    expect(rows()[0]).not.toHaveTextContent("alex@example.com");
+    await user.click(screen.getByRole("button", { name: /Advanced search/ }));
+    const editor = await addFilter(user, "Additional Criteria");
+    await user.click(
+      within(editor).getByRole("checkbox", {
+        name: "Only records with an email",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(screen.getByRole("button", { name: "Search" }));
+
+    await waitFor(() =>
+      expect(rows()[0]).toHaveTextContent(
+        /101 EXAMPLE ST · ROCHESTER · LD 17 · ED 1 · alex@example\.com$/,
+      ),
+    );
+  });
+
   it("puts focus on the first filter when Edit reopens the form on a phone", async () => {
     mockDesktop = false;
     const { user } = await search([voter(1)]);
@@ -597,7 +619,6 @@ describe("VoterRecordTable details (the other callers)", () => {
           voter(1, { DOB: new Date("1950-03-05T00:00:00Z") }),
           voter(2, { DOB: new Date("1961-01-02T00:00:00Z") }),
         ]}
-        fieldsList={[]}
       />,
     );
     const button = screen.getByRole("button", {

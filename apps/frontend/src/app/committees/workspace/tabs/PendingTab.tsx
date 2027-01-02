@@ -26,16 +26,8 @@ import { PrivilegeLevel } from "@prisma/client";
 
 import { GlobalContext } from "~/components/providers/GlobalContext";
 import { hasPrivilegeFor } from "~/lib/utils";
-import type {
-  PendingExitReport,
-  PendingMembership,
-} from "~/lib/validations/committee";
 import { PendingExitReportItem } from "./pending/PendingExitReportItem";
-import {
-  PendingSubmissionItem,
-  personName,
-  type PendingDecision,
-} from "./pending/PendingSubmissionItem";
+import { PendingSubmissionItem } from "./pending/PendingSubmissionItem";
 import { openSeats } from "../gridModel";
 import { useMeetingOptions } from "../meetings/useMeetingOptions";
 import type { CommitteeTabProps } from "./types";
@@ -51,23 +43,8 @@ export function PendingTab({ detail, onRefresh, tabLink }: CommitteeTabProps) {
   const focusExitsHeading = useCallback(() => exitsHeadingRef.current, []);
 
   const onDecided = useCallback(
-    (submission: PendingMembership, decision: PendingDecision) => {
-      setAnnouncement(
-        `${decision === "accept" ? "Accepted" : "Rejected"} ${personName(submission)}.`,
-      );
-      onRefresh();
-    },
-    [onRefresh],
-  );
-
-  const onExitReportDecided = useCallback(
-    (report: PendingExitReport, decision: PendingDecision) => {
-      const kind = report.kind === "RESIGNATION" ? "resignation" : "removal";
-      setAnnouncement(
-        decision === "accept"
-          ? `Confirmed the ${kind} of ${personName(report)}.`
-          : `Rejected the exit report for ${personName(report)}.`,
-      );
+    (message: string) => {
+      setAnnouncement(message);
       onRefresh();
     },
     [onRefresh],
@@ -118,7 +95,6 @@ export function PendingTab({ detail, onRefresh, tabLink }: CommitteeTabProps) {
               canDecide={canDecide}
               meetings={meetings}
               onDecided={onDecided}
-              onExitReportDecided={onExitReportDecided}
               focusAfterExitDecision={focusExitsHeading}
             />
           ))}
@@ -148,7 +124,7 @@ export function PendingTab({ detail, onRefresh, tabLink }: CommitteeTabProps) {
               report={report}
               tabLink={tabLink}
               canDecide={canDecide}
-              onDecided={onExitReportDecided}
+              onDecided={onDecided}
               focusAfterDecision={focusExitsHeading}
             />
           ))}

@@ -148,6 +148,13 @@ if [[ ${#MISSING_VARS[@]} -gt 0 ]]; then
 fi
 print_success "Environment variables loaded"
 
+# Checked before anything is stopped or removed. `pnpm db_migrate` checks again.
+if ! node "$SCRIPT_DIR/db-migrate-local.mjs" --check; then
+    print_error "POSTGRES_PRISMA_URL in $ENV_FILE must point at the local database"
+    exit 1
+fi
+print_success "POSTGRES_PRISMA_URL points at the local database"
+
 # Step 3: Determine if we need to handle existing volume
 CONTAINER_NAME="vft-postgres-1"
 VOLUME_EXISTS=false
@@ -202,10 +209,22 @@ fi
 # Step 4: Stop and remove containers
 print_info "Stopping existing containers..."
 if [[ "$REMOVE_VOLUME" == true ]]; then
-    compose down -v 2>/dev/null
+    if ! compose down -v; then
+        print_error "Failed to stop the containers and remove the volume"
+        exit 1
+    fi
+    # Compose exits 0 when it leaves a volume because another container uses it.
+    if docker volume inspect vft_pgdata >/dev/null 2>&1; then
+        print_error "The volume vft_pgdata is still there, so the old data is too"
+        echo "See which containers use it: docker ps -a --filter volume=vft_pgdata"
+        exit 1
+    fi
     print_success "Containers stopped and volumes removed"
 else
-    compose down 2>/dev/null
+    if ! compose down; then
+        print_error "Failed to stop the containers"
+        exit 1
+    fi
     print_success "Containers stopped"
 fi
 
@@ -223,8 +242,9 @@ MAX_ATTEMPTS=30
 ATTEMPT=0
 SLEEP_TIME=1
 
+# -h, because during first-time init Postgres answers on the unix socket only, then restarts.
 while [[ $ATTEMPT -lt $MAX_ATTEMPTS ]]; do
-    if docker exec "$CONTAINER_NAME" pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
+    if docker exec "$CONTAINER_NAME" pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
         print_success "Postgres is ready"
         break
     fi

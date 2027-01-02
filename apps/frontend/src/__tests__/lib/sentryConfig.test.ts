@@ -16,6 +16,7 @@ let mockReplay: object = {};
 jest.mock("@sentry/nextjs", () => ({
   init: (options: InitOptions) => mockInit(options),
   replayIntegration: () => mockReplay,
+  prismaIntegration: () => ({ name: "Prisma" }),
   requestDataIntegration: (options: unknown) => ({
     name: "RequestData",
     options,
@@ -70,19 +71,20 @@ describe.each(Object.entries(CONFIGS))("sentry.%s.config", (_name, path) => {
     expect(options.beforeSend?.(event())).toEqual(clean);
     expect(options.beforeSendTransaction?.(event())).toEqual(clean);
     expect(
-      options.beforeSendSpan?.({ description: `/auth/invite/${token}` }),
-    ).toEqual({ description: "/auth/invite/:token" });
+      options.beforeSendSpan?.({
+        description: `/auth/invite/${token}`,
+        data: {},
+      }),
+    ).toEqual({ description: "/auth/invite/:token", data: {} });
   });
 });
 
 describe.each(["server", "edge"] as const)("sentry.%s.config", (name) => {
   it("doesn't attach cookies or bodies in the first place", () => {
-    expect(initOptionsWith(CONFIGS[name], undefined).integrations).toEqual([
-      {
-        name: "RequestData",
-        options: { include: { cookies: false, data: false } },
-      },
-    ]);
+    expect(initOptionsWith(CONFIGS[name], undefined).integrations).toContainEqual({
+      name: "RequestData",
+      options: { include: { cookies: false, data: false } },
+    });
   });
 });
 

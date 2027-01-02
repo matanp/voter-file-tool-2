@@ -12,8 +12,6 @@ import prisma from "~/lib/prisma";
 import { parseAreaLink } from "./areaLink";
 import { UsersManagementClient } from "./UsersManagementClient";
 
-export const dynamic = "force-dynamic";
-
 export type UserWithJurisdictions = {
   id: string;
   name: string | null;

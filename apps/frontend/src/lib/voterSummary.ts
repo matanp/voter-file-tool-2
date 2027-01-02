@@ -12,7 +12,6 @@ import {
   readStoredCalendarDate,
 } from "@voter-file-tool/shared-validators";
 
-import type { FieldName } from "~/app/recordsearch/fieldsConfig";
 import { normalizeTownCode, parseDistrictValue } from "~/lib/lted/digitParsing";
 import { lookupCityTown } from "~/lib/lted/monroeTownCodes";
 
@@ -81,7 +80,7 @@ const labelled = (label: string, value: string | null) =>
  * here (name, street, party, ED…) are always on the row already.
  */
 const SEARCHED_FIELD_TEXT: Readonly<
-  Record<FieldName, (record: VoterRecord) => string | null>
+  Record<string, (record: VoterRecord) => string | null>
 > = {
   VRCNUM: (r) => labelled("ID", presentText(r.VRCNUM)),
   DOB: (r) => labelled("Born", voterDateText(r.DOB)),
@@ -112,7 +111,7 @@ const SEARCHED_FIELD_TEXT: Readonly<
 /** Values of searched fields that the row doesn't otherwise show. */
 export function searchedFieldDetails(
   record: VoterRecord,
-  searchedFields: readonly FieldName[],
+  searchedFields: readonly string[],
 ): string[] {
   return searchedFields
     .map((name) => SEARCHED_FIELD_TEXT[name]?.(record) ?? null)
@@ -140,7 +139,7 @@ export function streetAddress(
  */
 export function voterRowLine(
   record: VoterRecord,
-  searchedFields: readonly FieldName[],
+  searchedFields: readonly string[],
 ): string[] {
   const ld = voterLegDistrict(record);
   return [

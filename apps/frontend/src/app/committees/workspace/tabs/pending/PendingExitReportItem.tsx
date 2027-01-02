@@ -48,7 +48,7 @@ import {
 } from "~/lib/dateUtils";
 import { REMOVAL_REASON_LABELS } from "~/lib/removalReasonLabels";
 import type { PendingExitReport } from "~/lib/validations/committee";
-import { confirmExitReport, rejectExitReport } from "../../adapters";
+import { decideExitReport } from "../../adapters";
 import { ViewLetterLink } from "../../drawer/ResignationLetterField";
 import { TAB_LINK_CLASS, type TabLink } from "../../tabLink";
 import {
@@ -62,8 +62,8 @@ export type PendingExitReportItemProps = {
   report: PendingExitReport;
   /** Acting Admin: show Admin-only context and the confirm/reject controls. */
   canDecide: boolean;
-  /** After the server accepted the confirmation or rejection. */
-  onDecided: (report: PendingExitReport, decision: PendingDecision) => void;
+  /** After the server accepted the decision; `message` announces it. */
+  onDecided: (message: string) => void;
   /**
    * Where focus lands after a successful decision, since the buttons that
    * opened the dialog are gone and the parent's refresh removes this item.
@@ -93,8 +93,6 @@ function reportedByText(
   return "";
 }
 
-const METHOD_LABELS = { EMAIL: "email", MAIL: "mail" } as const;
-
 export function PendingExitReportItem({
   report,
   canDecide,
@@ -106,7 +104,7 @@ export function PendingExitReportItem({
 }: PendingExitReportItemProps) {
   const ids = useId();
   const name = personName(report);
-  const [step, setStep] = useState<"idle" | PendingDecision>("idle");
+  const [dialogStep, setDialogStep] = useState<PendingDecision | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [decided, setDecided] = useState<PendingDecision | null>(null);
@@ -119,16 +117,17 @@ export function PendingExitReportItem({
   const decide = async (decision: PendingDecision) => {
     setBusy(true);
     setError(null);
-    const outcome =
-      decision === "accept"
-        ? await confirmExitReport(report, note)
-        : await rejectExitReport(report, note);
+    const verb = decision === "accept" ? "confirm" : "reject";
+    const outcome = await decideExitReport(verb, report, note);
     setBusy(false);
     if (outcome.ok) {
       setDecided(decision);
-      onDecided(report, decision);
+      onDecided(
+        decision === "accept"
+          ? `Confirmed the ${kindWord} of ${name}.`
+          : `Rejected the exit report for ${name}.`,
+      );
     } else {
-      const verb = decision === "accept" ? "confirm" : "reject";
       setError(
         `Could not ${verb}: ${outcome.kind === "error" ? outcome.message : "Something went wrong."}`,
       );
@@ -142,10 +141,9 @@ export function PendingExitReportItem({
     openerRef.current = opener;
     setNote("");
     setError(null);
-    setStep(decision);
+    setDialogStep(decision);
   };
 
-  const dialogStep = step === "idle" ? null : step;
   const candidateName = report.replacement ? personName(report.replacement) : null;
   const replacedByLine = candidateName
     ? `Replaced by ${candidateName} if their submission is accepted`
@@ -167,13 +165,13 @@ export function PendingExitReportItem({
     </p>
   );
 
+  const hasReceived =
+    report.kind === "RESIGNATION" &&
+    (report.resignationDateReceived != null || report.resignationMethod != null);
+
   const hasAdminDetails =
     canDecide &&
-    (Boolean(report.removalReason) ||
-      Boolean(report.removalNotes) ||
-      (report.kind === "RESIGNATION" &&
-        (report.resignationDateReceived != null ||
-          report.resignationMethod != null)));
+    (Boolean(report.removalReason) || Boolean(report.removalNotes) || hasReceived);
 
   const adminDetails = hasAdminDetails && (
     <div className="space-y-0.5">
@@ -188,19 +186,17 @@ export function PendingExitReportItem({
           <span className="font-medium">Notes:</span> {report.removalNotes}
         </p>
       )}
-      {report.kind === "RESIGNATION" &&
-        (report.resignationDateReceived != null ||
-          report.resignationMethod != null) && (
-          <p>
-            <span className="font-medium">Received:</span>{" "}
-            {report.resignationDateReceived
-              ? formatCalendarDate(report.resignationDateReceived, "medium")
-              : "date not given"}
-            {report.resignationMethod
-              ? ` by ${METHOD_LABELS[report.resignationMethod]}`
-              : ""}
-          </p>
-        )}
+      {hasReceived && (
+        <p>
+          <span className="font-medium">Received:</span>{" "}
+          {report.resignationDateReceived
+            ? formatCalendarDate(report.resignationDateReceived, "medium")
+            : "date not given"}
+          {report.resignationMethod
+            ? ` by ${report.resignationMethod.toLowerCase()}`
+            : ""}
+        </p>
+      )}
     </div>
   );
 
@@ -234,7 +230,7 @@ export function PendingExitReportItem({
     <AlertDialog
       open={canDecide && !decided && dialogStep !== null}
       onOpenChange={(next) => {
-        if (!next && !busy) setStep("idle");
+        if (!next && !busy) setDialogStep(null);
       }}
     >
       <AlertDialogContent

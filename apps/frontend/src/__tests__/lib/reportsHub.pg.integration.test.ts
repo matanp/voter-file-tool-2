@@ -19,7 +19,7 @@ import {
 import type * as ReportsHub from "~/lib/reportsHub";
 
 // The real module throws at import without R2 credentials; nothing here reads R2.
-jest.mock("~/lib/s3Utils", () => ({ getFileMetadata: jest.fn() }));
+jest.mock("~/lib/s3Utils", () => ({}));
 
 const canRunPg = Boolean(process.env.POSTGRES_PRISMA_URL_TEST);
 if (!canRunPg) {

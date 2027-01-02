@@ -9,6 +9,9 @@ development, use `pnpm dev` (see [docs/LOCAL_DEVELOPMENT.md](../../docs/LOCAL_DE
 | `stop` | Stops what `start` started, except Postgres |
 | `backup` | Backs up the whole database, as an undo backup (10 kept) or a routine one (3 kept) |
 | `restore` | Puts the database back to a backup |
+| `save` | Commits the changes to the code, brings in what's new on `origin`'s `main`, and pushes |
+| `commit-skill` | Commits files in `.claude/skills/`, which git ignores |
+| `go-back` | Lists the saves and updates, says what going back to one would undo, and does it |
 
 Each has `--help`. They run on Linux (including WSL2) and macOS, and need:
 
@@ -17,6 +20,8 @@ Each has `--help`. They run on Linux (including WSL2) and macOS, and need:
 - on Linux, the system libraries Chrome uses to make PDFs. `infrastructure/scripts/01-install-dependencies.sh` lists them
   for Ubuntu 24.04, under "Puppeteer/Chrome". Install only those: the rest of that script sets up a server
 - `apps/frontend/.env`, filled in
+- for `save`, `commit-skill` and `go-back`: Git 2.38 or later, the `main` branch checked out, a remote called `origin` for the
+  copy's own repo, and one called `upstream` for the repo it was made from. Git has to be able to push without asking for a password
 
 **Settings:** copy `settings.example.env` to `settings.env`.
 
@@ -37,6 +42,34 @@ scripts/local/stop &&
 
 If the database has migrations that the code doesn't, this won't remove them: update the code.
 
+## Saving and going back
+
+**A save** is refused if it changes one of upstream's agent files (listed in `git.sh`). They're compared with the last upstream
+commit this copy has merged, not with `upstream/main`: that moves with every fetch, so an ordinary save would be refused until
+the next update.
+
+It also refuses data files and files of passwords, going only by their names and size. Anything else gets through, such
+as voter data in a `.json` or `.html` file, so keep exports out of the repo. Every commit that a push would send is checked, not
+only the latest files.
+
+**Checkpoints** are annotated tags, `checkpoint/<UTC time>-<kind>`, with the label as the message. `go-back` lists them. A
+command that merges an update makes one of kind `update` just before the merge, with `make_checkpoint` in `git.sh`, and lists its
+merge commit with `record_own`, or `go-back` shows the merge as someone else's change.
+
+**The database** is left alone if its migrations are the ones that version's code has. Otherwise `go-back` restores the
+newest backup of the same database whose migrations match that code, so a command that applies migrations has to take an undo backup just before.
+If there's none left, it refuses when the database has a migration that code lacks, and otherwise takes only the code back.
+
+Two things to keep in `go-back`:
+
+- **It resets; it never undoes with a new commit that restores old files.** Git would count upstream's commits as merged,
+  and the next update would skip them without saying so.
+- **Its push names the commit it expects to replace.** A plain `--force-with-lease` passes after any fetch, and would delete a
+  fix someone just pushed.
+
+After it resets, `go-back` runs the older version's `restore` and `start`. So those two, and the settings they accept, have
+to go on working when a newer `go-back` calls them.
+
 ## Rules
 
 A downstream copy depends on these commands, so a change to an option, an exit code, a backup's files or the default
@@ -51,5 +84,5 @@ settings needs care.
   lock there: they aren't reliable on a Windows drive.
 - **Bash 3.2 or later**, which is what macOS has.
 
-`smoke-test.sh` covers them in CI, against its own Postgres and made-up data. It leaves out the build and the servers, so
+`smoke-test.sh` and `smoke-test-git.sh` cover them in CI, against their own Postgres, throwaway repos and made-up data. They leave out the build and the servers, so
 after changing `start`, run it for real.

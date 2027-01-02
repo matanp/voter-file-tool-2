@@ -49,7 +49,7 @@ export type VerifyOptions = {
   downloadTimeoutMs: number;
 };
 
-export type ComparisonImage = { tag: string; imageId: string; platform: string; dockerfileSha256: string; baseImage: string };
+type ComparisonImage = { tag: string; imageId: string; platform: string; dockerfileSha256: string; baseImage: string };
 
 export type VerifyResults = {
   runId: string;
@@ -71,7 +71,7 @@ export type VerifyResults = {
 
 const containerPath = (runDir: string, file: string) => `/work/${path.relative(runDir, file).split(path.sep).join('/')}`;
 
-export function comparisonImage(platform: string): ComparisonImage {
+function comparisonImage(platform: string): ComparisonImage {
   const dockerfile = path.join(COMPARISON_IMAGE_DIR, 'Dockerfile');
   const dockerfileSha256 = sha256File(dockerfile);
   const tag = `vft-pdf-compare:${dockerfileSha256.slice(0, 12)}`;

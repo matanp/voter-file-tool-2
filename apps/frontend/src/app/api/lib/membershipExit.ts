@@ -264,20 +264,16 @@ async function writeIfUnchanged(
     return { kind: "changed" };
   }
 
-  try {
-    const membership = await tx.committeeMembership.update({
-      where: { id: current.id, status: ACTIVE_MEMBERSHIP_STATUS },
-      data: { ...data, ...CLEARED_EXIT_REPORT_FIELDS },
-    });
-    return {
-      kind: "written",
-      membership,
-      clearedReport: toClearedReport(current),
-    };
-  } catch (error) {
-    if (!isRecordNotFound(error)) throw error;
-    return { kind: "changed" };
-  }
+  // The row is locked and ACTIVE, so this write can't miss.
+  const membership = await tx.committeeMembership.update({
+    where: { id: current.id },
+    data: { ...data, ...CLEARED_EXIT_REPORT_FIELDS },
+  });
+  return {
+    kind: "written",
+    membership,
+    clearedReport: toClearedReport(current),
+  };
 }
 
 function isJsonObject(

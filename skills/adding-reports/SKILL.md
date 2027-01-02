@@ -136,10 +136,11 @@ In [apps/report-server/src/index.ts](../../apps/report-server/src/index.ts) `pro
 1. Add `fetch*Data` + row type in [committeeMappingHelpers.ts](../../apps/report-server/src/committeeMappingHelpers.ts) (or appropriate module).
 2. Add HTML/XLSX generators in [utils.ts](../../apps/report-server/src/utils.ts) or a dedicated module.
 3. Wire a new `else if (jobData.type === 'myNewReport')` branch (or register in `scopeReportHandlers/` when that follow-up lands).
+4. Time its stages with [jobTimings.ts](../../apps/report-server/src/jobTimings.ts): wrap the fetch in `timeStage('database', …)` and the HTML or workbook in `timeStage('build', …)`. Printing and uploading are timed already. Stages must not nest.
 
 Preserve existing asymmetries (e.g. `committeeRoster` shares `ldCommittees` XLSX wiring).
 
-**Before refactoring render paths:** add golden/snapshot tests on HTML output for at least one format.
+**Before refactoring render paths:** check that the report's output has a snapshot, in [htmlSnapshots.test.ts](../../apps/report-server/pdf-validation/src/__tests__/htmlSnapshots.test.ts) for PDF and [xlsxSnapshots.test.ts](../../apps/report-server/src/__tests__/xlsxSnapshots.test.ts) for Excel. They call the generators directly, so they don't cover the wiring in `processJob`.
 
 Jobs only the worker may queue (e.g. `boeEligibilityFlagging`) go in `WorkerJob` in [jobOrchestration.ts](../../apps/report-server/src/jobOrchestration.ts), never in `enrichedReportDataSchema`: that is what `/start-job` accepts.
 
@@ -152,7 +153,7 @@ Jobs only the worker may queue (e.g. `boeEligibilityFlagging`) go in `WorkerJob`
 | Form choices | Leader empty jurisdictions fail-closed; DB-side filter ([loadScopedReportFormData.test.ts](../../apps/frontend/src/__tests__/lib/loadScopedReportFormData.test.ts)) |
 | Deep-link route | Opens for its roles, denied below ([reportDeepLinkPage.test.tsx](../../apps/frontend/src/__tests__/components/reports/reportDeepLinkPage.test.tsx)) |
 | Form | Payload/validation via `ScopedReportForm` parametrized test |
-| report-server | Fetch/transform unit tests; HTML snapshot before large refactors |
+| report-server | Fetch/transform unit tests; a `quick` PDF fixture in `pdf-validation/src/fixtures/`, which gets an HTML snapshot; a case in `xlsxSnapshots.test.ts` for an Excel format |
 
 Run:
 

@@ -124,7 +124,7 @@ const manifestWith = (extra: Partial<CheckedManifest>): CheckedManifest => ({
   ...extra,
 });
 
-const measurementsOf = (renders: MeasuredRender[]): MeasurementsFile => ({ version: 1, runId: RUN, repetitions: 3, intervalMs: 100, idleMs: 10_000, approximate: '', samplesFile: '', harnessParentRssKb: 0, renders });
+const measurementsOf = (renders: MeasuredRender[]): MeasurementsFile => ({ version: 1, runId: RUN, harnessParentRssKb: 0, renders });
 
 const threeEach = (shellKb: number[], chromeKb = [500_000, 520_000, 510_000]) => [
   ...chromeKb.map((kb, i) => measuredRender('chrome', i + 1, kb)),
@@ -189,11 +189,11 @@ describe('memory checks', () => {
 
 describe('failure scenario checks', () => {
   const result = (scenario: ScenarioResult['scenario'], browser: BrowserName, ok: boolean): ScenarioResult => ({
-    scenario, browser, browserBuildId: 'b', timeoutMs: 30_000, status: ok ? 'ok' : 'failed', scenarioMs: ok ? 120 : null, error: ok ? 'x' : null, chromePids: [1],
+    scenario, browser, browserBuildId: 'b', status: ok ? 'ok' : 'failed', scenarioMs: ok ? 120 : null, error: ok ? 'x' : null, chromePids: [1],
     checks: ok ? [] : [{ id: 'bounded', ok: false, detail: 'failing call did not settle within 30000 ms' }],
     nextReport: { key: 'k', ok, detail: '' }, leftoverProcesses: [],
   });
-  const file = (results: ScenarioResult[]): FailureScenariosFile => ({ version: 1, runId: RUN, timeoutMs: 30_000, fixture: 'roster-quick', results });
+  const file = (results: ScenarioResult[]): FailureScenariosFile => ({ version: 1, runId: RUN, results });
   const manifest = manifestWith({ measured: null, failureScenarios: { scenarios: [...SCENARIO_NAMES], timeoutMs: 30_000, fixture: 'roster-quick' } });
 
   it('passes completed scenarios, fails the close hang with a note, and fails scenarios that never ran', () => {
@@ -221,7 +221,7 @@ describe('approve --thresholds', () => {
       revision: { commit: 'abc', commitTime: '', branch: 'main', dirty: [] },
       build: { distDir: '', distTree: { unavailable: 'test' }, distBuiltAt: null, sourcesNewerThanDist: [], css: { unavailable: 'test' }, cssSourceSha256: { unavailable: 'test' } },
     },
-    versions: { node: 'v22', puppeteer: '23.11.1', puppeteerCore: '23.11.1', puppeteerBrowsers: '', pinnedBuilds: {} },
+    versions: { node: 'v22', puppeteer: '23.11.1' },
     instance: { platform: 'linux x64', cpus: 2, totalMemMb: 945 },
   };
 

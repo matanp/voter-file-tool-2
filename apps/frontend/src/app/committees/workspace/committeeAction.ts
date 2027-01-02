@@ -27,7 +27,6 @@ export type CommitteeAction =
   | {
       kind: "add-member";
       committee: CandidateCommitteeRef;
-      seatNumber?: number;
       candidate?: CandidateRecord;
     }
   | { kind: "replace-member"; committee: CandidateCommitteeRef; memberId: string }
@@ -35,8 +34,6 @@ export type CommitteeAction =
   | { kind: "record-resignation"; committee: CommitteeRef; memberId: string }
   | { kind: "report-exit"; committee: CommitteeRef; memberId: string }
   | { kind: "view-voter-details"; committee: CommitteeRef; memberId: string };
-
-export type CommitteeActionKind = CommitteeAction["kind"];
 
 /**
  * Dispatches an action. `returnFocusTo` is the control the action came from

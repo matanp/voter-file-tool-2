@@ -36,13 +36,12 @@ export const SCENARIO_FIXTURE = 'roster-quick';
 
 export const DEFAULT_FAILURE_TIMEOUT_MS = 30_000;
 
-export type ScenarioCheck = { id: string; ok: boolean; detail: string };
+type ScenarioCheck = { id: string; ok: boolean; detail: string };
 
 export type ScenarioResult = {
   scenario: ScenarioName;
   browser: BrowserName;
   browserBuildId: string;
-  timeoutMs: number;
   status: 'ok' | 'failed';
   checks: ScenarioCheck[];
   /** Time from the failing call's start to its settling, as the worker measured it. */
@@ -63,7 +62,5 @@ export type ScenarioResult = {
 export type FailureScenariosFile = {
   version: 1;
   runId: string;
-  timeoutMs: number;
-  fixture: string;
   results: ScenarioResult[];
 };

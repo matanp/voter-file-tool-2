@@ -18,9 +18,6 @@ jest.mock("~/lib/s3Utils", () => ({
   getPresignedReadUrl: jest.fn(() =>
     Promise.resolve("https://files.example/r"),
   ),
-  getFileMetadata: jest.fn(() =>
-    Promise.resolve({ size: 2048, contentType: "application/pdf" }),
-  ),
 }));
 
 // Which reports count as lost is tested in lostReports.pg.integration.test.ts.
@@ -323,7 +320,6 @@ describe("loadReportsHub", () => {
     expect(data.reports[0]).not.toHaveProperty("presignedUrl");
     // A storage request per row would slow every load; files are signed on
     // click by GET /api/reports/[id]/file.
-    expect(s3Utils.getFileMetadata).not.toHaveBeenCalled();
     expect(s3Utils.getPresignedReadUrl).not.toHaveBeenCalled();
   });
 });

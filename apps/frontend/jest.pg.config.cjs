@@ -8,7 +8,6 @@ const createJestConfig = nextJest({
 const config = {
   testEnvironment: "node",
   setupFiles: ["<rootDir>/jest.pg.env.cjs"],
-  setupFilesAfterEnv: [],
   testMatch: ["<rootDir>/src/__tests__/**/*.pg.integration.test.ts"],
   modulePathIgnorePatterns: ["<rootDir>/\\.next[^/]*/"],
   maxWorkers: 1,
@@ -17,7 +16,6 @@ const config = {
     "^@react-email/render$":
       "<rootDir>/node_modules/@react-email/render/dist/node/index.mjs",
     "^~/(.*)$": "<rootDir>/src/$1",
-    "^@/(.*)$": "<rootDir>/src/$1",
   },
   moduleFileExtensions: ["ts", "tsx", "js", "jsx", "json"],
 };

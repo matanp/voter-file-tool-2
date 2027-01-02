@@ -1,9 +1,9 @@
 import { AuditAction } from "@prisma/client";
 import type { ReadonlyURLSearchParams } from "next/navigation";
 
-export const DEFAULT_AUDIT_PAGE = 1;
-export const DEFAULT_AUDIT_PAGE_SIZE = 25;
-export const MAX_AUDIT_PAGE_SIZE = 100;
+const DEFAULT_AUDIT_PAGE = 1;
+const DEFAULT_AUDIT_PAGE_SIZE = 25;
+const MAX_AUDIT_PAGE_SIZE = 100;
 
 export type AuditFilters = {
   page: number;

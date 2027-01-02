@@ -4,8 +4,6 @@
  */
 
 export type Rng = {
-  /** A float in [0, 1). */
-  next(): number;
   /** An integer in [min, max], both inclusive. */
   int(min: number, max: number): number;
   /** True with probability p. */
@@ -43,7 +41,6 @@ function hashSeed(seed: number, label: string): number {
 export function createRng(seed: number): Rng {
   const next = mulberry32(seed);
   const rng: Rng = {
-    next,
     int: (min, max) => min + Math.floor(next() * (max - min + 1)),
     chance: (p) => next() < p,
     pick: (items) => {

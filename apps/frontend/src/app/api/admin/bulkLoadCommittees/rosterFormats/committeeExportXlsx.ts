@@ -152,7 +152,6 @@ export function parseCommitteeExportXlsx(
 }
 
 export const committeeExportXlsxFormat: RosterFormat = {
-  label: "Committee export workbook (2024–2026 term)",
   status: "archived",
   parse: parseCommitteeExportXlsx,
 };

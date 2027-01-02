@@ -75,6 +75,7 @@ describe("/error (Auth.js sign-in errors)", () => {
     ["AccessDenied", /accepting an invitation/],
     ["PrivilegeSyncFailed", /couldn't check your access level.*Try again/],
     ["SignedInAsSomeoneElse", /already signed in.*sign them out/],
+    ["GoogleEmailNotVerified", /hasn't been verified.*Verify it with Google/],
     ["SomethingNew", /Sign-in could not be completed/],
   ])("explains %s without echoing the code", (code, message) => {
     mockErrorCode = code;

@@ -17,7 +17,7 @@ async function eligibilityHandler(req: NextRequest, _session: Session) {
   const { searchParams } = new URL(req.url ?? "", "http://localhost");
   const voterRecordId = searchParams.get("voterRecordId")?.trim();
   const removeMemberId = searchParams.get("removeMemberId")?.trim();
-  const committeeListIdRaw = searchParams.get("committeeListId");
+  const committeeListId = Number(searchParams.get("committeeListId"));
 
   if (!voterRecordId) {
     return NextResponse.json(
@@ -25,13 +25,7 @@ async function eligibilityHandler(req: NextRequest, _session: Session) {
       { status: 400 },
     );
   }
-  const committeeListId = Number(committeeListIdRaw);
-  if (
-    committeeListIdRaw === null ||
-    committeeListIdRaw === "" ||
-    !Number.isInteger(committeeListId) ||
-    committeeListId < 1
-  ) {
+  if (!Number.isInteger(committeeListId) || committeeListId < 1) {
     return NextResponse.json(
       { error: "committeeListId must be a positive integer" },
       { status: 400 },

@@ -14,7 +14,7 @@ This document captures the observed code style conventions and architecture patt
 | Files -- components       | PascalCase                      | `CommitteeWorkspace.tsx`, `VoterRecordSearch.tsx`  |
 | Files -- hooks            | camelCase with `use` prefix     | `useApiMutation.ts`, `useSearchState.ts`           |
 | Files -- utilities        | camelCase                       | `searchFieldProcessor.ts`, `compoundFieldUtils.ts` |
-| Files -- config/constants | camelCase                       | `fieldsConfig.tsx`, `searchConfiguration.ts`       |
+| Files -- config/constants | camelCase                       | `searchConfiguration.ts`                           |
 | Files -- docs             | UPPER_SNAKE_CASE.md             | `LOCAL_DEVELOPMENT.md`, `DEPLOYMENT_GUIDE.md`      |
 | Variables                 | camelCase                       | `selectedCity`, `legDistrict`                      |
 | Constants                 | UPPER_SNAKE_CASE                | `MAX_RECORDS_FOR_EXPORT`, `BUFFER_SIZE`            |
@@ -326,7 +326,7 @@ Scaffold a new report type: Zod schema variant in shared-validators, processor i
 
 ### `/add-search-field`
 
-Add a new searchable field: update `SEARCH_FIELDS`, `FIELD_CONFIG`, `searchableFieldEnum`, `fieldsConfig.tsx`, and create appropriate UI component.
+Add a new searchable field: update `SEARCH_FIELDS`, `FIELD_CONFIG`, `searchableFieldEnum`, and create appropriate UI component.
 
 ### `/check-auth`
 

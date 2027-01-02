@@ -31,6 +31,17 @@ export async function postReportCallback(
 }
 
 /**
+ * The header if it is a Sentry trace header, else undefined. The callback sends it back, which puts
+ * the frontend's handling of it in the trace that requested the report. It isn't covered by the
+ * request's signature.
+ */
+export function validSentryTrace(header: string | undefined): string | undefined {
+  return header && /^[0-9a-f]{32}-[0-9a-f]{16}(-[01])?$/.test(header)
+    ? header
+    : undefined;
+}
+
+/**
  * Creates an HMAC signature for webhook payloads
  * @param payload - The payload to sign (as string or Buffer)
  * @param secret - The webhook secret key

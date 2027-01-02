@@ -32,5 +32,3 @@ export type ReportsHubQuery = z.infer<typeof reportsHubQuerySchema>;
 export const reportFileQuerySchema = z.object({
   disposition: z.enum(["attachment", "inline"]).catch("attachment"),
 });
-
-export type ReportFileQuery = z.infer<typeof reportFileQuerySchema>;

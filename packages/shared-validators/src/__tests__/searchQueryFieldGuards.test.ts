@@ -5,7 +5,6 @@ import {
   isDateRangeSearchField,
   isStringSearchField,
   isValuesSearchField,
-  isSingleValueSearchField,
   isDateSearchField,
   isNameFieldName,
 } from '../searchQueryFieldGuards';
@@ -244,29 +243,6 @@ describe('isValuesSearchField', () => {
       isValuesSearchField({
         field: 'DOB',
         range: { startDate: '2023-01-01', endDate: null },
-      } as SearchQueryField),
-    ).toBe(false);
-  });
-});
-
-describe('isSingleValueSearchField', () => {
-  it('returns true for computed boolean field', () => {
-    expect(isSingleValueSearchField({ field: 'hasEmail', value: true })).toBe(
-      true,
-    );
-  });
-
-  it('returns true when value is null', () => {
-    expect(
-      isSingleValueSearchField({ field: 'hasEmail', value: null }),
-    ).toBe(true);
-  });
-
-  it('returns false for field with values', () => {
-    expect(
-      isSingleValueSearchField({
-        field: 'lastName',
-        values: ['x'],
       } as SearchQueryField),
     ).toBe(false);
   });

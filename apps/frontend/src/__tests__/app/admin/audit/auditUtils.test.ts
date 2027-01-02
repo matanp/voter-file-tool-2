@@ -171,6 +171,22 @@ describe("auditUtils entity type labels", () => {
     ).toBe("Bulk added election dates");
   });
 
+  it.each([
+    ["a plain day", "2026-11-03", "Election date added: Nov 3, 2026"],
+    ["an older full ISO string", "2026-11-03T00:00:00.000Z", "Election date added: Nov 3, 2026"],
+    ["an unreadable value", "not a date", "Election date added"],
+    ["no value", undefined, "Election date added"],
+  ])("buildSummary reads an election date saved as %s", (_saved, date, expected) => {
+    expect(
+      buildSummary({
+        action: AuditAction.ELECTION_DATE_CREATED,
+        entityType: "ElectionDate",
+        entityId: "3",
+        afterValue: { id: 3, date },
+      }),
+    ).toBe(expected);
+  });
+
   it("buildSummary describes single-record election-config edits", () => {
     expect(
       buildSummary({
@@ -179,7 +195,7 @@ describe("auditUtils entity type labels", () => {
         entityId: "3",
         afterValue: { id: 3, date: "2026-11-03T00:00:00.000Z" },
       }),
-    ).toBe("Election date added: 2026-11-03");
+    ).toBe("Election date added: Nov 3, 2026");
 
     expect(
       buildSummary({
@@ -188,7 +204,7 @@ describe("auditUtils entity type labels", () => {
         entityId: "3",
         beforeValue: { id: 3, date: "2026-11-03T00:00:00.000Z" },
       }),
-    ).toBe("Election date deleted: 2026-11-03");
+    ).toBe("Election date deleted: Nov 3, 2026");
 
     expect(
       buildSummary({
@@ -201,7 +217,7 @@ describe("auditUtils entity type labels", () => {
           isPrimary: true,
         },
       }),
-    ).toBe("Election date marked as a primary: 2027-06-22");
+    ).toBe("Election date marked as a primary: Jun 22, 2027");
 
     expect(
       buildSummary({
@@ -214,7 +230,7 @@ describe("auditUtils entity type labels", () => {
           isPrimary: false,
         },
       }),
-    ).toBe("Election date no longer marked as a primary: 2027-06-22");
+    ).toBe("Election date no longer marked as a primary: Jun 22, 2027");
 
     expect(
       buildSummary({

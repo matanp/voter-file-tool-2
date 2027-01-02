@@ -15,17 +15,14 @@ export type MeetingSummary = {
   meetingType: string;
   notes: string | null;
   createdBy: { name: string | null; email: string };
-  createdAt: string;
   membershipCount: number;
 };
 
 interface MeetingsManagementProps {
-  activeTermId: string;
   initialMeetings: MeetingSummary[];
 }
 
 export function MeetingsManagement({
-  activeTermId,
   initialMeetings,
 }: MeetingsManagementProps) {
   const [meetings, setMeetings] = useState<MeetingSummary[]>(initialMeetings);
@@ -97,10 +94,7 @@ export function MeetingsManagement({
 
                 {isSelected && (
                   <div className="border-t p-4">
-                    <PendingSubmissionsTable
-                      meetingId={m.id}
-                      activeTermId={activeTermId}
-                    />
+                    <PendingSubmissionsTable meetingId={m.id} />
                   </div>
                 )}
               </div>

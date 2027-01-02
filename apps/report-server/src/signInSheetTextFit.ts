@@ -11,7 +11,7 @@ import {
 import { usableColumnWidthPx } from './signInSheetLayout';
 
 /** Largest first. */
-export const SIGN_IN_TEXT_SIZES = [15.5, 13, 11] as const;
+const SIGN_IN_TEXT_SIZES = [15.5, 13, 11] as const;
 export type SignInTextSize = (typeof SIGN_IN_TEXT_SIZES)[number];
 
 const MAX_LINES = 2;

@@ -380,3 +380,6 @@ changes its hash, so its baselines and page counts no longer apply until they ar
 Bump `FIXTURE_MANIFEST_VERSION` when the meaning changes. `src/__tests__/fixtureContracts.test.ts`
 fails when the fixture types drift from the deployed inputs. Render and verify must use the same
 harness revision; a fixture hash mismatch fails.
+
+Jest also compares each `quick` fixture's HTML with a stored snapshot. When a fixture or a report
+changes on purpose, run `pnpm --filter node-pdf-generation exec jest -u htmlSnapshots` and review the diff.

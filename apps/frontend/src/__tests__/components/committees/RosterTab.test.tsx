@@ -127,7 +127,7 @@ function renderRoster({
   rows = role === PrivilegeLevel.Admin || role === PrivilegeLevel.Developer
     ? ADMIN_ROWS
     : withoutContact(ADMIN_ROWS),
-  onAction,
+  onAction = jest.fn(),
 }: {
   role: PrivilegeLevel;
   rows?: SeatRosterRow[];
@@ -138,7 +138,6 @@ function renderRoster({
       value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}
     >
       <RosterTab
-        committeeId={KEY.committeeListId}
         detail={detailWith(rows)}
         onRefresh={jest.fn()}
         onAction={onAction}
@@ -339,7 +338,7 @@ describe("RosterTab row actions", () => {
     );
 
     expect(onAction.mock.calls).toEqual([
-      [{ kind: "add-member", committee: REF, seatNumber: 3 }, trigger("Add member for seat 3")],
+      [{ kind: "add-member", committee: REF }, trigger("Add member for seat 3")],
       [{ kind: "record-resignation", committee: REF, memberId: "V1" }, trigger("Actions for seat 1")],
       [{ kind: "remove-member", committee: REF, memberId: "V9" }, trigger("Actions for Sam Loose")],
       [{ kind: "view-voter-details", committee: REF, memberId: "V1" }, trigger("Actions for seat 1")],
@@ -372,7 +371,7 @@ describe("RosterTab row actions", () => {
       );
 
       expect(onAction.mock.calls).toEqual([
-        [{ kind: "add-member", committee: REF, seatNumber: 2 }, trigger("Submit candidate for seat 2")],
+        [{ kind: "add-member", committee: REF }, trigger("Submit candidate for seat 2")],
         [{ kind: "replace-member", committee: REF, memberId: "V1" }, trigger("Actions for seat 1")],
         [{ kind: "report-exit", committee: REF, memberId: "V1" }, trigger("Actions for seat 1")],
       ]);
@@ -413,9 +412,9 @@ describe("RosterTab row actions", () => {
     });
     render(
       <RosterTab
-        committeeId={7}
         detail={detailWith([reported, VACANT])}
         onRefresh={jest.fn()}
+        onAction={jest.fn()}
         tabLink={(tab) => ({ href: `/committees?committee=7&tab=${tab}` })}
       />,
     );

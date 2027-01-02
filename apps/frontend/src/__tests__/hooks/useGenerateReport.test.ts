@@ -9,6 +9,7 @@ import {
   GENERATE_REPORT_ENDPOINT,
   useGenerateReport,
 } from "~/hooks/useGenerateReport";
+import { trackReportStatus } from "~/lib/analytics";
 import { onReportJobsStatus } from "~/lib/reportJobsCheck";
 import { fetchJsonResponse, installFetchMock } from "../utils/mocks";
 
@@ -35,6 +36,7 @@ describe("useGenerateReport", () => {
     );
 
     expect(mockCapture).toHaveBeenCalledWith("report_requested", {
+      report_id: "r1",
       report_type: "VoterList",
       report_key: "voterList",
       format: "xlsx",
@@ -43,6 +45,33 @@ describe("useGenerateReport", () => {
       { reportId: "r1" },
       { type: "voterList", format: "xlsx" },
     );
+  });
+
+  it.each([
+    ["from the request", false, 3000],
+    ["from the click, when the form marked it before an upload", true, 33_000],
+  ])("counts the time to ready %s", async (_, marks, expected) => {
+    let now = 5000;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    installFetchMock(async () => {
+      now += 1000;
+      return fetchJsonResponse({ reportId: "timed" });
+    });
+    const { result } = renderHook(() => useGenerateReport<Payload>());
+
+    if (marks) result.current.markClicked();
+    now += 30_000;
+    await act(() =>
+      result.current.mutate({ type: "voterList", format: "xlsx" }),
+    );
+    now += 2000;
+    trackReportStatus("timed", "COMPLETED", 1);
+
+    expect(mockCapture).toHaveBeenLastCalledWith(
+      "report_completed",
+      expect.objectContaining({ ms_click_to_ready: expected }),
+    );
+    jest.restoreAllMocks();
   });
 
   it("records nothing when the job is refused", async () => {

@@ -48,14 +48,14 @@ async function getLetterHandler(req: NextRequest, session: PrivilegedSession) {
     );
   }
   // Access first, so a reader without it can't tell whether a letter exists.
-  const access = await letterViewAccess({
+  const allowed = await letterViewAccess({
     viewer: {
       userId: session.user.id,
       privilegeLevel: session.user.privilegeLevel,
     },
     membership,
   });
-  if (access !== "allowed") {
+  if (!allowed) {
     return NextResponse.json(
       { error: "You do not have access to this letter" },
       { status: 403 },

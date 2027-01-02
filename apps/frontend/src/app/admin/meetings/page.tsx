@@ -6,8 +6,6 @@ import { getAdminPageAccess } from "~/lib/getAdminPageAccess";
 import prisma from "~/lib/prisma";
 import { MeetingsManagement } from "./MeetingsManagement";
 
-export const dynamic = "force-dynamic";
-
 export default async function MeetingsPage() {
   const access = await getAdminPageAccess();
   if (!access.ok) {
@@ -47,17 +45,13 @@ export default async function MeetingsPage() {
     meetingType: m.meetingType,
     notes: m.notes,
     createdBy: m.createdBy,
-    createdAt: m.createdAt.toISOString(),
     membershipCount: m._count.memberships,
   }));
 
   return (
     <div className="w-full p-6">
       <h1 className="primary-header mb-6">Meetings</h1>
-      <MeetingsManagement
-        activeTermId={activeTermId}
-        initialMeetings={serializedMeetings}
-      />
+      <MeetingsManagement initialMeetings={serializedMeetings} />
     </div>
   );
 }

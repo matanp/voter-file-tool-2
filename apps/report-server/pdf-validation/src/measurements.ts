@@ -53,16 +53,9 @@ export type MeasuredRender = {
 export type MeasurementsFile = {
   version: 1;
   runId: string;
-  repetitions: number;
-  intervalMs: number;
-  idleMs: number;
-  approximate: string;
-  samplesFile: string;
   harnessParentRssKb: number;
   renders: MeasuredRender[];
 };
-
-export const APPROXIMATE_NOTE = 'RSS sums are approximate: pages shared between processes are counted once per process.';
 
 /** Why a repetition's numbers might include production work. */
 export function interferenceReasons(r: Pick<MeasuredRender, 'idle' | 'render' | 'serviceActivity'>, serviceRestarted: boolean): string[] {

@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
-    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "clean": "rm -rf dist",
     "test": "jest",
     "test:pg": "jest --config jest.pg.config.cjs --runInBand",
     "typecheck:test": "tsc --noEmit",

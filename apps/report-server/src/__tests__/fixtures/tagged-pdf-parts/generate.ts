@@ -46,7 +46,7 @@ const signInCommittee = (cityTown: string, memberCount: number): SignInSheetComm
 });
 
 async function main() {
-  const { generateCommitteeReportHTML, generateCommitteeReportHTMLChunks, generateSignInSheetHTMLChunks } =
+  const { generateCommitteeReportHTMLChunks, generateSignInSheetHTMLChunks } =
     await import('../../../utils');
   const css = fs.readFileSync(path.resolve(__dirname, '../../../../public/tailwind.css'));
   const server = http.createServer((req, res) => {
@@ -75,7 +75,7 @@ async function main() {
   ].map(({ prefix, columns }) => ({
     prefix,
     format: 'Letter' as const,
-    whole: generateCommitteeReportHTML(report, columns),
+    whole: generateCommitteeReportHTMLChunks(report, columns, Infinity).join(''),
     parts: generateCommitteeReportHTMLChunks(report, columns, 2),
   }));
   // 3 + 2 pages.

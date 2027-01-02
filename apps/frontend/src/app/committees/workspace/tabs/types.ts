@@ -18,8 +18,6 @@ import type { TabLink } from "../tabLink";
  * - A tab's section heading is an `h3` (the committee context is the `h2`).
  */
 export type CommitteeTabProps = {
-  /** The selected committee's `committeeListId` (same as `detail.committee.committeeListId`). */
-  committeeId: number;
   /** `GET /api/committee/{committeeId}/detail`, already validated. */
   detail: CommitteeDetailResponse;
   /**
@@ -31,10 +29,8 @@ export type CommitteeTabProps = {
   /**
    * Opens the action drawer for a roster action (ticket 13); the workspace
    * refreshes the detail and grid row when the action completes.
-   * `CommitteeTabs` always passes it. It is optional only so that tabs that
-   * never dispatch actions, and their tests, don't have to mention it.
    */
-  onAction?: CommitteeActionHandler;
+  onAction: CommitteeActionHandler;
   /**
    * Links to the committee's other tabs. `CommitteeTabs` always passes it; without it the
    * same text shows unlinked.

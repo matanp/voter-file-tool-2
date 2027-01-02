@@ -32,7 +32,6 @@ export interface LoadStatewideVotersResult {
   importId: number;
   rowsStaged: number;
   rowsLoaded: number;
-  seconds: Record<string, number>;
 }
 
 /** Another load holds the lock on this database. */
@@ -93,12 +92,10 @@ export async function loadStatewideVoters(
     throw new Error(`snapshotDate must be YYYY-MM-DD, got ${JSON.stringify(snapshotDate)}`);
   }
 
-  const seconds: Record<string, number> = {};
   const timed = async <T>(step: string, run: () => Promise<T>): Promise<T> => {
     const started = Date.now();
     const result = await run();
-    seconds[step] = (Date.now() - started) / 1000;
-    log(`${step}: ${seconds[step].toFixed(1)} s`);
+    log(`${step}: ${((Date.now() - started) / 1000).toFixed(1)} s`);
     return result;
   };
 
@@ -122,7 +119,7 @@ export async function loadStatewideVoters(
     throw new LoadAlreadyRunningError("Another statewide load is running on this database");
   }
   try {
-    return await loadUnderLock(client, options, log, timed, seconds);
+    return await loadUnderLock(client, options, log, timed);
   } finally {
     await client.query(`SELECT pg_advisory_unlock($1)`, [LOAD_LOCK_KEY]).catch(() => {});
   }
@@ -138,7 +135,6 @@ async function loadUnderLock(
   options: LoadStatewideVotersOptions,
   log: (message: string) => void,
   timed: <T>(step: string, run: () => Promise<T>) => Promise<T>,
-  seconds: Record<string, number>,
 ): Promise<LoadStatewideVotersResult> {
   const { source, snapshotDate, sourceFile, maintenanceWorkMem } = options;
   await assertNoOtherSnapshot(client, snapshotDate);
@@ -185,7 +181,7 @@ async function loadUnderLock(
       (error: { message?: string }) =>
         log(`warning: ANALYZE failed (${error.message}); the load is committed, run ANALYZE "StatewideVoter" by hand`),
     );
-    return { importId, rowsStaged, rowsLoaded, seconds };
+    return { importId, rowsStaged, rowsLoaded };
   } finally {
     if (!stagingDropped) {
       await client.query(`DROP TABLE IF EXISTS ${STAGING_TABLE}`).catch(() =>
@@ -246,7 +242,6 @@ async function replaceRows(
 
     await client.query(`TRUNCATE "StatewideVoter"`);
     const { rows: structure } = await client.query<{
-      kind: string;
       drop_sql: string;
       create_sql: string;
     }>(TABLE_STRUCTURE_SQL);

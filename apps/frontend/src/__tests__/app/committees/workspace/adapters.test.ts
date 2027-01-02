@@ -16,7 +16,7 @@ import {
   canFilterEligibleOnly,
   candidateSearchQuery,
   candidateSubmissionMode,
-  confirmExitReport,
+  decideExitReport,
   exitReportProblems,
   removalProblems,
   resignationProblems,
@@ -36,6 +36,7 @@ import {
   committeeDataSchema,
   committeeRequestDataSchema,
   confirmExitReportSchema,
+  rejectExitReportSchema,
   removeCommitteeDataSchema,
   reportExitDataSchema,
   resignCommitteeDataSchema,
@@ -57,7 +58,7 @@ const NO_LD_CANDIDATE: CandidateCommitteeRef = { ...GREECE_CANDIDATE, legDistric
 /** The committee's ED has no crosswalk entry. */
 const NO_AD: CandidateCommitteeRef = { ...GREECE_CANDIDATE, assemblyDistrict: null };
 
-const ADD: CommitteeAction = { kind: "add-member", committee: GREECE_CANDIDATE, seatNumber: 2 };
+const ADD: CommitteeAction = { kind: "add-member", committee: GREECE_CANDIDATE };
 const REPLACE: CommitteeAction = {
   kind: "replace-member",
   committee: GREECE_CANDIDATE,
@@ -312,12 +313,9 @@ describe("Exit Reports", () => {
 
   it("confirms a report by its id and reportedAt, leaving out a blank note", async () => {
     respond({ success: true });
-    const outcome = await confirmExitReport(
-      {
-        membershipId: "m-1",
-        reportedAt: "2026-10-30T15:04:05.678Z",
-        kind: "RESIGNATION",
-      },
+    const outcome = await decideExitReport(
+      "confirm",
+      { membershipId: "m-1", reportedAt: "2026-10-30T15:04:05.678Z" },
       "   ",
     );
 
@@ -325,13 +323,14 @@ describe("Exit Reports", () => {
     expect(url).toBe("/api/committee/exitReport/confirm");
     expect(body).toEqual({ membershipId: "m-1", exitReportedAt: "2026-10-30T15:04:05.678Z" });
     expect(confirmExitReportSchema.safeParse(body).success).toBe(true);
-    expect(outcome).toEqual({ ok: true, message: "Resignation confirmed" });
+    expect(outcome.ok).toBe(true);
   });
 
   it("sends a confirmation note trimmed", async () => {
     respond({ success: true });
-    await confirmExitReport(
-      { membershipId: "m-1", reportedAt: "2026-10-30T15:04:05.678Z", kind: "REMOVAL" },
+    await decideExitReport(
+      "confirm",
+      { membershipId: "m-1", reportedAt: "2026-10-30T15:04:05.678Z" },
       "  Letter on file ",
     );
     const { body } = sent();
@@ -341,6 +340,25 @@ describe("Exit Reports", () => {
       note: "Letter on file",
     });
     expect(confirmExitReportSchema.safeParse(body).success).toBe(true);
+  });
+
+  it("rejects a report by its id and reportedAt, with the note trimmed", async () => {
+    respond({ success: true });
+    const outcome = await decideExitReport(
+      "reject",
+      { membershipId: "m-1", reportedAt: "2026-10-30T15:04:05.678Z" },
+      "  No letter received ",
+    );
+
+    const { url, body } = sent();
+    expect(url).toBe("/api/committee/exitReport/reject");
+    expect(body).toEqual({
+      membershipId: "m-1",
+      exitReportedAt: "2026-10-30T15:04:05.678Z",
+      note: "No letter received",
+    });
+    expect(rejectExitReportSchema.safeParse(body).success).toBe(true);
+    expect(outcome.ok).toBe(true);
   });
 });
 

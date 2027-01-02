@@ -42,7 +42,7 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
 
   const isAdmin = user.privilegeLevel === PrivilegeLevel.Admin;
   const eligibilityOptions =
-    isAdmin && forceAdd && acceptOrReject === "accept"
+    isAdmin && forceAdd
       ? { forceAdd: true, overrideReason: overrideReason ?? "" }
       : undefined;
 
@@ -61,14 +61,8 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
     const resolvedMembershipType = membership.membershipType ?? "APPOINTED";
 
     if (acceptOrReject === "accept") {
-      if (!meetingRecordId) {
-        return NextResponse.json(
-          { error: "Choose the meeting where the request was accepted." },
-          { status: 422 },
-        );
-      }
-
-      if (!(await meetingRecordExists(meetingRecordId))) {
+      // The schema requires a meeting to accept; this only narrows the type.
+      if (!meetingRecordId || !(await meetingRecordExists(meetingRecordId))) {
         return NextResponse.json(
           { error: "This meeting record no longer exists." },
           { status: 422 },
@@ -131,17 +125,7 @@ async function handleRequestHandler(req: NextRequest, session: Session) {
       );
 
       if (outcome.kind !== "accepted") return decisionFailureResponse(outcome);
-
-      return NextResponse.json(
-        {
-          message: "Request accepted",
-          ...(eligibilityWarnings.length > 0
-            ? { warnings: eligibilityWarnings }
-            : {}),
-        },
-        { status: 200 },
-      );
-    } else if (acceptOrReject === "reject") {
+    } else {
       const outcome = await prisma.$transaction(async (tx) =>
         rejectSubmittedMembership(tx, {
           membershipId,

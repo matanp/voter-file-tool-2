@@ -1,20 +1,12 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback } from "react";
 import type {
   BaseSearchField,
   SearchField,
   SearchFieldValue,
 } from "~/types/searchFields";
-import type { SearchQueryField } from "@voter-file-tool/shared-validators";
 import { SearchFieldProcessor } from "./searchFieldProcessor";
 import { filterMeaningfulRows, isSearchableRow } from "./searchHelpers";
 import { useAnnouncementHandlers } from "./searchEventHandlers";
-import {
-  isBaseSearchField,
-  isCompoundSearchField,
-  isValidSearchFieldUpdate,
-  hasMeaningfulSearchValue,
-} from "./searchFieldTypeGuards";
-import { useVoterSearch } from "~/contexts/VoterSearchContext";
 
 /**
  * Helper function to compare SearchFieldValue objects for equality.
@@ -67,70 +59,6 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
 
   // Use announcement handlers hook
   const { announcement, ...announcementHandlers } = useAnnouncementHandlers();
-
-  /**
-   * Updates a specific search row with the provided updates.
-   */
-  const updateSearchRow = useCallback(
-    (index: number, updates: Partial<SearchField>) => {
-      setSearchRows((prev) => {
-        const newRows = prev.map((row, i) => {
-          if (i === index) {
-            // Use type guard to validate updates
-            if (isValidSearchFieldUpdate(updates)) {
-              return updates;
-            } else {
-              // If updates are invalid, merge safely while preserving type
-              if (isBaseSearchField(row)) {
-                return { ...row, ...updates } as SearchField;
-              } else if (isCompoundSearchField(row)) {
-                return { ...row, ...updates } as SearchField;
-              }
-            }
-          }
-          return row;
-        });
-
-        // Only update if there's actually a change
-        const hasChanged = newRows.some((newRow, i) => {
-          const oldRow = prev[i];
-          if (!oldRow) return true;
-
-          // Compare base fields
-          if (isBaseSearchField(newRow) && isBaseSearchField(oldRow)) {
-            return (
-              !isValueEqual(newRow.value, oldRow.value) ||
-              newRow.name !== oldRow.name ||
-              newRow.type !== oldRow.type
-            );
-          }
-
-          // Compare compound fields
-          if (isCompoundSearchField(newRow) && isCompoundSearchField(oldRow)) {
-            return (
-              newRow.name !== oldRow.name ||
-              newRow.fields.length !== oldRow.fields.length ||
-              newRow.fields.some((newField, fieldIndex) => {
-                const oldField = oldRow.fields[fieldIndex];
-                return (
-                  !oldField ||
-                  !isValueEqual(newField.value, oldField.value) ||
-                  newField.name !== oldField.name ||
-                  newField.type !== oldField.type
-                );
-              })
-            );
-          }
-
-          // Type mismatch
-          return true;
-        });
-
-        return hasChanged ? newRows : prev;
-      });
-    },
-    [],
-  );
 
   /**
    * Adds a row, after the others.
@@ -209,15 +137,7 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
   );
 
   /**
-   * Clears all search criteria.
-   */
-  const clearSearch = useCallback(() => {
-    setSearchRows([]);
-    announcementHandlers.announceCriteriaCleared();
-  }, [announcementHandlers]);
-
-  /**
-   * Sets the search rows directly (useful for context integration).
+   * Replaces all the rows.
    */
   const setSearchRowsDirect = useCallback((rows: SearchField[]) => {
     setSearchRows(rows);
@@ -229,114 +149,12 @@ export const useLocalSearchState = (initialRows: SearchField[] = []) => {
     announcement,
 
     // Actions
-    updateSearchRow,
     addSearchRow,
     removeSearchRow,
     changeValue,
     submitSearch,
-    clearSearch,
     setSearchRowsDirect,
-
-    // Computed values
-    hasSearchCriteria: useMemo(
-      () => searchRows.some((row) => hasMeaningfulSearchValue(row)),
-      [searchRows],
-    ),
-    searchRowsCount: searchRows.length,
   };
 };
 
-/**
- * Type for the return value of useLocalSearchState hook.
- */
-export type LocalSearchState = ReturnType<typeof useLocalSearchState>;
-
-/**
- * Converts a SearchField to SearchQueryField using the unified processor.
- */
-const convertSearchFieldToQueryField = (
-  field: SearchField,
-): SearchQueryField | null => {
-  if (field.compoundType) {
-    // For compound fields, process each sub-field
-    const queryFields: SearchQueryField[] = [];
-    for (const subField of field.fields) {
-      const queryField = SearchFieldProcessor.convertToQueryField(subField);
-      if (queryField) {
-        queryFields.push(queryField);
-      }
-    }
-    return queryFields.length > 0 ? queryFields[0]! : null; // Return first valid field
-  } else {
-    // For simple fields, use the unified processor
-    return SearchFieldProcessor.convertToQueryField(field);
-  }
-};
-
-/**
- * Hook that integrates search state with VoterSearchContext.
- * Ensures compatibility between local state management and global context.
- */
-export const useSearchStateWithContext = (
-  searchState: ReturnType<typeof useLocalSearchState>,
-) => {
-  const { setSearchQuery: setContextSearchQuery, clearSearchQuery } =
-    useVoterSearch();
-
-  /**
-   * Syncs the search state with the context when search is submitted.
-   */
-  const syncWithContext = useCallback(
-    (searchRows: SearchField[]) => {
-      // Convert SearchField[] to SearchQueryField[] for context compatibility
-      const flattenedQuery: SearchQueryField[] = searchRows
-        .map((row) => convertSearchFieldToQueryField(row))
-        .filter((field): field is SearchQueryField => field !== null);
-
-      // Update context with both formats
-      setContextSearchQuery(searchRows, flattenedQuery);
-    },
-    [setContextSearchQuery],
-  );
-
-  /**
-   * Clears both local state and context.
-   */
-  const clearAll = useCallback(() => {
-    searchState.clearSearch();
-    clearSearchQuery();
-  }, [searchState, clearSearchQuery]);
-
-  /**
-   * Submits search and syncs with context.
-   */
-  const submitSearchWithContext = useCallback(
-    (searchRows: SearchField[] = searchState.searchRows) => {
-      const filteredRows = searchState.submitSearch(searchRows);
-      syncWithContext(filteredRows);
-      return filteredRows;
-    },
-    [searchState, syncWithContext],
-  );
-
-  return {
-    ...searchState,
-    syncWithContext,
-    clearAll,
-    submitSearchWithContext,
-  };
-};
-
-/**
- * Main search state hook with context integration.
- * This is the primary hook to use in components.
- */
-export const useSearchState = (initialRows?: SearchField[]) => {
-  const localState = useLocalSearchState(initialRows);
-  return useSearchStateWithContext(localState);
-};
-
-/**
- * Type for the main search state hook.
- */
-export type SearchState = ReturnType<typeof useSearchState>;
+export type SearchState = ReturnType<typeof useLocalSearchState>;

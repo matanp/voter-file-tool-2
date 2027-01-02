@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { SERVER_DIR } from './common';
 
-export const R2_KEYS = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_NAME'] as const;
+const R2_KEYS = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_NAME'] as const;
 type R2Key = (typeof R2_KEYS)[number];
 export type R2Config = Record<R2Key, string>;
 
@@ -23,8 +23,6 @@ export type StorageConfig = {
    * from the service's .env (read-only) in both cases.
    */
   source: 'test-bucket' | 'service-bucket-prefix';
-  envFile: string;
-  envFileFound: boolean;
 };
 
 function readEnvFile(file: string): Record<string, string> {
@@ -41,7 +39,7 @@ export function loadStorageConfig(envFile: string): StorageConfig {
   if (missing.length) {
     throw new Error(`Storage is not configured: ${missing.join(', ')} missing from ${envFile} and apps/report-server/.env`);
   }
-  return { r2, source: harness.R2_BUCKET_NAME ? 'test-bucket' : 'service-bucket-prefix', envFile, envFileFound: fs.existsSync(envFile) };
+  return { r2, source: harness.R2_BUCKET_NAME ? 'test-bucket' : 'service-bucket-prefix' };
 }
 
 export class Storage {

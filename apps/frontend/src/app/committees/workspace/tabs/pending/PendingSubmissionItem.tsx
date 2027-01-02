@@ -18,17 +18,13 @@
  */
 import React, { useId, useState } from "react";
 import Link from "next/link";
-import type { SimpleApiResponse } from "@voter-file-tool/shared-validators";
 
 import { Button } from "~/components/ui/button";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { formatInstantDateForDisplay } from "~/lib/dateUtils";
 import { getIneligibilityMessages } from "~/lib/eligibilityMessages";
 import { personName as sharedPersonName } from "~/lib/personName";
-import type {
-  PendingExitReport,
-  PendingMembership,
-} from "~/lib/validations/committee";
+import type { PendingMembership } from "~/lib/validations/committee";
 import { MeetingPicker } from "../../meetings/MeetingPicker";
 import type { MeetingOptions } from "../../meetings/useMeetingOptions";
 import { TAB_LINK_CLASS, type TabLink } from "../../tabLink";
@@ -54,10 +50,8 @@ export type PendingSubmissionItemProps = {
   canDecide: boolean;
   /** The tab's shared meeting list; the accept picker loads it when it first shows. */
   meetings: MeetingOptions;
-  /** Called after the server accepted the decision. */
-  onDecided: (submission: PendingMembership, decision: PendingDecision) => void;
-  /** After a decision on the nested Exit Report of a replacement. */
-  onExitReportDecided?: (report: PendingExitReport, decision: PendingDecision) => void;
+  /** After a decision, here or on the nested Exit Report; `message` announces it. */
+  onDecided: (message: string) => void;
   /** Where focus lands after a nested Exit Report decision. */
   focusAfterExitDecision?: () => HTMLElement | null;
 };
@@ -103,7 +97,6 @@ export function PendingSubmissionItem({
   canDecide,
   meetings,
   onDecided,
-  onExitReportDecided,
   focusAfterExitDecision,
 }: PendingSubmissionItemProps) {
   const name = personName(submission);
@@ -117,7 +110,7 @@ export function PendingSubmissionItem({
   /** Set once the server took the decision; the refreshed detail drops the item. */
   const [decided, setDecided] = useState<PendingDecision | null>(null);
 
-  const mutation = useApiMutation<SimpleApiResponse, HandleRequestPayload>(
+  const mutation = useApiMutation<unknown, HandleRequestPayload>(
     "/api/committee/handleRequest",
     "POST",
   );
@@ -132,7 +125,7 @@ export function PendingSubmissionItem({
         ...(decision === "accept" ? { meetingRecordId: meetingId } : {}),
       });
       setDecided(decision);
-      onDecided(submission, decision);
+      onDecided(`${decision === "accept" ? "Accepted" : "Rejected"} ${name}.`);
     } catch (err) {
       setError(decisionError(err, decision));
     } finally {
@@ -194,7 +187,7 @@ export function PendingSubmissionItem({
             as="div"
             report={submission.replacementExitReport}
             canDecide={canDecide}
-            onDecided={(report, decision) => onExitReportDecided?.(report, decision)}
+            onDecided={onDecided}
             focusAfterDecision={focusAfterExitDecision}
           />
           {canDecide && (

@@ -11,6 +11,7 @@ import {
 import prisma from "~/lib/prisma";
 import { isLostReport } from "~/lib/lostReports";
 import { refusalMetadata } from "~/lib/reportRefusal";
+import { recordReportTimings } from "~/lib/reportTimingSpan";
 import * as Ably from "ably";
 import { parseReportJobId } from "~/lib/reportJobId";
 import { reportStatusChannel } from "~/lib/reportStatusChannel";
@@ -74,6 +75,7 @@ async function reportCompleteHandler(
     error,
     refusal,
     metadata,
+    timings,
   }: ReportCompleteWebhookPayload = parsed.data;
 
   const { id: reportId, attempt } = parseReportJobId(jobId);
@@ -85,6 +87,8 @@ async function reportCompleteHandler(
       metadata: true,
       generatedById: true,
       attempt: true,
+      ReportType: true,
+      requestedAt: true,
     },
   });
 
@@ -112,6 +116,7 @@ async function reportCompleteHandler(
     return skipped(`because its status is ${existingReport.status}`);
   }
 
+  const completedAt = new Date();
   let data: Prisma.ReportUpdateManyMutationInput;
   if (success) {
     // Data-driven approach: If the report-server provides a URL, the job generated a file.
@@ -119,7 +124,7 @@ async function reportCompleteHandler(
     // This makes the code maintainable - no need to hardcode which report types produce files.
     data = {
       status: JobStatus.COMPLETED,
-      completedAt: new Date(),
+      completedAt,
       // Only set fileKey if URL is provided
       ...(url ? { fileKey: url } : {}),
       // Metadata if provided (e.g., voter import statistics). Otherwise cleared, so a
@@ -130,7 +135,7 @@ async function reportCompleteHandler(
     console.error("Job failed:", error);
     data = {
       status: JobStatus.FAILED,
-      completedAt: new Date(),
+      completedAt,
       // Never `error`: it can quote voter data.
       ...(refusal ? { metadata: refusalMetadata(refusal) } : {}),
     };
@@ -140,9 +145,21 @@ async function reportCompleteHandler(
   // rerun between the read above and here.
   const { count } = await prisma.report.updateMany({
     where: { id: reportId, attempt },
-    data,
+    data: { ...data, timings: timings ?? Prisma.DbNull },
   });
   if (count === 0) return skipped(RERUN);
+
+  if (timings) {
+    recordReportTimings({
+      id: reportId,
+      type: existingReport.ReportType,
+      success,
+      fileKey: url,
+      requestedAt: existingReport.requestedAt,
+      completedAt,
+      timings,
+    });
+  }
 
   // The report is saved. Telling a watching browser is best effort: without
   // Ably it polls the report's status instead, so a missing key or a failed

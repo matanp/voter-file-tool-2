@@ -32,7 +32,6 @@ export type WorkerJob = {
 export type WorkerMessage =
   | { type: 'launch'; requested: Record<string, unknown>; effective: Record<string, unknown> }
   | { type: 'launched'; pid: number | null; browserVersion: string }
-  | { type: 'html'; bytes: number; buildMs: number }
   | { type: 'scenario-start' }
   | { type: 'scenario-done'; error: string | null; ms: number }
   | { type: 'done'; ok: true; renderMs: number }
@@ -121,9 +120,7 @@ async function run(job: WorkerJob): Promise<void> {
   };
 
   const fixture = fixtureById(job.fixtureId);
-  const buildStart = performance.now();
   const call = withFrozenClock(RENDER_CONTEXT.now, () => buildPdfCall(fixture.input, d));
-  await send({ type: 'html', bytes: [call.html].flat().reduce((sum, html) => sum + Buffer.byteLength(html), 0), buildMs: Math.round(performance.now() - buildStart) });
 
   if (job.scenario) {
     // The same module instance dist/utils calls at call time: `(0, s3Utils_1.uploadFileToR2)(...)`.

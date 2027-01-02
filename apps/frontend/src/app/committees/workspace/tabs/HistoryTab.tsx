@@ -22,7 +22,7 @@ import { CommitteeHistoryTimeline } from "./history/CommitteeHistoryTimeline";
 import { ElectionOutcomes } from "./history/ElectionOutcomes";
 import { timelineEvents } from "./history/historyModel";
 
-export function HistoryTab({ committeeId, detail }: CommitteeTabProps) {
+export function HistoryTab({ detail }: CommitteeTabProps) {
   const { actingPrivilege } = useContext(GlobalContext);
   const isAdmin = hasPrivilegeFor(actingPrivilege, PrivilegeLevel.Admin);
   const events = timelineEvents(detail.history.events, isAdmin);
@@ -31,7 +31,7 @@ export function HistoryTab({ committeeId, detail }: CommitteeTabProps) {
     <div className="space-y-6 p-4">
       {isAdmin && detail.petitionContext !== undefined && (
         <ElectionOutcomes
-          committeeListId={committeeId}
+          committeeListId={detail.committee.committeeListId}
           termId={detail.committee.termId}
           petitionContext={detail.petitionContext}
         />

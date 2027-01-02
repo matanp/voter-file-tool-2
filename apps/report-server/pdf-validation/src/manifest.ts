@@ -3,7 +3,7 @@ import type { ScenarioName } from './scenarios';
 import type { CssRequest } from './cssServer';
 import type { DeployedBuild, GitRevision, Maybe, ProcessInfo, ServiceState } from './diagnostics';
 import type { ResolvedBrowser } from './browsers';
-import type { R2Config, StorageConfig } from './storage';
+import type { StorageConfig } from './storage';
 
 /** 2 adds measured mode and failure scenarios (ticket 20). verify reads 1 and 2. */
 export const MANIFEST_VERSION = 2;
@@ -37,7 +37,6 @@ export type RenderRecord = {
   error?: string;
   bytes?: number;
   sha256?: string;
-  htmlBytes?: number;
   launch?: { requested: Record<string, unknown>; effective: Record<string, unknown> };
   browserVersion?: string;
   chromePid?: number | null;
@@ -65,7 +64,7 @@ export type RunManifest = {
   storage: { bucket: string; prefix: string; source: StorageConfig['source'] };
   harness: { srcTree: Maybe<{ sha256: string; files: number }>; distTree: Maybe<{ sha256: string; files: number }>; fixtureManifestVersion: number };
   deployed: { revision: Maybe<GitRevision>; build: DeployedBuild };
-  versions: { node: string; puppeteer: string; puppeteerCore: string; puppeteerBrowsers: string; pinnedBuilds: Record<string, string> };
+  versions: { node: string; puppeteer: string };
   browsersResolved: ResolvedBrowser[];
   instance: Record<string, unknown>;
   css: { port: number; sha256: string; unchangedAtEnd: boolean | null };
@@ -74,7 +73,6 @@ export type RunManifest = {
     after: Maybe<ServiceState> | null;
     healthAfter: Maybe<{ status: number }> | null;
     oomEvents: Maybe<{ source: string; lines: string[] }> | null;
-    activityDuringRun: Maybe<Record<string, number>> | null;
   };
   fixtures: { id: string; hash: string; family: string; jobType: string; tier: string }[];
   renders: RenderRecord[];
@@ -85,5 +83,3 @@ export type RunManifest = {
    */
   attemptedKeys: string[];
 };
-
-export type { R2Config };

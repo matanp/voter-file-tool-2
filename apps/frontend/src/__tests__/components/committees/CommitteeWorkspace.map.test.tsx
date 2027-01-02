@@ -1053,3 +1053,55 @@ describe("below md", () => {
     expect(viewButton("Summary")).toHaveFocus();
   });
 });
+
+describe("the streets switch", () => {
+  const streetsSwitch = () => screen.queryByRole("switch", { name: /Show streets/ });
+  const streetsFor = () => mockMapProps.mock.lastCall?.[0].streetsFor;
+  const streetsUrl = process.env.NEXT_PUBLIC_STREETS_URL;
+  beforeEach(() => {
+    window.localStorage.clear();
+    process.env.NEXT_PUBLIC_STREETS_URL = "/streets";
+  });
+  afterEach(() => {
+    if (streetsUrl === undefined) delete process.env.NEXT_PUBLIC_STREETS_URL;
+    else process.env.NEXT_PUBLIC_STREETS_URL = streetsUrl;
+  });
+
+  it.each([PrivilegeLevel.Admin, PrivilegeLevel.Leader])(
+    "isn't there for a Developer acting as %s, even if they left it on",
+    async (role) => {
+      window.localStorage.setItem("committeeMap.streets", "on");
+      await renderWorkspace("view=map", { role });
+      expect(streetsSwitch()).not.toBeInTheDocument();
+      if (role === PrivilegeLevel.Admin) expect(streetsFor()).toBeNull();
+      else expect(mockMapProps).not.toHaveBeenCalled();
+    },
+  );
+
+  it("isn't there on a site with no street files", async () => {
+    delete process.env.NEXT_PUBLIC_STREETS_URL;
+    await renderWorkspace("view=map", { role: PrivilegeLevel.Developer });
+    expect(viewSwitch()).toBeInTheDocument();
+    expect(streetsSwitch()).not.toBeInTheDocument();
+  });
+
+  it("starts off, and is remembered once on", async () => {
+    const first = await renderWorkspace("view=map", { role: PrivilegeLevel.Developer });
+    expect(streetsSwitch()).not.toBeChecked();
+    expect(streetsFor()).toBeNull();
+    await user.click(screen.getByRole("switch", { name: /Show streets/ }));
+    expect(streetsFor()).toBe(boundaryName);
+    first.unmount();
+    await renderWorkspace("view=map", { role: PrivilegeLevel.Developer });
+    expect(streetsSwitch()).toBeChecked();
+    expect(streetsFor()).toBe(boundaryName);
+  });
+
+  it("draws the map on a phone too, in place of the summary", async () => {
+    setViewport(false);
+    await renderWorkspace("view=map", { role: PrivilegeLevel.Developer });
+    expect(mockMapProps).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("switch", { name: /Show streets/ }));
+    expect(streetsFor()).toBe(boundaryName);
+  });
+});

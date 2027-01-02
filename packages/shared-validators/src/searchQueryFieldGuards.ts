@@ -100,15 +100,6 @@ export function isValuesSearchField(
 }
 
 /**
- * Type guard to check if a SearchQueryField has a single value
- */
-export function isSingleValueSearchField(
-  field: SearchQueryField
-): field is Extract<SearchQueryField, { value: unknown }> {
-  return 'value' in field && !('values' in field);
-}
-
-/**
  * Type guard to check if a SearchQueryField is any type of date field
  */
 export function isDateSearchField(

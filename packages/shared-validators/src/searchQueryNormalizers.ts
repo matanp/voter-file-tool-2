@@ -56,7 +56,6 @@ export function normalizeSearchQueryField(
   // Handle date range fields
   if (isDateRangeSearchField(field)) {
     const range = field.range;
-    if (!range) return null;
 
     // Check if range has at least one valid date
     const hasValidStartDate = range.startDate && range.startDate.trim() !== '';

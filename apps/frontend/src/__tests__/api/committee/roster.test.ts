@@ -678,7 +678,6 @@ describe("GET /api/committee/roster", () => {
       adminSession();
       mockCommittees([
         mockCommittee({ id: 1, cityTown: "Greece", legDistrict: 1 }),
-        mockCommittee({ id: 2, cityTown: "Greece", legDistrict: 1 }),
         mockCommittee({ id: 3, cityTown: "ROCHESTER", legDistrict: 21 }),
         mockCommittee({ id: 4, cityTown: "ROCHESTER", legDistrict: 22 }),
       ]);

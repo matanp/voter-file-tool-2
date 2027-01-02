@@ -7,7 +7,6 @@ import { DatePicker } from "~/components/ui/datePicker";
 import { DateOfBirthPicker } from "./DateOfBirthPicker";
 import { Input } from "~/components/ui/input";
 import { Checkbox } from "~/components/ui/checkbox";
-import { StreetSearch } from "~/app/recordsearch/StreetSearch";
 import { CityTownSearch } from "~/app/recordsearch/CityTownSearch";
 import { isDropdownItem } from "~/lib/dropdownItems";
 import type { BaseSearchField, SearchFieldValue } from "~/types/searchFields";
@@ -169,30 +168,19 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
     }
 
     case SEARCH_CONFIG.fieldTypes.STREET: {
-      if (field.allowMultiple) {
-        return (
-          <MultiStreetSearch
-            streets={dropdownList.street}
-            value={
-              Array.isArray(field.value)
+      return (
+        <MultiStreetSearch
+          streets={dropdownList.street}
+          value={
+            Array.isArray(field.value)
+              ? field.value
+              : typeof field.value === "string"
                 ? field.value
-                : typeof field.value === "string"
-                  ? field.value
-                  : undefined
-            }
-            onChange={onValueChange}
-          />
-        );
-      } else {
-        return (
-          <StreetSearch
-            key={`street-${String(field.value)}`}
-            streets={dropdownList.street}
-            initialValue={typeof field.value === "string" ? field.value : ""}
-            onChange={onValueChange}
-          />
-        );
-      }
+                : undefined
+          }
+          onChange={onValueChange}
+        />
+      );
     }
 
     case SEARCH_CONFIG.fieldTypes.CITY_TOWN: {

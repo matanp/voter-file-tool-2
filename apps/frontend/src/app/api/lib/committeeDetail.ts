@@ -28,7 +28,6 @@ import {
 } from "~/app/api/lib/committeeValidation";
 import {
   activeCommitteeInclude,
-  buildDesignationWeightSummary,
   canAccessCommittee,
   canSeeMemberContact,
 } from "~/app/api/lib/committeeRead";
@@ -48,6 +47,7 @@ import {
   loadMembershipHistory,
   type HistoryMembershipRow,
 } from "~/app/api/lib/membershipHistory";
+import { computeDesignationWeightFromData } from "~/lib/designationWeight";
 import { hasPrivilegeFor } from "~/lib/utils";
 import {
   COMMITTEE_DETAIL_HISTORY_LIMIT,
@@ -162,8 +162,6 @@ export async function loadCommitteeDetail({
         id: true,
         voterRecordId: true,
         seatNumber: true,
-        petitionPrimaryDate: true,
-        petitionSeatNumber: true,
         submissionMetadata: true,
         status: true,
         resignationLetterKey: true,
@@ -294,7 +292,12 @@ export async function loadCommitteeDetail({
     requireAssemblyDistrictMatch: config.requireAssemblyDistrictMatch,
     rollup,
     rows,
-    designationWeightSummary: buildDesignationWeightSummary(committee, termId),
+    designationWeightSummary: computeDesignationWeightFromData({
+      committeeListId: committee.id,
+      termId,
+      seats: committee.seats,
+      activeMemberships: committee.memberships,
+    }),
     pending,
     pendingExitReports,
     ...(petitionRows !== undefined

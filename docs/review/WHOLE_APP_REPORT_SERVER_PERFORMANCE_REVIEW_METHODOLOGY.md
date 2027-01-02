@@ -139,6 +139,31 @@ GROUP BY 1, 2 ORDER BY jobs DESC;
 It leaves out failed jobs, jobs lost in a restart, and eligibility jobs, which have no row. `CommitteeReport` covers
 both committee reports. Ask which deploys fall in the window, because a fix makes older rows misleading.
 
+`Report.timings` splits a job into stages (`ReportTimings` in `packages/shared-validators/src/schemas/reportTimings.ts`).
+This gives p50 and p95 per stage, also read-only and run by the maintainer:
+
+```sql
+WITH r AS (
+  SELECT "ReportType" AS type, coalesce(substring("fileKey" from '\.([a-z]+)$'), '-') AS format, timings,
+         extract(epoch FROM "completedAt" - "requestedAt") * 1000 AS elapsed,
+         (timings->>'queueMs')::numeric AS queue, (timings->>'totalMs')::numeric AS job,
+         (SELECT coalesce(sum((value->>'ms')::numeric), 0) FROM jsonb_each(timings->'stages')) AS timed
+  FROM "Report" WHERE status = 'COMPLETED' AND timings IS NOT NULL AND "requestedAt" > now() - interval '90 days')
+SELECT type, format, stage, count(*) AS jobs,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY ms)::numeric) AS p50_ms,
+       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ms)::numeric) AS p95_ms
+FROM r CROSS JOIN LATERAL (
+  SELECT key AS stage, (value->>'ms')::numeric AS ms FROM jsonb_each(timings->'stages')
+  UNION ALL VALUES ('(elapsed)', elapsed), ('(queue)', queue), ('(outside the job)', elapsed - queue - job),
+                   ('(untimed in the job)', job - timed)) s
+GROUP BY 1, 2, 3 ORDER BY 1, 2, p50_ms DESC;
+```
+
+"Outside the job" is the request to the report server and the callback. For one report, Sentry has the same numbers as
+`report.*` attributes on the `POST /api/reportComplete` span, in the trace that requested it. PostHog has the browser's
+part under the same `report_id`: `report_completed` counts from the click to the tab hearing it's done, and
+`report_downloaded` marks the click on the file. When the download finishes isn't recorded.
+
 ### 2. The lab
 
 ```bash
