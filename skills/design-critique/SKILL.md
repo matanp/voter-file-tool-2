@@ -53,12 +53,15 @@ shots stay in `.scratch/.../data/`, and voter names, addresses, user names and e
 
 ## 1. Capture
 
-1. **Stack:** :3003 against `vft_ust`, the port and DB that simulated user testing uses. If
-   `.scratch/user-story-testing/data/.ust-run.lock` exists, a UST run holds them: wait. Leave :3000 and :3002 alone.
-   From the repo root, in the background:
+1. **Stack:** :3003 against `vft_ust`, the port and DB that simulated user testing uses. Take UST's run lock for
+   the whole capture, so no persona run starts meanwhile (its reset would end your session, and your cleanup would
+   sign its persona out). If taking it fails, a UST run holds them: wait. Leave :3000 and :3002 alone. From the repo
+   root:
    ```bash
-   apps/frontend/.claude/skills/run-frontend/reset-ust-db.sh   # add --rebuild-base if the checkout's migrations changed
-   apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost
+   LOCK=$(realpath .scratch)/user-story-testing/data/.ust-run.lock
+   (set -o noclobber; echo "design-critique <target> started=$(date -u +%FT%TZ) pid=$$" >"$LOCK")
+   UST_RUN_LOCKED=1 apps/frontend/.claude/skills/run-frontend/reset-ust-db.sh   # --rebuild-base if migrations changed
+   apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost   # background
    ```
    `--prod` serves a production build (rebuilt, ~1–4 min, only when the checkout changed), which is what users see:
    no dev compile pauses in the timings. A worktree has no `apps/frontend/.env`, and the app won't start without
@@ -71,10 +74,11 @@ shots stay in `.scratch/.../data/`, and voter names, addresses, user names and e
    `firstShot = false`. Wrap each action in `timed()` (`lib.mjs`) so the log says how long the user waited.
    Planned: a flow that reaches each state the ticket redesigns, or `flows/scrolled.mjs` when loading the page
    is that state (it shoots each path scrolled through, named `$SHOT_PREFIX<slug>`, e.g. `SHOT_PREFIX=before-`).
-3. **Shoot**, from `apps/frontend/`, signed in (UST's sign-in step 1, `session.sh --db vft_ust ...`) as the story's
-   persona. For a ticket, shoot every role whose page differs, each into its own prefix (`before-leader-`,
-   `before-admin-`): the Leader for member pages, `--user ust-admin Admin` for Admin views and `/admin` pages, and
-   signed out (pass any string as `--token`) when the ticket redesigns the signed-out page.
+3. **Shoot**, from `apps/frontend/`, signed in as the story's persona: the Leader is
+   `TOK=$(.claude/skills/run-frontend/session.sh --db vft_ust --jurisdiction "ROCHESTER 17" Leader)`, the Admin
+   `--user local-admin Admin`. For a ticket, shoot every role whose page differs, each into its own prefix
+   (`before-leader-`, `before-admin-`): the Leader for member pages, the Admin for Admin views and `/admin` pages,
+   and signed out (pass any string as `--token`) when the ticket redesigns the signed-out page.
    ```bash
    OUT=$(realpath ../../.scratch)/design-critique/data/<date>/<target>
    node .claude/skills/run-frontend/driver.mjs --token "$TOK" --base http://ust.localhost:3003 \
@@ -82,8 +86,9 @@ shots stay in `.scratch/.../data/`, and voter names, addresses, user names and e
    ```
    Each shot gets a `.png`, an `.aria.yml`, an `.axe.json` and a `.targets.json`. The driver hides the Next dev
    badge and stops on an HTTP error, the not-found or error page, or Next's error dialog. Open every PNG: a
-   capture showing a spinner, an error or the wrong user is redone, not critiqued. Then
-   `session.sh --db vft_ust --cleanup`.
+   capture showing a spinner, an error or the wrong user is redone, not critiqued. Then clean up:
+   `session.sh --db vft_ust --cleanup`, stop the :3003 server by its PID (`lsof -tiTCP:3003 -sTCP:LISTEN`), and
+   `rm "$LOCK"`.
 4. **Manifest:** write `$OUT/MANIFEST.md`. Per step: what the user does and what they're after, its files (noting
    phone-only steps), and from the log any wait of 1 s or more (`settle`) and layout shift (`shift`). Planned: the
    ticket path, which shots are "before" (per role) and which "prototype", and which roles or states the ticket

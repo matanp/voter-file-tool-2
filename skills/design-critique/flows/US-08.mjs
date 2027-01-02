@@ -17,17 +17,16 @@ export default async function (page, { width, snap }) {
     const name = new RegExp(`^Rochester ED ${ed} ${filled}/4 seats filled`);
     return page.getByRole('link', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first();
   };
-  // Detail data loads client-side after the tab bar renders, and tab underlines animate.
-  const settle = async () => {
-    await page.waitForLoadState('networkidle');
-    await page.getByText('Loading committee details').waitFor({ state: 'hidden' });
-    await page.waitForTimeout(1000);
-  };
+  // Detail data loads client-side after the tab bar renders. `loaded` is what the user waits for, so it goes inside
+  // timed(); `animate` lets tab underlines and row highlights finish and stays outside it.
+  const loaded = () => page.getByText('Loading committee details').waitFor({ state: 'hidden' });
+  const animate = () => page.waitForTimeout(1000);
   const openTab = async (name) => {
     const tab = tabs.getByRole('tab', { name });
     await tab.click();
     await page.waitForFunction((el) => el.getAttribute('aria-selected') === 'true', await tab.elementHandle());
-    await settle();
+    await loaded();
+    await animate();
   };
 
   await snapScrolled(page, snap, '01-home', 'main');
@@ -36,8 +35,9 @@ export default async function (page, { width, snap }) {
     await page.getByRole('link', { name: /^Rochester ED 1 / }).first().click();
     await page.waitForURL(/\/committees/);
     await tabs.waitFor();
-    await settle();
+    await loaded();
   });
+  await animate();
   await snapScrolled(page, snap, '02-committee-detail', '[role=tabpanel]');
 
   await openTab(/Pending/);
@@ -50,15 +50,16 @@ export default async function (page, { width, snap }) {
     await timed('05 list', async () => {
       await page.getByRole('button', { name: 'Back to committees' }).click();
       await edRow(2, 0).waitFor();
-      await settle();
     });
+    await animate();
     await snapScrolled(page, snap, '05-committees', 'main');
   }
   await timed('06 empty ED', async () => {
     await edRow(2, 0).click();
     await tabs.waitFor();
-    await settle();
+    await loaded();
   });
+  await animate();
   await openTab(/Roster/);
   await snapScrolled(page, snap, '06-empty-ed-roster', '[role=tabpanel]');
 

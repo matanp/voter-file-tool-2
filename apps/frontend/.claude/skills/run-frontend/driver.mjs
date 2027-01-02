@@ -127,7 +127,9 @@ const initPage = () => {
     for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shift += e.value;
   }).observe({ type: 'layout-shift', buffered: true });
 };
-const ERROR_PAGE = /^(Page not found|Something went wrong|This page could not be found\.?)$/;
+// The full-page panels' own sentences (ErrorPanel, app/not-found.tsx, Next's default 404). Not their titles: drawers
+// show "Something went wrong" as an in-page alert, which is a state worth shooting.
+const ERROR_PAGE = /This page hit an unexpected error|This page doesn.t exist or has moved|This page could not be found/;
 const checkPage = async (page, label) => {
   if (await page.getByText(ERROR_PAGE).filter({ visible: true }).count())
     throw new Error(`${label}: the app's not-found or error page is showing`);

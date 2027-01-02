@@ -29,8 +29,8 @@
 #   --storage-dir DIR     the folder (default: ~/.local/share/voter-file-tool/app-files, shared by every
 #                         checkout). It holds voter data, so keep it out of the repo and synced folders.
 #                         Nothing cleans it up.
-# Exits if a port is taken, or if another next server already runs from this apps/frontend (they'd share
-# .next). Logs to $LOG (default: $TMPDIR/run-frontend-<port>.log; the first line names the
+# Exits if a port is taken, or (without --prod) if another next dev already runs from this apps/frontend (they'd
+# share .next). Logs to $LOG (default: $TMPDIR/run-frontend-<port>.log; the first line names the
 # URL and DB), with --with-report-server to $REPORT_LOG (default: $TMPDIR/run-frontend-report-<report-port>.log),
 # and with --local-storage to $STORAGE_LOG (default: $TMPDIR/run-frontend-storage-<storage-port>.log).
 # Blocks; run it in the background. INT, TERM or HUP stops everything it started, and if one server exits it stops
@@ -106,8 +106,9 @@ fi
 # which has its own check below.)
 if [[ -z $PROD ]]; then
   here=$(pwd -P)
-  for pid in $(pgrep -f 'next dev' 2>/dev/null || true); do
-    cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
+  # Only this user's processes: lsof can't read another account's, and a process may exit meanwhile.
+  for pid in $(pgrep -u "$(id -u)" -f 'next dev' 2>/dev/null || true); do
+    cwd=$({ lsof -a -p "$pid" -d cwd -Fn 2>/dev/null || true; } | sed -n 's/^n//p' | head -1)
     [[ $cwd != "$here" ]] || die "another next dev (pid $pid) is serving this checkout ($here), and they would share .next: stop that server, or serve from another checkout"
   done
 fi
