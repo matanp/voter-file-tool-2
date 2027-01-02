@@ -95,6 +95,21 @@ it('has a layout for every id', () => {
   expect(Object.keys(voterFileLayouts)).toEqual(VOTER_FILE_LAYOUT_IDS);
 });
 
+it.each([
+  ['monroe', 'monroe.txt', 3],
+  ['onondaga', 'onondaga.csv', 5],
+] as const)("skips blank lines in %s's file", async (layout, file, voterCount) => {
+  if (layout === 'onondaga') process.env.DATABASE_COUNTY_CODE = '34';
+  const text = fixture(file);
+  expect(text.endsWith('\r\n')).toBe(true);
+
+  const { voters } = await importText(
+    `${text.replace('\r\n', '\r\n\r\n')}\r\n`,
+    layout,
+  );
+  expect(voters).toHaveLength(voterCount);
+});
+
 describe("Monroe's file", () => {
   it('saves every column under its own name', async () => {
     const { voters, dropdowns, changedValues } = await importText(
@@ -174,6 +189,11 @@ describe("Monroe's file", () => {
     ['a blank date', rows[0].replace('3/14/1975 0:00:00', ''), 'Row 1: Invalid date'],
     ['a malformed date', rows[0].replace('3/14/1975 0:00:00', '1975-03-14'), 'Row 1: Invalid date'],
     ['a later row of another width', `${rows[0]}\r\n${rows[1]},"N"`, 'Row 2 has 51 columns'],
+    [
+      'a row of another width after a blank line, which keeps its number',
+      `${rows[0]}\r\n\r\n${rows[1]},"N"`,
+      'Row 3 has 51 columns',
+    ],
     ['no rows', '', 'It has no voters'],
   ])('is refused with %s, before anything is written', async (_name, text, why) => {
     const message = await refusal(text, 'monroe');
@@ -318,21 +338,32 @@ describe("Onondaga's file", () => {
     expect(voters[4]).toMatchObject({ houseNum: 45, halfAddress: '1/2' });
   });
 
-  it("counts an election district that isn't a number", async () => {
-    const lines = fixture('onondaga.csv').split('\r\n');
-    const cells = lines[1].split(',');
-    const district = lines[0].split(',').indexOf('District');
-    expect(cells[district]).toBe('4');
-    cells[district] = '4A';
-    lines[1] = cells.join(',');
+  const leftBlank = {
+    electionDistrict: "Election districts left blank because they aren't a number",
+    houseNum: "House numbers left blank because they aren't a single number",
+  };
 
-    const { voters, changedValues } = await importText(lines.join('\r\n'), 'onondaga');
-    expect(voters[0]).not.toHaveProperty('electionDistrict');
-    expect(changedValues).toHaveProperty(
-      "Election districts left blank because they aren't a number",
-      1,
-    );
-  });
+  it.each([
+    ['District', '4', '4A', 'electionDistrict', 1],
+    // Both fields are saved in 32-bit integer columns.
+    ['District', '4', '99999999999', 'electionDistrict', 1],
+    ['Street Number', '123B', '3000000000', 'houseNum', 2],
+    ['Street Number', '123B', '3000000000B', 'houseNum', 2],
+  ] as const)(
+    'leaves a %s of %s blank when it is %s, and counts it',
+    async (column, from, to, field, count) => {
+      const lines = fixture('onondaga.csv').split('\r\n');
+      const cells = lines[1].split(',');
+      const index = lines[0].split(',').indexOf(column);
+      expect(cells[index]).toBe(from);
+      cells[index] = to;
+      lines[1] = cells.join(',');
+
+      const { voters, changedValues } = await importText(lines.join('\r\n'), 'onondaga');
+      expect(voters[0]).not.toHaveProperty(field);
+      expect(changedValues).toHaveProperty([leftBlank[field]], count);
+    },
+  );
 
   it('may start with a byte order mark', async () => {
     const { voters } = await importText(`\uFEFF${fixture('onondaga.csv')}`, 'onondaga');

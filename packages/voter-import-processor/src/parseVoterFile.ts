@@ -136,6 +136,9 @@ export async function parseVoterFileFromStream(
       columnCount = cells.length;
       if (layout.hasHeader) continue;
     }
+    // A blank line arrives as a row with no cells. It still counts toward the row numbers in
+    // refusals.
+    if (cells.length === 0) continue;
     if (cells.length !== columnCount) {
       throw refuse(
         `Row ${rowNumber} has ${cells.length} columns, and the first row has ${columnCount}.`,

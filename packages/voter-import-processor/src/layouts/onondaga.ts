@@ -16,8 +16,11 @@ function numbersExcelMadeADate(value: string): [string, string] | null {
   return month === 0 ? null : [String(month), match[1] ?? match[4]];
 }
 
-/** "123B" and "123 1/2": the app stores a house number as a number. */
-const HOUSE_NUMBER = /^(\d+)(?:([A-Z])| (\d\/\d))?$/;
+/**
+ * "123B" and "123 1/2": the app stores a house number as a number. Nine digits is the most that
+ * always fits the database's 32-bit integer column.
+ */
+const HOUSE_NUMBER = /^(\d{1,9})(?:([A-Z])| (\d\/\d))?$/;
 
 const pad = (value: string, length: number) =>
   value.trim() && value.trim().padStart(length, '0');
@@ -213,7 +216,8 @@ export const onondagaLayout = defineLayout({
     L_T: (get) => pad(get('Ward', 1), 3),
     electionDistrict: (get, note) => {
       const district = get('District', 1);
-      if (district.trim() && !/^\d+$/.test(district.trim())) {
+      // More than nine digits may not fit the database's 32-bit integer column.
+      if (district.trim() && !/^\d{1,9}$/.test(district.trim())) {
         note("Election districts left blank because they aren't a number");
         return '';
       }

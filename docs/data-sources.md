@@ -67,7 +67,8 @@ It checks these before it writes anything:
 
 Any row stops the import if its number of columns differs from the first row's, its voter ID isn't in the county's format,
 a date isn't a real day written `mm/dd/yyyy` or is blank where the layout doesn't allow that, or its status is one the
-layout doesn't accept. Voters are saved 5,000 at a time, and the full batches before that row stay saved.
+layout doesn't accept. Voters are saved 5,000 at a time, and the full batches before that row stay saved. A blank line is
+skipped.
 
 **Check the order of the date parts before loading:** in a `dd/mm/yyyy` file, a date such as `05/03/2012` gives no error and
 is saved wrong. The import stops at the first day above 12.
