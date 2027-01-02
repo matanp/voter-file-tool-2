@@ -48,6 +48,7 @@ if [[ ! -f $SCHEMA_FILE ]]; then
 fi
 # Not grep -q: it stops reading at the first match, and pipefail would then turn a match into a failure.
 schema_has() { sed 's|//.*||' "$SCHEMA_FILE" | grep -E "^[[:space:]]*$1" >/dev/null; }
+schema_lines() { sed 's|//.*||' "$SCHEMA_FILE" | grep -Ec "^[[:space:]]*$1" || true; }
 # The migrations the code has, one per line.
 code_migrations() {
   local file
@@ -67,8 +68,8 @@ schema_has 'url[[:space:]]*=[[:space:]]*env\("EXTENSIONS_DATABASE_URL"\)' &&
   die "The datasource in packages/extensions/prisma/schema.prisma has to read its url from EXTENSIONS_DATABASE_URL and its shadowDatabaseUrl from EXTENSIONS_SHADOW_DATABASE_URL."
 ! schema_has 'directUrl[[:space:]]*=' ||
   die "Remove directUrl from the datasource in packages/extensions/prisma/schema.prisma: migrations would use it in place of EXTENSIONS_DATABASE_URL."
-schema_has 'output[[:space:]]*=' ||
-  die "Give the generator in packages/extensions/prisma/schema.prisma an output, ../generated/client. Without one, its client replaces the app's."
+(($(schema_lines 'output[[:space:]]*=') >= $(schema_lines 'generator[[:space:]]'))) ||
+  die "Give every generator in packages/extensions/prisma/schema.prisma an output, like ../generated/client. Without one, its client replaces the app's."
 
 load_settings
 load_database
@@ -125,7 +126,7 @@ prisma() (
   cd "$EXTENSIONS"
   unset POSTGRES_PRISMA_URL
   EXTENSIONS_DATABASE_URL=$OWNER_URL EXTENSIONS_SHADOW_DATABASE_URL=$SHADOW_URL \
-    CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1 "$PRISMA" "$@" 2>>"$LOG"
+    CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1 "$PRISMA" "$@" 2>>"$LOG" </dev/null
 )
 
 # Sets APPLIED to the migrations the database has, one per line, and UNFINISHED to one that failed partway.
@@ -176,23 +177,26 @@ esac
 PENDING=$(only_in "$(code_migrations)" "$APPLIED")
 # Applies every migration to the emptied shadow database, and prints its tables' columns before and after the pending ones.
 # Reading the SQL instead would miss ways to write a deletion. A rename keeps its number (oid, attnum), so it isn't one.
-# Each file is one -c, because psql sends that as a single query, as Prisma does, so Postgres runs it in one transaction.
+# Prisma runs each file, as it will on the real database: in one transaction, and however long it is.
 try_out() {
-  local columns="from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relnamespace = '$SCHEMA'::regnamespace
-    and c.relkind in ('r', 'p') and a.attnum > 0 and not a.attisdropped order by c.relname, a.attnum"
   local migration
-  # \o hides what a migration itself selects.
-  local steps=(-c "set client_min_messages = warning" -c "drop schema if exists \"$SCHEMA\" cascade"
-    -c "create schema \"$SCHEMA\"" -c '\o /dev/null')
+  shadow_query "drop schema if exists \"$SCHEMA\" cascade; create schema \"$SCHEMA\"" || return 1
   while read -r migration; do
     if [[ $migration == -- ]]; then
-      steps+=(-c '\o' -c "select 'before', c.oid, a.attnum, c.relname, a.attname $columns" -c '\o /dev/null')
+      shadow_columns before || return 1
     elif [[ -n $migration ]]; then
-      steps+=(-c "set search_path = \"$SCHEMA\"" -c "$(cat "$MIGRATIONS/$migration/migration.sql")")
+      prisma db execute --url "$SHADOW_URL" --file "$MIGRATIONS/$migration/migration.sql" >>"$LOG" || return 1
     fi
   done <<<"$APPLIED_HERE"$'\n--\n'"$PENDING"
-  docker exec "$LOCAL_PG_CONTAINER" psql -X -q -tA -F $'\037' -v ON_ERROR_STOP=1 -U "$OWNER" -d "$SHADOW" \
-    "${steps[@]}" -c '\o' -c "select 'after', c.oid, a.attnum $columns" 2>>"$LOG"
+  shadow_columns after
+}
+shadow_query() {
+  docker exec "$LOCAL_PG_CONTAINER" psql -X -q -tA -F $'\037' -v ON_ERROR_STOP=1 -U "$OWNER" -d "$SHADOW" -c "$1" 2>>"$LOG" </dev/null
+}
+shadow_columns() {
+  shadow_query "select '$1', c.oid, a.attnum, c.relname, a.attname from pg_attribute a join pg_class c on c.oid = a.attrelid
+    where c.relnamespace = '$SCHEMA'::regnamespace and c.relkind in ('r', 'p') and a.attnum > 0 and not a.attisdropped
+    order by c.relname, a.attnum"
 }
 if [[ -n $PENDING ]]; then
   APPLIED_HERE=$(LC_ALL=C sort <<<"$APPLIED")

@@ -103,9 +103,11 @@ echo "$TABLE" >"$MIGRATIONS/29980101000000_hand/migration.sql"
 run 0 backup --undo "For the hand-written ones"
 HAND=$(newest undo)
 run 0 extensions-migrate --after-backup "$HAND"
+run 0 backup --undo "With a table to work on"
+WITH_TABLE=$(newest undo)
 while IFS='~' read -r sql gone; do
   by_hand "$sql"
-  run 2 extensions-migrate --after-backup "$HAND"
+  run 2 extensions-migrate --after-backup "$WITH_TABLE"
   says "$gone"
 done <<'SQL'
 /* */ alter table hand drop column schema;~the column "schema" of "hand"
@@ -117,17 +119,21 @@ alter table hand alter body set default 'a; b', drop column id;~the column "id" 
 do $$ begin execute 'drop ta' || 'ble hand'; end $$;~the table "hand"
 SQL
 by_hand 'select nonsense'
-run 1 extensions-migrate --after-backup "$HAND"
+run 1 extensions-migrate --after-backup "$WITH_TABLE"
 says "no telling whether they delete anything"
-run 1 extensions-migrate --after-backup "$HAND" --allow-drops
+run 1 extensions-migrate --after-backup "$WITH_TABLE" --allow-drops
 says "couldn't check whether they delete anything"
-run 0 restore "$HAND" --yes
+run 0 restore "$WITH_TABLE" --yes
 by_hand 'lock table hand in share mode; create temp table t on commit drop as select 1 as id; insert into hand select id from t; select 5;'
-run 0 extensions-migrate --after-backup "$HAND"
+run 0 extensions-migrate --after-backup "$WITH_TABLE"
 equal "$(query 'select id from own.hand')" 1 "the row from a migration that only works in one transaction"
-run 0 restore "$HAND" --yes
+run 0 restore "$WITH_TABLE" --yes
+# Longer than one argument of a command can be on Linux.
+by_hand "insert into hand (body) values ('$(perl -e 'print "x" x 200000')'); alter table hand drop column id;"
+run 2 extensions-migrate --after-backup "$WITH_TABLE"
+says 'the column "id" of "hand"'
 by_hand 'alter table hand rename body to words; alter table hand rename to hands; -- drop table hands;'
-run 0 extensions-migrate --after-backup "$HAND"
+run 0 extensions-migrate --after-backup "$WITH_TABLE"
 [[ $LAST != *"This deletes"* ]] || fail "it takes a rename for a deletion"
 run 0 restore "$HAND" --yes
 rm -r "$MIGRATIONS"/299[89]*
@@ -145,6 +151,8 @@ echo "model Broken {" >>"$SCHEMA"
 ! build || fail "the build passed without making the client"
 grep -v output "$WORK/schema" >"$SCHEMA"
 ! build || fail "the build made a client with no output of its own"
+printf 'generator second {\n  provider = "prisma-client-js"\n}\n' | cat "$WORK/schema" - >"$SCHEMA"
+! build || fail "the build made a second client with no output of its own"
 tail -n 5 "$OUTPUT" | grep -q "an output" || fail "the build doesn't say what's missing"
 rm -rf "$REPO/packages/extensions/generated"
 write_schema
