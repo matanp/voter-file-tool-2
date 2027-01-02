@@ -240,8 +240,9 @@ type SeatChoice = {
 };
 
 /**
- * One petition winner flags at most one seat, and a petitioned seat stays petitioned after
- * its winner leaves. So:
+ * Activations flag at most one seat per petition winner, and a petitioned seat stays petitioned
+ * after its winner leaves. (Recording a petition result doesn't come through here: it flags every
+ * seat it gives out.) So:
  *  - a row already ACTIVE in a seat keeps it (and it may be flagged: it's their seat);
  *  - a first activation takes the next free seat, which may be flagged;
  *  - a returning PETITIONED member goes back to their previous seat if it's free (flag
