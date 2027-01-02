@@ -12,6 +12,7 @@ development, use `pnpm dev` (see [docs/LOCAL_DEVELOPMENT.md](../../docs/LOCAL_DE
 | `save` | Commits the changes to the code, brings in what's new on `origin`'s `main`, and pushes |
 | `commit-skill` | Commits files in `.claude/skills/`, which git ignores |
 | `go-back` | Lists the saves and updates, says what going back to one would undo, and does it |
+| `sync` | Takes an update from `upstream`: `start` merges and reports, `finish` builds and migrates, `finish --push` pushes, `cancel` drops it |
 
 Each has `--help`. They run on Linux (including WSL2) and macOS, and need:
 
@@ -20,14 +21,14 @@ Each has `--help`. They run on Linux (including WSL2) and macOS, and need:
 - on Linux, the system libraries Chrome uses to make PDFs. `infrastructure/scripts/01-install-dependencies.sh` lists them
   for Ubuntu 24.04, under "Puppeteer/Chrome". Install only those: the rest of that script sets up a server
 - `apps/frontend/.env`, filled in
-- for `save`, `commit-skill` and `go-back`: Git 2.38 or later, the `main` branch checked out, a remote called `origin` for the
+- for `save`, `commit-skill`, `go-back` and `sync`: Git 2.38 or later, the `main` branch checked out, a remote called `origin` for the
   copy's own repo, and one called `upstream` for the repo it was made from. Git has to be able to push without asking for a password
 
 **Settings:** copy `settings.example.env` to `settings.env`.
 
 ## Database migrations
 
-`start` doesn't apply them. After `start` or `restore` says that the database lacks some of the code's migrations, and on a
+`start` doesn't apply them; `sync finish` does, for an update. After `start` or `restore` says that the database lacks some of the code's migrations, and on a
 new database, run this from the repo's root. It needs the packages that the first `start` installs, and like the other
 commands it refuses a database that isn't on this computer. The app has to be stopped: connections it opened before a
 migration can fail afterwards.
@@ -52,9 +53,9 @@ It also refuses data files and files of passwords, going only by their names and
 as voter data in a `.json` or `.html` file, so keep exports out of the repo. Every commit that a push would send is checked, not
 only the latest files.
 
-**Checkpoints** are annotated tags, `checkpoint/<UTC time>-<kind>`, with the label as the message. `go-back` lists them. A
-command that merges an update makes one of kind `update` just before the merge, with `make_checkpoint` in `git.sh`, and lists its
-merge commit with `record_own`, or `go-back` shows the merge as someone else's change.
+**Checkpoints** are annotated tags, `checkpoint/<UTC time>-<kind>`, with the label as the message. `go-back` lists them.
+`sync start` makes one of kind `update` just before the merge. A command that commits anything lists it with `record_own`, or
+`go-back` shows it as someone else's change.
 
 **The database** is left alone if its migrations are the ones that version's code has. Otherwise `go-back` restores the
 newest backup of the same database whose migrations match that code, so a command that applies migrations has to take an undo backup just before.
@@ -70,6 +71,32 @@ Two things to keep in `go-back`:
 After it resets, `go-back` runs the older version's `restore` and `start`. So those two, and the settings they accept, have
 to go on working when a newer `go-back` calls them.
 
+## Updates
+
+`sync start` leaves the merge open and uncommitted, so the conflicts can be settled over several days. `sync finish` can run
+again after more changes. `.local-app/updating` records how far the update got, until it's pushed or cancelled, and
+`.local-app/update-report` keeps what `sync start` printed. A newer `sync finish` or `sync cancel` can read a file that an
+older `sync start` wrote, because the merge replaces the scripts, so a change to its format has to read the old one too.
+
+**The report** always has the same headings, and says "None." under one it checked and found nothing for. A change marked
+`[dev-only]` touches only docs, tests, agent files and development scripts.
+
+**The ledger** (`LOCAL_LEDGER_FILE`) is a Markdown file that lists this copy's own changes to the app. `sync start` reads it
+from the last commit, and names the entries whose files the update touches, also when they merged cleanly:
+
+```md
+## The committee page sorts by last name
+Files: apps/frontend/src/app/committees/page.tsx, apps/frontend/src/app/committees/[id]/**
+```
+
+- Each `## ` heading is an entry. Its `Files:` line has paths from the repo's root, with commas between them.
+- A folder stands for everything in it. `*`, `**` and `?` work as in a shell; brackets are ordinary characters.
+- An entry with no `Files:` line, or with a path that names nothing, is listed whenever the update changes a file that this
+  copy changed too. That way a mistake in the ledger leads to a question, not to silence.
+
+**The order in `sync finish`** is commit, build, back up, migrate, start. Until the build has passed, the database is
+untouched. The backup is kept until the update is pushed or cancelled, however many newer ones there are.
+
 ## Rules
 
 A downstream copy depends on these commands, so a change to an option, an exit code, a backup's files or the default
@@ -84,5 +111,5 @@ settings needs care.
   lock there: they aren't reliable on a Windows drive.
 - **Bash 3.2 or later**, which is what macOS has.
 
-`smoke-test.sh` and `smoke-test-git.sh` cover them in CI, against their own Postgres, throwaway repos and made-up data. They leave out the build and the servers, so
+`smoke-test.sh`, `smoke-test-git.sh` and `smoke-test-sync.sh` cover them in CI, against their own Postgres, throwaway repos and made-up data. They leave out the build and the servers, so
 after changing `start`, run it for real.

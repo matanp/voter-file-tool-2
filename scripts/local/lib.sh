@@ -9,7 +9,7 @@ DEFAULT_PG_CONTAINER=vft-postgres-1
 KEEP_UNDO=10
 KEEP_ROUTINE=3
 SETTINGS="LOCAL_DATA_DIR LOCAL_BACKUP_DIR LOCAL_FILES_DIR LOCAL_APP_PORT LOCAL_REPORT_PORT LOCAL_STORAGE_PORT
-LOCAL_PG_CONTAINER LOCAL_STATE_DIR"
+LOCAL_PG_CONTAINER LOCAL_STATE_DIR LOCAL_LEDGER_FILE LOCAL_OWN_PAGES"
 
 say() { echo "$*"; }
 die() { echo "$*" >&2; exit 1; }
@@ -46,6 +46,8 @@ load_settings() {
   LOCAL_STORAGE_PORT=${LOCAL_STORAGE_PORT:-9100}
   LOCAL_PG_CONTAINER=${LOCAL_PG_CONTAINER:-$DEFAULT_PG_CONTAINER}
   LOCAL_STATE_DIR=${LOCAL_STATE_DIR:-$ROOT/.local-app}
+  LOCAL_LEDGER_FILE=${LOCAL_LEDGER_FILE:-.claude/customisations.md}
+  LOCAL_OWN_PAGES=${LOCAL_OWN_PAGES:-}
 
   for key in LOCAL_BACKUP_DIR LOCAL_FILES_DIR LOCAL_STATE_DIR; do
     dir=${!key}
@@ -54,6 +56,9 @@ load_settings() {
     [[ $key == LOCAL_STATE_DIR || $dir/ != "$ROOT"/* ]] ||
       die "$key is inside the repo. It holds voter data, so put it somewhere else."
     printf -v "$key" '%s' "$dir"
+  done
+  for key in LOCAL_LEDGER_FILE LOCAL_OWN_PAGES; do
+    [[ /${!key}/ != */../* && ${!key} != /* ]] || die "$key must be a path inside the repo, without a / at the start."
   done
   for key in LOCAL_APP_PORT LOCAL_REPORT_PORT LOCAL_STORAGE_PORT; do
     port=${!key}
@@ -271,8 +276,8 @@ note_migrations() {
 
 # --- Backups ---
 # Each is a folder, <UTC time>-<kind>, holding database.dump and info ("name: value" lines). It gets that name only once
-# both files are complete, so a folder with the name is a whole backup. Names sort by time. While a go-back might still
-# need one to put things back, it also holds an empty file, needed, and isn't deleted to make room.
+# both files are complete, so a folder with the name is a whole backup. Names sort by time. While a go-back or an update might
+# still need one to put things back, it also holds an empty file, needed, and isn't deleted to make room.
 
 BACKUP_NAME='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z-(undo|routine)$'
 

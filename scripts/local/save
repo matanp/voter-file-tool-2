@@ -25,7 +25,7 @@ main() {
     die "Describe the change in one line of plain words, in quotes (see --help)."
   load_settings
   git_setup
-  take_lock git 600 "another save or go-back"
+  lock_git "another save, go-back or update"
   check_repo
   new_skills=$(g ls-files --others --ignored --exclude-standard -- .claude/skills | sed 's/^/  /')
   [[ -z $new_skills ]] ||

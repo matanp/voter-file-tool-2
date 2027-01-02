@@ -14,61 +14,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/smoke-lib.sh"
 PART=${1:-}
 [[ $PART =~ ^(save|go-back|choices|mishaps|cut-off|leftovers|swaps|repos)$ ]] || die "Say which part: save, go-back, choices, mishaps, cut-off, leftovers, swaps or repos (see --help)."
 
-# git may use nothing but repos on this disk, whatever a remote says, and ignores this machine's own settings.
-unset $(git rev-parse --local-env-vars)
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$WORK/gitconfig
-cat >"$GIT_CONFIG_GLOBAL" <<'CONFIG'
-[user]
-  name = Smoke Test
-  email = smoke@example.com
-[init]
-  defaultBranch = main
-[protocol]
-  allow = never
-[protocol "file"]
-  allow = always
-CONFIG
-
-VOTER=Voter$RANDOM$RANDOM   # made up here, because this file is in the test repos too
-LAPTOP="$WORK/his copy" OTHER=$WORK/other UPSTREAM=$WORK/upstream-work
-export STARTS=$WORK/starts
-: >"$STARTS"
-here() { git -C "$LAPTOP" "$@"; }
-online() { git -C "$WORK/origin.git" rev-parse main; }
-head_is() { equal "$(here rev-parse HEAD)" "$1" "the code's version"; }
-clean() {
-  equal "$(here status --porcelain)" "" "changed files"
-  [[ ! -e $LAPTOP/.git/MERGE_HEAD ]] || fail "the folder is mid-merge"
-}
-checkpoint() { git -C "$LAPTOP" for-each-ref --sort=-refname --format='%(refname:strip=3)' "refs/tags/checkpoint/*-$1" | head -n 1; }
-commit_all() { git -C "$1" add -A && git -C "$1" commit -q -m "$2"; }
-# push_fix FILE TEXT: someone else pushes a change to origin.
-push_fix() {
-  git -C "$OTHER" fetch -q origin && git -C "$OTHER" reset -q --hard origin/main
-  echo "$2" >"$OTHER/$1"
-  commit_all "$OTHER" "Fix: $2" && git -C "$OTHER" push -q origin main
-}
-
-# Upstream: the real commands and migrations, and enough other files to change.
-git init -q "$UPSTREAM"
-mkdir -p "$UPSTREAM/scripts/local" "$UPSTREAM/apps/frontend/prisma" "$UPSTREAM/skills/one" "$UPSTREAM/.claude/agents"
-for file in "$HERE"/*; do [[ $file == */settings.env ]] || cp "$file" "$UPSTREAM/scripts/local/"; done
-cp -R "$FRONTEND/prisma/migrations" "$UPSTREAM/apps/frontend/prisma/"
-cp "$ROOT/.gitignore" "$UPSTREAM/"
-printf '#!/bin/bash\ngit -C "$(dirname "$0")" rev-parse HEAD >>"$STARTS"\n' >"$UPSTREAM/scripts/local/start"
-for file in AGENTS.md skills/one/SKILL.md .claude/agents/helper.md .claude/settings.json app.txt.ts shared.ts; do
-  printf 'line 1\nline 2\nline 3\n' >"$UPSTREAM/$file"
-done
-commit_all "$UPSTREAM" "Upstream's first version"
-git clone -q --bare "$UPSTREAM" "$WORK/upstream.git"
-git clone -q --bare "$UPSTREAM" "$WORK/origin.git"
-git -C "$UPSTREAM" remote add origin "$WORK/upstream.git"
-git clone -q "$WORK/origin.git" "$LAPTOP"
-here remote add upstream "$WORK/upstream.git"
-here fetch -q upstream
-git clone -q "$WORK/origin.git" "$OTHER"
-HERE=$LAPTOP/scripts/local
-FIRST=$(here rev-parse HEAD)
+STAND_IN_START='#!/bin/bash
+git -C "$(dirname "$0")" rev-parse HEAD >>"$STARTS"'
+source "$HERE/smoke-repos.sh"
 
 test_save() {
 begin "a save commits, pushes and can be listed"
@@ -213,7 +161,37 @@ git init -q "$LAPTOP/nested" && echo x >"$LAPTOP/nested/a.ts" && commit_all "$LA
 run 1 save "Nested"
 says "nested"
 rm -rf "$LAPTOP/nested"
+mkdir "$LAPTOP/folder" && git init -q "$LAPTOP/folder/no commits" && echo x >"$LAPTOP/folder/no commits/a.ts"
+echo "other work" >"$LAPTOP/beside.ts"
+run 1 save "Nested, with no commits"
+says "Move them out of this folder"
+says "  folder/no commits"
+equal "$(here diff --cached --name-only)" "" "staged files"
+rm -rf "$LAPTOP/folder" "$LAPTOP/beside.ts"
 head_is "$HAD"
+
+begin "a command that only waits or lists leaves the log of one that's running alone"
+touch "$LOGS/git.log"
+perl -MFcntl=:flock -e 'open(my $l, ">>", $ARGV[0]) or die; flock($l, LOCK_EX) or die; sleep 60' "$LOCAL_STATE_DIR/git.lock" &
+HOLDER=$!
+disown "$HOLDER"
+SLEEPERS+=("$HOLDER")
+sleep 0.5
+echo "details of the running one" >"$LOGS/git.log"
+run 0 go-back --list
+"$HERE/save" "Waits" >>"$OUTPUT" 2>&1 & waiter=$!
+sleep 1
+equal "$(cat "$LOGS/git.log")" "details of the running one" "the log"
+kill "$HOLDER"
+wait "$waiter" || fail "the save that waited failed"
+
+begin "a refused save with nothing new leaves no copy of the staged list behind"
+echo "edited" >>"$LAPTOP/AGENTS.md"
+commit_all "$LAPTOP" "Edited by hand"
+run 1 save "Nothing new"
+says "Nothing was pushed"
+[[ ! -e $LAPTOP/.git/index.before-save ]] || fail "the copy is still there"
+here reset -q --hard "$HAD"
 
 begin "a voter file in a commit made without save never goes online, also after it's moved out"
 online_files() { git -C "$WORK/origin.git" log --all --format= --name-only | sort -u; }
@@ -377,6 +355,7 @@ equal "$(query "select body from public.notes")" "entered before" "the database"
 equal "$(backup_info "$(newest routine)" label)" "Before going back to: Starting point" "the backup"
 run 0 go-back --list
 says "[undone since]"
+says "Before going back to: Starting point"
 
 begin "an undone version can be brought back"
 run 0 go-back "$UNDONE" --yes
@@ -572,6 +551,9 @@ head_is "$HAD"
 clean
 equal "$(tables)" t "the update's table"
 equal "$(query "select count(*) from public.notes where body = 'entered late'")" 1 "what was entered"
+run 0 go-back --list
+says "Safety copy from a go-back that didn't happen: Before the update"
+[[ $LAST != *"Before going back to"* ]] || fail "the list says it went back"
 run 0 save "Take the racing fix"
 HAD=$(here rev-parse HEAD)
 run 2 go-back "$UPDATE"
@@ -592,6 +574,8 @@ equal "$(tables)" t "the update's table"
 equal "$(online)" "$HAD" "origin's main"
 [[ $(here show "checkpoint/$(checkpoint kept):chart.ts") == *"half done"* ]] || fail "the edit made in between is gone"
 run 1 go-back --cancel
+run 0 go-back --list
+[[ $LAST != *"Before going back to"* ]] || fail "the list says it went back"
 
 begin "a failed backup stops it before anything changes"
 printf '#!/bin/bash\n[[ "$*" != *pg_dump* ]] || exit 1\nexec "%s" "$@"\n' "$(command -v docker)" >"$WORK/bin/docker"
@@ -750,6 +734,22 @@ run 2 go-back "$WITH_FOLDER"
 run 1 go-back "$WITH_FOLDER" --yes
 says "would replace"
 equal "$(cat "$LAPTOP/.claude/skills/petition")" "never saved" "the file"
+rm "$LAPTOP/.claude/skills/petition"
+
+begin "a folder that can't be read stops it before anything changes, also when it isn't the last one checked"
+echo "old" >"$LAPTOP/mine" && echo "old" >"$LAPTOP/zebra.ts"
+run 0 save "With two more files"
+WITH_BOTH=$(checkpoint save)
+rm "$LAPTOP/mine" "$LAPTOP/zebra.ts" && echo "/mine/" >>"$LAPTOP/.gitignore"
+run 0 save "Without them"
+HAD=$(here rev-parse HEAD) BACKUPS=$(count)
+mkdir "$LAPTOP/mine" && echo "never saved" >"$LAPTOP/mine/a.ts" && chmod 000 "$LAPTOP/mine"
+run 2 go-back "$WITH_BOTH"
+run 1 go-back "$WITH_BOTH" --yes
+chmod 755 "$LAPTOP/mine"
+says "Couldn't check the files here, so nothing was undone"
+head_is "$HAD"
+equal "$(count)" "$BACKUPS" "backups"
 }
 
 test_swaps() {
@@ -830,6 +830,7 @@ if [[ $(here config --type=bool core.ignorecase) == true ]]; then
   run 1 go-back "$NOTES" --yes
   says "Notes/mine.ts"
   equal "$(cat "$LAPTOP/Notes/mine.ts")" "never saved" "the file in the folder"
+  # notes is the only file that version adds. The next test has one that sorts after an unreadable folder.
   chmod 000 "$LAPTOP/Notes"
   run 1 go-back "$NOTES" --yes
   chmod 755 "$LAPTOP/Notes"
@@ -907,7 +908,5 @@ equal "$(here show "$KEPT:one/"$'a\tb')" "tabbed" "the file with a tab in its na
 
 "test_${PART//-/_}"
 
-for repo in "$LAPTOP" "$OTHER" "$UPSTREAM"; do
-  [[ -z $(git -C "$repo" remote -v | grep -vF "$WORK/" || true) ]] || fail "$repo has a remote outside the test"
-done
+no_outside_remotes
 echo "All passed in $SECONDS s."
