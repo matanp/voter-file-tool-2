@@ -1,5 +1,6 @@
 /** What the street map is told to draw. Kept apart from MapLibre, which needs WebGL and so can't run in tests. */
 import type { Feature, FeatureCollection, MultiPolygon, Point } from "geojson";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
 import { areaKey, ltedCode } from "~/lib/boundaries/boundaryFile";
 import {
@@ -81,9 +82,10 @@ export function edFeatures(shapes: EdShape[], file: LngLatFile): EdFeatures {
       id,
       geometry: { type: "Point", coordinates: labelPoint(outline) },
       properties: {
-        name: severalLds
-          ? `${r.legDistrict}-${r.electionDistrict}`
-          : String(r.electionDistrict),
+        name:
+          severalLds && hasLegDistrict(r)
+            ? `${r.legDistrict}-${r.electionDistrict}`
+            : String(r.electionDistrict),
         room: outline.c[2],
       },
     });
