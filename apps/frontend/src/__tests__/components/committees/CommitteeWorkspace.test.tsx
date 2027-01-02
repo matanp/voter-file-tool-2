@@ -879,6 +879,19 @@ describe("CommitteeWorkspace roles", () => {
     expect(selectedRowIds()).toEqual([5]);
   });
 
+  it("narrows a Leader's only town to the town alone when it has no LDs", async () => {
+    const wheatland = rollup(9, "WHEATLAND", -1, 3);
+    serveRoster(pagesOf([wheatland], 500));
+    renderWorkspace({ role: PrivilegeLevel.Leader });
+    await waitForGrid();
+
+    const written = lastWrite(mockReplace);
+    expect(written?.get("town")).toBe("WHEATLAND");
+    expect(written?.has("ld")).toBe(false);
+    expect(queryRow(wheatland)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/LD -1|LD 0/);
+  });
+
   it.each([
     ["the URL already has a filter", "town=ROCHESTER", [ROCHESTER_28]],
     ["the scope has more than one LD", "", [ROCHESTER_28, ROCHESTER_29]],

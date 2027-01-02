@@ -88,10 +88,9 @@ export function flagMemberName(flag: EligibilityFlagListItem): string {
 
 /** "Rochester · LD 1 · ED 4" */
 export function flagCommitteeLabel(flag: EligibilityFlagListItem): string {
-  const { committeeListId, committeeList } = flag.membership;
+  const { committeeList } = flag.membership;
   return committeeLabel({
     ...committeeList,
-    committeeListId,
     cityTown: formatTownName(committeeList.cityTown),
   });
 }

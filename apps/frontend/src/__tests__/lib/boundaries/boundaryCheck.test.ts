@@ -6,6 +6,7 @@ import {
   type VoterGroup,
 } from "~/lib/boundaries/boundaryCheck";
 import {
+  areaKey,
   parseBoundaryFile,
   type BoundaryFile,
 } from "~/lib/boundaries/boundaryFile";
@@ -186,4 +187,23 @@ describe("checkVoters", () => {
     expect(inside(1001)).toBe(0);
     expect(inside(50003)).toBe(1);
   });
+});
+
+it("matches a town with no LDs, whose EDs the file and voters number from 000", async () => {
+  const file = fixture((f) => {
+    const outline = f.eds["1001"]!;
+    f.eds["3"] = { ...outline, town: "WHEATLAND" };
+    f.towns.WHEATLAND = f.towns.ROCHESTER!;
+    f.areas["WHEATLAND|0"] = f.areas["ROCHESTER|1"]!;
+  });
+  const inTerm = [
+    ...committees,
+    { cityTown: "WHEATLAND", legDistrict: -1, electionDistrict: 3 },
+  ];
+  expect(compareCommittees(file, inTerm)).toEqual({
+    missing: [],
+    extra: [],
+    wrongTown: [],
+  });
+  expect(file.areas[areaKey("WHEATLAND", -1)]).toBeDefined();
 });

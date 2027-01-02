@@ -1,3 +1,5 @@
+import { legDistrictFromWard } from "@voter-file-tool/shared-validators";
+
 /** Normalize Excel cell values to digit-only strings (strips trailing .0, rejects non-digits). */
 export function normalizeDigits(value: unknown): string | null {
   const raw = String(value ?? "").trim();
@@ -15,6 +17,15 @@ export function parseDistrictValue(value: unknown): number | null {
   const parsed = Number.parseInt(digits, 10);
   if (Number.isNaN(parsed) || parsed < 0) return null;
   return parsed;
+}
+
+/**
+ * Parse a ward cell to the district a committee is stored with: all zeros is
+ * the "no district" value. A blank or unreadable ward is null.
+ */
+export function parseLegDistrict(value: unknown): number | null {
+  const ward = parseDistrictValue(value);
+  return ward === null ? null : legDistrictFromWard(ward);
 }
 
 /** Normalize a Monroe town code cell to a 3-digit padded string, or null if invalid. */

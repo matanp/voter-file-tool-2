@@ -1,6 +1,7 @@
 import {
   formatCalendarDate,
   type CalendarDate,
+  hasLegDistrict,
 } from '@voter-file-tool/shared-validators';
 import type { ChangesReportRow } from '../committeeMappingHelpers';
 import { formatGenerationDate } from '../generationDate';
@@ -59,7 +60,7 @@ function ChangesReport({ rows, dateFrom, dateTo, reportAuthor }: ChangesReportPr
                 <td className="border border-gray-400 px-2 py-1 whitespace-nowrap">{formatCalendarDate(r.changeDate, 'medium')}</td>
                 <td className="border border-gray-400 px-2 py-1">{r.memberName}</td>
                 <td className="border border-gray-400 px-2 py-1">{r.cityTown}</td>
-                <td className="border border-gray-400 px-2 py-1 text-right">{r.legDistrict}</td>
+                <td className="border border-gray-400 px-2 py-1 text-right">{hasLegDistrict(r) && r.legDistrict}</td>
                 <td className="border border-gray-400 px-2 py-1 text-right">{r.electionDistrict}</td>
                 <td className="border border-gray-400 px-2 py-1">{r.changeType}</td>
                 <td className="border border-gray-400 px-2 py-1 [overflow-wrap:anywhere]">{r.details}</td>

@@ -12,6 +12,7 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { useToast } from "~/components/ui/use-toast";
 import type { CommitteeList } from "@prisma/client";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 import { useApiMutation } from "~/hooks/useApiMutation";
 import { readableErrorMessage } from "~/lib/apiError";
 
@@ -45,7 +46,7 @@ export function DiscrepanciesActionsMenu({
         toast({
           title: payload.accept ? "Added to committee" : "Discrepancy dismissed",
           description: payload.accept
-            ? `Added to committee ${data.committee.cityTown}, LD: ${data.committee.legDistrict}, ED: ${data.committee.electionDistrict}`
+            ? `Added to committee ${data.committee.cityTown}, ${hasLegDistrict(data.committee) ? `LD: ${data.committee.legDistrict}, ` : ""}ED: ${data.committee.electionDistrict}`
             : `Discrepancy removed, not added to committee`,
           variant: "success",
         });

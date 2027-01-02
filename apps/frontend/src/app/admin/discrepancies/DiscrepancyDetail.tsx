@@ -2,6 +2,7 @@
 
 import type { VoterRecord } from "@prisma/client";
 import React, { useEffect, useRef } from "react";
+import { committeeLabel } from "@voter-file-tool/shared-validators";
 
 import type { DiscrepanciesAndCommittee } from "~/app/api/lib/utils";
 import { formatTownName } from "~/app/committees/workspace/gridModel";
@@ -77,11 +78,13 @@ export function EdDiscrepancyDetail({
   /** Null after an undo. */
   onDecide: (VRCNUM: string, decision: DiscrepancyDecision | null) => void;
 }) {
-  const { cityTown, legDistrict, electionDistrict } = ed.committee;
   return (
     <DetailPane
       {...pane}
-      title={`${formatTownName(cityTown)} · LD ${legDistrict} · ED ${electionDistrict}`}
+      title={committeeLabel({
+        ...ed.committee,
+        cityTown: formatTownName(ed.committee.cityTown),
+      })}
       description="Uploaded committee values that don't match the saved voter record"
     >
       {/* The shared table's Name column is too wide for a phone, or beside the sidebar. */}

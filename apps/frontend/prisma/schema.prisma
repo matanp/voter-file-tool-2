@@ -395,6 +395,8 @@ model UserJurisdiction {
   @@index([createdById])
 }
 
+// NOTE: A CHECK constraint (not visible to Prisma) allows only -1 or above 0 in
+// legDistrict: LEG_DISTRICT_SENTINEL is the one value for "no district".
 model CommitteeList {
   id                          Int                          @id @default(autoincrement())
   cityTown                    String
@@ -759,6 +761,7 @@ model CommitteeGovernanceConfig {
 // SRS §4.2 — LTED-to-district crosswalk. Maps (cityTown, legDistrict, electionDistrict) to Assembly,
 // Senate, Congressional, and local districts. Used for eligibility validation (§7.1) when requireAssemblyDistrictMatch.
 // Populated from MCDC-provided data (format TBD; empty table acceptable until Gaps §2.1 resolved).
+// NOTE: legDistrict has the same CHECK constraint as CommitteeList.
 model LtedDistrictCrosswalk {
   id                    String  @id @default(cuid())
   cityTown              String

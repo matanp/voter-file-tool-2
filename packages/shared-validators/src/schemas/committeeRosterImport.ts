@@ -70,7 +70,7 @@ export const plannedRemovalSchema = z
 /** A committee the file overfills, which stops the import rather than seating everyone. */
 export const plannedCapacityFailureSchema = z
   .object({
-    /** The committee as `cityTown-LD-ED`, not as an identity object. */
+    /** The committee as `cityTown-LD-ED`, or `cityTown-ED` with no district, not as an identity object. */
     committee: z.string(),
     memberCount: nonNegativeInt,
     maxSeats: nonNegativeInt,

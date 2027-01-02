@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useState } from "react";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
@@ -298,7 +299,9 @@ export const LtedCrosswalkTab = () => {
                   {records.map((row) => (
                     <TableRow key={row.id}>
                       <TableCell>{row.cityTown}</TableCell>
-                      <TableCell>{row.legDistrict}</TableCell>
+                      <TableCell>
+                        {hasLegDistrict(row) ? row.legDistrict : "—"}
+                      </TableCell>
                       <TableCell>{row.electionDistrict}</TableCell>
                       <TableCell>{row.stateAssemblyDistrict}</TableCell>
                       <TableCell>{row.stateSenateDistrict ?? "—"}</TableCell>
@@ -381,8 +384,11 @@ export const LtedCrosswalkTab = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete crosswalk entry?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will remove the mapping for {deleteTarget?.cityTown} / Leg {deleteTarget?.legDistrict}{" "}
-              / ED {deleteTarget?.electionDistrict}.{" "}
+              This will remove the mapping for {deleteTarget?.cityTown} /{" "}
+              {deleteTarget && hasLegDistrict(deleteTarget) && (
+                <>Leg {deleteTarget.legDistrict} / </>
+              )}
+              ED {deleteTarget?.electionDistrict}.{" "}
               {requireAssemblyDistrictMatch &&
                 "Assembly district eligibility is enabled — deleting may affect eligibility validation."}
             </AlertDialogDescription>
@@ -424,7 +430,9 @@ function CrosswalkFormModal({
   loading: boolean;
 }) {
   const [cityTown, setCityTown] = useState(record?.cityTown ?? "");
-  const [legDistrict, setLegDistrict] = useState(record?.legDistrict?.toString() ?? "");
+  const [legDistrict, setLegDistrict] = useState(
+    record ? String(Math.max(record.legDistrict, 0)) : "",
+  );
   const [electionDistrict, setElectionDistrict] = useState(
     record?.electionDistrict?.toString() ?? "",
   );
@@ -489,7 +497,14 @@ function CrosswalkFormModal({
                 onChange={(e) => setLegDistrict(e.target.value)}
                 disabled={isEdit}
                 required
+                aria-describedby="form-legDistrict-hint"
               />
+              <p
+                id="form-legDistrict-hint"
+                className="text-xs text-muted-foreground"
+              >
+                0 for a town with no leg districts
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="form-electionDistrict">Election District</Label>

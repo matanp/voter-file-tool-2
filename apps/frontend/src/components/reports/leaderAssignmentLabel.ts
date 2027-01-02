@@ -1,3 +1,4 @@
+import { legDistrictLabel } from "@voter-file-tool/shared-validators";
 import type { LeaderAssignment } from "~/lib/loadScopedReportFormData";
 
 function toTitleCase(value: string): string {
@@ -14,7 +15,7 @@ export function formatLeaderAssignmentLabel(
   assignment: LeaderAssignment,
 ): string {
   const place = toTitleCase(assignment.cityTown);
-  return assignment.legDistrict != null
-    ? `${place} – LD ${assignment.legDistrict}`
-    : place;
+  return [place, legDistrictLabel(assignment.legDistrict)]
+    .filter(Boolean)
+    .join(" – ");
 }

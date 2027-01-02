@@ -374,6 +374,28 @@ describe("when something is missing", () => {
   });
 });
 
+it("numbers a town without LDs by ED alone beside LDs", async () => {
+  fetchMock.mockImplementation(async () =>
+    fetchJsonResponse({
+      ...small,
+      eds: { ...small.eds, "3": { ...small.eds["50001"], town: "WHEATLAND" } },
+      towns: { ...small.towns, WHEATLAND: small.towns.GREECE },
+      areas: { ...small.areas, "WHEATLAND|0": small.areas["GREECE|50"] },
+    }),
+  );
+  await renderMap({
+    rollups: [
+      ...ALL,
+      { ...rollup("WHEATLAND", 3, 0), legDistrict: -1 },
+    ],
+    outlinedEds: new Set([3, 1001]),
+  });
+  const names = [
+    ...mainMap().querySelectorAll("[data-map-names] text"),
+  ].map((t) => t.textContent);
+  expect(names.sort()).toEqual(["1-1", "3"]);
+});
+
 it("draws the whole SVG map, with the reason, when streets are asked for without WebGL", async () => {
   await renderMap({ streetsFor: boundaryFile });
   expect(screen.getByText(/Showing the simple map/)).toBeInTheDocument();

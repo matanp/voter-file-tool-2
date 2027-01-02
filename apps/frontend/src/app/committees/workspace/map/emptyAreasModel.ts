@@ -1,7 +1,7 @@
 import type { BoundaryFile } from "~/lib/boundaries/boundaryFile";
 import type { CoverageArea } from "~/lib/committees/leaderCoverage";
 import type { EdRollup } from "~/lib/validations/committee";
-import { ltedCode } from "./mapModel";
+import { ltedCode } from "~/lib/boundaries/boundaryFile";
 import { coverageFor } from "./townTableModel";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 

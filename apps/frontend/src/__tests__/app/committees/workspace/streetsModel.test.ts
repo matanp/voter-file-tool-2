@@ -147,6 +147,23 @@ describe("what is drawn", () => {
     expect(numbers.features[0]?.geometry.coordinates).toEqual([-77.695, 43.205]);
   });
 
+  it("names an ED without an LD by its number alone, in a town that also has LDs", () => {
+    const inRochester = shapes.filter((s) => s.rollup.cityTown === "ROCHESTER");
+    const noLd = inRochester.slice(0, 1).map((s) => ({
+      ...s,
+      rollup: { ...rollup("ROCHESTER", 3, 0), legDistrict: -1 },
+    }));
+    const { numbers } = edFeatures([...inRochester, ...noLd], {
+      ...FILE,
+      eds: { ...FILE.eds, 3: square(-7762, 4315) },
+    });
+    expect(numbers.features.map((f) => [f.id, f.properties.name])).toEqual([
+      [1001, "1-1"],
+      [2001, "2-1"],
+      [3, "3"],
+    ]);
+  });
+
   it("leaves out an ED that the outline file lacks", () => {
     const { outlines } = edFeatures(shapes, { ...FILE, eds: { 1001: square(-7760, 4315) } });
     expect(outlines.features.map((f) => f.id)).toEqual([1001]);

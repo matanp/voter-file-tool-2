@@ -9,10 +9,11 @@ import {
   formatCalendarDate,
   formatHalfAddress,
   formatVoterStreetAddress,
+  hasLegDistrict,
   readStoredCalendarDate,
 } from "@voter-file-tool/shared-validators";
 
-import { normalizeTownCode, parseDistrictValue } from "~/lib/lted/digitParsing";
+import { normalizeTownCode, parseLegDistrict } from "~/lib/lted/digitParsing";
 import { lookupCityTown } from "~/lib/lted/monroeTownCodes";
 
 /** The trimmed text, or null when there's nothing to show. */
@@ -65,11 +66,15 @@ function townName(record: Pick<VoterRecord, "townCode">): string | null {
   return code ? lookupCityTown(code, "strict") : null;
 }
 
-/** The committee LD, from the voter file's `L_T` ("017" → 17). */
+/**
+ * The committee LD, from the voter file's `L_T` ("017" → 17). Null when the town
+ * has no districts, or the file doesn't say.
+ */
 export function voterLegDistrict(
   record: Pick<VoterRecord, "L_T">,
 ): number | null {
-  return parseDistrictValue(record.L_T);
+  const legDistrict = parseLegDistrict(record.L_T);
+  return hasLegDistrict({ legDistrict }) ? legDistrict : null;
 }
 
 const labelled = (label: string, value: string | null) =>

@@ -69,7 +69,7 @@ export function AreaLinkPanel({
         {problem && (
           <Alert variant="warning">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>District needed</AlertTitle>
+            <AlertTitle>District not filled in</AlertTitle>
             <AlertDescription>{problem}</AlertDescription>
           </Alert>
         )}

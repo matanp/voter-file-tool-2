@@ -82,7 +82,7 @@ const committeeLists = [
   {
     id: 2,
     cityTown: "BRIGHTON",
-    legDistrict: 0,
+    legDistrict: -1,
     electionDistrict: 2,
     termId: "term-1",
     ltedWeight: null,
@@ -607,7 +607,7 @@ describe("ScopedReportForm initial scope", () => {
 
   it("leaves out an LD the form doesn't show", async () => {
     renderWithActingPrivilege(PrivilegeLevel.Admin, "committeeRoster", {
-      initialScope: { cityTown: "BRIGHTON", legDistrict: 0 },
+      initialScope: { cityTown: "BRIGHTON", legDistrict: -1 },
     });
 
     await submit();

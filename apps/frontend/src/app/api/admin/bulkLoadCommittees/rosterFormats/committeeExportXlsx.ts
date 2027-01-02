@@ -1,6 +1,6 @@
 import * as xlsx from "xlsx";
 import { RosterFormatError } from "./errors";
-import { parseDistrict } from "./fields";
+import { parseDistrict, parseRosterLegDistrict } from "./fields";
 import type {
   RejectedRosterRow,
   RosterEntry,
@@ -110,7 +110,7 @@ export function parseCommitteeExportXlsx(
     const cityTown = rawCommittee.includes(ROCHESTER_COMMITTEE_MARKER)
       ? "ROCHESTER"
       : rawCommittee.toUpperCase();
-    const legDistrict = parseDistrict(cell(row, "Serve LT"));
+    const legDistrict = parseRosterLegDistrict(cell(row, "Serve LT"));
     const electionDistrict = parseDistrict(cell(row, "Serve ED"));
 
     if (!cityTown || legDistrict === null || electionDistrict === null) {

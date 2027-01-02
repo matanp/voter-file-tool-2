@@ -19,6 +19,7 @@ import React, {
   useState,
 } from "react";
 import { AlertTriangle, Check, CircleCheck } from "lucide-react";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
 import { formatTownName } from "~/app/committees/workspace/gridModel";
 import {
@@ -350,7 +351,9 @@ function EdRow({
         <span className="sr-only">{formatTownName(cityTown)} </span>
         ED {electionDistrict}
       </span>
-      <span className="text-xs text-slate-500">LD {legDistrict}</span>
+      {hasLegDistrict(ed.committee) && (
+        <span className="text-xs text-slate-500">LD {legDistrict}</span>
+      )}
     </ListRow>
   );
 }

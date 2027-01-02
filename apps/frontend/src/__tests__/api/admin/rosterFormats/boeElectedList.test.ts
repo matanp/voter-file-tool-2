@@ -116,6 +116,26 @@ describe("boe-elected-list roster format", () => {
     });
   });
 
+  it("reads town segment 000 as a committee with no district, and rejects a blank one", () => {
+    const { entries, rejected } = parseWithFormat(
+      "boe-elected-list",
+      csvOf([
+        dataRow({ 2: "PAT Q SAMPLE JR", 26: "WHEATLAND/000/008-CC-Democratic" }),
+        dataRow({ 1: "000000002", 26: "WHEATLAND//008-CC-Democratic" }),
+        dataRow({ 1: "000000003", 26: "WHEATLAND/000/000-CC-Democratic" }),
+      ]),
+    );
+
+    expect(entries.map(({ vrcnum, committee, claimed }) => [vrcnum, committee, claimed.name])).toEqual([
+      [
+        "000000001",
+        { cityTown: "WHEATLAND", legDistrict: -1, electionDistrict: 8 },
+        "PAT Q SAMPLE JR",
+      ],
+    ]);
+    expect(rejected.map(({ sourceRow }) => sourceRow)).toEqual([3, 4]);
+  });
+
   it("reads a ROCHESTER committee through the ordinary path, with no special case", () => {
     const entry = byVrcnum(parseFixture().entries, "900012345");
 

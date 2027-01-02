@@ -470,3 +470,17 @@ describe("filtersToReveal", () => {
     });
   });
 });
+
+it("leaves the LD out of a hit in a town without districts", async () => {
+  const wheatland = rollup(9, "WHEATLAND", -1, 3);
+  serve(() =>
+    jsonResponse({ hits: [hit(wheatland, "Casey", "Smith")], truncated: false }),
+  );
+  renderWorkspace(PrivilegeLevel.Leader);
+  await waitForGrid();
+  await userEvent.type(searchBox(), "smi");
+  const members = await within(list()).findByRole("list", { name: "Members" });
+  expect(within(members).getByRole("button")).toHaveTextContent(
+    "Casey SmithWheatland · ED 3Active",
+  );
+});

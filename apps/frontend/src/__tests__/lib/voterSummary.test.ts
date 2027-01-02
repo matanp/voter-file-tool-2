@@ -50,6 +50,13 @@ describe("voterRowLine", () => {
       "ED 6",
     ]);
   });
+  it("leaves out the LD in a town without wards", () => {
+    expect(voterRowLine({ ...RESIDENT, L_T: "000" }, [])).toEqual([
+      "100 EXAMPLE ST APT 2",
+      "ROCHESTER",
+      "ED 6",
+    ]);
+  });
   it("shows a half address, which the voter file codes as -1", () => {
     expect(voterRowLine({ ...RESIDENT, halfAddress: "-1" }, [])[0]).toBe(
       "100 1/2 EXAMPLE ST APT 2",

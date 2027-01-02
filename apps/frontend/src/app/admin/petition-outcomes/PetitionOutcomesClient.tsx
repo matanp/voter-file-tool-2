@@ -1,6 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
+import {
+  committeeLabelParts,
+  hasLegDistrict,
+} from "@voter-file-tool/shared-validators";
 import { Label } from "~/components/ui/label";
 import {
   Select,
@@ -52,7 +56,7 @@ export function PetitionOutcomesClient({
             {committeeLists.map((c) => (
               <SelectItem key={c.id} value={String(c.id)}>
                 {c.cityTown} · ED {c.electionDistrict}
-                {` · Leg ${c.legDistrict}`}
+                {hasLegDistrict(c) && ` · Leg ${c.legDistrict}`}
               </SelectItem>
             ))}
           </SelectContent>
@@ -63,7 +67,7 @@ export function PetitionOutcomesClient({
         <CommitteePetition
           key={selected.id}
           committeeListId={selected.id}
-          committeeName={`${selected.cityTown} LD ${selected.legDistrict} ED ${selected.electionDistrict}`}
+          committeeName={committeeLabelParts(selected).join(" ")}
           maxSeats={maxSeats}
         />
       )}

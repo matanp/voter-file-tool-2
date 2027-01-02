@@ -6,6 +6,7 @@ import {
   type Prisma,
   type VoterRecord,
 } from "@prisma/client";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
 import {
   type Discrepancy,
@@ -205,7 +206,11 @@ export type ApplyRosterImportResult = {
 };
 
 function formatCommitteeIdentity(committee: CommitteeIdentity): string {
-  return `${committee.cityTown}-${committee.legDistrict}-${committee.electionDistrict}`;
+  return [
+    committee.cityTown,
+    ...(hasLegDistrict(committee) ? [committee.legDistrict] : []),
+    committee.electionDistrict,
+  ].join("-");
 }
 
 /**

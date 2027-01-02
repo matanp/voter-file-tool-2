@@ -3,9 +3,8 @@ import Link from "next/link";
 
 import { usersPageHref } from "~/app/admin/users/areaLink";
 import type { CoverageArea } from "~/lib/committees/leaderCoverage";
-import { formatTownName } from "../gridModel";
 import { AreaCoverageText } from "./AreaCoverageText";
-import { coverageFor } from "./townTableModel";
+import { areaPlace, coverageFor } from "./townTableModel";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 
 /**
@@ -20,7 +19,7 @@ export function AreaCoverageLinks({
   area: CoverageArea;
 }) {
   const words = <AreaCoverageText coverage={coverage} area={area} />;
-  const place = `${formatTownName(area.cityTown)} LD ${area.legDistrict}`;
+  const place = areaPlace(area);
   switch (coverageFor(coverage, area)?.state) {
     case "noLeader":
       return (

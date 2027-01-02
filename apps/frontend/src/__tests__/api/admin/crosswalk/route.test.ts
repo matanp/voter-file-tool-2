@@ -51,6 +51,45 @@ describe("POST /api/admin/crosswalk", () => {
     );
   });
 
+  it.each([0, "000", -1])("saves district %p as none", async (legDistrict) => {
+    const response = await POST(
+      createMockRequest({
+        cityTown: "WHEATLAND",
+        legDistrict,
+        electionDistrict: 1,
+        stateAssemblyDistrict: "139",
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(crosswalkMock.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          cityTown_legDistrict_electionDistrict: {
+            cityTown: "WHEATLAND",
+            legDistrict: -1,
+            electionDistrict: 1,
+          },
+        },
+      }),
+    );
+  });
+
+  it.each(["", " ", null, undefined, -2])(
+    "refuses district %p",
+    async (legDistrict) => {
+      const response = await POST(
+        createMockRequest({
+          cityTown: "WHEATLAND",
+          legDistrict,
+          electionDistrict: 1,
+          stateAssemblyDistrict: "139",
+        }),
+      );
+      expect(response.status).toBe(422);
+      expect(crosswalkMock.upsert).not.toHaveBeenCalled();
+    },
+  );
+
   it("returns 422 for invalid body", async () => {
     const response = await POST(createMockRequest({ cityTown: "" }));
     expect(response.status).toBe(422);
@@ -81,6 +120,16 @@ describe("GET /api/admin/crosswalk", () => {
     (prismaMock.committeeGovernanceConfig as { findFirst: jest.Mock }).findFirst.mockResolvedValue({
       requireAssemblyDistrictMatch: true,
     });
+  });
+
+  it.each([
+    ["0", { legDistrict: -1 }],
+    ["-1", { legDistrict: -1 }],
+    ["17", { legDistrict: 17 }],
+    ["", {}],
+  ])("filters by district %p", async (legDistrict, where) => {
+    await GET(createMockRequest({}, { legDistrict }, { method: "GET" }));
+    expect(crosswalkMock.count).toHaveBeenCalledWith({ where });
   });
 
   it("returns paginated list with lastImported", async () => {

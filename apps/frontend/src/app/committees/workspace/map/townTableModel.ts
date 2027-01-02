@@ -1,7 +1,8 @@
+import { legDistrictLabel } from "@voter-file-tool/shared-validators";
 import { areaKey } from "~/lib/boundaries/boundaryFile";
-import type { AreaCoverage } from "~/lib/committees/leaderCoverage";
+import type { AreaCoverage, CoverageArea } from "~/lib/committees/leaderCoverage";
 import type { EdRollup } from "~/lib/validations/committee";
-import { groupRollupsByTown, openSeats } from "../gridModel";
+import { formatTownName, groupRollupsByTown, openSeats } from "../gridModel";
 import type { MapZoom } from "./CommitteeMap";
 import type { LeaderCoverage } from "./useLeaderCoverage";
 
@@ -28,6 +29,13 @@ export function coverageFor(
 ): AreaCoverage | null {
   if (coverage.status !== "ready") return null;
   return coverage.areas.get(areaKey(area.cityTown, area.legDistrict)) ?? null;
+}
+
+/** "Rochester LD 17", or "Greece" where the town has no districts. */
+export function areaPlace(area: CoverageArea): string {
+  return [formatTownName(area.cityTown), legDistrictLabel(area.legDistrict)]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Whether the zoom is on this area's LD. An LD picked without a town is every area with that number. */

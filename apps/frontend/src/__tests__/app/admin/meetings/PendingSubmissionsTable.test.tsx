@@ -487,3 +487,23 @@ describe("PendingSubmissionsTable", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+it("names a committee without a district by its town and ED", async () => {
+  serve([
+    [
+      PLAIN_ADD,
+      submission("m-none", "Casey", {
+        committeeList: {
+          id: 8,
+          cityTown: "WHEATLAND",
+          legDistrict: -1,
+          electionDistrict: 3,
+        },
+      }),
+    ],
+  ]);
+  renderTable();
+  const row = await screen.findByRole("row", { name: /Casey Sample/ });
+  expect(within(row).getByText("WHEATLAND · ED 3")).toBeInTheDocument();
+  expect(screen.getByText("ROCHESTER · ED 3 · Leg 17")).toBeInTheDocument();
+});

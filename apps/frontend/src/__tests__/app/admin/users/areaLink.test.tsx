@@ -21,8 +21,8 @@ jest.mock("~/components/ui/use-toast", () => {
 });
 
 const jurisdictionMeta = {
-  cityTowns: ["GREECE", "ROCHESTER"],
-  legDistrictsByCity: { GREECE: [50], ROCHESTER: [17, 25] },
+  cityTowns: ["GREECE", "ROCHESTER", "WHEATLAND"],
+  legDistrictsByCity: { GREECE: [50], ROCHESTER: [17, 25], WHEATLAND: [] },
 };
 
 const parse = (query: string) =>
@@ -165,6 +165,22 @@ describe("parseAreaLink", () => {
     expect(parse(query ?? "")).toEqual({ area, problem: null, showOpenInvites: openInvites });
   });
 
+  it("asks for “All districts” in a town without districts", () => {
+    const [, query] = usersPageHref({
+      cityTown: "WHEATLAND",
+      legDistrict: -1,
+    }).split("?");
+    expect(query).toBe("town=WHEATLAND");
+    for (const link of [query, "town=WHEATLAND&ld=-1"]) {
+      expect(parse(link ?? "")).toMatchObject({
+        area: { cityTown: "WHEATLAND", legDistrict: null },
+        problem: expect.stringContaining(
+          "WHEATLAND has no legislative districts",
+        ) as string,
+      });
+    }
+  });
+
   it("is null when the URL names no area", () => {
     expect(parse("")).toBeNull();
     expect(parse("invites=open&qa_agent=1")).toBeNull();
@@ -187,6 +203,11 @@ describe("parseAreaLink", () => {
       expect(link?.problem).toMatch(/Pick one in the form/);
     },
   );
+});
+
+it("offers the whole town when a link names no district", () => {
+  // As from the map, for a town that has committees both with and without LDs.
+  expect(parse("town=ROCHESTER")?.problem).toMatch(/or “All districts”/);
 });
 
 describe("the Users page opened for an area", () => {

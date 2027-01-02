@@ -15,7 +15,7 @@ jest.mock("~/components/ui/use-toast", () => ({
 
 const jurisdictionMeta = {
   cityTowns: ["BRIGHTON", "ROCHESTER"],
-  legDistrictsByCity: { BRIGHTON: [0], ROCHESTER: [17, 25] },
+  legDistrictsByCity: { BRIGHTON: [], ROCHESTER: [17, 25] },
 };
 
 type Grant = { cityTown: string; legDistrict?: number };
@@ -195,12 +195,12 @@ describe.each([
     ]);
   });
 
-  it("grants district 0 as a district, not as the whole town", async () => {
+  it("offers only All districts in a town with none", async () => {
     await pick(cityPicker(), "BRIGHTON");
-    await pick(districtPicker(), "0");
-    expect(await addAndReadGrants()).toMatchObject([
-      { cityTown: "BRIGHTON", legDistrict: 0 },
-    ]);
+    await userEvent.click(districtPicker());
+    expect(
+      (await screen.findAllByRole("option")).map((o) => o.textContent),
+    ).toEqual(["All districts"]);
   });
 
   it("grants the whole town when All districts is picked", async () => {

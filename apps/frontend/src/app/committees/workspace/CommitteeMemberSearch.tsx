@@ -8,6 +8,7 @@
  */
 import React from "react";
 import { ChevronRight, Clock, UserSearch, X } from "lucide-react";
+import { committeeLabel } from "@voter-file-tool/shared-validators";
 
 import { Input } from "~/components/ui/input";
 import { StatusBadge } from "~/components/ui/status-badge";
@@ -78,10 +79,6 @@ export function MemberSearchInput({
 
 function memberName(hit: MemberSearchHit): string {
   return personName(hit, "(no name on record)");
-}
-
-function committeeLabel(hit: MemberSearchHit): string {
-  return `${formatTownName(hit.cityTown)} · LD ${String(hit.legDistrict)} · ED ${String(hit.electionDistrict)}`;
 }
 
 /** The status line: always announced; shown as a message unless hits are listed. */
@@ -166,7 +163,10 @@ export function MemberSearchResults({
                         {memberName(hit)}
                       </span>
                       <span className="block text-xs text-slate-500">
-                        {committeeLabel(hit)}
+                        {committeeLabel({
+                          ...hit,
+                          cityTown: formatTownName(hit.cityTown),
+                        })}
                       </span>
                     </span>
                     <MemberStatusBadge status={hit.status} />

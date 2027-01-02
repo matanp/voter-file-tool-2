@@ -174,6 +174,18 @@ describe("legDistrictsForTown", () => {
     expect(legDistrictsForTown(SCOPE, "ROCHESTER")).toEqual([28, 29]);
     expect(legDistrictsForTown(SCOPE, null)).toEqual([1, 28, 29]);
   });
+
+  it("offers none for a town without districts", () => {
+    const scope = {
+      ...SCOPE,
+      legDistricts: [
+        ...SCOPE.legDistricts,
+        { cityTown: "WHEATLAND", legDistrict: -1 },
+      ],
+    };
+    expect(legDistrictsForTown(scope, "WHEATLAND")).toEqual([]);
+    expect(legDistrictsForTown(scope, null)).toEqual([1, 28, 29]);
+  });
 });
 
 describe("reconcileUrlState", () => {

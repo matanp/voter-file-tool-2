@@ -18,7 +18,11 @@ config({ path: path.join(process.cwd(), ".env") });
 config({ path: path.join(process.cwd(), "..", ".env") });
 
 import prisma from "../src/lib/prisma";
-import { parseDistrictValue, normalizeTownCode } from "../src/lib/lted/digitParsing";
+import {
+  normalizeTownCode,
+  parseDistrictValue,
+  parseLegDistrict,
+} from "../src/lib/lted/digitParsing";
 import { lookupCityTown } from "../src/lib/lted/monroeTownCodes";
 import { getRowValue, parseXlsxBuffer } from "../src/lib/lted/xlsxUpload";
 
@@ -101,7 +105,7 @@ async function main() {
       continue;
     }
 
-    const legDistrict = parseDistrictValue(ward);
+    const legDistrict = parseLegDistrict(ward);
     const electionDistrict = parseDistrictValue(district);
 
     if (legDistrict === null || electionDistrict === null) {

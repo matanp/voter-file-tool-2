@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import { AlertTriangle, Clock } from "lucide-react";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
 import type { EdRollup } from "~/lib/validations/committee";
 import { GroupedList, ListRow } from "~/components/ui/grouped-list";
@@ -109,7 +110,7 @@ function CommitteeGridRow({
       <span className="w-20 shrink-0 font-medium">
         <span className="sr-only">{formatTownName(rollup.cityTown)} </span>
         ED {rollup.electionDistrict}
-        {showLegDistrict && (
+        {showLegDistrict && hasLegDistrict(rollup) && (
           <span className="ml-1 text-xs font-normal text-slate-500">
             LD {rollup.legDistrict}
           </span>

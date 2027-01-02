@@ -35,7 +35,7 @@ import {
   getGovernanceConfig,
   getUserJurisdictions,
 } from "~/app/api/lib/committeeValidation";
-import { normalizeTownCode, parseDistrictValue } from "~/lib/lted/digitParsing";
+import { normalizeTownCode, parseLegDistrict } from "~/lib/lted/digitParsing";
 import { lookupCityTown } from "~/lib/lted/monroeTownCodes";
 import { hasPrivilegeFor } from "~/lib/utils";
 import type {
@@ -96,7 +96,7 @@ export function voterCommitteeKey(
 ): CommitteeKey | null {
   const townCode = normalizeTownCode(voter.townCode);
   const cityTown = townCode ? lookupCityTown(townCode, "strict") : null;
-  const legDistrict = parseDistrictValue(voter.L_T);
+  const legDistrict = parseLegDistrict(voter.L_T);
   const { electionDistrict } = voter;
   if (!cityTown || legDistrict === null || electionDistrict === null) {
     return null;

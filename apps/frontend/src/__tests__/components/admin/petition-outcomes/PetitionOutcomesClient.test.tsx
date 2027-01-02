@@ -204,23 +204,23 @@ afterAll(() => {
   global.fetch = originalFetch;
 });
 
-async function openCommittee() {
+const TEST_CITY = { id: 1, cityTown: "Test City", legDistrict: 1, electionDistrict: 1 };
+
+async function openCommittee(others: (typeof TEST_CITY)[] = [], id = TEST_CITY.id) {
   render(
     <PetitionOutcomesClient
       termLabel="2024–2026"
       maxSeats={4}
-      committeeLists={[
-        { id: 1, cityTown: "Test City", legDistrict: 1, electionDistrict: 1 },
-      ]}
+      committeeLists={[TEST_CITY, ...others]}
     />,
   );
-  await userEvent.selectOptions(screen.getByLabelText("Committee"), "1");
+  await userEvent.selectOptions(screen.getByLabelText("Committee"), String(id));
   await screen.findByRole("list", { name: "On the committee now" });
 }
 
 /** Fills one candidate plus a blank row, and checks the result. */
-async function checkOneCandidate() {
-  await openCommittee();
+async function checkOneCandidate(...committee: Parameters<typeof openCommittee>) {
+  await openCommittee(...committee);
   await userEvent.type(screen.getByLabelText("Primary date"), "2026-06-23");
   const addCandidate = screen.getByRole("button", { name: "Add candidate" });
   await userEvent.click(addCandidate);
@@ -416,4 +416,18 @@ describe("a recorded petition result", () => {
     expect(screen.getByRole("button", { name: "Reopen result" })).toBeDisabled();
     expect(screen.getByText("Ana Sample has changed since.")).toBeInTheDocument();
   });
+});
+
+it("names a committee without a district by its town and ED, in the list and before saving", async () => {
+  const dialog = await checkOneCandidate(
+    [{ ...TEST_CITY, id: 2, cityTown: "No Ward Town", legDistrict: -1 }],
+    2,
+  );
+  expect(
+    screen.getByRole("option", { name: "Test City · ED 1 · Leg 1", hidden: true }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("option", { name: "No Ward Town · ED 1", hidden: true }),
+  ).toBeInTheDocument();
+  expect(dialog).toHaveTextContent("No Ward Town ED 1, primary of Jun 23, 2026");
 });

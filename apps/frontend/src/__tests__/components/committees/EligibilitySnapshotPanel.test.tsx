@@ -116,3 +116,8 @@ describe("EligibilitySnapshotPanel", () => {
     );
   });
 });
+
+it("leaves out the district of a committee that has none", () => {
+  renderPanel(preflight({ lted: { legDistrict: -1 } }));
+  expect(row("LTED:")).toHaveTextContent("LTED: GREECE / ED 5");
+});

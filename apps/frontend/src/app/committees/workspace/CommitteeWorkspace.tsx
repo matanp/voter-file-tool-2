@@ -51,6 +51,7 @@ import React, {
 } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
 import type {
   CommitteeDetailResponse,
@@ -85,7 +86,7 @@ import {
   findEmptyAreas,
   type EmptyArea,
 } from "./map/emptyAreasModel";
-import { ltedCode } from "./map/mapModel";
+import { ltedCode } from "~/lib/boundaries/boundaryFile";
 import { MapSummary } from "./map/MapSummary";
 import { OpenCommitteeBar } from "./map/OpenCommitteeBar";
 import { TOWN_TABLE_HEADING_ID } from "./map/TownTable";
@@ -254,7 +255,13 @@ export function CommitteeWorkspace({
     // The pairs are distinct, so one pair is the whole scope.
     const [only, ...others] = scope.legDistricts;
     if (only && others.length === 0 && url.town === null && url.ld === null) {
-      writeUrl({ town: only.cityTown, ld: only.legDistrict }, "replace");
+      writeUrl(
+        {
+          town: only.cityTown,
+          ld: hasLegDistrict(only) ? only.legDistrict : null,
+        },
+        "replace",
+      );
     }
   }, [scope, url.town, url.ld, writeUrl]);
 

@@ -1,13 +1,13 @@
 "use client";
 import React, { useCallback, useId, useMemo, useState } from "react";
+import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
-import type { BoundaryOutline } from "~/lib/boundaries/boundaryFile";
+import { ltedCode, type BoundaryOutline } from "~/lib/boundaries/boundaryFile";
 import { cn } from "~/lib/utils";
 import { formatTownName } from "../gridModel";
 import {
   EMPTY_STRIPE,
   LEVEL_FILLS,
-  ltedCode,
   NOT_MATCHING_FILL,
   seatLevel,
   type EdShape,
@@ -237,7 +237,7 @@ function townNames(towns: NamedOutline[], unit: number, widthPx: number) {
 function edNumbers(frame: EdShape[], unit: number) {
   const severalLds = new Set(frame.map((s) => s.rollup.legDistrict)).size > 1;
   return frame.map(({ rollup: r, c }) => {
-    const name = severalLds
+    const name = severalLds && hasLegDistrict(r)
       ? `${r.legDistrict}-${r.electionDistrict}`
       : String(r.electionDistrict);
     if (c[2] / unit < 4 + name.length * 1.7) return null;

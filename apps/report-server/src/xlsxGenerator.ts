@@ -10,6 +10,7 @@ import {
   applyCompoundFields,
   type CompoundFieldConfig,
   VILLAGE_WARD_LABEL,
+  hasLegDistrict,
 } from '@voter-file-tool/shared-validators';
 import {
   uploadXLSXBuffer,
@@ -344,7 +345,7 @@ export async function generateDesignationWeightSummaryXLSXAndUpload(
     for (const row of group.rows) {
       worksheetData.push([
         row.cityTown,
-        row.legDistrict,
+        hasLegDistrict(row) ? row.legDistrict : '',
         row.electionDistrict.toString().padStart(3, '0'),
         row.totalSeats,
         row.petitionedSeats,
@@ -451,7 +452,7 @@ export async function generateChangesReportXLSXAndUpload(
       r.changeDate,
       r.memberName,
       r.cityTown,
-      r.legDistrict,
+      hasLegDistrict(r) ? r.legDistrict : '',
       r.electionDistrict,
       r.changeType,
       r.details,
@@ -479,7 +480,7 @@ export async function generatePetitionOutcomesReportXLSXAndUpload(
   for (const r of rows) {
     data.push([
       r.cityTown,
-      r.legDistrict,
+      hasLegDistrict(r) ? r.legDistrict : '',
       r.electionDistrict,
       r.seatNumber ?? '',
       r.candidateName,

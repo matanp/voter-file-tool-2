@@ -16,13 +16,9 @@ import {
 import type { FeatureCollection } from "geojson";
 import { PMTiles, Protocol } from "pmtiles";
 
+import { ltedCode } from "~/lib/boundaries/boundaryFile";
 import { cn } from "~/lib/utils";
-import {
-  EMPTY_STRIPE,
-  ltedCode,
-  NOT_MATCHING_FILL,
-  type EdShape,
-} from "../mapModel";
+import { EMPTY_STRIPE, NOT_MATCHING_FILL, type EdShape } from "../mapModel";
 import { MapPointer, type MapPointerProps } from "../MapPointer";
 import { loadLngLatFile, type LngLatFile } from "./lngLatFile";
 import { loadMapStyles } from "./mapStyles";

@@ -1,5 +1,7 @@
+import { legDistrictLabel, committeeLabelParts } from "@voter-file-tool/shared-validators";
 import {
   areaKey,
+  ltedCode,
   type BoundaryFile,
   type BoundaryOutline,
 } from "~/lib/boundaries/boundaryFile";
@@ -45,10 +47,6 @@ export function levelLabels(rollups: EdRollup[]): Record<SeatLevel, string> {
 
 export type EdShape = BoundaryOutline & { rollup: EdRollup };
 
-export function ltedCode(r: { legDistrict: number; electionDistrict: number }) {
-  return r.legDistrict * 1000 + r.electionDistrict;
-}
-
 /**
  * Pairs committees with their outlines. A committee whose code belongs to another town in the file
  * counts as missing: drawn, it would cover the ED that is really there.
@@ -83,15 +81,18 @@ export function isInView(
 }
 
 export function committeeName(r: EdRollup): string {
-  return `${formatTownName(r.cityTown)} LD ${r.legDistrict} ED ${r.electionDistrict}`;
+  return committeeLabelParts({
+    ...r,
+    cityTown: formatTownName(r.cityTown),
+  }).join(" ");
 }
 
 /** Null for the whole county. */
 export function zoomName({ town, ld }: MapZoom): string | null {
   const parts = [
-    ...(town === null ? [] : [formatTownName(town)]),
-    ...(ld === null ? [] : [`LD ${ld}`]),
-  ];
+    town === null ? null : formatTownName(town),
+    legDistrictLabel(ld),
+  ].filter(Boolean);
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
