@@ -176,24 +176,23 @@ esac
 PENDING=$(only_in "$(code_migrations)" "$APPLIED")
 # Applies every migration to the emptied shadow database, and prints its tables' columns before and after the pending ones.
 # Reading the SQL instead would miss ways to write a deletion. A rename keeps its number (oid, attnum), so it isn't one.
+# Each file is one -c, because psql sends that as a single query, as Prisma does, so Postgres runs it in one transaction.
 try_out() {
   local columns="from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relnamespace = '$SCHEMA'::regnamespace
-    and c.relkind in ('r', 'p') and a.attnum > 0 and not a.attisdropped order by c.relname, a.attnum;"
+    and c.relkind in ('r', 'p') and a.attnum > 0 and not a.attisdropped order by c.relname, a.attnum"
   local migration
   # \o hides what a migration itself selects.
-  {
-    printf 'set client_min_messages = warning;\ndrop schema if exists "%s" cascade;\ncreate schema "%s";\n\\o /dev/null\n' "$SCHEMA" "$SCHEMA"
-    while read -r migration; do
-      if [[ $migration == -- ]]; then
-        printf "\\\\o\nselect 'before', c.oid, a.attnum, c.relname, a.attname %s\n\\\\o /dev/null\n" "$columns"
-      elif [[ -n $migration ]]; then
-        printf 'set search_path = "%s";\n' "$SCHEMA"
-        cat "$MIGRATIONS/$migration/migration.sql"
-        printf '\n;\n'
-      fi
-    done <<<"$APPLIED_HERE"$'\n--\n'"$PENDING"
-    printf "\\\\o\nselect 'after', c.oid, a.attnum %s\n" "$columns"
-  } | docker exec -i "$LOCAL_PG_CONTAINER" psql -X -q -tA -F $'\037' -v ON_ERROR_STOP=1 -U "$OWNER" -d "$SHADOW" 2>>"$LOG"
+  local steps=(-c "set client_min_messages = warning" -c "drop schema if exists \"$SCHEMA\" cascade"
+    -c "create schema \"$SCHEMA\"" -c '\o /dev/null')
+  while read -r migration; do
+    if [[ $migration == -- ]]; then
+      steps+=(-c '\o' -c "select 'before', c.oid, a.attnum, c.relname, a.attname $columns" -c '\o /dev/null')
+    elif [[ -n $migration ]]; then
+      steps+=(-c "set search_path = \"$SCHEMA\"" -c "$(cat "$MIGRATIONS/$migration/migration.sql")")
+    fi
+  done <<<"$APPLIED_HERE"$'\n--\n'"$PENDING"
+  docker exec "$LOCAL_PG_CONTAINER" psql -X -q -tA -F $'\037' -v ON_ERROR_STOP=1 -U "$OWNER" -d "$SHADOW" \
+    "${steps[@]}" -c '\o' -c "select 'after', c.oid, a.attnum $columns" 2>>"$LOG"
 }
 if [[ -n $PENDING ]]; then
   APPLIED_HERE=$(LC_ALL=C sort <<<"$APPLIED")
@@ -212,6 +211,7 @@ if [[ -n $PENDING ]]; then
     DROPS=
     [[ -n $ALLOW_DROPS ]] ||
       die "The migrations don't work in the shadow database, so there's no telling whether they delete anything, and nothing was changed. Correct the SQL, or add --allow-drops to apply them all the same. Details: $LOG"
+    say "The migrations don't work in the shadow database, so this couldn't check whether they delete anything. Applying them all the same."
   fi
   if [[ -n $DROPS ]]; then
     say "This deletes, with everything in it:"$'\n'"$DROPS"

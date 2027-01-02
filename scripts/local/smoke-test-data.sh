@@ -119,6 +119,13 @@ SQL
 by_hand 'select nonsense'
 run 1 extensions-migrate --after-backup "$HAND"
 says "no telling whether they delete anything"
+run 1 extensions-migrate --after-backup "$HAND" --allow-drops
+says "couldn't check whether they delete anything"
+run 0 restore "$HAND" --yes
+by_hand 'lock table hand in share mode; create temp table t on commit drop as select 1 as id; insert into hand select id from t; select 5;'
+run 0 extensions-migrate --after-backup "$HAND"
+equal "$(query 'select id from own.hand')" 1 "the row from a migration that only works in one transaction"
+run 0 restore "$HAND" --yes
 by_hand 'alter table hand rename body to words; alter table hand rename to hands; -- drop table hands;'
 run 0 extensions-migrate --after-backup "$HAND"
 [[ $LAST != *"This deletes"* ]] || fail "it takes a rename for a deletion"
@@ -126,7 +133,8 @@ run 0 restore "$HAND" --yes
 rm -r "$MIGRATIONS"/299[89]*
 
 begin "the package's build makes the client when it's missing, and does without one when there are no tables"
-cp -R "$ROOT/packages/extensions/src" "$ROOT/packages/extensions/tsconfig.json" "$REPO/packages/extensions/"
+cp -R "$ROOT/packages/extensions/src" "$ROOT/packages/extensions/tsconfig.json" \
+  "$ROOT/packages/extensions/generate-client.sh" "$REPO/packages/extensions/"
 cp "$ROOT/tsconfig.base.json" "$REPO/"
 build() { (cd "$REPO/packages/extensions" && PATH=$PWD/node_modules/.bin:$PATH sh -c "$(node -p 'require("./package.json").scripts.build')") >>"$OUTPUT" 2>&1; }
 rm -rf "$REPO/packages/extensions/generated"
@@ -135,6 +143,9 @@ build || fail "the build failed"
 cp "$SCHEMA" "$WORK/schema"
 echo "model Broken {" >>"$SCHEMA"
 ! build || fail "the build passed without making the client"
+grep -v output "$WORK/schema" >"$SCHEMA"
+! build || fail "the build made a client with no output of its own"
+tail -n 5 "$OUTPUT" | grep -q "an output" || fail "the build doesn't say what's missing"
 rm -rf "$REPO/packages/extensions/generated"
 write_schema
 build || fail "the build failed with no tables"
