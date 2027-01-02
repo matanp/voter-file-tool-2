@@ -2,21 +2,24 @@
 # Start the app on this computer: the database, file storage, the report server and the app itself. Returns once the app
 # answers. Everything keeps running after this shell closes; scripts/local/stop stops it.
 #
-#   scripts/local/start [--rebuild]
+#   scripts/local/start [--rebuild | --build-only]
 #
 # If the code has moved to a different commit since the last build, it stops the app, installs packages and builds
 # again first, which takes a few minutes. Running it again when the app is up does no harm.
 #   --rebuild   build even if the commit is the same: after changing a NEXT_PUBLIC_ value in apps/frontend/.env, or to
 #               include changes that aren't committed
+#   --build-only  build if it's needed, and start nothing. It leaves the app stopped if it built
+# It doesn't build while an update is being merged.
 # If the newest backup is over a day old, it takes a routine one in the background.
 # Settings: scripts/local/settings.example.env.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-REBUILD=
+REBUILD= BUILD_ONLY=
 while [[ $# -gt 0 ]]; do
   case $1 in
     --rebuild) REBUILD=1; shift ;;
+    --build-only) BUILD_ONLY=1; shift ;;
     -h | --help) show_help; exit 0 ;;
     *) die "Unknown option $1 (see --help)." ;;
   esac
@@ -112,6 +115,8 @@ build_frontend() {
 }
 
 if build_needed; then
+  [[ ! -e $(git -C "$ROOT" rev-parse --path-format=absolute --git-path MERGE_HEAD) ]] ||
+    die "An update is still being merged, so the app can't be built. Finish it or cancel it first: scripts/local/sync finish, or scripts/local/sync cancel"
   # First, to leave the build as much memory as possible.
   stop_service web "the app"
   stop_service report "the report server"
@@ -121,15 +126,22 @@ if build_needed; then
   rm -f "$STAMP"
   SECONDS=0
   build_step "Installing packages" bash scripts/pnpm-install-low-memory.sh
+  # Prisma refuses to make a client for a schema with no models.
+  ! grep -qs '^model ' "$ROOT/packages/extensions/prisma/schema.prisma" ||
+    build_step "Preparing the extensions' database client" pnpm --filter @voter-file-tool/extensions exec prisma generate
   build_step "Preparing shared code and database clients" pnpm run build:packages
   build_step "Building the report server" pnpm --filter node-pdf-generation run build
   build_step "Building the pages" build_frontend
   CHECKSUM=$(build_checksum)
   printf '%s\n%s\n' "$HEAD${UNSAVED:+"+unsaved"}" "$CHECKSUM" >"$STAMP"
   say "Built in $((SECONDS / 60)) min $((SECONDS % 60)) s."
+elif [[ -n $UNSAVED && -e $(git -C "$ROOT" rev-parse --path-format=absolute --git-path MERGE_HEAD) ]]; then
+  say "Note: an update is still being merged, so this is the version from before it."
 elif [[ -n $UNSAVED ]]; then
   say "Note: there are uncommitted changes, which the running build may not include. To include them: scripts/local/start --rebuild"
 fi
+
+[[ -z $BUILD_ONLY ]] || exit 0
 
 # What the servers were started with. If it changes, they restart.
 SETUP=$({

@@ -29,7 +29,7 @@ main() {
   done
   load_settings
   git_setup
-  take_lock git 600 "another save or go-back"
+  lock_git "another save, go-back or update"
   check_repo
   base=$(last_merged_upstream) ||
     die "Can't tell which upstream version this copy has, so nothing was saved. Try: git fetch upstream"

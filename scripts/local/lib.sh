@@ -9,7 +9,7 @@ DEFAULT_PG_CONTAINER=vft-postgres-1
 KEEP_UNDO=10
 KEEP_ROUTINE=3
 SETTINGS="LOCAL_DATA_DIR LOCAL_BACKUP_DIR LOCAL_FILES_DIR LOCAL_APP_PORT LOCAL_REPORT_PORT LOCAL_STORAGE_PORT
-LOCAL_PG_CONTAINER LOCAL_STATE_DIR"
+LOCAL_PG_CONTAINER LOCAL_STATE_DIR LOCAL_LEDGER_FILE LOCAL_OWN_PAGES"
 
 say() { echo "$*"; }
 die() { echo "$*" >&2; exit 1; }
@@ -46,6 +46,8 @@ load_settings() {
   LOCAL_STORAGE_PORT=${LOCAL_STORAGE_PORT:-9100}
   LOCAL_PG_CONTAINER=${LOCAL_PG_CONTAINER:-$DEFAULT_PG_CONTAINER}
   LOCAL_STATE_DIR=${LOCAL_STATE_DIR:-$ROOT/.local-app}
+  LOCAL_LEDGER_FILE=${LOCAL_LEDGER_FILE:-.claude/customisations.md}
+  LOCAL_OWN_PAGES=${LOCAL_OWN_PAGES:-}
 
   for key in LOCAL_BACKUP_DIR LOCAL_FILES_DIR LOCAL_STATE_DIR; do
     dir=${!key}
@@ -54,6 +56,9 @@ load_settings() {
     [[ $key == LOCAL_STATE_DIR || $dir/ != "$ROOT"/* ]] ||
       die "$key is inside the repo. It holds voter data, so put it somewhere else."
     printf -v "$key" '%s' "$dir"
+  done
+  for key in LOCAL_LEDGER_FILE LOCAL_OWN_PAGES; do
+    [[ /${!key}/ != */../* && ${!key} != /* ]] || die "$key must be a path inside the repo, without a / at the start."
   done
   for key in LOCAL_APP_PORT LOCAL_REPORT_PORT LOCAL_STORAGE_PORT; do
     port=${!key}
@@ -265,14 +270,18 @@ note_migrations() {
   code=$(cd "$FRONTEND/prisma/migrations" && for d in */; do echo "${d%/}"; done)
   missing=$(LC_ALL=C comm -23 <(LC_ALL=C sort <<<"$code") <(LC_ALL=C sort <<<"$applied") | wc -l | tr -d ' ')
   extra=$(LC_ALL=C comm -13 <(LC_ALL=C sort <<<"$code") <(LC_ALL=C sort <<<"$applied") | grep -c . || true)
-  ((missing + extra == 0)) ||
+  ((missing + extra > 0)) || return 0
+  if [[ -f $LOCAL_STATE_DIR/updating ]]; then
+    say "Note: the database doesn't match the code yet, because an update is under way. scripts/local/sync finish updates it. Don't apply the migrations by hand: cancelling the update couldn't undo that."
+  else
     say "Note: the database doesn't match this code. It lacks $missing of the code's migrations, and has $extra that the code doesn't. The app may not work until they match. See \"Database migrations\" in scripts/local/README.md."
+  fi
 }
 
 # --- Backups ---
 # Each is a folder, <UTC time>-<kind>, holding database.dump and info ("name: value" lines). It gets that name only once
-# both files are complete, so a folder with the name is a whole backup. Names sort by time. While a go-back might still
-# need one to put things back, it also holds an empty file, needed, and isn't deleted to make room.
+# both files are complete, so a folder with the name is a whole backup. Names sort by time. While a go-back or an update might
+# still need one to put things back, it also holds an empty file, needed, and isn't deleted to make room.
 
 BACKUP_NAME='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z-(undo|routine)$'
 

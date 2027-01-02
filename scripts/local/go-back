@@ -7,7 +7,7 @@
 #   scripts/local/go-back --cancel [--yes]  after a go-back that was cut off partway: put everything back to before it
 #
 # NAME comes from --list. Going back first saves the current work and marks it, so the code can always be brought back:
-# it's in the list as "Before going back to ...". The database is backed up, then put back only if a later version changed
+# it's in the list as "Before going back to ...", or as a safety copy if going back failed or was cancelled. The database is backed up, then put back only if a later version changed
 # its structure; what was entered in the app since that backup is lost. Then the online copy is moved back too, and the
 # app is built and started. The app is stopped meanwhile, which cuts off a report or import that is still running.
 #
@@ -30,23 +30,35 @@ list_checkpoints() {
     elif [[ $name != *-undone ]] && ! gq merge-base --is-ancestor "$commit" "$head"; then
       note="  [undone since]"
     fi
-    printf '%s  %s  (%s)  %s%s\n' "$name" "$(format_time "$taken")" "${name##*-}" "$label" "$note"
+    printf '%s  %s  (%s)  %s%s\n' "$name" "$(format_time "$taken")" "${name##*-}" "$(shown_label "$name" "$label")" "$note"
   done < <(g for-each-ref --sort=-refname --format='%(refname:strip=3)%09%(*objectname)%09%(taggerdate:unix)%09%(contents:subject)' \
     refs/tags/checkpoint)
   ((shown > 0)) || say "There are no saves to go back to yet."
-  while read -r name; do
-    say "Files kept from a go-back that failed: $name. To get one: git restore --source=$name -- FILE"
-  done < <(g for-each-ref --format='%(refname:strip=2)' 'refs/tags/checkpoint/*-kept')
+  while IFS=$'\t' read -r name label; do
+    [[ $label == "$KEPT_FROM_UPDATE" ]] || label="Files kept from a go-back that failed"
+    say "$label: $name. To get one: git restore --source=$name -- FILE"
+  done < <(g for-each-ref --format='%(refname:strip=2)%09%(contents:subject)' 'refs/tags/checkpoint/*-kept')
 }
 
-# The migrations COMMIT's code has, named as applied_migrations names them.
-code_migrations() {
-  g ls-tree -d --name-only "$1" apps/frontend/prisma/migrations/ packages/extensions/prisma/migrations/ |
-    sed -e 's|^apps/.*/|app/|' -e 's|^packages/.*/|ext/|'
+# The "undone" checkpoints whose go-back hasn't succeeded, one per line. Listed before anything changes and removed on
+# success, so that one that was killed counts too.
+unfinished_list() { echo "$(g rev-parse --path-format=absolute --git-common-dir)/unfinished-go-backs"; }
+
+# shown_label NAME LABEL: "Before going back to" would say that a go-back happened when it didn't.
+shown_label() {
+  if [[ $1 == *-undone ]] && grep -qxF "$1" "$(unfinished_list)" 2>/dev/null; then
+    echo "Safety copy from a go-back that didn't happen: ${2#Before going back to: }"
+  else
+    echo "$2"
+  fi
 }
 
-# only_in A B: lines of A that aren't in B.
-only_in() { LC_ALL=C comm -23 <(LC_ALL=C sort -u <<<"$1") <(LC_ALL=C sort -u <<<"$2") | sed '/^$/d'; }
+went_back() {
+  local list
+  list=$(unfinished_list)
+  { awk -v done="$SAFETY" '$0 != done' "$list" >"$list.new" && mv -f "$list.new" "$list"; } 2>>"$GIT_LOG" ||
+    say "Note: go-back's list will show the version you left as a safety copy."
+}
 
 # Decides what happens to the database. BACKUP is the backup to restore, or empty to leave the database alone. UNAPPLIED
 # is how many of the target's migrations the database will then lack.
@@ -287,6 +299,7 @@ run() {
   stop_service report "the report server"
   make_checkpoint undone "Before going back to: $LABEL" "$SAVED" || die "$stopped Details: $GIT_LOG"
   SAFETY=$CHECKPOINT
+  echo "$SAFETY" >>"$(unfinished_list)" || die "$stopped"
   gq push origin "refs/tags/checkpoint/$SAFETY" ||
     die "$stopped The current version couldn't be marked in the online copy. Details: $GIT_LOG"
   out=$("$ROOT/scripts/local/backup" --routine "Before going back to: $LABEL" ${BACKUP:+--keep "$BACKUP"} 2>&1) ||
@@ -329,6 +342,7 @@ run() {
     fi
   fi
   finished
+  went_back
   say "The code is back to: $LABEL"
   [[ -z $BACKUP ]] || say "The database is back to its backup from $(format_time "$(backup_info "$BACKUP" taken)")."
   exec 7>&-
@@ -359,16 +373,16 @@ main() {
   if [[ -n $cancel ]]; then
     [[ -z $NAME ]] || die "--cancel doesn't take a name."
     load_database
-    take_lock git 600 "a save or another go-back"
+    lock_git "a save, an update or another go-back"
     cancel
     exit 0
   fi
   [[ $NAME =~ $CHECKPOINT_NAME ]] || die "Give a name from scripts/local/go-back --list."
   TARGET=$(g rev-parse -q --verify "refs/tags/checkpoint/$NAME^{commit}") ||
     die "There's no version called $NAME. See scripts/local/go-back --list."
-  LABEL=$(checkpoint_label "$NAME")
+  LABEL=$(shown_label "$NAME" "$(checkpoint_label "$NAME")")
   load_database
-  take_lock git 600 "a save or another go-back"
+  lock_git "a save, an update or another go-back"
   check_repo
   refuse_dev_server
   ensure_postgres

@@ -157,6 +157,13 @@ run 0 backup --undo "One is missing"
 run 0 restore "$(newest undo)" --yes
 says "It lacks 1 of the code's migrations, and has 1 that the code doesn't"
 
+begin "while an update is under way, it says not to apply the migrations by hand"
+touch "$LOCAL_STATE_DIR/updating"
+run 0 restore "$(newest undo)" --yes
+says "sync finish updates it"
+[[ $LAST != *"Database migrations"* ]] || fail "it points to the steps for doing it by hand"
+rm "$LOCAL_STATE_DIR/updating"
+
 begin "start and serve.sh refuse an rclone that file storage doesn't work with"
 printf '#!/bin/bash\necho "rclone v$FAKE_RCLONE"\n' >"$WORK/bin/rclone"
 chmod +x "$WORK/bin/rclone"
