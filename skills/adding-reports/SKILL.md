@@ -140,7 +140,7 @@ In [apps/report-server/src/index.ts](../../apps/report-server/src/index.ts) `pro
 
 Preserve existing asymmetries (e.g. `committeeRoster` shares `ldCommittees` XLSX wiring).
 
-**Before refactoring render paths:** add golden/snapshot tests on HTML output for at least one format.
+**Before refactoring render paths:** check that the report's output has a snapshot, in [htmlSnapshots.test.ts](../../apps/report-server/pdf-validation/src/__tests__/htmlSnapshots.test.ts) for PDF and [xlsxSnapshots.test.ts](../../apps/report-server/src/__tests__/xlsxSnapshots.test.ts) for Excel. They call the generators directly, so they don't cover the wiring in `processJob`.
 
 Jobs only the worker may queue (e.g. `boeEligibilityFlagging`) go in `WorkerJob` in [jobOrchestration.ts](../../apps/report-server/src/jobOrchestration.ts), never in `enrichedReportDataSchema`: that is what `/start-job` accepts.
 
@@ -153,7 +153,7 @@ Jobs only the worker may queue (e.g. `boeEligibilityFlagging`) go in `WorkerJob`
 | Form choices | Leader empty jurisdictions fail-closed; DB-side filter ([loadScopedReportFormData.test.ts](../../apps/frontend/src/__tests__/lib/loadScopedReportFormData.test.ts)) |
 | Deep-link route | Opens for its roles, denied below ([reportDeepLinkPage.test.tsx](../../apps/frontend/src/__tests__/components/reports/reportDeepLinkPage.test.tsx)) |
 | Form | Payload/validation via `ScopedReportForm` parametrized test |
-| report-server | Fetch/transform unit tests; HTML snapshot before large refactors |
+| report-server | Fetch/transform unit tests; a `quick` PDF fixture in `pdf-validation/src/fixtures/`, which gets an HTML snapshot; a case in `xlsxSnapshots.test.ts` for an Excel format |
 
 Run:
 

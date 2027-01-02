@@ -1,0 +1,33 @@
+﻿Voter Id,Last Name,First Name,Middle Name,Suffix,Party,Voter T/W/D,Ballot Request Type,Application Received Date,Application Date,Application Start Date,Expiration Date,Application Source,Delivery Method,Accessible Ballot,Absentee Type,Absentee Type Description,Eligibility,Adult Care Facility,Agent Name,Ballot Full Address,Ballot Full Address Block,Ballot Mailing Address 1,Ballot Mailing Address 2,Ballot Mailing Address 3,Ballot Mailing Address 4,Ballot Mailing City,Ballot Mailing State,Ballot Mailing Zip Code,Ballot Mailing Zip Plus4 Code,Residence Address 1,Residence Address 2,Residence City,Residence State,Residence Zip,Ballot Style,Ballot Last Issued Date,Ballot Last Received Date,Last Issued Delivery Method,Last Issued Delivery Status,Last Received Delivery Method,Last Received Delivery Status,FPCA Format,Status,Status Reason,Date of Birth,Gender,Town,Ward,District,Cong,St.Sen,St.Leg,School,Other1,Other2,Other3,Othr4,Voter State Id,Fax,Email,Phone Number,Is Poll Worker,Election Code,Election Description
+V00000016,TESTER,VOTER16,,,DEM,,Absentee,,,,,Test,Mail,,,,,,,"16 EXAMPLE ST, ROCHESTER, NY 14604","16 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,16 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-24,,,,,Received,,,,,,TEST TOWN,045,001,,56,136,,045,,,,,,,,,TEST,Test Primary
+V00000015,TESTER,VOTER15,,,DEM,,Absentee,,,,,Test,Mail,,,,,,,"15 EXAMPLE ST, ROCHESTER, NY 14604","15 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,15 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-24,June 5,,,,Received,,,,,,TEST TOWN,045,001,,56,136,,045,,,,,,,,,TEST,Test Primary
+V00000014,TESTER,VOTER14,,,ZZZ,,Absentee,,,,,Test,,,,,,,,"14 EXAMPLE ST, ROCHESTER, NY 14604","14 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,14 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-24,2026-06-04,,,,Received,,,,,,TEST TOWN,099,001,,,,,,,,,,,,,,TEST,Test Primary
+V00000013,TESTER,VOTER13,,,REP,,Absentee,,,,,Test,Mail,,,,,,,"13 EXAMPLE ST, ROCHESTER, NY 14604","13 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,13 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-23,,,,,,,,,,,TEST TOWN,064,001,,54,133,,064,,,,,,,,,TEST,Test Primary
+V00000012,TESTER,VOTER12,,,REP,,Absentee,,,,,Test,Mail,,,,,,,"12 EXAMPLE ST, ROCHESTER, NY 14604","12 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,12 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-23,,,,,,,,,,,TEST TOWN,064,001,,54,133,,064,,,,,,,,,TEST,Test Primary
+V00000011,TESTER,VOTER11,,,REP,,Absentee,,,,,Test,Mail,,,,,,,"11 EXAMPLE ST, ROCHESTER, NY 14604","11 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,11 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-23,2026-06-01,,,,Received,,,,,,TEST TOWN,064,001,,54,133,,064,,,,,,,,,TEST,Test Primary
+V00000010,TESTER,VOTER10,,,IND,,Absentee,,,,,Test,Mail,,,,,,,"10 EXAMPLE ST, ROCHESTER, NY 14604","10 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,10 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-22,,,,,,,,,,,TEST TOWN,045,001,,56,136,,045,,,,,,,,,TEST,Test Primary
+V00000009,TESTER,VOTER09,,,OTH,,Absentee,,,,,Test,In Person,,,,,,,"9 EXAMPLE ST, ROCHESTER, NY 14604","9 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,9 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-22,2026-06-03,,,,Received,,,,,,TEST TOWN,045,001,,56,136,,045,,,,,,,,,TEST,Test Primary
+V00000008,TESTER,VOTER08,,,CON,,Absentee,,,,,Test,Mail,,,,,,,"8 EXAMPLE ST, ROCHESTER, NY 14604","8 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,8 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-22,2026-06-03,,,,Received,,,,,,TEST TOWN,045,001,,56,136,,045,,,,,,,,,TEST,Test Primary
+V00000007,TESTER,VOTER07,,,BLK,,Absentee,,,,,Test,Mail,,,,,,,"7 EXAMPLE ST, ROCHESTER, NY 14604","7 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,7 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-22,6/3/2026,,,,Received,,,,,,TEST TOWN,045,001,,56,136,,045,,,,,,,,,TEST,Test Primary
+V00000006,TESTER,VOTER06,,,WOR,,Absentee,,,,,Test,Email,,,,,,,"6 EXAMPLE ST, ROCHESTER, NY 14604","6 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,6 EXAMPLE ST,,ROCHESTER,NY,14604,,,,,,,,,,,,,TEST TOWN,022,001,,56,137,,022,,,,,,,,,TEST,Test Primary
+V00000005,TESTER,VOTER05,,, dem ,,Absentee,,,,,Test,Mail,,,,,,,"5 EXAMPLE ST, ROCHESTER, NY 14604","5 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,5 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-21,,,,,Undeliverable,,,,,,TEST TOWN,022,001,,56,137,,022,,,,,,,,,TEST,Test Primary
+V00000004,TESTER,VOTER04,,,DEM,,Absentee,,,,,Test,In Person,,,,,,,"4 EXAMPLE ST, ROCHESTER, NY 14604","4 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,4 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-21,2026-06-02T09:30:00,,,,Received,,,,,,TEST TOWN,022,001,,56,137,,022,,,,,,,,,TEST,Test Primary
+V00000003,TESTER,VOTER03,,,REP,,Absentee,,,,,Test,Mail,,,,,,,"3 EXAMPLE ST, ROCHESTER, NY 14604","3 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,3 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-20,,,,,,,,,,,TEST TOWN,016,001,,55,136,,016,,,,,,,,,TEST,Test Primary
+V00000002,TESTER,VOTER02,,,DEM,,Absentee,,,,,Test,Mail,,,,,,,"2 EXAMPLE ST, ROCHESTER, NY 14604","2 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,2 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-20,06/01/2026,,,,Received,,,,,,TEST TOWN,016,001,,55,136,,016,,,,,,,,,TEST,Test Primary
+V00000001,TESTER,VOTER01,,,DEM,,Absentee,,,,,Test,Mail,,,,,,,"1 EXAMPLE ST, ROCHESTER, NY 14604","1 EXAMPLE ST
+ROCHESTER, NY 14604",,,,,,,,,1 EXAMPLE ST,,ROCHESTER,NY,14604,,2026-05-20,2026-06-01,,,,Received,,,,,,TEST TOWN,016,001,,55,136,,016,,,,,,,,,TEST,Test Primary
