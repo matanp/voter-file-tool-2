@@ -29,6 +29,8 @@
  * - choosing a connected empty area zooms to it (`emptyArea`) instead of to a
  *   town and LD.
  * - below `md` no map is drawn: the summary takes the list's place.
+ * - a Developer can have the map drawn over streets (`map/streets/`, a
+ *   prototype), at any width.
  *
  * First view: the grid and the first committee's detail come with the page
  * (`seed`, built by `loadWorkspaceSeed`), so it makes no API call.
@@ -88,6 +90,7 @@ import { ltedCode } from "./map/mapModel";
 import { MapSummary } from "./map/MapSummary";
 import { OpenCommitteeBar } from "./map/OpenCommitteeBar";
 import { TOWN_TABLE_HEADING_ID } from "./map/TownTable";
+import { StreetsSwitch, useStreetsSwitch } from "./map/streets/streetsSwitch";
 import { useBoundaryFile } from "./map/useBoundaryFile";
 import { useExpandedEds } from "./map/useExpandedEds";
 import { useLeaderCoverage } from "./map/useLeaderCoverage";
@@ -205,6 +208,8 @@ export function CommitteeWorkspace({
     onMap ? mapFile : null,
   );
   const expandedEds = useExpandedEds();
+  const streets = useStreetsSwitch();
+  const showStreets = streets?.on === true;
 
   // --- URL writes ----------------------------------------------------------
   // Writes build on the latest params we know of — including writes whose
@@ -902,16 +907,19 @@ export function CommitteeWorkspace({
             onRetry={grid.reload}
             viewSwitch={
               mapFile !== null && (
-                <ViewSwitch
-                  view={onMap ? "map" : "list"}
-                  mapLabel={mapLabel}
-                  onChange={setView}
-                />
+                <>
+                  <ViewSwitch
+                    view={onMap ? "map" : "list"}
+                    mapLabel={mapLabel}
+                    onChange={setView}
+                  />
+                  {onMap && streets && <StreetsSwitch {...streets} />}
+                </>
               )
             }
             {...(onMap
               ? {
-                  replaceRows: isDesktop ? (
+                  replaceRows: isDesktop || showStreets ? (
                     <CommitteeMap
                       boundaries={boundaries}
                       onRetryBoundaries={retryBoundaries}
@@ -925,6 +933,7 @@ export function CommitteeWorkspace({
                       onZoom={zoomTo}
                       markCoverage={markCoverage}
                       onMarkCoverageChange={setMarkCoverage}
+                      streetsFor={showStreets ? mapFile : null}
                     />
                   ) : (
                     mapSummary
