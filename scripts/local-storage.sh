@@ -7,13 +7,28 @@ LOCAL_STORAGE_BUCKET=vft-local
 LOCAL_STORAGE_KEY_ID=localdev
 LOCAL_STORAGE_SECRET=${LOCAL_STORAGE_SECRET:-$(openssl rand -hex 32)}
 
-# local_storage_check PORT: rclone is installed and nothing listens on PORT. rclone itself doesn't notice a server
-# that listens on every interface: it starts beside it.
-local_storage_check() {
+# local_storage_check_rclone: rclone is installed, and is 1.76 or later. Older ones start, then fail in use:
+# - before 1.75.2, they refuse the browser's preflight check for an upload to a signed URL, so uploads from the app fail
+# - 1.75.2 ignores the ETag condition on a copy, which resignation letters rely on
+local_storage_check_rclone() {
   command -v rclone >/dev/null || {
     echo "local storage: rclone isn't installed (macOS: brew install rclone; others: https://rclone.org/install/)" >&2
     return 1
   }
+  [[ $(rclone version 2>/dev/null) =~ ^rclone\ v([0-9]+)\.([0-9]+)(\.[0-9]+)? ]] || {
+    echo "local storage: couldn't tell which version of rclone is installed; it needs 1.76 or later" >&2
+    return 1
+  }
+  ((BASH_REMATCH[1] > 1 || BASH_REMATCH[1] == 1 && BASH_REMATCH[2] >= 76)) || {
+    echo "local storage: rclone ${BASH_REMATCH[1]}.${BASH_REMATCH[2]}${BASH_REMATCH[3]} is too old; it needs 1.76 or later (https://rclone.org/install/)" >&2
+    return 1
+  }
+}
+
+# local_storage_check PORT: rclone will do, and nothing listens on PORT. rclone itself doesn't notice a server
+# that listens on every interface: it starts beside it.
+local_storage_check() {
+  local_storage_check_rclone || return 1
   if (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then
     echo "local storage: port $1 is in use" >&2
     return 1

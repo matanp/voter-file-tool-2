@@ -22,7 +22,7 @@
 #                         the R2 bucket in apps/report-server/.env, so that must be a dev bucket, never production's.
 #   --report-port M       report-server port (default 8081)
 #   --local-storage       keep reports and uploads in a folder on this machine instead of R2: starts
-#                         `rclone serve s3` (needs rclone) and points both servers at it. Files already in R2
+#                         `rclone serve s3` (needs rclone 1.76 or later) and points both servers at it. Files already in R2
 #                         don't open: reports and letters the DB lists from before are dead links. Likewise, the ones
 #                         made with this flag are dead links in a run without it.
 #   --storage-port N      rclone port (default 9100)

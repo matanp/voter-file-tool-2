@@ -23,12 +23,9 @@ while [[ $# -gt 0 ]]; do
 done
 load_settings
 load_database
-for tool in curl git openssl perl pnpm rclone; do need "$tool"; done
-# Before 1.75.2, rclone starts but refuses the browser's preflight check for an upload to a signed URL, so every upload
-# from the app fails.
-[[ $(rclone version 2>/dev/null) =~ ^rclone\ v([0-9]+)\.([0-9]+) ]] || die "Couldn't tell which version of rclone is installed."
-((BASH_REMATCH[1] > 1 || BASH_REMATCH[1] == 1 && BASH_REMATCH[2] >= 76)) ||
-  die "rclone ${BASH_REMATCH[1]}.${BASH_REMATCH[2]} is too old: file storage needs 1.76 or later. See https://rclone.org/install/"
+for tool in curl git openssl perl pnpm; do need "$tool"; done
+source "$ROOT/scripts/local-storage.sh"
+local_storage_check_rclone || exit 1
 take_lock run 1800 "another start, stop or restore"
 refuse_dev_server
 
@@ -38,7 +35,6 @@ if [[ ! -f $LOCAL_STATE_DIR/secrets ]]; then
   mv "$LOCAL_STATE_DIR/secrets.new" "$LOCAL_STATE_DIR/secrets"
 fi
 { read -r LOCAL_STORAGE_SECRET; read -r WEBHOOK_SECRET; read -r START_JOB_SECRET; } <"$LOCAL_STATE_DIR/secrets"
-source "$ROOT/scripts/local-storage.sh"
 
 # The process env wins over both apps' .env files, so both use the database checked above, whatever those files say.
 APP_URL=http://localhost:$LOCAL_APP_PORT
