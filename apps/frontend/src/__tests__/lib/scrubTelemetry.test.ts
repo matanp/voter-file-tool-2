@@ -157,7 +157,7 @@ describe("scrubSentryEvent", () => {
       frame("C:\\app\\x.js", "?"),
       frame("https://site.example/_next/static/chunks/1.js?dpl=dpl_a1", "d"),
       frame("/var/task/node_modules/x/y.mjs", "e"),
-      frame("app:///recordsearch", "$RS"),
+      frame("node:internal/streams/end-of-stream", "Readable.onclose"),
     ];
     const scrubbed = scrubSentryEvent({
       exception: {
@@ -170,6 +170,7 @@ describe("scrubSentryEvent", () => {
                 ...real,
                 { ...frame("/a.js", "f"), vars: { name: "Voterly" } },
                 frame("/b.js", "value is Jane Voterly"),
+                frame("/b.js", "VOTERLY,JANE,"),
                 frame('or near "Voterly"'),
                 { filename: "/o Jane Voterly" },
                 { filename: "/02/1950", function: "born" },
@@ -180,7 +181,7 @@ describe("scrubSentryEvent", () => {
                 frame("/Elm Street"),
                 frame("https://site.example/recordsearch?lastName=Voterly"),
                 frame("https://r2.example/Voterly.pdf"),
-                frame("app:///Voterly"),
+                frame("app:///recordsearch", "$RS"),
                 frame("Voterly", "line 1, value is Jane"),
               ],
             },
@@ -192,7 +193,7 @@ describe("scrubSentryEvent", () => {
       {
         type: "Error",
         value: "x",
-        stacktrace: { frames: [...real, frame("/a.js", "f"), frame("/b.js", "?")] },
+        stacktrace: { frames: [...real, frame("/a.js", "f"), frame("/b.js", "?"), frame("/b.js", "?")] },
       },
     ]);
   });

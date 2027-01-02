@@ -69,12 +69,13 @@ const CREDENTIAL_HEADER =
 
 // Sentry's parsers also take lines of the error message for stack frames:
 // `c/o Jane Smith:12` gives the file `/o Jane Smith`. So a path or URL must name a
-// script, without spaces or any query but a deployment ID. The exception is a page's
-// inline scripts, which have the page's own path: our routes are in lower case.
+// script, without spaces or any query but a deployment ID. That drops the frames of a
+// page's inline scripts, because the browser SDK rewrites every site's address to
+// `app://`: a URL in a message looks the same as one of our pages.
 const CODE_FILE =
-  /^(?:(?:\/|[A-Z]:[\\/]|(?:[a-z-]+:)+\/\/)[^\s"'`?]*\.[cm]?[jt]sx?(?:\?dpl=\w+)?|app:\/\/\/[a-z/-]*|node:[\w/]+|<anonymous>|\[native code\]|native|index \d+)$/;
+  /^(?:(?:\/|[A-Z]:[\\/]|(?:[a-z-]+:)+\/\/)[^\s"'`?]*\.[cm]?[jt]sx?(?:\?dpl=\w+)?|node:[\w/-]+|<anonymous>|\[native code\]|native|index \d+)$/;
 const CODE_FUNCTION =
-  /^(?:(?:async|new|get|set|static) )*[^\s"'`]+(?: \[as [^\s"'`]+\])?$/;
+  /^(?:(?:async|new|get|set|static) )*[^\s"'`,]+(?: \[as [^\s"'`,]+\])?$/;
 
 function scrubFrames(frames: StackFrame[]): StackFrame[] {
   return frames
