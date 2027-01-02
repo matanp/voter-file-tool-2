@@ -431,17 +431,23 @@ head_is "$START"
 not_updating
 
 begin "a file made after the start, where the old version ignores it, is refused too, and the advice works once it's staged"
+mkdir -p "$LAPTOP/his area" && echo "/private/" >"$LAPTOP/his area/.gitignore"
 echo "/lists/" >>"$LAPTOP/.gitignore"
 run 0 save "His lists"
 START=$(here rev-parse HEAD)
 run 0 sync start
 mkdir "$LAPTOP/lists" && echo "$VOTER" >"$LAPTOP/lists/list.json" && echo "his" >"$LAPTOP/apps/report/public/new.ts"
+mkdir "$LAPTOP/his area/private" && echo "$VOTER" >"$LAPTOP/his area/private/list.json" && rm "$LAPTOP/his area/.gitignore"
+echo "odd" >"$LAPTOP/:!odd.ts"
 git -C "$UPSTREAM" show main:.gitignore >"$LAPTOP/.gitignore" && here add -A
 run 1 sync finish
 says "  lists/list.json"
+says "  his area/private/list.json"
 [[ $LAST != *new.ts* ]] || fail "it refuses a file that was never ignored"
 run 0 sync cancel --yes
 equal "$(cat "$LAPTOP/lists/list.json")" "$VOTER" "the file, still where it was"
+equal "$(cat "$LAPTOP/his area/private/list.json")" "$VOTER" "the file that a nested .gitignore covers"
+rm -r "$LAPTOP/his area/private"
 equal "$(here show "checkpoint/$(checkpoint kept):apps/report/public/new.ts")" "his" "his new file, in the kept copy"
 for advice in move exclude; do
   run 0 sync start
@@ -455,6 +461,39 @@ done
 equal "$(cat "$LAPTOP/lists/list.json")" "$VOTER" "the file that stays here"
 run 0 sync finish --push
 rm -r "$LAPTOP/lists"
+
+begin "a saved skill that's moved while settling stays in the code, and a new one is named as left out"
+mkdir -p "$LAPTOP/.claude/skills/old-name" && printf 'a skill\nwith\nsome\nlines\n' >"$LAPTOP/.claude/skills/old-name/SKILL.md"
+(cd "$LAPTOP" && run 0 commit-skill "A skill" .claude/skills/old-name)
+run 0 save "A skill"
+echo "x" >"$UPSTREAM/skills.ts"
+merge_pr "feat: skills" ""
+run 0 sync start
+here mv .claude/skills/old-name .claude/skills/new-name
+mkdir "$LAPTOP/.claude/skills/second" && echo "another" >"$LAPTOP/.claude/skills/second/SKILL.md"
+here add -f .claude/skills/second
+run 0 sync finish
+says "Left out of the code"
+says "  .claude/skills/second/SKILL.md"
+equal "$(here ls-tree -r --name-only HEAD -- .claude/skills)" ".claude/skills/new-name/SKILL.md" "the skills in the code"
+equal "$(cat "$LAPTOP/.claude/skills/second/SKILL.md")" "another" "the new skill, still in the folder"
+run 0 sync finish --push
+(cd "$LAPTOP" && run 0 commit-skill "Another" .claude/skills/second)
+run 0 save "Another"
+
+begin "a cancel that's killed while it tidies up can be followed by a new update"
+echo "y" >"$UPSTREAM/skills.ts"
+merge_pr "feat: more skills" ""
+START=$(here rev-parse HEAD)
+run 0 sync start
+mkdir "$WORK/bin"
+printf '#!/bin/bash\n"%s" "$@"\n[[ "$*" != *update-old-rules* ]] || kill -KILL $PPID\n' "$(command -v rm)" >"$WORK/bin/rm"
+chmod +x "$WORK/bin/rm"
+PATH=$WORK/bin:$PATH run 137 sync cancel --yes
+head_is "$START"
+run 0 sync start
+run 0 sync cancel --yes
+not_updating
 
 begin "a data file in the code that was overwritten isn't kept in git either"
 echo "made up" >"$UPSTREAM/sample.csv"

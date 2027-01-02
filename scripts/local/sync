@@ -42,8 +42,8 @@ read_update() {
 
 close_update() {
   [[ -z $BACKUP ]] || rm -f "$LOCAL_BACKUP_DIR/$BACKUP/needed"
-  rm -rf "$OLD_RULES"
   rm -f "$UPDATING" "$CONFLICTS" "$REPORT"
+  rm -rf "$OLD_RULES"   # last: while the update is still recorded, finish and cancel can't do without it
 }
 
 drop_checkpoint() { gq tag -d "checkpoint/$TAG" || say "Note: go-back's list still has an entry for this update. Details: $GIT_LOG"; }
@@ -88,12 +88,14 @@ were_ignored() {
       while (<$tree>) { $known{$_} = 1 }
       close($tree) or die "git ls-tree failed\n";
     }
-    while (<STDIN>) { print unless $known{$_}++ }
+    while (<STDIN>) { print "./$_" unless $known{$_}++ }   # or git takes a name that starts with : for a pattern
   ' "$ROOT" "$BEFORE" "$TIP" refs/remotes/origin/main 2>>"$GIT_LOG" |
-    { g_reading -C "$OLD_RULES" check-ignore --no-index -z --stdin 2>>"$GIT_LOG" || (($? == 1)); }   # 1: none of them
+    { g_reading -C "$OLD_RULES" check-ignore --no-index -z --stdin 2>>"$GIT_LOG" || (($? == 1)); } |   # 1: none of them
+    perl -0 -pe 's{^\./}{}'
 }
 
-staged_exposed() { g diff --cached --no-renames --diff-filter=A --name-only -z "$BEFORE" | were_ignored; }
+# Not a file that was moved and is otherwise nearly the same, such as a skill in a folder that git ignores: it was saved before.
+staged_exposed() { g diff --cached --find-renames=90% --diff-filter=A --name-only -z "$BEFORE" | were_ignored; }
 
 # The same, of every file in the commits made since the update began. One that's gone by now is still in the history.
 committed_exposed() {
@@ -103,10 +105,10 @@ committed_exposed() {
   g_reading diff-tree --stdin --root -r -c --name-only -z --no-renames --no-commit-id <<<"$commits" 2>>"$GIT_LOG" | were_ignored
 }
 
+# Leaves the list in LOCAL_STATE_DIR/exposed.
 unstage_exposed() {
   local list=$LOCAL_STATE_DIR/exposed
-  staged_exposed >"$list" && g_reading update-index --force-remove -z --stdin <"$list" >>"$GIT_LOG" 2>&1 || return 1
-  rm -f "$list"
+  staged_exposed >"$list" && g_reading update-index --force-remove -z --stdin <"$list" >>"$GIT_LOG" 2>&1
 }
 
 # Files and folders that the next save would include. Git also lists folders that hold nothing it would save, unless told not to.
@@ -194,7 +196,7 @@ with_markers() {
 }
 
 commit_update() {
-  local left markers exposed why label="Changes after an update from upstream" merging=
+  local left markers exposed path omitted= why label="Changes after an update from upstream" merging=
   left=$(unmerged) || die "Git can't list the conflicts, so nothing was done. Details: $GIT_LOG"
   [[ -z $left ]] ||
     die "These files still have conflicts, so nothing was done:"$'\n'"$(sed 's/^/  /' <<<"$left")"$'\n'"Once a file is right, tell git: git add -- FILE. Or git rm -- FILE, if it should go."
@@ -217,8 +219,15 @@ commit_update() {
   exposed=$(staged_exposed | tr '\0' '\n') || exposed="(couldn't list them. Details: $GIT_LOG)"
   if [[ -n $exposed ]]; then
     mv -f "$INDEX_COPY" "${INDEX_COPY%.before-save}"
+    rm -f "$LOCAL_STATE_DIR/exposed"
     die "Nothing was done. Git ignored these files before the update, and now they would be saved and put online with the code. $EXPOSED_HINT"$'\n'"$(sed 's/^/  /' <<<"$exposed")"
   fi
+  while IFS= read -r -d '' path; do
+    [[ ! -e $ROOT/$path && ! -L $ROOT/$path ]] || omitted+=$'\n'"  $path"
+  done <"$LOCAL_STATE_DIR/exposed"
+  rm -f "$LOCAL_STATE_DIR/exposed"
+  [[ -z $omitted ]] ||
+    say "Left out of the code, because git ignores them. They're still in this folder. If one is a skill, save it after the push with scripts/local/commit-skill:$omitted"
   if [[ -n $merging ]] || ! gq diff --cached --quiet HEAD; then
     commit_staged "$label" "$TIP" "$INDEX_COPY"
     say "Committed on this computer: $label"
@@ -438,6 +447,7 @@ keep_work() {
   ! merge_open || ours=HEAD
   stage_all "Nothing was put back yet."
   unstage_exposed || return 1
+  rm -f "$LOCAL_STATE_DIR/exposed"
   while IFS= read -r -d '' path; do
     is_data_file "$path" || continue
     [[ $(g rev-parse -q --verify ":$path") == "$(g rev-parse -q --verify "$BEFORE:$path")" ]] || data+=$'\n'"  $path"
