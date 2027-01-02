@@ -78,6 +78,9 @@ again after more changes. `.local-app/updating` records how far the update got, 
 `.local-app/update-report` keeps what `sync start` printed. A newer `sync finish` or `sync cancel` can read a file that an
 older `sync start` wrote, because the merge replaces the scripts, so a change to its format has to read the old one too.
 
+**Files that git ignores** can hold voter data under any name. An update that drops an ignore rule would turn them into code to
+save, so `sync start` undoes the merge and names them, `sync finish` refuses them, and `sync cancel` leaves them where they are.
+
 **The report** always has the same headings, and says "None." under one it checked and found nothing for. A change marked
 `[dev-only]` touches only docs, tests, agent files and development scripts.
 
@@ -90,7 +93,7 @@ Files: apps/frontend/src/app/committees/page.tsx, apps/frontend/src/app/committe
 ```
 
 - Each `## ` heading is an entry. Its `Files:` line has paths from the repo's root, with commas between them. It can carry on
-  over more lines if they're indented, or if the line before ends in a comma.
+  over more lines if they're indented, hold only a path, or follow a comma.
 - A folder stands for everything in it. `*`, `**` and `?` work as in a shell; brackets are ordinary characters.
 - An entry with no `Files:` line, or with a path that names nothing, is listed whenever the update changes a file that this
   copy changed too. That way a mistake in the ledger leads to a question, not to silence.

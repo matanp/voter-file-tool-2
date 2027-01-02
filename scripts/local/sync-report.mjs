@@ -148,9 +148,12 @@ function readLedger() {
     const heading = line.match(/^## +(.*\S)/);
     if (heading) entries.push({ title: heading[1], patterns: [] });
     const files = line.match(/^\s*(?:[-*]\s+)?\**Files:\**(.*)$/i)?.[1];
-    // An indented line carries on the one above, and so does any line after a comma.
-    const more = listing && !heading && /\S/.test(line) && (listing === "comma" || /^\s/.test(line));
-    const paths = files ?? (more ? line.replace(/^\s*[-*]\s+/, "") : null);
+    // An indented line carries on the one above. So does any line after a comma, or that is only a path.
+    const item = line.replace(/^\s*[-*]\s+/, "");
+    const more =
+      listing && !heading && /\S/.test(line) &&
+      (listing === "comma" || /^\s/.test(line) || /^`?[^\s`]*(\/|[^\s`]\.\w)[^\s`]*`?,?\s*$/.test(item));
+    const paths = files ?? (more ? item : null);
     if (paths !== null && entries.length > 0) entries.at(-1).patterns.push(...splitFiles(paths));
     listing = paths !== null && (/,\s*$/.test(paths) ? "comma" : "indent");
   }
@@ -181,14 +184,17 @@ function matcher(pattern) {
 }
 
 const ledger = readLedger();
-const touched = [...upstream.keys()];
+const touched = [...upstream.keys()].map((path) => ({ path, names: namesOf(path) }));
 const known = unique([
-  ...touched,
+  ...upstream.keys(),
   ...[base, before].flatMap((commit) => byNul(git("ls-tree", "-r", "--name-only", "-z", commit))),
 ]);
+const movedHere = (path) => (own.get(path)?.movedTo ? ` (here ${own.get(path).movedTo})` : "");
 const hits = (ledger ?? []).flatMap(({ title, patterns }) => {
   const matchers = patterns.map(matcher);
-  const files = touched.filter((path) => matchers.some((matches) => matches(path)));
+  const files = touched
+    .filter(({ names }) => names.some((name) => matchers.some((matches) => matches(name))))
+    .map(({ path }) => path);
   // A missing line, or a path that names nothing, errs toward asking.
   const unclear =
     patterns.length === 0
@@ -199,7 +205,7 @@ const hits = (ledger ?? []).flatMap(({ title, patterns }) => {
   const listed = unique([...files, ...(unclear ? bothTouched : [])]);
   if (listed.length === 0) return [];
   const why = unclear ? `\n    (${unclear}, so every file changed on both sides is listed)` : "";
-  const lines = listed.map((path) => `    ${path}: ${inConflict.has(path) ? "conflict" : "merged cleanly"}`);
+  const lines = listed.map((path) => `    ${path}${movedHere(path)}: ${inConflict.has(path) ? "conflict" : "merged cleanly"}`);
   return [`- ${title}${why}\n${lines.join("\n")}`];
 });
 
@@ -229,7 +235,7 @@ const AUTO_LOADED =
   /(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|(^|\/)\.claude\/(agents|commands|hooks|output-styles|rules|skills|workflows)\/|(^|\/)\.mcp\.json$/;
 const agentFiles = added.filter((path) => AUTO_LOADED.test(path)).map((path) => `- ${path}`);
 
-const settings = touched
+const settings = [...upstream.keys()]
   .filter((path) => /(^|\/)\.claude\/settings\.json$/.test(path))
   .map((path) => `- ${path}\n${indent(git("diff", "--no-ext-diff", "--no-color", "--no-renames", base, tip, "--", path).trim(), 4)}`);
 

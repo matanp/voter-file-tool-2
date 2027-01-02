@@ -13,7 +13,7 @@
 # report or import that is still running. If the build fails, the database hasn't been touched.
 #
 # Exits with 0 when it worked and 1 when it failed. `finish` exits with 3 when the update is in place but a page shows an
-# error, and `finish --push` with 3 when it isn't pushed.
+# error, and `finish --push` with 3 when the online copy couldn't be reached or didn't take it.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 source "$ROOT/scripts/local/git.sh"
@@ -42,7 +42,7 @@ read_update() {
 
 close_update() {
   [[ -z $BACKUP ]] || rm -f "$LOCAL_BACKUP_DIR/$BACKUP/needed"
-  rm -f "$UPDATING" "$CONFLICTS" "$REPORT"
+  rm -f "$UPDATING" "$CONFLICTS" "$REPORT" "$IGNORED"
 }
 
 drop_checkpoint() { gq tag -d "checkpoint/$TAG" || say "Note: go-back's list still has an entry for this update. Details: $GIT_LOG"; }
@@ -62,10 +62,31 @@ settle_push() {
   esac
 }
 
+# exposed_files: files, each ending in NUL, that git ignored before the update and that would now be saved with the code. They
+# were never meant to be, and can hold voter data under any name.
+exposed_files() {
+  { g ls-files --others --exclude-standard -z && g diff --cached --no-renames --diff-filter=A --name-only -z "$BEFORE"; } |
+    perl -0 -e '
+      open(my $list, "<", shift) or die "$!\n";
+      my (%files, @folders, %seen);
+      while (<$list>) { chomp; if (m{/$}) { push @folders, $_ } else { $files{$_} = 1 } }
+      open(my $tip, "-|", @ARGV) or die;
+      while (<$tip>) { chomp; $seen{$_} = 1 }
+      close($tip) or die "git ls-tree failed\n";
+      while (my $path = <STDIN>) {
+        chomp $path;
+        next if $seen{$path}++;
+        print "$path\0" if $files{$path} || grep { index($path, $_) == 0 } @folders;
+      }
+    ' "$IGNORED" git -C "$ROOT" ls-tree -r --name-only -z "$TIP" 2>>"$GIT_LOG"
+}
+
+EXPOSED_HINT="Move them out of this folder. Or, to leave one here and never save it, add its path to .git/info/exclude:"
+
 # --- start ---
 
 sync_start() {
-  local changes count way tree status=0 reporter=$LOCAL_STATE_DIR/sync-report.mjs
+  local changes count way tree exposed status=0 reporter=$LOCAL_STATE_DIR/sync-report.mjs
   if [[ -f $UPDATING ]]; then
     [[ ! -s $REPORT ]] || die "An update is already under way. Its report is in $REPORT. To carry on: scripts/local/sync finish. $CANCEL_HINT"
     die "An update is already under way. To carry on: scripts/local/sync finish. $CANCEL_HINT"
@@ -98,11 +119,20 @@ sync_start() {
   make_checkpoint update "Before an update from upstream ($count change$( ((count == 1)) || echo s))" ||
     die "Couldn't mark the current version, so no update was started. Details: $GIT_LOG"
   TAG=$CHECKPOINT BACKUP= READY= STAGE=merging
-  cp "$ROOT/scripts/local/sync-report.mjs" "$reporter" && mark || { drop_checkpoint; die "Couldn't get ready, so no update was started."; }
+  g ls-files --others --ignored --exclude-standard --directory -z >"$IGNORED" 2>>"$GIT_LOG" &&
+    cp "$ROOT/scripts/local/sync-report.mjs" "$reporter" && mark || { drop_checkpoint; die "Couldn't get ready, so no update was started."; }
   gq merge --no-commit --no-ff --no-overwrite-ignore "$TIP" || true   # a conflict fails too, and leaves the merge open
   if ! merge_open; then
     [[ -n $(g status --porcelain) ]] || { drop_checkpoint; close_update; die "The update couldn't be merged, so nothing was changed. Details: $GIT_LOG"; }
     die "The update stopped partway. Details: $GIT_LOG. $CANCEL_HINT"
+  fi
+  # Everything was saved, so a file that now looks new is one that the update stops ignoring.
+  exposed=$(g ls-files --others --exclude-standard --directory 2>>"$GIT_LOG") || die "The files here couldn't be checked. Details: $GIT_LOG. $CANCEL_HINT"
+  if [[ -n $exposed ]]; then
+    gq merge --abort || die "This update stops ignoring files here that were never saved, and the merge couldn't be undone. Details: $GIT_LOG. $CANCEL_HINT"
+    drop_checkpoint
+    close_update
+    die "No update was started. It stops ignoring these files, so they would be saved and put online with the code. $EXPOSED_HINT"$'\n'"$(sed 's/^/  /' <<<"$exposed")"
   fi
   unmerged -z >"$CONFLICTS"
   STAGE=open
@@ -134,7 +164,7 @@ with_markers() {
 }
 
 commit_update() {
-  local left markers why label="Changes after an update from upstream" merging=
+  local left markers exposed why label="Changes after an update from upstream" merging=
   left=$(unmerged) || die "Git can't list the conflicts, so nothing was done. Details: $GIT_LOG"
   [[ -z $left ]] ||
     die "These files still have conflicts, so nothing was done:"$'\n'"$(sed 's/^/  /' <<<"$left")"$'\n'"Once a file is right, tell git: git add -- FILE. Or git rm -- FILE, if it should go."
@@ -148,6 +178,9 @@ commit_update() {
     gq merge-base --is-ancestor "$TIP" HEAD ||
       die "The update isn't merged any more, perhaps because the merge was stopped by hand. $CANCEL_HINT"
   fi
+  exposed=$(exposed_files | tr '\0' '\n') || die "The files here couldn't be checked, so nothing was done. Details: $GIT_LOG"
+  [[ -z $exposed ]] ||
+    die "Nothing was done. Git ignored these files before the update, and now they would be saved and put online with the code. $EXPOSED_HINT"$'\n'"$(sed 's/^/  /' <<<"$exposed")"
   stage_all "Nothing was committed, and your files are as you left them."
   if [[ -n $merging ]] || ! gq diff --cached --quiet HEAD; then
     commit_staged "$label" "$TIP" "$INDEX_COPY"
@@ -267,7 +300,8 @@ check_pages() {
     opened=$((opened + 1))
     # A page that fails after Next began to send it still answers 200. The error is in the page as a number that Next
     # calls its digest. The digest of a redirect or a missing page is a word.
-    if [[ ! $code =~ ^2 ]] || grep -qaE 'data-dgst="[0-9]|E\{\\*"digest\\*":\\*"[0-9]' "$body"; then
+    # It's in the data, in a placeholder, or in the script that swaps a loading screen for the error.
+    if [[ ! $code =~ ^2 ]] || grep -qaE 'data-dgst="[0-9]|\$RX\("[^"]*","[0-9]|E\{\\*"digest\\*":\\*"[0-9]' "$body"; then
       BROKEN+=$'\n'"  $route"
     fi
   done < <(echo /; own_pages)
@@ -359,18 +393,19 @@ push_update() {
 # --- cancel ---
 
 # Keeps what was done to settle the update in a tag on this computer, unless it's only what git merged by itself. Leaves
-# every file staged, so that the reset removes the update's new files. A file that the old version's .gitignore covers stays
-# unstaged and where it is: an update that drops the rule doesn't make it part of the code.
+# every file staged, so that the reset removes the update's new files. A file that was ignored before the update stays
+# unstaged and where it is.
 keep_work() {
-  local tree auto commit repos path data= ours=$BEFORE ignore=$LOCAL_STATE_DIR/old-ignore
-  merge_open && ours=HEAD   # the name goes into the conflict markers, so the trees match only with the one the merge used
-  { cat "$(g config --type=path core.excludesFile || echo "${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore")" 2>/dev/null || true
-    g show "$BEFORE:.gitignore" 2>/dev/null || true; } >"$ignore"
-  stage_all "Nothing was put back yet." -c "core.excludesFile=$ignore"
-  rm -f "$ignore"
+  local tree auto commit repos path data= ours=$BEFORE
+  # The name goes into the conflict markers, so the trees match only with the one the merge used.
+  ! merge_open || ours=HEAD
+  stage_all "Nothing was put back yet."
+  exposed_files >"$LOCAL_STATE_DIR/exposed" && g_reading update-index --force-remove -z --stdin <"$LOCAL_STATE_DIR/exposed" >>"$GIT_LOG" 2>&1 || return 1
+  rm -f "$LOCAL_STATE_DIR/exposed"
   while IFS= read -r -d '' path; do
-    gq cat-file -e "$BEFORE:$path" || ! is_data_file "$path" || data+=$'\n'"  $path"
-  done < <(g diff --cached --no-renames --diff-filter=A --name-only -z "$TIP")
+    is_data_file "$path" || continue
+    [[ $(g rev-parse -q --verify ":$path") == "$(g rev-parse -q --verify "$BEFORE:$path")" ]] || data+=$'\n'"  $path"
+  done < <(g diff --cached --no-renames --diff-filter=AMT --name-only -z "$TIP")
   if [[ -n $data ]]; then
     mv -f "$INDEX_COPY" "${INDEX_COPY%.before-save}"
     die "Nothing was put back yet. These look like data files or passwords, which are never kept with the code. Move them out of this folder, then cancel again:$data"
@@ -387,7 +422,7 @@ keep_work() {
 }
 
 sync_cancel() {
-  local lock way again="Then run: scripts/local/sync cancel --yes"
+  local lock way left again="Then run: scripts/local/sync cancel --yes"
   read_update
   check_repo update
   gq merge-base --is-ancestor "$BEFORE" HEAD ||
@@ -420,6 +455,9 @@ sync_cancel() {
     "$ROOT/scripts/local/restore" "$BACKUP" --yes >>"$GIT_LOG" 2>&1 7>&- ||
       die "The code is back as it was, but the database isn't yet. Its backup is $BACKUP. Details: $GIT_LOG. $again"
   fi
+  left=$(g ls-files --others --exclude-standard --directory 2>>"$GIT_LOG" | sed 's/^/  /') || true
+  [[ -z $left ]] ||
+    say "Note: the version from before the update doesn't ignore these files, so the next save would include them. Move them out of this folder if they aren't part of the code:"$'\n'"$left"
   drop_checkpoint   # never pushed, and it marks the version that's here again
   close_update
   say "The update is cancelled."
@@ -445,7 +483,7 @@ main() {
   done
   load_settings
   git_setup
-  REPORT=$LOCAL_STATE_DIR/update-report CONFLICTS=$LOCAL_STATE_DIR/update-conflicts
+  REPORT=$LOCAL_STATE_DIR/update-report CONFLICTS=$LOCAL_STATE_DIR/update-conflicts IGNORED=$LOCAL_STATE_DIR/update-ignored
   [[ $action == start ]] || load_database
   lock_git "a save, a go-back or another update"
   if [[ -n $PUSH ]]; then push_update; else "sync_$action"; fi

@@ -48,7 +48,9 @@ start_service web setup node -e '\''
     if (req.url === "/mine/fails" && existsSync(`${root}/fails.ts`)) res.statusCode = 500;
     if (req.url === "/mine/late" && existsSync(`${root}/late.ts`))
       return res.end(`<script>self.__next_f.push([1,"5:E{\\"digest\\":\\"2338\\"}\\n"])</script>`);
-    res.end(`${head} ${process.env.VOTER} <script>self.__next_f.push([1,"5:E{\\"digest\\":\\"NEXT_REDIRECT;replace;/x\\"}\\n"])</script>`);
+    if (req.url === "/mine/swapped" && existsSync(`${root}/late.ts`)) return res.end(`<script>$RX("B:0","2338")</script>`);
+    if (req.url === "/mine/placeholder" && existsSync(`${root}/late.ts`)) return res.end(`<template data-dgst="2338"></template>`);
+    res.end(`<script>$RX("B:0","NEXT_REDIRECT;replace;/x")</script>`.repeat(req.url === "/" ? 0 : 1) + `${head} ${process.env.VOTER} <script>self.__next_f.push([1,"5:E{\\"digest\\":\\"NEXT_REDIRECT;replace;/x\\"}\\n"])</script>`);
   }).listen(Number(port), "localhost");
 '\'' "$ROOT" "$HEAD" "$LOCAL_APP_PORT" "$COOKIES"
 for ((i = 0; i < 50; i++)); do port_in_use "$LOCAL_APP_PORT" && exit 0; sleep 0.1; done
@@ -65,12 +67,13 @@ mkdir -p "$UPSTREAM/apps/frontend/src/app" "$UPSTREAM/docs"
 cp "$FRONTEND/prisma/schema.prisma" "$UPSTREAM/apps/frontend/prisma/"
 echo '{ "name": "app", "private": true }' >"$UPSTREAM/apps/frontend/package.json"
 printf 'top\n\nmiddle\n\nbottom\n' >"$UPSTREAM/page.ts"
+printf 'another\npage\n\nmiddle\n\nbottom\n' >"$UPSTREAM/other-page.ts"
 commit_all "$UPSTREAM" "Ready for updates" && git -C "$UPSTREAM" push -q origin main
 here pull -q --no-rebase upstream main && here push -q origin main
 ln -s "$FRONTEND/node_modules" "$LAPTOP/apps/frontend/node_modules"
 OWN=$LAPTOP/apps/frontend/src/app/mine
-mkdir -p "$OWN/(group)/fails" "$OWN/late" "$OWN/[id]" "$OWN/_private"
-for folder in "$OWN" "$OWN/(group)/fails" "$OWN/late" "$OWN/[id]" "$OWN/_private"; do echo x >"$folder/page.tsx"; done
+mkdir -p "$OWN/(group)/fails" "$OWN/late" "$OWN/placeholder" "$OWN/swapped" "$OWN/[id]" "$OWN/_private"
+for folder in "$OWN" "$OWN/(group)/fails" "$OWN/late" "$OWN/placeholder" "$OWN/swapped" "$OWN/[id]" "$OWN/_private"; do echo x >"$folder/page.tsx"; done
 echo "his chart" >"$LAPTOP/chart.ts"
 run 0 save "Starting point"
 START=$(here rev-parse HEAD)
@@ -149,7 +152,7 @@ equal "$(here rev-parse HEAD^1 HEAD^2)" "$START"$'\n'"$(git -C "$UPSTREAM" rev-p
 equal "$(online)" "$START" "origin's main before the push"
 equal "$(cut -d' ' -f2 "$STARTS" | tail -n 2 | tr '\n' ,)" "--build-only,," "how start was called"
 serving "$MERGE"
-says "Opened 4 pages, and none shows an error"
+says "Opened 6 pages, and none shows an error"
 says "/mine/[id]"
 equal "$(count)" 0 "backups, with no migration"
 equal "$(grep -c "^/mine/fails authjs.session-token=sync-check-" "$COOKIES")" 1 "signed-in visits to the page in a group"
@@ -329,17 +332,80 @@ KEPTS=$(here tag -l 'checkpoint/*-kept' | wc -l)
 run 0 sync cancel --yes
 equal "$(here tag -l 'checkpoint/*-kept' | wc -l)" "$KEPTS" "kept copies, with nothing settled"
 
-begin "a file that only the old version ignores stays where it is, and out of git"
-sed -i.bak '/^\.agents\/$/d' "$UPSTREAM/.gitignore" && rm "$UPSTREAM/.gitignore.bak"
-merge_pr "chore: stop ignoring .agents" ""
-mkdir -p "$LAPTOP/.agents" && echo "$VOTER" >"$LAPTOP/.agents/list.json"
+begin "an update that stops ignoring a file doesn't start, whichever .gitignore had the rule"
+START=$(here rev-parse HEAD)
+UPDATES=$(here tag -l 'checkpoint/*-update' | wc -l)
+mkdir -p "$UPSTREAM/tools" && echo "/runs/" >"$UPSTREAM/tools/.gitignore" && echo "x" >"$UPSTREAM/tools/a.ts"
+merge_pr "chore: a tool" ""
 run 0 sync start
-[[ -n $(here status --porcelain -- .agents) ]] || fail "the update was meant to drop the rule"
+echo "settled" >"$LAPTOP/shared.ts" && here add shared.ts
+run 0 sync finish
+run 0 sync finish --push
+START=$(here rev-parse HEAD)
+UPDATES=$(here tag -l 'checkpoint/*-update' | wc -l)
+mkdir -p "$LAPTOP/tools/runs" "$LAPTOP/.agents"
+echo "$VOTER" >"$LAPTOP/tools/runs/out.json" && echo "$VOTER" >"$LAPTOP/.agents/list.json"
+git -C "$UPSTREAM" rm -q -r tools
+sed -i.bak '/^\.agents\/$/d' "$UPSTREAM/.gitignore" && rm "$UPSTREAM/.gitignore.bak"
+merge_pr "chore: stop ignoring two folders" ""
+run 1 sync start
+says "No update was started"
+says "  .agents/"
+says "  tools/"
+head_is "$START"
+not_updating
+equal "$(here tag -l 'checkpoint/*-update' | wc -l)" "$UPDATES" "updates in go-back's list"
+equal "$(cat "$LAPTOP/tools/runs/out.json")" "$VOTER" "the ignored file"
 
+begin "one that stops being ignored while the update is settled is refused, and left alone by cancel"
+mv "$LAPTOP/.agents" "$LAPTOP/tools/runs" "$WORK/"
+echo "his last line" >>"$LAPTOP/.gitignore"
+run 0 save "His ignore rule"
+START=$(here rev-parse HEAD)
+echo "upstream's last line" >>"$UPSTREAM/.gitignore"
+merge_pr "chore: ignore more" ""
+mkdir -p "$LAPTOP/exports" && echo "$VOTER" >"$LAPTOP/exports/list.json" && echo "/exports/" >>"$LAPTOP/.git/info/exclude"
+run 0 sync start
+part_says "Conflicts" "- .gitignore"
+git -C "$UPSTREAM" show main:.gitignore >"$LAPTOP/.gitignore" && here add .gitignore
+: >"$LAPTOP/.git/info/exclude"
+for staged in "" yes; do
+  [[ -z $staged ]] || here add -A
+  run 1 sync finish
+  says "Git ignored these files before the update"
+  says "  exports/list.json"
+done
+commit_all "$LAPTOP" "Merged by hand"
+run 1 sync finish
+says "  exports/list.json"
+here reset -q --soft HEAD~1
 run 0 sync cancel --yes
-equal "$(cat "$LAPTOP/.agents/list.json")" "$VOTER" "the ignored file"
-! here grep -q "$VOTER" $(here rev-list --all) || fail "the ignored file is in git"
-rm -r "$LAPTOP/.agents"
+says "the next save would include them"
+says "  exports/"
+equal "$(cat "$LAPTOP/exports/list.json")" "$VOTER" "the file, still where it was"
+KEPT=checkpoint/$(checkpoint kept)
+[[ -z $(here ls-tree -r --name-only "$KEPT" -- exports) ]] || fail "the file is in the kept copy"
+rm -r "$LAPTOP/exports"
+head_is "$START"
+not_updating
+
+begin "a data file in the code that was overwritten isn't kept in git either"
+echo "made up" >"$UPSTREAM/sample.csv"
+merge_pr "feat: a sample" ""
+run 0 sync start
+git -C "$UPSTREAM" show main:.gitignore >"$LAPTOP/.gitignore"
+here add .gitignore
+run 0 sync finish
+run 0 sync finish --push
+echo "x" >"$UPSTREAM/after-sample.ts"
+merge_pr "feat: after the sample" ""
+run 0 sync start
+echo "$VOTER" >"$LAPTOP/sample.csv"
+run 1 sync cancel --yes
+says "  sample.csv"
+here checkout -q HEAD -- sample.csv
+run 0 sync cancel --yes
+! git -C "$WORK/origin.git" grep -q "$VOTER" $(git -C "$WORK/origin.git" rev-list --all) || fail "voter data is online"
 clean
 
 begin "cancelling stops for a never-saved file where the old version has one"
@@ -418,6 +484,20 @@ equal "$(entered)" "entered before" "what was entered"
 serving "$START"
 not_updating
 
+begin "a second finish with another migration still cancels to before the first"
+run 0 sync start
+rm "$LAPTOP/broken.ts"
+run 0 sync finish
+SECOND=$LAPTOP/apps/frontend/prisma/migrations/29990101000001_second
+mkdir "$SECOND" && echo "create table public.from_second (id int);" >"$SECOND/migration.sql"
+run 0 sync finish
+equal "$(query "select to_regclass('public.from_second') is not null")" t "the second table"
+run 0 sync cancel --yes
+equal "$(tables)" f "the first table"
+equal "$(query "select to_regclass('public.from_second') is not null")" f "the second table"
+equal "$(entered)" "entered before" "what was entered"
+not_updating
+
 begin "a migration that fails puts the database back, says nothing about the rows, and can be cancelled"
 git -C "$UPSTREAM" rm -q broken.ts
 add_migration 29990102000000_fails "insert into public.notes values ('$VOTER'); select * from public.missing_$VOTER;"
@@ -488,7 +568,9 @@ run 0 sync start
 run 3 sync finish
 says "These pages show an error:
   /mine/fails
-  /mine/late"
+  /mine/late
+  /mine/placeholder
+  /mine/swapped"
 equal "$(query 'select count(*) from "Session"')" 0 "sessions left behind"
 
 begin "a push that can't get through leaves the update here, and it can be tried again"
@@ -615,9 +697,19 @@ Files: pgae.ts
 ## Its files carry on
 Files: chart.ts,
   .claude/settings.json
+
+## Its files carry on without a comma
+Files: chart.ts
+- `scripts/local/stop`
+Keep mine.
+
+## He moved it
+Files: his/moved.ts
 LEDGER
+mkdir "$LAPTOP/his" && here mv other-page.ts his/moved.ts
 run 0 save "His changes, and the list of them"
 sed -i.bak 's/^bottom$/new bottom/' "$UPSTREAM/page.ts" && rm "$UPSTREAM/page.ts.bak"
+sed -i.bak 's/^bottom$/new bottom/' "$UPSTREAM/other-page.ts" && rm "$UPSTREAM/other-page.ts.bak"
 merge_pr "feat: a new bottom" "## Why
 Because."
 CLEAN_PR=$PR
@@ -646,6 +738,10 @@ part_says "Customisations it touches" "- Its file has a typo
     (its Files: line has \"pgae.ts\""
 part_says "Customisations it touches" "- Its files carry on
     .claude/settings.json: merged cleanly"
+part_says "Customisations it touches" "- Its files carry on without a comma
+    scripts/local/stop: merged cleanly"
+part_says "Customisations it touches" "- He moved it
+    other-page.ts (here his/moved.ts): merged cleanly"
 [[ $HITS != *"leaves alone"* && $HITS != *"An example"* ]] || fail "it lists an entry the update doesn't touch"
 part_says "New database migrations" "None."
 part_says "Changes to scripts/local" "Work on chore: agent files and scripts"
