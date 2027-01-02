@@ -2,7 +2,7 @@
 # Tests for sync, on made-up data and throwaway repos. Writes to and restores over the database it's given.
 #
 #   POSTGRES_PRISMA_URL=postgresql://postgres:postgres@localhost:5432/scripts_local_sync_test \
-#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-sync.sh updates|conflicts|failures|killed|pushes|extensions|report
+#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-sync.sh updates|conflicts|ignored|failures|killed|pushes|extensions|report
 #
 # Runs that part of the tests. The parts can run at once, each on a database of its own.
 # The database's name must end in _test. It has to be new, with the app's migrations applied and nothing else.
@@ -20,7 +20,8 @@ case $PART in
   pushes) LOCAL_APP_PORT=39315 ;;
   report) LOCAL_APP_PORT=39316 ;;
   extensions) LOCAL_APP_PORT=39317 ;;
-  *) die "Say which part: updates, conflicts, failures, killed, pushes, extensions or report (see --help)." ;;
+  ignored) LOCAL_APP_PORT=39318 ;;
+  *) die "Say which part: updates, conflicts, ignored, failures, killed, pushes, extensions or report (see --help)." ;;
 esac
 export LOCAL_APP_PORT LOCAL_OWN_PAGES=mine
 
@@ -35,7 +36,8 @@ take_lock run 60 "another start"
 if [[ ${1:-} == --build-only ]]; then
   stop_service web "the app"
   [[ ! -e $ROOT/broken.ts ]] || die "This step failed, so there is no app to open until it is fixed."
-  echo "$HEAD" >"$LOCAL_STATE_DIR/built"
+  # A build leaves folders that hold nothing, or nothing but ignored files.
+  mkdir -p "$ROOT/apps/built/empty" "$ROOT/apps/report/public" && echo x >"$ROOT/apps/report/public/.DS_Store"
   exit 0
 fi
 [[ ! -e $ROOT/broken.ts ]] || die "This step failed, so there is no app to open until it is fixed."
@@ -332,6 +334,39 @@ KEPTS=$(here tag -l 'checkpoint/*-kept' | wc -l)
 run 0 sync cancel --yes
 equal "$(here tag -l 'checkpoint/*-kept' | wc -l)" "$KEPTS" "kept copies, with nothing settled"
 
+begin "cancelling stops for a never-saved file where the old version has one"
+echo "tracked" >"$UPSTREAM/made.ts"
+merge_pr "feat: made" ""
+run 0 sync start
+echo "settled" >"$LAPTOP/shared.ts" && here add shared.ts
+run 0 sync finish
+run 0 sync finish --push
+git -C "$UPSTREAM" rm -q made.ts && echo "/made.ts" >>"$UPSTREAM/.gitignore"
+merge_pr "chore: ignore made.ts" ""
+run 0 sync start
+echo "never saved" >"$LAPTOP/made.ts"
+run 1 sync cancel --yes
+says "made.ts"
+run 1 sync finish
+says "cut off while it was being cancelled"
+equal "$(cat "$LAPTOP/made.ts")" "never saved" "the file"
+rm "$LAPTOP/made.ts"
+run 0 sync cancel --yes
+equal "$(cat "$LAPTOP/made.ts")" "tracked" "the old version's file"
+not_updating
+
+begin "an update that would replace a never-saved file doesn't start"
+mkdir -p "$LAPTOP/.claude/skills/clash" && echo "his" >"$LAPTOP/.claude/skills/clash/SKILL.md"
+mkdir -p "$UPSTREAM/.claude/skills/clash" && echo "theirs" >"$UPSTREAM/.claude/skills/clash/SKILL.md"
+git -C "$UPSTREAM" add -f .claude/skills
+merge_pr "feat: a skill" ""
+run 1 sync start
+says ".claude/skills/clash/SKILL.md"
+equal "$(cat "$LAPTOP/.claude/skills/clash/SKILL.md")" "his" "his skill"
+not_updating
+}
+
+test_ignored() {
 begin "an update that stops ignoring a file doesn't start, whichever .gitignore had the rule"
 START=$(here rev-parse HEAD)
 UPDATES=$(here tag -l 'checkpoint/*-update' | wc -l)
@@ -375,26 +410,56 @@ for staged in "" yes; do
   says "Git ignored these files before the update"
   says "  exports/list.json"
 done
+mkdir "$WORK/moved-out"
 commit_all "$LAPTOP" "Merged by hand"
 run 1 sync finish
+says "A commit made by hand"
 says "  exports/list.json"
-here reset -q --soft HEAD~1
+mv "$LAPTOP/exports/list.json" "$WORK/moved-out/" && here add -A
+run 1 sync finish
+says "also once the files are gone"
+mkdir -p "$LAPTOP/exports" && mv "$WORK/moved-out/list.json" "$LAPTOP/exports/"
 run 0 sync cancel --yes
 says "the next save would include them"
 says "  exports/"
+[[ $LAST != *"apps/"* ]] || fail "it names folders that hold nothing to save"
 equal "$(cat "$LAPTOP/exports/list.json")" "$VOTER" "the file, still where it was"
 KEPT=checkpoint/$(checkpoint kept)
-[[ -z $(here ls-tree -r --name-only "$KEPT" -- exports) ]] || fail "the file is in the kept copy"
+[[ -z $(here log --format=%h "$KEPT" -- exports) ]] || fail "the file is in the kept copy, or in its history"
 rm -r "$LAPTOP/exports"
 head_is "$START"
 not_updating
+
+begin "a file made after the start, where the old version ignores it, is refused too, and the advice works once it's staged"
+echo "/lists/" >>"$LAPTOP/.gitignore"
+run 0 save "His lists"
+START=$(here rev-parse HEAD)
+run 0 sync start
+mkdir "$LAPTOP/lists" && echo "$VOTER" >"$LAPTOP/lists/list.json" && echo "his" >"$LAPTOP/apps/report/public/new.ts"
+git -C "$UPSTREAM" show main:.gitignore >"$LAPTOP/.gitignore" && here add -A
+run 1 sync finish
+says "  lists/list.json"
+[[ $LAST != *new.ts* ]] || fail "it refuses a file that was never ignored"
+run 0 sync cancel --yes
+equal "$(cat "$LAPTOP/lists/list.json")" "$VOTER" "the file, still where it was"
+equal "$(here show "checkpoint/$(checkpoint kept):apps/report/public/new.ts")" "his" "his new file, in the kept copy"
+for advice in move exclude; do
+  run 0 sync start
+  git -C "$UPSTREAM" show main:.gitignore >"$LAPTOP/.gitignore" && here add -A
+  run 1 sync finish
+  if [[ $advice == move ]]; then mv "$LAPTOP/lists" "$WORK/moved-lists"; else echo "/lists/" >>"$LAPTOP/.git/info/exclude"; fi
+  run 0 sync finish
+  [[ -z $(here ls-tree -r --name-only HEAD -- lists) ]] || fail "the file is in the commit"
+  [[ $advice == exclude ]] || { run 0 sync cancel --yes; mv "$WORK/moved-lists" "$LAPTOP/lists"; }
+done
+equal "$(cat "$LAPTOP/lists/list.json")" "$VOTER" "the file that stays here"
+run 0 sync finish --push
+rm -r "$LAPTOP/lists"
 
 begin "a data file in the code that was overwritten isn't kept in git either"
 echo "made up" >"$UPSTREAM/sample.csv"
 merge_pr "feat: a sample" ""
 run 0 sync start
-git -C "$UPSTREAM" show main:.gitignore >"$LAPTOP/.gitignore"
-here add .gitignore
 run 0 sync finish
 run 0 sync finish --push
 echo "x" >"$UPSTREAM/after-sample.ts"
@@ -407,37 +472,6 @@ here checkout -q HEAD -- sample.csv
 run 0 sync cancel --yes
 ! git -C "$WORK/origin.git" grep -q "$VOTER" $(git -C "$WORK/origin.git" rev-list --all) || fail "voter data is online"
 clean
-
-begin "cancelling stops for a never-saved file where the old version has one"
-echo "tracked" >"$UPSTREAM/made.ts"
-merge_pr "feat: made" ""
-run 0 sync start
-echo "settled" >"$LAPTOP/shared.ts" && here add shared.ts
-run 0 sync finish
-run 0 sync finish --push
-git -C "$UPSTREAM" rm -q made.ts && echo "/made.ts" >>"$UPSTREAM/.gitignore"
-merge_pr "chore: ignore made.ts" ""
-run 0 sync start
-echo "never saved" >"$LAPTOP/made.ts"
-run 1 sync cancel --yes
-says "made.ts"
-run 1 sync finish
-says "cut off while it was being cancelled"
-equal "$(cat "$LAPTOP/made.ts")" "never saved" "the file"
-rm "$LAPTOP/made.ts"
-run 0 sync cancel --yes
-equal "$(cat "$LAPTOP/made.ts")" "tracked" "the old version's file"
-not_updating
-
-begin "an update that would replace a never-saved file doesn't start"
-mkdir -p "$LAPTOP/.claude/skills/clash" && echo "his" >"$LAPTOP/.claude/skills/clash/SKILL.md"
-mkdir -p "$UPSTREAM/.claude/skills/clash" && echo "theirs" >"$UPSTREAM/.claude/skills/clash/SKILL.md"
-git -C "$UPSTREAM" add -f .claude/skills
-merge_pr "feat: a skill" ""
-run 1 sync start
-says ".claude/skills/clash/SKILL.md"
-equal "$(cat "$LAPTOP/.claude/skills/clash/SKILL.md")" "his" "his skill"
-not_updating
 }
 
 test_failures() {
@@ -703,6 +737,11 @@ Files: chart.ts
 - `scripts/local/stop`
 Keep mine.
 
+## Its files have no ending
+Files: chart.ts
+- .gitignore
+Dockerfile
+
 ## He moved it
 Files: his/moved.ts
 LEDGER
@@ -713,6 +752,8 @@ sed -i.bak 's/^bottom$/new bottom/' "$UPSTREAM/other-page.ts" && rm "$UPSTREAM/o
 merge_pr "feat: a new bottom" "## Why
 Because."
 CLEAN_PR=$PR
+echo "/more/" >>"$UPSTREAM/.gitignore" && echo "x" >"$UPSTREAM/Dockerfile"
+merge_pr "chore: root files" ""
 echo "a guide" >"$UPSTREAM/docs/guide.md"
 merge_pr "docs: a guide" ""
 echo "line 4" >>"$UPSTREAM/.claude/settings.json"
@@ -740,6 +781,9 @@ part_says "Customisations it touches" "- Its files carry on
     .claude/settings.json: merged cleanly"
 part_says "Customisations it touches" "- Its files carry on without a comma
     scripts/local/stop: merged cleanly"
+part_says "Customisations it touches" "- Its files have no ending
+    .gitignore: merged cleanly
+    Dockerfile: merged cleanly"
 part_says "Customisations it touches" "- He moved it
     other-page.ts (here his/moved.ts): merged cleanly"
 [[ $HITS != *"leaves alone"* && $HITS != *"An example"* ]] || fail "it lists an entry the update doesn't touch"
@@ -749,7 +793,7 @@ part_says "New agent files that load by themselves" "- apps/AGENTS.md"
 part_says "New agent files that load by themselves" "- apps/frontend/.claude/skills/run/SKILL.md"
 [[ $(part_of "New agent files") != *skills/two* ]] || fail "it lists a skill that doesn't load by itself"
 part_says "Changes to .claude/settings.json" "+line 4"
-part_says "What's in the update" "- #$((CLEAN_PR + 1)) docs: a guide [dev-only]"
+part_says "What's in the update" "- #$((CLEAN_PR + 2)) docs: a guide [dev-only]"
 part_says "What's in the update" "- #$CLEAN_PR feat: a new bottom
     Work on feat: a new bottom
 

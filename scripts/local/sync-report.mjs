@@ -148,11 +148,11 @@ function readLedger() {
     const heading = line.match(/^## +(.*\S)/);
     if (heading) entries.push({ title: heading[1], patterns: [] });
     const files = line.match(/^\s*(?:[-*]\s+)?\**Files:\**(.*)$/i)?.[1];
-    // An indented line carries on the one above. So does any line after a comma, or that is only a path.
+    // An indented line carries on the one above. So does any line after a comma, or that is a single word.
     const item = line.replace(/^\s*[-*]\s+/, "");
     const more =
       listing && !heading && /\S/.test(line) &&
-      (listing === "comma" || /^\s/.test(line) || /^`?[^\s`]*(\/|[^\s`]\.\w)[^\s`]*`?,?\s*$/.test(item));
+      (listing === "comma" || /^\s/.test(line) || /^`?[^\s`]*\w[^\s`]*`?,?\s*$/.test(item));
     const paths = files ?? (more ? item : null);
     if (paths !== null && entries.length > 0) entries.at(-1).patterns.push(...splitFiles(paths));
     listing = paths !== null && (/,\s*$/.test(paths) ? "comma" : "indent");
