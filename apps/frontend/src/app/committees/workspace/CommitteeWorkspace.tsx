@@ -52,7 +52,6 @@ import React, {
 import { usePathname, useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
 
-import { singleCommitteeScope } from "../committeeScope";
 import type {
   CommitteeDetailResponse,
   EdRollup,
@@ -252,8 +251,9 @@ export function CommitteeWorkspace({
   useEffect(() => {
     if (!scope || singleScopeChecked.current) return;
     singleScopeChecked.current = true;
-    const only = singleCommitteeScope(scope.legDistricts);
-    if (only && url.town === null && url.ld === null) {
+    // The pairs are distinct, so one pair is the whole scope.
+    const [only, ...others] = scope.legDistricts;
+    if (only && others.length === 0 && url.town === null && url.ld === null) {
       writeUrl({ town: only.cityTown, ld: only.legDistrict }, "replace");
     }
   }, [scope, url.town, url.ld, writeUrl]);
@@ -717,19 +717,15 @@ export function CommitteeWorkspace({
         // A refresh that never answers mustn't hold the drawer on "Adding…":
         // after the wait it toasts and closes, and focus is still repaired
         // below once the refresh settles.
-        let settled = false;
-        const settle = (focusTarget: HTMLElement | null) => {
-          if (settled) return;
-          settled = true;
-          window.clearTimeout(timer);
-          resolve(focusTarget);
-        };
-        const timer = window.setTimeout(() => settle(null), COMPLETION_REFRESH_WAIT_MS);
+        const timer = window.setTimeout(() => resolve(null), COMPLETION_REFRESH_WAIT_MS);
         pendingCompletion.current = {
           committeeListId: selectedCommitteeId,
           trigger,
           seatedMemberId,
-          resolve: settle,
+          resolve: (focusTarget) => {
+            window.clearTimeout(timer);
+            resolve(focusTarget);
+          },
         };
       });
     },

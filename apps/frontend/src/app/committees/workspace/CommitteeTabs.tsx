@@ -12,7 +12,10 @@ import type { CommitteeActionHandler } from "./committeeAction";
 import { COMMITTEE_TABS } from "./tabs/registry";
 import { StreamedDetail } from "./StreamedDetail";
 import type { TabLink } from "./tabLink";
-import type { CommitteeDetailState, PendingSeed } from "./useCommitteeDetail";
+import type {
+  CommitteeDetailData,
+  CommitteeDetailState,
+} from "./useCommitteeDetail";
 import {
   WORKSPACE_TABS,
   isWorkspaceTab,
@@ -27,20 +30,13 @@ import {
 const VIEWER_TIME_ZONE_TABS: readonly WorkspaceTab[] = ["pending", "history"];
 
 export type CommitteeTabsProps = {
-  committeeId: number;
-  detail: CommitteeDetailState;
-  /** The detail still streaming in with the page, if any. */
-  pendingSeed?: PendingSeed;
+  detail: CommitteeDetailData;
   tab: WorkspaceTab;
   onTabChange: (tab: WorkspaceTab) => void;
   /** The URL that opens this committee on `tab`. */
   tabHref: (tab: WorkspaceTab) => string;
   /** Sticky content above the tab strip: the context header and summary. */
   header: (tabLink: TabLink) => React.ReactNode;
-  /** Retry after a failed load. */
-  onRetry: () => void;
-  /** Passed to the tab as `onRefresh`. */
-  onRefresh: () => void;
   /** Passed to the tab as `onAction` (opens the action drawer). */
   onAction: CommitteeActionHandler;
 };
@@ -54,15 +50,11 @@ export type CommitteeTabsProps = {
  * are handled here, once, for every tab.
  */
 export function CommitteeTabs({
-  committeeId,
   detail,
-  pendingSeed = null,
   tab,
   onTabChange,
   tabHref,
   header,
-  onRetry,
-  onRefresh,
   onAction,
 }: CommitteeTabsProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -124,19 +116,18 @@ export function CommitteeTabs({
           <TabsContent key={t} value={t} className="m-0 min-w-0">
             <StreamedDetail
               detail={detail}
-              pendingSeed={VIEWER_TIME_ZONE_TABS.includes(t) ? null : pendingSeed}
+              pendingSeed={VIEWER_TIME_ZONE_TABS.includes(t) ? null : detail.pendingSeed}
             >
               {(loaded) =>
                 loaded.status === "ready" ? (
                   <Component
-                    committeeId={committeeId}
                     detail={loaded.detail}
-                    onRefresh={onRefresh}
+                    onRefresh={detail.reload}
                     onAction={onAction}
                     tabLink={tabLink}
                   />
                 ) : (
-                  <DetailStatus detail={loaded} onRetry={onRetry} />
+                  <DetailStatus detail={loaded} onRetry={detail.reload} />
                 )
               }
             </StreamedDetail>

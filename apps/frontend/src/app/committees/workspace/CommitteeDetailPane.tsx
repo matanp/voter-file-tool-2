@@ -87,14 +87,10 @@ export function CommitteeDetailPane({
 
   return (
     <CommitteeTabs
-      committeeId={committeeId}
       detail={detail}
-      pendingSeed={detail.pendingSeed}
       tab={tab}
       onTabChange={onTabChange}
       tabHref={tabHref}
-      onRetry={detail.reload}
-      onRefresh={detail.reload}
       onAction={onAction}
       header={(tabLink) => (
         <>

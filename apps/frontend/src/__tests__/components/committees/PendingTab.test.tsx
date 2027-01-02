@@ -206,7 +206,7 @@ function renderTab(pending: PendingMembership[], role: PrivilegeLevel = Privileg
   const onRefresh = jest.fn();
   render(
     <GlobalContext.Provider value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}>
-      <PendingTab committeeId={2} detail={detailWith(pending)} onRefresh={onRefresh} />
+      <PendingTab onAction={jest.fn()} detail={detailWith(pending)} onRefresh={onRefresh} />
     </GlobalContext.Provider>,
   );
   return { onRefresh };
@@ -579,7 +579,7 @@ function renderWithExitReports(reports: PendingExitReport[], role: PrivilegeLeve
   render(
     <GlobalContext.Provider value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}>
       <PendingTab
-        committeeId={2}
+        onAction={jest.fn()}
         detail={{ ...detailWith([]), pendingExitReports: reports }}
         onRefresh={onRefresh}
       />
@@ -601,6 +601,19 @@ describe("PendingTab: reported exits", () => {
     expect(rita).not.toHaveTextContent("Reason:");
     expect(rita).toHaveTextContent("Notes: Moving to Ohio");
     expect(rita).toHaveTextContent("Received: Oct 29, 2026 by email");
+  });
+
+  it.each([
+    ["a date and mail", { resignationMethod: "MAIL" as const }, "Received: Oct 29, 2026 by mail"],
+    ["a date only", { resignationMethod: null }, "Received: Oct 29, 2026"],
+    ["a method only", { resignationDateReceived: null }, "Received: date not given by email"],
+    ["neither", { resignationDateReceived: null, resignationMethod: null }, null],
+  ])("says how a resignation was received, given %s", (_case, received, expected) => {
+    serve();
+    renderWithExitReports([{ ...ADMIN_EXIT_REPORT, ...received }]);
+
+    const line = screen.queryByText("Received:")?.closest("p")?.textContent ?? null;
+    expect(line).toBe(expected);
   });
 
   it("shows a removal's reason", () => {
@@ -862,7 +875,7 @@ describe("PendingTab: seats", () => {
     serve();
     render(
       <PendingTab
-        committeeId={2}
+        onAction={jest.fn()}
         detail={{ ...detailWith([]), ...detail }}
         onRefresh={jest.fn()}
         tabLink={(tab) => ({ href: `/committees?committee=2&tab=${tab}` })}
@@ -942,7 +955,7 @@ describe("PendingTab: a replacement (ticket 09)", () => {
     render(
       <GlobalContext.Provider value={{ actingPrivilege, setActingPrivilege: () => undefined }}>
         <PendingTab
-          committeeId={2}
+          onAction={jest.fn()}
           detail={{ ...detailWith([REPLACEMENT]), pendingExitReports }}
           onRefresh={onRefresh}
         />
@@ -1008,6 +1021,7 @@ describe("PendingTab: a replacement (ticket 09)", () => {
       membershipId: "m-old",
       exitReportedAt: REPORTED_AT,
     });
+    expect(screen.getByRole("status")).toHaveTextContent("Confirmed the removal of Old Member.");
   });
 });
 
