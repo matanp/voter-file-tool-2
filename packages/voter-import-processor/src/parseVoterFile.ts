@@ -125,20 +125,20 @@ export async function parseVoterFileFromStream(
     );
 
   let rowNumber = 0;
-  let columnCount = 0;
+  let columnCount: number | null = null;
   for await (const row of parser as AsyncIterable<Record<string, string>>) {
     const cells = Object.values(row);
     rowNumber++;
 
-    if (rowNumber === 1) {
+    // A blank line arrives as a row with no cells, and a spreadsheet saves an empty row as
+    // commas alone. Both still count toward the row numbers in refusals.
+    if (cells.every((cell) => cell.trim() === "")) continue;
+    if (columnCount === null) {
       const problem = layout.firstLineRefusal(cells);
       if (problem) throw refuse(problem);
       columnCount = cells.length;
       if (layout.hasHeader) continue;
     }
-    // A blank line arrives as a row with no cells. It still counts toward the row numbers in
-    // refusals.
-    if (cells.length === 0) continue;
     if (cells.length !== columnCount) {
       throw refuse(
         `Row ${rowNumber} has ${cells.length} columns, and the first row has ${columnCount}.`,

@@ -96,19 +96,24 @@ it('has a layout for every id', () => {
 });
 
 it.each([
-  ['monroe', 'monroe.txt', 3],
-  ['onondaga', 'onondaga.csv', 5],
-] as const)("skips blank lines in %s's file", async (layout, file, voterCount) => {
-  if (layout === 'onondaga') process.env.DATABASE_COUNTY_CODE = '34';
-  const text = fixture(file);
-  expect(text.endsWith('\r\n')).toBe(true);
+  ['monroe', 'monroe.txt', 50, 3],
+  ['onondaga', 'onondaga.csv', 89, 5],
+] as const)(
+  "skips blank lines and empty rows in %s's file",
+  async (layout, file, columns, voterCount) => {
+    if (layout === 'onondaga') process.env.DATABASE_COUNTY_CODE = '34';
+    const text = fixture(file);
+    expect(text.endsWith('\r\n')).toBe(true);
+    // A spreadsheet saves an empty row as commas alone.
+    const emptyRow = ','.repeat(columns - 1);
 
-  const { voters } = await importText(
-    `${text.replace('\r\n', '\r\n\r\n')}\r\n`,
-    layout,
-  );
-  expect(voters).toHaveLength(voterCount);
-});
+    const { voters } = await importText(
+      `\r\n${text.replace('\r\n', `\r\n\r\n${emptyRow}\r\n`)}${emptyRow}\r\n \r\n\r\n`,
+      layout,
+    );
+    expect(voters).toHaveLength(voterCount);
+  },
+);
 
 describe("Monroe's file", () => {
   it('saves every column under its own name', async () => {
