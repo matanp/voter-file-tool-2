@@ -46,7 +46,7 @@ import {
   parseMembershipSnapshot,
 } from "~/app/api/lib/membershipSnapshot";
 import { HttpError } from "~/app/api/lib/routeErrors";
-import { ensureSeatsExist, findPetitionersBySeat } from "~/app/api/lib/seatUtils";
+import { ensureSeatsExist } from "~/app/api/lib/seatUtils";
 import { type AuditActor, logAuditEventOrThrow } from "~/lib/auditLog";
 import {
   buildMembershipAuditSubject,
@@ -247,27 +247,6 @@ async function planResult(
   }
   const tiedSeats = free.slice(0, decided.tiedSeatCount).sort((a, b) => a - b);
 
-  // One petition win marks one seat. A winner given a newly marked seat brings along the mark of
-  // the seat they petitioned for before, unless someone who isn't a winner here did too.
-  const decidedSeats = new Set([...entries.map((e) => e.seatNumber), ...tiedSeats]);
-  const petitioners = await findPetitionersBySeat(tx, committeeListId);
-  const winners = new Set(entries.flatMap((e) => (e.won && e.existing ? e.existing.id : [])));
-  const unmarkedSeats: number[] = [];
-  for (const { existing: row, won, seatNumber } of entries) {
-    if (!won || !row || marked.has(seatNumber!)) continue;
-    const earlier = [...marked].find((n) => {
-      const ids = petitioners.get(n);
-      return (
-        ids?.has(row.id) &&
-        [...ids].every((id) => winners.has(id)) &&
-        !decidedSeats.has(n) &&
-        !unmarkedSeats.includes(n)
-      );
-    });
-    if (earlier !== undefined) unmarkedSeats.push(earlier);
-  }
-  unmarkedSeats.sort((a, b) => a - b);
-
   const effects = {
     candidates: entries.map((e) => ({
       voterRecordId: e.voter.VRCNUM,
@@ -285,7 +264,6 @@ async function planResult(
       blocked: e.blocked,
     })),
     tiedSeats,
-    unmarkedSeats,
     staying: staying.map((m) => ({ name: nameOf(m), seatNumber: m.seatNumber })),
   };
   const previewToken = createHash("sha256")
@@ -299,7 +277,7 @@ async function planResult(
     )
     .digest("hex");
   const preview: PetitionResultPreview = { previewToken, ...effects };
-  return { committee, entries, tiedSeats, unmarkedSeats, preview };
+  return { committee, entries, tiedSeats, preview };
 }
 type ResultPlan = Awaited<ReturnType<typeof planResult>>;
 
@@ -356,7 +334,7 @@ async function writeResult(
   tx: Tx,
   actor: AuditActor,
   primaryDate: CalendarDate,
-  { committee, entries, tiedSeats, unmarkedSeats }: ResultPlan,
+  { committee, entries, tiedSeats }: ResultPlan,
   reasons: ReadonlyMap<string, string | undefined>,
   seatCount: number,
 ): Promise<void> {
@@ -371,10 +349,6 @@ async function writeResult(
   await tx.seat.updateMany({
     where: { committeeListId, termId, seatNumber: { in: decidedSeats } },
     data: { petitionOutcomeRecordedAt: recordedAt, isPetitioned: true },
-  });
-  await tx.seat.updateMany({
-    where: { committeeListId, termId, seatNumber: { in: unmarkedSeats } },
-    data: { isPetitioned: false },
   });
 
   const candidateOutcomes: RecordedResult["candidateOutcomes"] = [];
@@ -511,17 +485,14 @@ async function writeResult(
     action: "PETITION_RECORDED",
     entity: { type: "CommitteeList", id: String(committeeListId) },
     before: {
-      seats: [...decidedSeats, ...unmarkedSeats].map((n) => ({
+      seats: decidedSeats.map((n) => ({
         seatNumber: n,
         isPetitioned: petitionedBefore.has(n),
       })),
     },
     after: {
       ...locationOf(committee),
-      seats: [...decidedSeats, ...unmarkedSeats].map((n) => ({
-        seatNumber: n,
-        isPetitioned: !unmarkedSeats.includes(n),
-      })),
+      seats: decidedSeats.map((n) => ({ seatNumber: n, isPetitioned: true })),
     },
     metadata: {
       source: "petition_outcome",
@@ -531,7 +502,6 @@ async function writeResult(
       primaryDate,
       seatCount,
       tiedSeats,
-      unmarkedSeats,
       candidateOutcomes,
     } satisfies RecordedResult & Record<string, unknown>,
   });
@@ -550,7 +520,6 @@ const recordedResultSchema = z.object({
   primaryDate: calendarDateSchema,
   seatCount: z.number().int(),
   tiedSeats: z.array(z.number().int()),
-  unmarkedSeats: z.array(z.number().int()),
   candidateOutcomes: z
     .array(
       z.object({
@@ -715,7 +684,6 @@ export async function correctPetitionResult(
         primaryDate: data.primaryDate,
         seatCount: recorded.seatCount,
         tiedSeats: recorded.tiedSeats,
-        unmarkedSeats: recorded.unmarkedSeats,
         candidateOutcomes,
       } satisfies RecordedResult & Record<string, unknown>,
     });
@@ -931,10 +899,7 @@ async function reopen(
     action: "PETITION_REOPENED",
     entity: { type: "CommitteeList", id: String(committeeListId) },
     before: {
-      seats: recorded.seatsBefore.map((s) => ({
-        ...s,
-        isPetitioned: !recorded.unmarkedSeats.includes(s.seatNumber),
-      })),
+      seats: recorded.seatsBefore.map((s) => ({ ...s, isPetitioned: true })),
     },
     after: { ...locationOf(committee), seats: recorded.seatsBefore },
     metadata: {

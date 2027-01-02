@@ -352,73 +352,39 @@ describePg("Petition results (PostgreSQL)", () => {
       expect((await rowOf("B"))?.status).toBe("ACTIVE");
     });
 
-    describe("one petition win marks one seat", () => {
-      const inTown = { cityTown: "PG PR TOWN", legDistrict: 1, electionDistrict: 1 };
-      async function call(route: "add" | "remove" | "requestAdd", body: object) {
+    it("keeps the mark on a returning winner's earlier seat when someone else now holds it", async () => {
+      const call = async (route: "add" | "remove", body: object) => {
         const { POST } = (await import(`~/app/api/committee/${route}/route`)) as {
           POST: (req: NextRequest) => Promise<Response>;
         };
         const response = await POST(
           new NextRequest(`http://localhost/api/committee/${route}`, {
             method: "POST",
-            body: JSON.stringify({ ...inTown, ...body }),
+            body: JSON.stringify({
+              cityTown: "PG PR TOWN",
+              legDistrict: 1,
+              electionDistrict: 1,
+              ...body,
+            }),
           }),
         );
-        expect(response.status).toBeLessThan(300);
-      }
-      const add = (memberId: string, membershipType: "PETITIONED" | "APPOINTED") =>
-        call("add", { memberId, membershipType });
-      const leave = (memberId: string) =>
-        call("remove", { memberId, removalReason: "OTHER", removalNotes: "left" });
+        expect(response.status).toBe(200);
+      };
       const marks = async () =>
         (await seats()).flatMap((s, i) => (s.petitioned ? [i + 1] : []));
 
-      it.each([
-        ["still typed as petitioned", async () => undefined],
-        ["requested again", () => call("requestAdd", { addMemberId: "A" })],
-        ["back as an appointed member", () => add("A", "APPOINTED")],
-      ])("moves the mark from a winner's lost seat: %s", async (_how, comeBack) => {
-        await add("A", "PETITIONED");
-        await leave("A");
-        await add("B", "APPOINTED");
-        await comeBack();
-        expect(await marks()).toEqual([1]);
-        const before = await everything();
+      await call("add", { memberId: "A", membershipType: "PETITIONED" });
+      await call("remove", { memberId: "A", removalReason: "OTHER", removalNotes: "left" });
+      await call("add", { memberId: "B", membershipType: "APPOINTED" });
+      expect(await marks()).toEqual([1]);
+      const before = await everything();
 
-        expect((await preview({ A: undefined })).unmarkedSeats).toEqual([1]);
-        expect((await record({ A: undefined })).status).toBe(200);
-        expect((await rowOf("A"))?.seatNumber).toBe(2);
-        expect(await marks()).toEqual([2]);
+      expect((await record({ A: undefined })).status).toBe(200);
+      expect(await rowOf("A")).toMatchObject({ status: "ACTIVE", seatNumber: 2 });
+      expect(await marks()).toEqual([1, 2]);
 
-        expect((await reopen()).status).toBe(200);
-        expect(await everything()).toEqual(before);
-      });
-
-      it("keeps the mark while someone else who petitioned for the seat holds it", async () => {
-        await add("A", "PETITIONED");
-        await leave("A");
-        await add("B", "PETITIONED");
-        await record({ A: undefined });
-        expect(await marks()).toEqual([1, 2]);
-      });
-
-      it("keeps the mark of a seat the winner was only appointed to", async () => {
-        await add("A", "APPOINTED");
-        await leave("A");
-        await add("B", "PETITIONED");
-        await record({ A: undefined });
-        expect(await marks()).toEqual([1, 2]);
-      });
-
-      it("moves one mark when two winners petitioned for the same seat in turn", async () => {
-        await add("A", "PETITIONED");
-        await leave("A");
-        await add("B", "PETITIONED");
-        await leave("B");
-        await add("C", "APPOINTED");
-        await record({ A: undefined, B: undefined });
-        expect(await marks()).toEqual([2, 3]);
-      });
+      expect((await reopen()).status).toBe(200);
+      expect(await everything()).toEqual(before);
     });
 
     it("fills a vacant seat already marked petitioned before marking another", async () => {

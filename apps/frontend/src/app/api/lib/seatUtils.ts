@@ -8,7 +8,6 @@ import {
   type MembershipType,
   Prisma,
 } from "@prisma/client";
-import { z } from "zod";
 import prisma from "~/lib/prisma";
 import { getGovernanceConfig, ACTIVE_MEMBERSHIP_STATUS } from "./committeeValidation";
 import { writeMembershipLeavingSubmitted } from "./membershipExit";
@@ -207,70 +206,6 @@ async function findActivations(
           ? afterValue.seatNumber
           : null,
     }));
-}
-
-const activationSchema = z.object({
-  entityId: z.string(),
-  afterValue: z.object({
-    seatNumber: z.number().int(),
-    membershipType: z.string().nullish(),
-  }),
-  metadata: z
-    .object({ source: z.string().optional(), seatPetitioned: z.boolean().optional() })
-    .nullable()
-    .catch(null),
-});
-
-/**
- * Which memberships petitioned for each seat of a committee this term, from their rows and their
- * activations. An activation that doesn't show it was by petition isn't counted.
- */
-export async function findPetitionersBySeat(
-  tx: Prisma.TransactionClient,
-  committeeListId: number,
-): Promise<ReadonlyMap<number, ReadonlySet<string>>> {
-  const memberships = await tx.committeeMembership.findMany({
-    where: { committeeListId },
-    select: {
-      id: true,
-      status: true,
-      membershipType: true,
-      seatNumber: true,
-      petitionSeatNumber: true,
-    },
-  });
-  const [activations, reopened] = await Promise.all([
-    tx.auditLog.findMany({
-      where: {
-        entityType: "CommitteeMembership",
-        entityId: { in: memberships.map((m) => m.id) },
-        action: "MEMBER_ACTIVATED",
-      },
-      select: { entityId: true, afterValue: true, metadata: true },
-    }),
-    findReopenedResults(tx, committeeListId),
-  ]);
-
-  const petitioners = new Map<number, Set<string>>();
-  const add = (seatNumber: number | null, membershipId: string) => {
-    if (seatNumber === null) return;
-    const ids = petitioners.get(seatNumber) ?? new Set();
-    petitioners.set(seatNumber, ids.add(membershipId));
-  };
-  for (const m of memberships) {
-    if (m.membershipType === "PETITIONED") add(m.seatNumber, m.id);
-    if (!PETITION_NON_WINNER_STATUSES.has(m.status)) add(m.petitionSeatNumber, m.id);
-  }
-  for (const row of activations) {
-    const { data } = activationSchema.safeParse(row);
-    if (!data || isWinOfReopenedResult(row.metadata, reopened)) continue;
-    const byPetition =
-      data.afterValue.membershipType === "PETITIONED" ||
-      data.metadata?.seatPetitioned === true ||
-      data.metadata?.source === "petition_outcome";
-    if (byPetition) add(data.afterValue.seatNumber, data.entityId);
-  }
-  return petitioners;
 }
 
 /**

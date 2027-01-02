@@ -388,8 +388,6 @@ export type PetitionResultPreview = {
     blocked: IneligibilityReason[];
   }>;
   tiedSeats: number[];
-  /** Seats that stop counting as petitioned, because the winner who petitioned for them moved. */
-  unmarkedSeats: number[];
   /** Members who aren't in the result and keep their seats. */
   staying: Array<{ name: string; seatNumber: number | null }>;
 };

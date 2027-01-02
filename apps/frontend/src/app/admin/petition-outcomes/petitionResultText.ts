@@ -49,6 +49,3 @@ export function beforeResultText(before: Place | null): string {
 
 export const tiedSeatsText = (seats: readonly number[]) =>
   `${seatList(seats)} ${seats.length === 1 ? "stays" : "stay"} vacant because of a tie, and ${seats.length === 1 ? "counts" : "count"} as petitioned.`;
-
-export const unmarkedSeatsText = (seats: readonly number[]) =>
-  `${seatList(seats)} ${seats.length === 1 ? "stops" : "stop"} counting as petitioned, because the winner who petitioned for ${seats.length === 1 ? "it" : "them"} now has another seat.`;
