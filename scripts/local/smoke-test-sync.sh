@@ -2,7 +2,7 @@
 # Tests for sync, on made-up data and throwaway repos. Writes to and restores over the database it's given.
 #
 #   POSTGRES_PRISMA_URL=postgresql://postgres:postgres@localhost:5432/scripts_local_sync_test \
-#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-sync.sh updates|conflicts|failures|killed|pushes|report
+#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-sync.sh updates|conflicts|failures|killed|pushes|extensions|report
 #
 # Runs that part of the tests. The parts can run at once, each on a database of its own.
 # The database's name must end in _test. It has to be new, with the app's migrations applied and nothing else.
@@ -19,7 +19,8 @@ case $PART in
   killed) LOCAL_APP_PORT=39314 ;;
   pushes) LOCAL_APP_PORT=39315 ;;
   report) LOCAL_APP_PORT=39316 ;;
-  *) die "Say which part: updates, conflicts, failures, killed, pushes or report (see --help)." ;;
+  extensions) LOCAL_APP_PORT=39317 ;;
+  *) die "Say which part: updates, conflicts, failures, killed, pushes, extensions or report (see --help)." ;;
 esac
 export LOCAL_APP_PORT LOCAL_OWN_PAGES=mine
 
@@ -47,13 +48,14 @@ start_service web setup node -e '\''
     if (req.url === "/mine/fails" && existsSync(`${root}/fails.ts`)) res.statusCode = 500;
     if (req.url === "/mine/late" && existsSync(`${root}/late.ts`))
       return res.end(`<script>self.__next_f.push([1,"5:E{\\"digest\\":\\"2338\\"}\\n"])</script>`);
-    res.end(`${head} <script>self.__next_f.push([1,"5:E{\\"digest\\":\\"NEXT_REDIRECT;replace;/x\\"}\\n"])</script>`);
+    res.end(`${head} ${process.env.VOTER} <script>self.__next_f.push([1,"5:E{\\"digest\\":\\"NEXT_REDIRECT;replace;/x\\"}\\n"])</script>`);
   }).listen(Number(port), "localhost");
 '\'' "$ROOT" "$HEAD" "$LOCAL_APP_PORT" "$COOKIES"
 for ((i = 0; i < 50; i++)); do port_in_use "$LOCAL_APP_PORT" && exit 0; sleep 0.1; done
 die "The stand-in app did not start."'
 export COOKIES=$WORK/cookies
 source "$HERE/smoke-repos.sh"
+export VOTER
 stop_app() { "$HERE/stop" >/dev/null 2>&1 || true; cleanup; }
 trap stop_app EXIT
 serving() { equal "$(curl -s "http://localhost:$LOCAL_APP_PORT/" | cut -d' ' -f1)" "$1" "the version the app serves"; }
@@ -80,13 +82,14 @@ MIGRATION=29990101000000_smoke_update
 tables() { query "select to_regclass('public.from_update') is not null"; }
 entered() { query "select string_agg(body, ',' order by body) from public.notes"; }
 PR=100
-# merge_pr TITLE BODY: merges what's in upstream's folder into its main, as GitHub does, and pushes it. Sets PR to its number.
+# merge_pr TITLE BODY: merges what's in upstream's folder into its main and pushes it, with only the title in the merge
+# commit, as GitHub does for upstream. Sets PR to its number.
 merge_pr() {
   PR=$((PR + 1))
   git -C "$UPSTREAM" checkout -q -b "pr-$PR"
-  commit_all "$UPSTREAM" "Work on $1"
+  commit_all "$UPSTREAM" "Work on $1"$'\n\n'"$2"$'\n\nCo-Authored-By: Someone <someone@example.com>'
   git -C "$UPSTREAM" checkout -q main
-  git -C "$UPSTREAM" merge -q --no-ff -m "Merge pull request #$PR from someone/pr-$PR" -m "$1" -m "$2" "pr-$PR"
+  git -C "$UPSTREAM" merge -q --no-ff -m "Merge pull request #$PR from someone/pr-$PR" -m "$1" "pr-$PR"
   git -C "$UPSTREAM" push -q origin main
 }
 add_migration() {
@@ -129,7 +132,10 @@ run 0 sync start
 says "# Update from upstream: 1 change"
 part_says "Conflicts" "None."
 part_says "What's in the update" "- #$PR feat: a new feature"
-part_says "What's in the update" "It does a thing."
+part_says "What's in the update" "    Work on feat: a new feature
+
+    It does a thing."
+[[ $LAST != *"Co-Authored-By"* ]] || fail "it prints who wrote each commit"
 head_is "$START"
 run 1 save "Meanwhile"
 says "still being merged"
@@ -273,6 +279,18 @@ run 0 sync finish
 equal "$(cat "$LAPTOP/AGENTS.md")" "$(cat "$UPSTREAM/AGENTS.md")" "upstream's agent file"
 run 0 sync finish --push
 
+begin "a change to an agent file in a merge that was committed by hand is refused too"
+echo "even more" >"$UPSTREAM/other.ts"
+merge_pr "feat: other again" ""
+run 0 sync start
+echo "his rule" >>"$LAPTOP/AGENTS.md"
+commit_all "$LAPTOP" "Merged by hand"
+run 1 sync finish
+says "git restore"
+(cd "$LAPTOP" && eval "$(sed -n 's/^  \(git restore .*\)/\1/p' <<<"$LAST")")
+run 0 sync finish
+run 0 sync finish --push
+
 begin "cancelling halfway puts everything back, and keeps what was settled on this computer only"
 START=$(here rev-parse HEAD) UPDATES=$(here tag -l 'checkpoint/*-update' | wc -l)
 echo "a third time" >"$UPSTREAM/shared.ts"
@@ -284,10 +302,17 @@ echo "new here" >"$LAPTOP/new-here.ts"
 run 2 sync cancel
 says "Nothing has changed yet"
 here rev-parse -q --verify MERGE_HEAD >/dev/null || fail "the preview changed something"
+echo "$VOTER" >"$LAPTOP/voters.csv"
+run 1 sync cancel --yes
+says "Move them out"
+says "voters.csv"
+equal "$(cat "$LAPTOP/voters.csv")" "$VOTER" "the data file, still where it was"
+rm "$LAPTOP/voters.csv"
 run 0 sync cancel --yes
 head_is "$START"
 not_updating
 serving "$START"
+! here grep -q "$VOTER" $(here rev-list --all) || fail "the voter file is in git"
 for file in new.ts new-here.ts; do [[ ! -e $LAPTOP/$file ]] || fail "$file is still there"; done
 KEPT=checkpoint/$(checkpoint kept)
 equal "$(here show "$KEPT:shared.ts")" "half settled" "the kept file"
@@ -300,10 +325,24 @@ run 0 save "After cancelling"
 [[ -z $(git -C "$WORK/origin.git" tag -l 'checkpoint/*-kept') ]] || fail "the kept files are online"
 run 0 sync start
 part_says "What's in the update" "feat: sort it a third time"
+KEPTS=$(here tag -l 'checkpoint/*-kept' | wc -l)
+run 0 sync cancel --yes
+equal "$(here tag -l 'checkpoint/*-kept' | wc -l)" "$KEPTS" "kept copies, with nothing settled"
+
+begin "a file that only the old version ignores stays where it is, and out of git"
+sed -i.bak '/^\.agents\/$/d' "$UPSTREAM/.gitignore" && rm "$UPSTREAM/.gitignore.bak"
+merge_pr "chore: stop ignoring .agents" ""
+mkdir -p "$LAPTOP/.agents" && echo "$VOTER" >"$LAPTOP/.agents/list.json"
+run 0 sync start
+[[ -n $(here status --porcelain -- .agents) ]] || fail "the update was meant to drop the rule"
+
+run 0 sync cancel --yes
+equal "$(cat "$LAPTOP/.agents/list.json")" "$VOTER" "the ignored file"
+! here grep -q "$VOTER" $(here rev-list --all) || fail "the ignored file is in git"
+rm -r "$LAPTOP/.agents"
+clean
 
 begin "cancelling stops for a never-saved file where the old version has one"
-run 0 sync cancel --yes
-git -C "$UPSTREAM" rm -q chart2.ts 2>/dev/null || true
 echo "tracked" >"$UPSTREAM/made.ts"
 merge_pr "feat: made" ""
 run 0 sync start
@@ -426,6 +465,22 @@ not_updating
 
 test_pushes() {
 mkdir "$WORK/bin"
+begin "a sign-in left by a check that was killed is deleted, and no page's text is printed or left behind"
+query "insert into \"Session\" (\"sessionToken\", \"userId\", expires, \"updatedAt\")
+  values ('sync-check-old', 'local-admin', now() + interval '7 days', now()), ('his-own', 'local-admin', now() + interval '7 days', now())"
+echo "x" >"$UPSTREAM/plain.ts"
+merge_pr "feat: plain" ""
+run 0 sync start
+LOCAL_OWN_PAGES=mien run 0 sync finish
+says "apps/frontend/src/app/mien doesn't exist"
+equal "$(query 'select "sessionToken" from "Session"')" "his-own" "the sessions left"
+query 'delete from "Session"'
+run 0 sync finish
+[[ $(curl -s "http://localhost:$LOCAL_APP_PORT/") == *"$VOTER"* ]] || fail "the test's pages hold no voter"
+! grep -q "$VOTER" "$OUTPUT" || fail "a page's text was printed"
+[[ -z $(grep -rl "$VOTER" "$LOCAL_STATE_DIR" || true) ]] || fail "a page's text was left behind"
+run 0 sync finish --push
+
 begin "a page that shows an error is named, and the update can still be pushed"
 echo x >"$UPSTREAM/fails.ts" && echo x >"$UPSTREAM/late.ts"
 merge_pr "feat: breaks two of his pages" ""
@@ -447,13 +502,78 @@ printf '#!/bin/bash\n"%s" "$@"; got=$?\n[[ "$*" != *" push "* ]] || { kill -KILL
 chmod +x "$WORK/bin/git"
 PATH=$WORK/bin:$PATH run 137 sync finish --push
 equal "$(online)" "$(here rev-parse HEAD)" "origin's main"
-run 1 sync cancel --yes
-says "already pushed"
+echo "later work" >"$LAPTOP/later.ts"
+run 1 save "Later work"
+here remote set-url origin "$WORK/nowhere.git"
 run 1 sync finish
+says "can't be reached"
+here remote set-url origin "$WORK/origin.git"
+run 0 sync finish
+says "was pushed before that was cut off"
+[[ -f $LAPTOP/later.ts ]] || fail "the later work is gone"
+run 0 save "Later work"
+not_updating
+
+begin "a push that was cut off before it landed can be tried again"
+echo "x" >"$UPSTREAM/again.ts"
+merge_pr "feat: again" ""
+run 0 sync start
+run 3 sync finish
+printf '#!/bin/bash\n[[ "$*" != *" push "* ]] || { kill -KILL $PPID; exit 1; }\nexec "%s" "$@"\n' "$REAL_GIT" >"$WORK/bin/git"
+PATH=$WORK/bin:$PATH run 137 sync finish --push
 run 0 sync finish --push
+equal "$(online)" "$(here rev-parse HEAD)" "origin's main"
 not_updating
 run 0 go-back --list
 says "Before an update from upstream"
+}
+
+test_extensions() {
+EXT=$LAPTOP/packages/extensions/prisma/migrations/29990101000000_his
+mkdir -p "$EXT" && echo "-- his table" >"$EXT/migration.sql"
+here add -A && here commit -q -m "His table" && here push -q origin main
+START=$(here rev-parse HEAD)
+add_migration "$MIGRATION" "create table public.from_update (id int);"
+merge_pr "feat: a table" ""
+
+begin "without the extensions' script it stops before the backup"
+run 0 sync start
+rm -f "$LAPTOP/scripts/local/extensions-migrate"
+run 1 sync finish
+says "no scripts/local/extensions-migrate"
+equal "$(count)" 0 "backups"
+run 0 sync cancel --yes
+
+begin "the extensions' migrations are applied, with the name of the backup"
+cat >"$UPSTREAM/scripts/local/extensions-migrate" <<'STAND_IN'
+#!/bin/bash
+echo "$*" >>"$EXTENSION_CALLS"
+echo "$EXTENSION_SAYS"
+[[ $EXTENSION_EXIT != 1 ]] || docker exec "$LOCAL_PG_CONTAINER" psql -q -U postgres -d "${POSTGRES_PRISMA_URL##*/}" -c "delete from public.notes"
+exit "$EXTENSION_EXIT"
+STAND_IN
+chmod +x "$UPSTREAM/scripts/local/extensions-migrate"
+merge_pr "feat: the script" ""
+export EXTENSION_CALLS=$WORK/extension-calls EXTENSION_EXIT=2 EXTENSION_SAYS="It deletes a table."
+run 0 sync start
+run 1 sync finish
+says "The database wasn't changed"
+says "It deletes a table."
+equal "$(cat "$EXTENSION_CALLS")" "--after-backup $(newest undo)" "how the script was called"
+equal "$(tables)" f "the update's table"
+EXTENSION_EXIT=1 EXTENSION_SAYS="A row: $VOTER"
+run 1 sync finish
+[[ $LAST != *"$VOTER"* ]] || fail "the output quotes a row"
+grep -q "$VOTER" "$LOGS/migrate.log" || fail "the log doesn't have the details"
+says "the database was put back as it was"
+equal "$(entered)" "entered before" "what was entered"
+EXTENSION_EXIT=0
+run 0 sync finish
+equal "$(tables)" t "the update's table"
+run 0 sync cancel --yes
+equal "$(tables)" f "the update's table"
+head_is "$START"
+not_updating
 }
 
 test_report() {
@@ -491,6 +611,10 @@ Files: chart.ts
 
 ## Its file has a typo
 Files: pgae.ts
+
+## Its files carry on
+Files: chart.ts,
+  .claude/settings.json
 LEDGER
 run 0 save "His changes, and the list of them"
 sed -i.bak 's/^bottom$/new bottom/' "$UPSTREAM/page.ts" && rm "$UPSTREAM/page.ts.bak"
@@ -520,6 +644,8 @@ part_says "Customisations it touches" "- A folder upstream changes
     docs/guide.md: merged cleanly"
 part_says "Customisations it touches" "- Its file has a typo
     (its Files: line has \"pgae.ts\""
+part_says "Customisations it touches" "- Its files carry on
+    .claude/settings.json: merged cleanly"
 [[ $HITS != *"leaves alone"* && $HITS != *"An example"* ]] || fail "it lists an entry the update doesn't touch"
 part_says "New database migrations" "None."
 part_says "Changes to scripts/local" "Work on chore: agent files and scripts"
@@ -529,6 +655,8 @@ part_says "New agent files that load by themselves" "- apps/frontend/.claude/ski
 part_says "Changes to .claude/settings.json" "+line 4"
 part_says "What's in the update" "- #$((CLEAN_PR + 1)) docs: a guide [dev-only]"
 part_says "What's in the update" "- #$CLEAN_PR feat: a new bottom
+    Work on feat: a new bottom
+
     ## Why
     Because."
 equal "$(cat "$LOCAL_STATE_DIR/update-report")" "${LAST%%$'\n\n'Nothing is committed yet*}" "the report on disk"

@@ -270,8 +270,12 @@ note_migrations() {
   code=$(cd "$FRONTEND/prisma/migrations" && for d in */; do echo "${d%/}"; done)
   missing=$(LC_ALL=C comm -23 <(LC_ALL=C sort <<<"$code") <(LC_ALL=C sort <<<"$applied") | wc -l | tr -d ' ')
   extra=$(LC_ALL=C comm -13 <(LC_ALL=C sort <<<"$code") <(LC_ALL=C sort <<<"$applied") | grep -c . || true)
-  ((missing + extra == 0)) ||
+  ((missing + extra > 0)) || return 0
+  if [[ -f $LOCAL_STATE_DIR/updating ]]; then
+    say "Note: the database doesn't match the code yet, because an update is under way. scripts/local/sync finish updates it. Don't apply the migrations by hand: cancelling the update couldn't undo that."
+  else
     say "Note: the database doesn't match this code. It lacks $missing of the code's migrations, and has $extra that the code doesn't. The app may not work until they match. See \"Database migrations\" in scripts/local/README.md."
+  fi
 }
 
 # --- Backups ---

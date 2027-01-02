@@ -135,6 +135,8 @@ if build_needed; then
   CHECKSUM=$(build_checksum)
   printf '%s\n%s\n' "$HEAD${UNSAVED:+"+unsaved"}" "$CHECKSUM" >"$STAMP"
   say "Built in $((SECONDS / 60)) min $((SECONDS % 60)) s."
+elif [[ -n $UNSAVED && -e $(git -C "$ROOT" rev-parse --path-format=absolute --git-path MERGE_HEAD) ]]; then
+  say "Note: an update is still being merged, so this is the version from before it."
 elif [[ -n $UNSAVED ]]; then
   say "Note: there are uncommitted changes, which the running build may not include. To include them: scripts/local/start --rebuild"
 fi

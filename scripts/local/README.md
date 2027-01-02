@@ -89,13 +89,15 @@ from the last commit, and names the entries whose files the update touches, also
 Files: apps/frontend/src/app/committees/page.tsx, apps/frontend/src/app/committees/[id]/**
 ```
 
-- Each `## ` heading is an entry. Its `Files:` line has paths from the repo's root, with commas between them.
+- Each `## ` heading is an entry. Its `Files:` line has paths from the repo's root, with commas between them. It can carry on
+  over more lines if they're indented, or if the line before ends in a comma.
 - A folder stands for everything in it. `*`, `**` and `?` work as in a shell; brackets are ordinary characters.
 - An entry with no `Files:` line, or with a path that names nothing, is listed whenever the update changes a file that this
   copy changed too. That way a mistake in the ledger leads to a question, not to silence.
 
 **The order in `sync finish`** is commit, build, back up, migrate, start. Until the build has passed, the database is
-untouched. The backup is kept until the update is pushed or cancelled, however many newer ones there are.
+untouched. Don't apply an update's migrations by hand: `sync cancel` restores the backup that `sync finish` took, and can't undo
+what it doesn't know about. The backup is kept until the update is pushed or cancelled, however many newer ones there are.
 
 ## Rules
 

@@ -230,12 +230,12 @@ copy_index() {
   cp "$index" "$INDEX_COPY" || die "Couldn't get ready to save, so nothing was saved."
 }
 
-# stage_all FAILED: stages every change, with a copy of the staged list as it was in INDEX_COPY. If it can't, it puts that
+# stage_all FAILED [GIT_OPTION...]: stages every change, with a copy of the staged list as it was in INDEX_COPY. If it can't, it puts that
 # list back and ends the command, saying FAILED and why.
 stage_all() {
   local path repos=
   copy_index
-  ! gq add -A || return 0
+  ! gq "${@:2}" add -A || return 0
   mv -f "$INDEX_COPY" "${INDEX_COPY%.before-save}"
   # Git lists a repo as one path ending in a slash. It can add one that has commits, and stops at one that has none.
   while IFS= read -r -d '' path; do

@@ -55,7 +55,23 @@ const CONFLICT_KINDS = {
 
 const TRAILER = /^(co-authored-by|signed-off-by|claude-session):/i;
 const DEV_ONLY =
-  /^(\.github|\.claude|docs|skills|user-stories|infrastructure)\/|^scripts\/(?!local)|\.mdx?$|\.test\.[jt]sx?$|(^|\/)__(tests|mocks)__\//;
+  /^(\.github|\.claude|docs|skills|user-stories|infrastructure)\/|^scripts\/(?!local|pnpm-|check-pnpm-)|\.mdx?$|\.test\.[jt]sx?$|(^|\/)__(tests|mocks)__\//;
+
+const withoutTrailers = (text) =>
+  text.split("\n").filter((line) => !TRAILER.test(line)).join("\n").trim();
+
+// GitHub can be set to put only a PR's title in its merge commit. What it says is then in the PR's own commits.
+function messagesOf(hash, title) {
+  return git("log", "--no-merges", "--reverse", "-z", "--format=%s%x02%b", `${hash}^1..${hash}^2`)
+    .split("\0")
+    .filter(Boolean)
+    .map((entry) => {
+      const [subject, body] = entry.split("\x02");
+      return [subject === title ? "" : subject, withoutTrailers(body)].filter(Boolean).join("\n\n");
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
 
 const pulls = git(
   "log", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--name-only", "-z",
@@ -66,13 +82,13 @@ const pulls = git(
   .map((entry) => {
     const [hash, subject, rawBody, names] = entry.split("\x02");
     const files = byNul(names).map((name) => name.replace(/^\n/, "")).filter(Boolean);
-    const body = rawBody.split("\n").filter((line) => !TRAILER.test(line)).join("\n").trim();
+    const body = withoutTrailers(rawBody);
     const merged = subject.match(/^Merge pull request #(\d+) /);
     const squashed = subject.match(/^(.*) \(#(\d+)\)$/);
     const devOnly = files.length > 0 && files.every((file) => DEV_ONLY.test(file));
     if (merged) {
       const [title, ...rest] = body.split("\n");
-      return { name: `#${merged[1]}`, title: title || subject, body: rest.join("\n").trim(), files, devOnly };
+      return { name: `#${merged[1]}`, title: title || subject, body: rest.join("\n").trim() || messagesOf(hash, title), files, devOnly };
     }
     if (squashed) return { name: `#${squashed[2]}`, title: squashed[1], body, files, devOnly };
     return { name: hash, title: subject, body, files, devOnly };
@@ -125,13 +141,18 @@ function readLedger() {
   }
   const entries = [];
   let fenced = false;
+  let listing = false; // in a Files: line that carries on
   for (const line of text.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/)) {
     if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
     if (fenced) continue;
     const heading = line.match(/^## +(.*\S)/);
     if (heading) entries.push({ title: heading[1], patterns: [] });
-    const files = line.match(/^\s*(?:[-*]\s+)?\**Files:\**(.*)$/i);
-    if (files && entries.length > 0) entries.at(-1).patterns.push(...splitFiles(files[1]));
+    const files = line.match(/^\s*(?:[-*]\s+)?\**Files:\**(.*)$/i)?.[1];
+    // An indented line carries on the one above, and so does any line after a comma.
+    const more = listing && !heading && /\S/.test(line) && (listing === "comma" || /^\s/.test(line));
+    const paths = files ?? (more ? line.replace(/^\s*[-*]\s+/, "") : null);
+    if (paths !== null && entries.length > 0) entries.at(-1).patterns.push(...splitFiles(paths));
+    listing = paths !== null && (/,\s*$/.test(paths) ? "comma" : "indent");
   }
   return entries;
 }
@@ -199,7 +220,7 @@ const scriptCommits = git(
   .filter(Boolean)
   .map((entry) => {
     const [subject, rawBody = ""] = entry.split("\x02");
-    const body = rawBody.split("\n").filter((line) => !TRAILER.test(line)).join("\n").trim();
+    const body = withoutTrailers(rawBody);
     return `- ${subject}${body ? `\n${indent(body, 4)}` : ""}`;
   });
 
