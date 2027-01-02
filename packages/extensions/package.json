@@ -15,7 +15,7 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "if grep -Eqs '^ *model ' prisma/schema.prisma; then prisma generate; fi && tsc",
     "dev": "tsc --watch",
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },

@@ -15,7 +15,7 @@
 #                   ones, leaves the database as it is, and exits with 2
 #
 # It takes an undo backup before it changes the database, and changes nothing if that fails. The app can stay open, but pages
-# that use a changed table can fail until it's restarted.
+# that use a changed table can fail until scripts/local/start has built it again.
 # It needs EXTENSIONS_DATABASE_URL and EXTENSIONS_SHADOW_DATABASE_URL in apps/frontend/.env, and the roles they sign in
 # with: see "Tables of your own" in scripts/local/README.md.
 # Settings: scripts/local/settings.example.env.
@@ -67,6 +67,8 @@ schema_has 'url[[:space:]]*=[[:space:]]*env\("EXTENSIONS_DATABASE_URL"\)' &&
   die "The datasource in packages/extensions/prisma/schema.prisma has to read its url from EXTENSIONS_DATABASE_URL and its shadowDatabaseUrl from EXTENSIONS_SHADOW_DATABASE_URL."
 ! schema_has 'directUrl[[:space:]]*=' ||
   die "Remove directUrl from the datasource in packages/extensions/prisma/schema.prisma: migrations would use it in place of EXTENSIONS_DATABASE_URL."
+schema_has 'output[[:space:]]*=' ||
+  die "Give the generator in packages/extensions/prisma/schema.prisma an output, ../generated/client. Without one, its client replaces the app's."
 
 load_settings
 load_database
@@ -172,30 +174,50 @@ case $CHANGED in
 esac
 
 PENDING=$(only_in "$(code_migrations)" "$APPLIED")
+# Applies every migration to the emptied shadow database, and prints its tables' columns before and after the pending ones.
+# Reading the SQL instead would miss ways to write a deletion. A rename keeps its number (oid, attnum), so it isn't one.
+try_out() {
+  local columns="from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relnamespace = '$SCHEMA'::regnamespace
+    and c.relkind in ('r', 'p') and a.attnum > 0 and not a.attisdropped order by c.relname, a.attnum;"
+  local migration
+  # \o hides what a migration itself selects.
+  {
+    printf 'set client_min_messages = warning;\ndrop schema if exists "%s" cascade;\ncreate schema "%s";\n\\o /dev/null\n' "$SCHEMA" "$SCHEMA"
+    while read -r migration; do
+      if [[ $migration == -- ]]; then
+        printf "\\\\o\nselect 'before', c.oid, a.attnum, c.relname, a.attname %s\n\\\\o /dev/null\n" "$columns"
+      elif [[ -n $migration ]]; then
+        printf 'set search_path = "%s";\n' "$SCHEMA"
+        cat "$MIGRATIONS/$migration/migration.sql"
+        printf '\n;\n'
+      fi
+    done <<<"$APPLIED_HERE"$'\n--\n'"$PENDING"
+    printf "\\\\o\nselect 'after', c.oid, a.attnum %s\n" "$columns"
+  } | docker exec -i "$LOCAL_PG_CONTAINER" psql -X -q -tA -F $'\037' -v ON_ERROR_STOP=1 -U "$OWNER" -d "$SHADOW" 2>>"$LOG"
+}
 if [[ -n $PENDING ]]; then
-  FILES=()
-  while read -r migration; do FILES+=("$MIGRATIONS/$migration/migration.sql"); done <<<"$PENDING"
-  # COLUMN is optional in SQL, so any other DROP in an ALTER TABLE counts unless it's one of the kinds that keep the data.
-  DROPS=$(perl -0777 -ne '
-    # Comments go, and so do semicolons in quotes, which do not end a statement.
-    s{(\x27(?:[^\x27]|\x27\x27)*\x27|"(?:[^"]|"")*")|--[^\n]*|/\*.*?\*/}{defined $1 ? $1 =~ tr/;/ /r : " "}gse;
-    my ($migration) = $ARGV =~ m{([^/]+)/[^/]+$};
-    my $name = qr/(?:"(?:[^"]|"")*"|[\w.])+/;
-    for (split /;/) {
-      while (/\bdrop\s+(table|schema)\s+(?:if\s+exists\s+)?($name(?:\s*,\s*$name)*)/gi) {
-        print "  the ", lc $1, " $2 (in $migration)\n";
-      }
-      next unless /\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?($name)/i;
-      my $table = $1;
-      while (/\bdrop\s+(?:column\s+)?(?:if\s+exists\s+)?(?!(?:table|schema|constraint|not|default|expression|identity|column|if)\b)($name)/gi) {
-        print "  the column $1 of $table (in $migration)\n";
-      }
-    }' "${FILES[@]}") || die "Couldn't check the migrations for deletions, so nothing was changed."
+  APPLIED_HERE=$(LC_ALL=C sort <<<"$APPLIED")
+  if CHANGES=$(try_out); then
+    DROPS=$(awk -F '\037' '
+      $1 == "before" { key[++n] = $2 "." $3; table[n] = $2; name[n] = $4; column[n] = $5 }
+      $1 == "after" { kept[$2 "." $3]; kept_table[$2] }
+      END {
+        for (i = 1; i <= n; i++) {
+          if (key[i] in kept) continue
+          if (table[i] in kept_table) print "  the column \"" column[i] "\" of \"" name[i] "\""
+          else if (!(table[i] in said)) { said[table[i]]; print "  the table \"" name[i] "\"" }
+        }
+      }' <<<"$CHANGES")
+  else
+    DROPS=
+    [[ -n $ALLOW_DROPS ]] ||
+      die "The migrations don't work in the shadow database, so there's no telling whether they delete anything, and nothing was changed. Correct the SQL, or add --allow-drops to apply them all the same. Details: $LOG"
+  fi
   if [[ -n $DROPS ]]; then
     say "This deletes, with everything in it:"$'\n'"$DROPS"
     if [[ -z $ALLOW_DROPS ]]; then
       say "The database hasn't changed. To go ahead: scripts/local/extensions-migrate --allow-drops"
-      say "A renamed table or column looks like this too, and would lose its data. To keep it, change the migration's SQL to a RENAME first. To drop the idea, undo the change to the schema file and delete the migration's folder."
+      say "Prisma writes a renamed table or column as a deletion and a new one, which loses its data. To keep it, change the migration's SQL to a RENAME first. To drop the idea, undo the change to the schema file and delete the migration's folder."
       exit 2
     fi
   fi
@@ -217,7 +239,7 @@ if [[ -n $PENDING ]]; then
     die "A migration failed, so the tables may be only partly changed. Put them back with scripts/local/restore $BACKUP --yes, then correct the migration's SQL. $RETRY Details: $LOG"
   fi
   say "Applied $COUNT migration(s). To undo: scripts/local/restore $BACKUP"
-  say "If the app is running, restart it: pages that use a changed table can fail until then."
+  say "Pages that use a changed table can fail until the app is built again. scripts/local/start does that."
 else
   say "The database already has every migration."
 fi

@@ -62,7 +62,8 @@ database user. It uses a role that can only read `public`, and refuses one that 
    ```
 
 3. **In the schema file,** read `url` and `shadowDatabaseUrl` from those two, and set the client's
-   `output` to `../generated/client`. Git ignores that folder, and without an `output` the client replaces the app's.
+   `output` to `../generated/client`. Git ignores that folder, and the package's build makes the client again
+   when it's missing or old. Without an `output` it would replace the app's.
 
 Don't make foreign keys to the app's tables (the role can't), and never name `public` or turn on `multiSchema` in the schema file.
 

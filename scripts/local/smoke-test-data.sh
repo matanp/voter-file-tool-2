@@ -2,17 +2,17 @@
 # Tests for extensions-migrate, extensions-roles.sql and load-roster, on made-up data. Writes to the database it's given.
 #
 #   POSTGRES_PRISMA_URL=postgresql://postgres:postgres@localhost:5432/scripts_local_data_test \
-#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-data.sh extensions|roster
+#     LOCAL_PG_CONTAINER=<container> scripts/local/smoke-test-data.sh extensions|deletions|roster
 #
-# Runs that part of the tests. Both can run at once, each on a database of its own.
+# Runs that part of the tests. They can all run at once, each on a database of its own.
 # The database's name must end in _test. It has to be new, with the app's migrations applied and nothing else.
-# extensions makes a second database and two roles on the server. roster starts a development server from this checkout, so
+# extensions and deletions each make a second database and two roles on the server. roster starts a development server from this checkout, so
 # stop any other one first.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/smoke-lib.sh"
 
 PART=${1:-}
-[[ $PART =~ ^(extensions|roster)$ ]] || die "Say which part: extensions or roster (see --help)."
+[[ $PART =~ ^(extensions|deletions|roster)$ ]] || die "Say which part: extensions, deletions or roster (see --help)."
 mkdir "$WORK/bin"
 REAL_DOCKER=$(command -v docker)
 # A docker that can't back up, for the tests that put this folder on the PATH.
@@ -24,7 +24,10 @@ public_state() {
   docker exec "$LOCAL_PG_CONTAINER" pg_dump -n public -U "$PG_SUPERUSER" -d "$DATABASE_NAME" | grep -vE '^\\(un)?restrict' | cksum
 }
 
-test_extensions() {
+# --- extensions-migrate and its roles ---
+
+# Both parts that use it start with this.
+set_up_extensions() {
 # In a throwaway copy of the repo's layout, for a packages/extensions of its own. It also keeps restore from refusing because
 # of the development server that the other part runs from the real checkout.
 REPO=$WORK/repo
@@ -39,16 +42,112 @@ git -C "$REPO" -c user.name=Smoke -c user.email=smoke@example.com commit -q --al
 REAL_HERE=$HERE
 HERE=$REPO/scripts/local
 
-# --- The roles ---
-
-OWNER=smoke_owner READER=smoke_reader SHADOW=${DATABASE_NAME%_test}_shadow_test
+OWNER=smoke_${PART}_owner READER=smoke_${PART}_reader SHADOW=${DATABASE_NAME%_test}_shadow_test
 set_roles() {
   docker exec -i "$LOCAL_PG_CONTAINER" psql -X -q -U "$PG_SUPERUSER" -d "$DATABASE_NAME" -v schema=own -v owner=$OWNER \
     -v owner_password="it's" -v reader=$READER -v reader_password=reader -v shadow="$SHADOW" <"$HERE/extensions-roles.sql"
 }
 as() { docker exec "$LOCAL_PG_CONTAINER" psql -X -q -tA -v ON_ERROR_STOP=1 -U "$1" -d "$DATABASE_NAME" -c "$2"; }
 refused() { ! as "$1" "$2" >"$WORK/refused" 2>&1 || fail "$1 could run: $2"; grep -q "permission denied\|must be owner" "$WORK/refused" || fail "$2 failed for another reason: $(cat "$WORK/refused")"; }
+SCHEMA=$REPO/packages/extensions/prisma/schema.prisma
+MIGRATIONS=$REPO/packages/extensions/prisma/migrations
+ON_SERVER=localhost:$DATABASE_PORT
+OWNER_LOGIN="$OWNER:it%27s@$ON_SERVER"
+export EXTENSIONS_DATABASE_URL="postgresql://$OWNER_LOGIN/$DATABASE_NAME?schema=own"
+export EXTENSIONS_SHADOW_DATABASE_URL="postgresql://$OWNER_LOGIN/$SHADOW?schema=own"
+migrations() { query "select count(*) from own._prisma_migrations where finished_at is not null"; }
+write_schema() {
+  cat - >"$SCHEMA" <<'PRISMA'
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
 
+datasource db {
+  provider          = "postgresql"
+  url               = env("EXTENSIONS_DATABASE_URL")
+  shadowDatabaseUrl = env("EXTENSIONS_SHADOW_DATABASE_URL")
+}
+PRISMA
+  printf '%s\n' "$@" >>"$SCHEMA"
+}
+}
+
+test_deletions() {
+set_up_extensions
+set_roles
+write_schema 'model Note {' '  id Int @id' '  body String' '  extra String?' '}'
+run 0 extensions-migrate add_notes
+query "insert into own.\"Note\" values (1, 'kept', 'extra')"
+HAD=$(count)
+
+begin "a dropped column or table waits for the flag"
+write_schema 'model Note {' '  id Int @id' '  body String' '}'
+run 2 extensions-migrate drop_extra
+says 'the column "extra" of "Note"'
+equal "$(query 'select extra from own."Note"')" extra "the column"
+equal "$(count)" "$HAD" "number of backups after the refusal"
+run 2 extensions-migrate
+run 0 extensions-migrate --allow-drops
+equal "$(query 'select * from own."Note"')" "1|kept" "the row without the column"
+# by_hand SQL: a migration that someone wrote, with a table for it to work on.
+by_hand() {
+  mkdir -p "$MIGRATIONS/29990101000000_by_hand"
+  printf '%s' "$1" >"$MIGRATIONS/29990101000000_by_hand/migration.sql"
+}
+TABLE='create type mood as enum (1); create table hand (id int, schema int, body text, mood mood);'
+TABLE=${TABLE/(1)/(\'x\')}
+write_schema 'model Note {' '  id Int @id' '  body String' '}' 'model hand {' '  id Int @id' '}'
+mkdir "$MIGRATIONS/29980101000000_hand"
+echo "$TABLE" >"$MIGRATIONS/29980101000000_hand/migration.sql"
+run 0 backup --undo "For the hand-written ones"
+HAND=$(newest undo)
+run 0 extensions-migrate --after-backup "$HAND"
+while IFS='~' read -r sql gone; do
+  by_hand "$sql"
+  run 2 extensions-migrate --after-backup "$HAND"
+  says "$gone"
+done <<'SQL'
+/* */ alter table hand drop column schema;~the column "schema" of "hand"
+alter table hand drop body;~the column "body" of "hand"
+drop type mood cascade;~the column "mood" of "hand"
+comment on table hand is $$notes -- mine$$; alter table hand drop column body~the column "body" of "hand"
+alter table hand alter body set default $$a; b$$, drop column id;~the column "id" of "hand"
+alter table hand alter body set default 'a; b', drop column id;~the column "id" of "hand"
+do $$ begin execute 'drop ta' || 'ble hand'; end $$;~the table "hand"
+SQL
+by_hand 'select nonsense'
+run 1 extensions-migrate --after-backup "$HAND"
+says "no telling whether they delete anything"
+by_hand 'alter table hand rename body to words; alter table hand rename to hands; -- drop table hands;'
+run 0 extensions-migrate --after-backup "$HAND"
+[[ $LAST != *"This deletes"* ]] || fail "it takes a rename for a deletion"
+run 0 restore "$HAND" --yes
+rm -r "$MIGRATIONS"/299[89]*
+
+begin "the package's build makes the client when it's missing, and does without one when there are no tables"
+cp -R "$ROOT/packages/extensions/src" "$ROOT/packages/extensions/tsconfig.json" "$REPO/packages/extensions/"
+cp "$ROOT/tsconfig.base.json" "$REPO/"
+build() { (cd "$REPO/packages/extensions" && PATH=$PWD/node_modules/.bin:$PATH sh -c "$(node -p 'require("./package.json").scripts.build')") >>"$OUTPUT" 2>&1; }
+rm -rf "$REPO/packages/extensions/generated"
+build || fail "the build failed"
+[[ -f $REPO/packages/extensions/generated/client/index.js ]] || fail "there's no client"
+cp "$SCHEMA" "$WORK/schema"
+echo "model Broken {" >>"$SCHEMA"
+! build || fail "the build passed without making the client"
+rm -rf "$REPO/packages/extensions/generated"
+write_schema
+build || fail "the build failed with no tables"
+[[ ! -e $REPO/packages/extensions/generated ]] || fail "there's a client with no tables"
+cp "$WORK/schema" "$SCHEMA"
+
+begin "a long schema file is still read to its end"
+write_schema 'model Note {' '  id Int @id' '  body String' '}' "$(perl -e 'print "// a comment to make the file long\n" x 5000')"
+for i in 1 2 3; do run 0 extensions-migrate; says "already has every migration"; says "Regenerated the client"; done
+}
+
+test_extensions() {
+set_up_extensions
 begin "the roles: the owner only reads public, the reader only reads, and both see tables made later"
 set_roles
 STATE=$(public_state)
@@ -77,31 +176,6 @@ for role in $OWNER $READER; do as $role 'select * from public.after_restore, pub
 refused $OWNER 'insert into public.after_restore values (1)'
 query 'drop table public.after_restore, public.made_later, own.things'
 
-# --- extensions-migrate ---
-
-SCHEMA=$REPO/packages/extensions/prisma/schema.prisma
-MIGRATIONS=$REPO/packages/extensions/prisma/migrations
-ON_SERVER=localhost:$DATABASE_PORT
-OWNER_LOGIN="$OWNER:it%27s@$ON_SERVER"
-export EXTENSIONS_DATABASE_URL="postgresql://$OWNER_LOGIN/$DATABASE_NAME?schema=own"
-export EXTENSIONS_SHADOW_DATABASE_URL="postgresql://$OWNER_LOGIN/$SHADOW?schema=own"
-migrations() { query "select count(*) from own._prisma_migrations where finished_at is not null"; }
-write_schema() {
-  cat - >"$SCHEMA" <<'PRISMA'
-generator client {
-  provider = "prisma-client-js"
-  output   = "../generated/client"
-}
-
-datasource db {
-  provider          = "postgresql"
-  url               = env("EXTENSIONS_DATABASE_URL")
-  shadowDatabaseUrl = env("EXTENSIONS_SHADOW_DATABASE_URL")
-}
-PRISMA
-  printf '%s\n' "$@" >>"$SCHEMA"
-}
-
 begin "without a schema, or with one that has no tables, there's nothing to do"
 HAD=$(count)
 run 0 extensions-migrate
@@ -113,7 +187,7 @@ equal "$(count)" "$HAD" "number of backups"
 
 begin "a new table is made in its own schema, with a backup first and public unchanged"
 STATE=$(public_state)
-write_schema 'model Note {' '  id Int @id' '  body String' '  extra String?' '}'
+write_schema 'model Note {' '  id Int @id' '  body String' '}'
 run 1 extensions-migrate
 says "no migration yet"
 run 0 extensions-migrate add_notes
@@ -127,40 +201,13 @@ cmp -s "$ROOT/packages/extensions/package.json" "$REPO/packages/extensions/packa
 run 0 extensions-migrate
 says "already has every migration"
 equal "$(count)" "$((HAD + 1))" "number of backups after a run with nothing to do"
-query "insert into own.\"Note\" values (1, 'kept', 'extra')"
-
-begin "a dropped column or table waits for the flag"
-write_schema 'model Note {' '  id Int @id' '  body String' '}'
-run 2 extensions-migrate drop_extra
-says 'the column "extra" of "Note"'
-equal "$(query 'select extra from own."Note"')" extra "the column"
-equal "$(count)" "$((HAD + 1))" "number of backups after the refusal"
-run 2 extensions-migrate
-run 0 extensions-migrate --allow-drops
-equal "$(query 'select * from own."Note"')" "1|kept" "the row without the column"
-mkdir "$MIGRATIONS/29990101000000_by_hand"
-printf '/* drop table a; */ -- drop table b\nALTER TABLE "Note" DROP CONSTRAINT x, ALTER "body" DROP NOT NULL, DROP "body";\ndrop table if exists\n "Note", c;' \
-  >"$MIGRATIONS/29990101000000_by_hand/migration.sql"
-# With a backup named, it reads the migration without trying it out first, which this one wouldn't survive.
-run 2 extensions-migrate --after-backup "$(newest undo)"
-says 'the column "body" of "Note"'
-says 'the table "Note", c'
-[[ $LAST != *'table a'* && $LAST != *'table b'* && $LAST != *constraint* && $LAST != *'column not'* ]] || fail "it lists something that isn't a deletion"
-rm -r "$MIGRATIONS/29990101000000_by_hand"
-write_schema 'model Note {' '  id Int @id' '  label String @default("a; b")' '}'
-run 2 extensions-migrate semicolon
-says 'the column "body" of "Note"'
-rm -r "$MIGRATIONS"/*_semicolon
-
-begin "a long schema file is still read to its end"
-write_schema 'model Note {' '  id Int @id' '  body String' '}' "$(perl -e 'print "// a comment to make the file long\n" x 5000')"
-for i in 1 2 3; do run 0 extensions-migrate; says "already has every migration"; says "Regenerated the client"; done
+query "insert into own.\"Note\" values (1, 'kept')"
 
 begin "a failed backup leaves the database as it was"
 write_schema 'model Note {' '  id Int @id' '  body String' '}' 'model Other {' '  id Int @id' '}'
 PATH=$WORK/bin:$PATH run 1 extensions-migrate add_other
 says "the database wasn't changed"
-equal "$(migrations)" 2 "migrations applied"
+equal "$(migrations)" 1 "migrations applied"
 
 begin "after a backup that the caller took: applies what's there, and takes no backup or lock"
 run 1 extensions-migrate --after-backup 2020-01-01T00-00-00Z-undo
@@ -169,7 +216,7 @@ run 0 backup --undo "Taken by the caller"
 NOW=$(count)
 write_schema 'model Note {' '  id Int @id' '  body String' '  later String?' '}' 'model Other {' '  id Int @id' '}'
 (take_lock run 5 nothing; run 0 extensions-migrate --after-backup "$(newest undo)"; says "changes with no migration yet")
-equal "$(migrations)" 3 "migrations applied"
+equal "$(migrations)" 2 "migrations applied"
 equal "$(count)" "$NOW" "number of backups"
 
 begin "a migration that fails says which backup to restore, and nothing more is applied until then"
@@ -220,6 +267,9 @@ cp "$SCHEMA" "$WORK/schema"
 sed 's/env("EXTENSIONS_DATABASE_URL")/env("POSTGRES_PRISMA_URL")/' "$WORK/schema" >"$SCHEMA"
 run 1 extensions-migrate
 says "has to read its url from EXTENSIONS_DATABASE_URL"
+grep -v output "$WORK/schema" >"$SCHEMA"
+run 1 extensions-migrate
+says "an output"
 sed 's/^  url .*/&\n  directUrl = env("POSTGRES_PRISMA_URL")/' "$WORK/schema" | perl -pe 's/\\n/\n/' >"$SCHEMA"
 run 1 extensions-migrate
 says "Remove directUrl"
@@ -387,6 +437,8 @@ begin "an app that stops partway through an apply: says so and how to undo it, a
 hold 'select 1 from "CommitteeList" where id = 9003 for update'
 "$HERE/load-roster" "$ROSTER" --apply "$TERM_LABEL" >"$WORK/partway" 2>&1 & one=$!
 blocked
+! query "set lock_timeout = '300ms'; update \"CommitteeTerm\" set \"isActive\" = false where \"isActive\"" 2>/dev/null ||
+  fail "the active term could be changed during the load"
 stop_service web "the test app" >/dev/null
 got=0
 wait "$one" || got=$?
@@ -431,7 +483,7 @@ equal "$(count)" "$((HAD + 1))" "number of backups"
 nothing_left
 
 begin "no voter data in any output"
-! grep -q "$SURNAME\|00000100" "$OUTPUT" || fail "a made-up voter's details were printed"
+! grep -Ewq "$SURNAME|(00000)?100[1-9]|MADE UP LN|14534|ADA|BEA|CAL|DEE|UNKNOWN|SHIFTED" "$OUTPUT" || fail "a made-up voter's details were printed"
 
 begin "help and mistakes"
 run 0 load-roster --help
