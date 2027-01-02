@@ -1,0 +1,393 @@
+#!/bin/bash
+# Go back to how the app was at an earlier save, or before an update.
+#
+#   scripts/local/go-back --list [--all]    the versions to go back to, newest first (the last 20, or all)
+#   scripts/local/go-back NAME              say what would be undone and lost, and change nothing (exits with 2)
+#   scripts/local/go-back NAME --yes        do it
+#   scripts/local/go-back --cancel [--yes]  after a go-back that was cut off partway: put everything back to before it
+#
+# NAME comes from --list. Going back first saves the current work and marks it, so the code can always be brought back:
+# it's in the list as "Before going back to ...". The database is backed up, then put back only if a later version changed
+# its structure; what was entered in the app since that backup is lost. Then the online copy is moved back too, and the
+# app is built and started. The app is stopped meanwhile, which cuts off a report or import that is still running.
+#
+# If a step fails before the app starts, everything is put back as it was, and it says so. Exits with 2 if it changed
+# nothing because something needs another look, and 1 if it failed.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$ROOT/scripts/local/git.sh"
+
+list_checkpoints() {
+  local limit=$1 name commit taken label note head shown=0
+  head=$(g rev-parse HEAD)
+  while IFS=$'\t' read -r name commit taken label; do
+    [[ $name =~ $CHECKPOINT_NAME ]] || continue
+    ((shown < limit)) || { say "There are older ones too: scripts/local/go-back --list --all"; break; }
+    shown=$((shown + 1))
+    note=
+    if [[ $commit == "$head" ]]; then
+      note="  [the current version]"
+    elif [[ $name != *-undone ]] && ! gq merge-base --is-ancestor "$commit" "$head"; then
+      note="  [undone since]"
+    fi
+    printf '%s  %s  (%s)  %s%s\n' "$name" "$(format_time "$taken")" "${name##*-}" "$label" "$note"
+  done < <(g for-each-ref --sort=-refname --format='%(refname:strip=3)%09%(*objectname)%09%(taggerdate:unix)%09%(contents:subject)' \
+    refs/tags/checkpoint)
+  ((shown > 0)) || say "There are no saves to go back to yet."
+  while read -r name; do
+    say "Files kept from a go-back that failed: $name. To get one: git restore --source=$name -- FILE"
+  done < <(g for-each-ref --format='%(refname:strip=2)' 'refs/tags/checkpoint/*-kept')
+}
+
+# The migrations COMMIT's code has, named as applied_migrations names them.
+code_migrations() {
+  g ls-tree -d --name-only "$1" apps/frontend/prisma/migrations/ packages/extensions/prisma/migrations/ |
+    sed -e 's|^apps/.*/|app/|' -e 's|^packages/.*/|ext/|'
+}
+
+# only_in A B: lines of A that aren't in B.
+only_in() { LC_ALL=C comm -23 <(LC_ALL=C sort -u <<<"$1") <(LC_ALL=C sort -u <<<"$2") | sed '/^$/d'; }
+
+# Decides what happens to the database. BACKUP is the backup to restore, or empty to leave the database alone. UNAPPLIED
+# is how many of the target's migrations the database will then lack.
+# The newest backup that fits the target's code loses the least. One that lacks some of its migrations fits only if the
+# database lacks them now too: otherwise it's from before an earlier update, and the target's own backup is gone.
+choose_backup() {
+  local wanted applied extra missing name has fallback=
+  wanted=$(code_migrations "$TARGET") && applied=$(applied_migrations 2>>"$GIT_LOG") ||
+    die "Couldn't check the database's structure, so nothing was undone. Details: $GIT_LOG"
+  extra=$(only_in "$applied" "$wanted")
+  missing=$(only_in "$wanted" "$applied")
+  BACKUP= UNAPPLIED=0
+  [[ -n $extra$missing ]] || return 0
+  while read -r name; do
+    has=$(backup_info "$name" migrations)
+    [[ -n $has && $(backup_info "$name" database) == "$(database_id)" ]] || continue
+    has=${has// /$'\n'}
+    [[ -z $(only_in "$has" "$wanted") ]] || continue
+    if [[ -z $(only_in "$wanted" "$has") ]]; then
+      BACKUP=$name
+      return 0
+    fi
+    [[ -n $(only_in "$(only_in "$wanted" "$has")" "$missing") ]] || fallback=${fallback:-$name}
+  done < <(list_backups)
+  if [[ -n $extra ]]; then
+    [[ -n $fallback ]] ||
+      die "Can't go back that far. The database's structure has a change that version doesn't have, and there's no backup left from before it. Nothing was changed."
+    BACKUP=$fallback
+    missing=$(only_in "$wanted" "$(backup_info "$fallback" migrations | tr ' ' '\n')")
+  fi
+  UNAPPLIED=$(grep -c . <<<"$missing" || true)
+}
+
+# Commits that going back to TARGET would undo and that this copy's saves didn't make, as "hash<TAB>date author: subject".
+outside_changes() {
+  local own
+  own=$(own_saves) && touch "$own" || return 1
+  g log --date=short --format='%H%x09%ad %an: %s' HEAD refs/remotes/origin/main \
+    --not "$TARGET" refs/remotes/upstream/main -- |
+    awk 'FILENAME != "-" { own[$1]; next } !($1 in own)' "$own" -
+}
+
+# Says what going back to TARGET undoes, from what's here and what was last seen online.
+describe() {
+  local lines upstream old new
+  say "Going back to: $LABEL ($(format_time "$(g for-each-ref --format='%(taggerdate:unix)' "refs/tags/checkpoint/$NAME")"))"
+  [[ -z $(g status --porcelain) ]] || say "- Changes that aren't saved yet would be saved, then undone."
+  lines=$(g for-each-ref --sort=-refname --merged HEAD --no-merged "$TARGET" --format='  %(contents:subject)' \
+    'refs/tags/checkpoint/*-save')
+  [[ -z $lines ]] || say "- These later saves would be undone:"$'\n'"$lines"
+
+  upstream=$(g rev-parse -q --verify refs/remotes/upstream/main || true)
+  if [[ -n $upstream ]]; then
+    old=$(g merge-base "$TARGET" "$upstream" || true)
+    new=$(g merge-base HEAD "$upstream" || true)
+    if [[ -n $old && -n $new && $old != "$new" ]] && gq merge-base --is-ancestor "$old" "$new"; then
+      say "- An update from upstream would be undone ($(g rev-list --count --first-parent "$new" "^$old") changes). The next update offers it again."
+    fi
+  fi
+  lines=$(outside_changes) || die "Couldn't list what would be undone, so nothing was changed. Details: $GIT_LOG"
+  # What the user has been shown. A run stops if it would undo any others.
+  [[ -n $YES ]] || cut -f 1 <<<"$lines" >"$LOCAL_STATE_DIR/previewed"
+  lines=$(cut -f 2- <<<"$lines" | sed '/^$/d; s/^/  /')
+  [[ -z $lines ]] ||
+    say "- These changes weren't made by a save here, so they may be fixes someone else pushed. They would be undone too:"$'\n'"$lines"
+
+  if [[ -n $BACKUP ]]; then
+    say "- The database would go back to its backup from $(format_time "$(backup_info "$BACKUP" taken)"): $(backup_info "$BACKUP" label)"
+    say "  Anything entered or loaded in the app since then would be lost."
+  else
+    say "- Only the code goes back. The database, and everything entered in the app, stays as it is."
+  fi
+  ((UNAPPLIED == 0)) ||
+    say "- The database would lack $UNAPPLIED of that version's migrations, so parts of the app may not work until they're applied. See \"Database migrations\" in scripts/local/README.md."
+  say "The current code stays in the list, as \"Before going back to: $LABEL\"."
+}
+
+# Records how far this got, for --cancel. STAGE is code, then database once a restore may have happened, or online if only
+# the online copy is left to put back. PUSHING is set once the push that moves the online copy may have landed.
+mark() {
+  touch "$LOCAL_BACKUP_DIR/$SAFETY_BACKUP/needed" &&
+    printf '%s\n' "$STAGE" "$TARGET" "$SAFETY" "$SAFETY_BACKUP" "$PUSHING" >"$GOING_BACK.new" &&
+    mv -f "$GOING_BACK.new" "$GOING_BACK"
+}
+
+finished() { rm -f "$GOING_BACK" "$LOCAL_BACKUP_DIR/$SAFETY_BACKUP/needed"; }
+
+# Puts the files that putting SAFETY back would replace in a tag of their own. Other untracked files stay where they are,
+# which is why everything is unstaged first: git deletes a staged file that SAFETY doesn't have.
+# Files a cut-off reset hadn't finished with look the same as edits, so it keeps those too.
+keep_changed_files() {
+  local index=$LOCAL_STATE_DIR/index path way listed repos stuck tree commit
+  rm -f "$index"
+  gq reset --mixed || return 1
+  way=$(files_in_the_way "refs/tags/checkpoint/$SAFETY^{commit}" changed) &&
+    GIT_INDEX_FILE=$index gq read-tree HEAD && GIT_INDEX_FILE=$index gq add -u || return 1
+  while IFS= read -r path; do
+    [[ -z $path ]] || GIT_INDEX_FILE=$index gq add -f -- ":(literal)${path#  }" || true   # checked below
+  done <<<"$way"
+  # Of a git repo, git adds only a commit's id, or nothing, and still reports success.
+  listed=$(GIT_INDEX_FILE=$index g ls-files -s -z | tr '\0' '\n') &&
+    repos=$(g ls-tree -r -z HEAD | tr '\0' '\n' | awk '/^160000/ { sub(/^[^\t]*\t/, "  "); print }') || return 1
+  stuck=$(only_in "$way" "$(awk '!/^160000/ { sub(/^[^\t]*\t/, "  "); print }' <<<"$listed")")
+  stuck+=$'\n'$(only_in "$(awk '/^160000/ { sub(/^[^\t]*\t/, "  "); print }' <<<"$listed")" "$repos")
+  stuck=$(only_in "$(sed 's|/$||' <<<"$stuck")" "")
+  [[ -z $stuck ]] ||
+    die "Nothing was put back yet, because these would be lost and can't be copied. They may be in a git repo of their own, or have a name that differs from a saved file's only in letter case. Move them out of this folder:"$'\n'"$stuck"$'\n'"Then run: scripts/local/go-back --cancel"
+  tree=$(GIT_INDEX_FILE=$index g write-tree 2>>"$GIT_LOG") || return 1
+  rm -f "$index"
+  [[ $tree != "$(g rev-parse 'HEAD^{tree}')" ]] || return 0
+  commit=$(g commit-tree "$tree" -p HEAD -m "Files that changed during a go-back" 2>>"$GIT_LOG") &&
+    make_checkpoint kept "Files that changed during a go-back" "$commit" || return 1
+  say "Some files changed while this ran. Those versions are kept. To get one: git restore --source=checkpoint/$CHECKPOINT -- FILE"
+}
+
+# A reset that was cut off can leave TARGET's files behind, untracked, and the next save would bring them back. It can leave
+# empty folders too, with or without a file having been written, and Prisma refuses to migrate with an empty migration folder.
+remove_leftovers() {
+  local path dir
+  g diff --no-renames --diff-filter=A --name-only -z "refs/tags/checkpoint/$SAFETY^{commit}" "$TARGET" |
+    while IFS= read -r -d '' path; do
+      # SAFETY can have a link where TARGET has a folder. What's behind the link isn't a leftover.
+      dir=$path
+      while [[ $dir == */* ]]; do
+        dir=${dir%/*}
+        [[ ! -L $ROOT/$dir ]] || continue 2
+      done
+      if [[ -L $ROOT/$path || (-e $ROOT/$path && ! -d $ROOT/$path) ]]; then
+        ! tracked "$path" || continue   # SAFETY has it too, in other letter case
+        if [[ -L $ROOT/$path || $(g hash-object -- "$path") != "$(g rev-parse "$TARGET:$path")" ]]; then
+          say "Note: $path may be left over from the older version. If it isn't wanted, delete it before the next save, and its folder too if that's then empty."
+          continue
+        fi
+        rm -f "$ROOT/$path"
+      fi
+      dir=$path
+      while [[ $dir == */* ]]; do
+        dir=${dir%/*}
+        [[ ! -d $ROOT/$dir ]] || rmdir "$ROOT/$dir" 2>/dev/null || break
+      done
+    done
+}
+
+# If the push landed, moves the online copy to SAFETY again. Otherwise the next save would bring TARGET's version back in.
+put_online_back() {
+  local theirs
+  theirs=$(g ls-remote origin refs/heads/main 2>>"$GIT_LOG" | cut -f 1) && [[ -n $theirs ]] || return 1
+  [[ $theirs == "$TARGET" ]] || return 0
+  gq push --force-with-lease="main:$TARGET" origin "refs/tags/checkpoint/$SAFETY^{commit}:refs/heads/main"
+}
+
+# Undoes a go-back that got as far as STAGE and PUSHING say. Needs the run lock to be free, because restore takes it.
+put_back() {
+  local lock again="Nothing is lost: the code is saved as $SAFETY. Try: scripts/local/go-back --cancel. Details: $GIT_LOG"
+  lock=$(g rev-parse --path-format=absolute --git-path index.lock)
+  [[ ! -e $lock ]] ||
+    die "Git was cut off and left a lock behind, so nothing was put back yet. If no other git command is running, delete $lock. $again"
+  if [[ $STAGE != online ]]; then
+    keep_changed_files || die "Couldn't keep a copy of the changed files, so the code wasn't put back yet. $again"
+    gq reset --hard "refs/tags/checkpoint/$SAFETY^{commit}" || die "The code couldn't be put back yet. $again"
+    remove_leftovers
+  fi
+  if [[ $STAGE == database ]]; then
+    "$ROOT/scripts/local/restore" "$SAFETY_BACKUP" --yes >>"$GIT_LOG" 2>&1 7>&- ||
+      die "The code is back as it was, but the database isn't yet. Its backup is $SAFETY_BACKUP. $again"
+  fi
+  if [[ -n $PUSHING ]] && ! put_online_back; then
+    STAGE=online
+    mark || true
+    die "This computer is back as it was, but the online copy couldn't be checked, so saving has to wait. With a connection, run: scripts/local/go-back --cancel. Details: $GIT_LOG"
+  fi
+  finished
+}
+
+cancel() {
+  local head
+  [[ -f $GOING_BACK ]] || die "No go-back was cut off, so there's nothing to cancel."
+  { read -r STAGE && read -r TARGET && read -r SAFETY && read -r SAFETY_BACKUP && read -r PUSHING; } <"$GOING_BACK" ||
+    die "Can't read $GOING_BACK, so nothing was changed."
+  if [[ $STAGE == online ]]; then
+    say "This computer is already back as it was. This puts the online copy back too, if it had moved."
+  else
+    say "This puts the code back to how it was: $(checkpoint_label "$SAFETY")"
+  fi
+  [[ $STAGE != database ]] ||
+    say "It also restores the database backup $SAFETY_BACKUP. Anything entered in the app since then is lost."
+  if [[ -z $YES ]]; then
+    say "Nothing has changed yet. To go ahead: scripts/local/go-back --cancel --yes"
+    exit 2
+  fi
+  if [[ $STAGE == online ]]; then
+    put_back
+    say "Everything is back to how it was before."
+    return
+  fi
+  refuse_dev_server
+  head=$(g rev-parse HEAD)
+  [[ $(g symbolic-ref -q HEAD || true) == refs/heads/main ]] ||
+    die "This folder isn't on the main branch, so nothing was changed. Switch back to main first."
+  [[ $head == "$TARGET" || $head == "$(g rev-parse "refs/tags/checkpoint/$SAFETY^{commit}")" ]] ||
+    die "The code has changed since the go-back was cut off, so nothing was changed. Ask for help with this one."
+  take_lock run 1800 "another start, stop or restore"
+  stop_service web "the app"
+  stop_service report "the report server"
+  exec 8>&-
+  put_back
+  say "Everything is back to how it was before. The app is stopped: scripts/local/start opens it."
+}
+
+# Going back pushes TARGET, which may never have been pushed before.
+safe_target() {
+  local why
+  why=$(unsafe_history "$TARGET") || die "Couldn't check that version's files, so nothing was undone. Details: $GIT_LOG"
+  [[ -z $why ]] || die "Can't go back to that version, so nothing was undone. It holds data files or passwords, or files too big to push:"$'\n'"$(sed -n '/^  /p' <<<"$why")"
+}
+
+run() {
+  local way out landed
+  local stopped="Nothing was undone, and your work is saved. The app is stopped: scripts/local/start opens it."
+  save_work "Unsaved changes, before going back to: $LABEL" ||
+    die "Nothing was undone, because the current work couldn't be pushed first. It's saved on this computer."$'\n'"$NOT_PUSHED"
+  safe_target
+  [[ $SAVED != "$TARGET" ]] || { say "This is already that version, so there was nothing to undo."; exit 0; }
+  out=$(outside_changes) || die "Nothing was undone, because the changes couldn't be listed. Details: $GIT_LOG"
+  touch "$LOCAL_STATE_DIR/previewed"
+  if [[ -n $(only_in "$(cut -f 1 <<<"$out")" "$(cat "$LOCAL_STATE_DIR/previewed")") ]]; then
+    say "Nothing was undone. Going back would also undo a change from the online copy that hasn't been shown yet. Look again first: scripts/local/go-back $NAME"
+    exit 2
+  fi
+  way=$(files_in_the_way "$TARGET") || die "Couldn't check the files here, so nothing was undone. Details: $GIT_LOG"
+  [[ -z $way ]] ||
+    die "Nothing was undone. That version has files that would replace ones here that were never saved. Move or rename these first:"$'\n'"$way"
+
+  take_lock run 1800 "another start, stop or restore"
+  refuse_dev_server
+  # Before the backup, so nothing can be entered after it and then lost.
+  stop_service web "the app"
+  stop_service report "the report server"
+  make_checkpoint undone "Before going back to: $LABEL" "$SAVED" || die "$stopped Details: $GIT_LOG"
+  SAFETY=$CHECKPOINT
+  gq push origin "refs/tags/checkpoint/$SAFETY" ||
+    die "$stopped The current version couldn't be marked in the online copy. Details: $GIT_LOG"
+  out=$("$ROOT/scripts/local/backup" --routine "Before going back to: $LABEL" ${BACKUP:+--keep "$BACKUP"} 2>&1) ||
+    die "$stopped"$'\n'"$out"
+  SAFETY_BACKUP=$(sed -n 's/^Backup saved: \([^ ]*\) .*/\1/p' <<<"$out")
+  [[ $SAFETY_BACKUP =~ $BACKUP_NAME ]] || die "$stopped"$'\n'"$out"
+  [[ $(g rev-parse HEAD) == "$SAVED" && -z $(g status --porcelain) ]] ||
+    die "$stopped Files changed while this ran, so try again."
+  # Again, because the backup can take a while, and git replaces an ignored file even with --keep.
+  way=$(files_in_the_way "$TARGET") || die "$stopped The files here couldn't be checked. Details: $GIT_LOG"
+  [[ -z $way ]] || die "$stopped That version has files that would replace new ones here. Move or rename these first:"$'\n'"$way"
+
+  STAGE=code PUSHING=
+  mark || die "$stopped"
+  # --keep, unlike --hard, stops if a file has changed since that check.
+  if ! gq reset --keep "$TARGET"; then
+    put_back
+    die "$stopped Details: $GIT_LOG"
+  fi
+  exec 8>&-   # restore and start take it themselves
+  if [[ -n $BACKUP ]]; then
+    STAGE=database
+    mark || { STAGE=code; put_back; die "$stopped"; }
+    say "Restoring the database."
+    if ! out=$("$ROOT/scripts/local/restore" "$BACKUP" --yes 2>&1 7>&-); then
+      put_back
+      die "$stopped"$'\n'"$out"
+    fi
+  fi
+  PUSHING=pushing
+  mark || { PUSHING=; put_back; die "$stopped"; }
+  # The lease names the commit this copy pushed. Without one, git accepts whatever was last fetched, and would delete a fix
+  # pushed since.
+  if ! gq push --force-with-lease="main:$SAVED" origin "$TARGET:refs/heads/main"; then
+    # The push can land even if its answer is lost.
+    landed=$(g ls-remote origin refs/heads/main 2>>"$GIT_LOG" | cut -f 1 || true)
+    if [[ $landed != "$TARGET" ]]; then
+      put_back
+      die "$stopped The online copy couldn't be moved back, perhaps because someone pushed a change just now. Look again first: scripts/local/go-back $NAME"
+    fi
+  fi
+  finished
+  say "The code is back to: $LABEL"
+  [[ -z $BACKUP ]] || say "The database is back to its backup from $(format_time "$(backup_info "$BACKUP" taken)")."
+  exec 7>&-
+  "$ROOT/scripts/local/start" || die "Going back worked, but the app didn't start. See the message above, then run scripts/local/start."
+}
+
+main() {
+  local list= limit=20 cancel=
+  NAME= YES=
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --yes) YES=1; shift ;;
+      --list) list=1; shift ;;
+      --all) limit=1000000; shift ;;
+      --cancel) cancel=1; shift ;;
+      -h | --help) show_help; exit 0 ;;
+      -*) die "Unknown option $1 (see --help)." ;;
+      *) [[ -z $NAME ]] || die "Give one name."; NAME=$1; shift ;;
+    esac
+  done
+  load_settings
+  git_setup
+  if [[ -n $list ]]; then
+    [[ -z $NAME$YES$cancel ]] || die "--list goes only with --all."
+    list_checkpoints "$limit"
+    exit 0
+  fi
+  if [[ -n $cancel ]]; then
+    [[ -z $NAME ]] || die "--cancel doesn't take a name."
+    load_database
+    take_lock git 600 "a save or another go-back"
+    cancel
+    exit 0
+  fi
+  [[ $NAME =~ $CHECKPOINT_NAME ]] || die "Give a name from scripts/local/go-back --list."
+  TARGET=$(g rev-parse -q --verify "refs/tags/checkpoint/$NAME^{commit}") ||
+    die "There's no version called $NAME. See scripts/local/go-back --list."
+  LABEL=$(checkpoint_label "$NAME")
+  load_database
+  take_lock git 600 "a save or another go-back"
+  check_repo
+  refuse_dev_server
+  ensure_postgres
+  if [[ -z $YES ]]; then
+    gq fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main ||
+      say "Note: the online copy couldn't be reached, so newer changes there aren't listed. Going back needs a connection."
+  fi
+  if [[ $(g rev-parse HEAD) == "$TARGET" && -z $(g status --porcelain) ]]; then
+    say "This is already that version, so there's nothing to undo."
+    exit 0
+  fi
+  choose_backup
+  safe_target
+  describe
+  if [[ -z $YES ]]; then
+    say "Nothing has changed yet. To go ahead: scripts/local/go-back $NAME --yes"
+    exit 2
+  fi
+  run
+}
+# On one line, because going back replaces this file while Bash is still reading it.
+main "$@"; exit

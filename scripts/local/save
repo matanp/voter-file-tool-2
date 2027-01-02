@@ -1,0 +1,42 @@
+#!/bin/bash
+# Save the changes to the code: here first, then to the online copy.
+#
+#   scripts/local/save "Added the petition chart"
+#
+# The description is one line of plain words; scripts/local/go-back lists it. It saves on this computer, brings in
+# anything new from the online copy (origin's main branch), then pushes.
+#
+# It refuses, and saves nothing, while an update is being merged, or if the changes include one of upstream's own agent
+# files, a data file or a file of passwords. It says what to do about each.
+#
+# Exits with 0 when everything is pushed, 3 when the work is saved on this computer but not pushed, and 1 when nothing
+# was saved.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$ROOT/scripts/local/git.sh"
+
+main() {
+  local new_skills
+  case ${1:-} in
+    -h | --help) show_help; exit 0 ;;
+    -*) die "Unknown option $1 (see --help)." ;;
+  esac
+  [[ $# -eq 1 && -n ${1//[[:space:]]/} && $1 != *[[:cntrl:]]* ]] ||
+    die "Describe the change in one line of plain words, in quotes (see --help)."
+  load_settings
+  git_setup
+  take_lock git 600 "another save or go-back"
+  check_repo
+  new_skills=$(g ls-files --others --ignored --exclude-standard -- .claude/skills | sed 's/^/  /')
+  [[ -z $new_skills ]] ||
+    say "Note: these skill files aren't included, because git ignores them. To save them, use scripts/local/commit-skill:"$'\n'"$new_skills"
+  if save_work "$1"; then
+    say "Everything is pushed to the online copy."
+  else
+    say "It isn't pushed. The work is safe on this computer."
+    say "$NOT_PUSHED"
+    exit 3
+  fi
+}
+# On one line, because bringing in changes can replace this file while Bash is still reading it.
+main "$@"; exit

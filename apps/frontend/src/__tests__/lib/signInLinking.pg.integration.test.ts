@@ -2,7 +2,7 @@
  * Signing in with Google while someone else is signed in must not attach the
  * second person's Google account to the first person's user. Auth.js does the
  * linking, so this runs the real next-auth and adapter; only Google is faked.
- * It also checks who may sign in, and what a revoke or a changed grant does to a live session.
+ * It also checks who may sign in, that a new Google account needs a verified email, and what a revoke or a changed grant does to a live session.
  *
  * Run with `pnpm --filter voter-file-tool test:pg`; skips without a local
  * test URL.
@@ -32,7 +32,8 @@ const HOME = `${ORIGIN}/`;
 const CLIENT_ID = "test-client";
 const ADMIN = { sub: "g-admin", email: "admin@pg-link.test" };
 const INVITEE = { sub: "g-invitee", email: "invitee@pg-link.test" };
-type GooglePerson = typeof ADMIN;
+/** `emailVerified` is what Google sends as `email_verified`: true unless set, left out when null. */
+type GooglePerson = typeof ADMIN & { emailVerified?: boolean | null };
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -41,6 +42,7 @@ const encode = (value: unknown) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 
 function idToken(person: GooglePerson, nonce: string | null): string {
+  const { emailVerified = true } = person;
   const now = Math.floor(Date.now() / 1000);
   const body = `${encode({ alg: "RS256", kid: "test" })}.${encode({
     iss: "https://accounts.google.com",
@@ -49,7 +51,7 @@ function idToken(person: GooglePerson, nonce: string | null): string {
     exp: now + 3600,
     sub: person.sub,
     email: person.email,
-    email_verified: true,
+    ...(emailVerified === null ? {} : { email_verified: emailVerified }),
     name: "Test Person",
     ...(nonce ? { nonce } : {}),
   })}`;
@@ -279,6 +281,75 @@ describePg("Google sign-in and live sessions (PostgreSQL)", () => {
     expect(landed).toContain("/error?error=");
     expect(landed).not.toContain("SignedInAsSomeoneElse");
     expect(await accountOwner(INVITEE)).toBeNull();
+  });
+
+  describe.each([
+    ["false", false],
+    ["missing", null],
+  ])("when Google's email_verified is %s", (_name, emailVerified) => {
+    const unverified = (person: GooglePerson) => ({ ...person, emailVerified });
+    const STRANGER = { sub: "g-stranger", email: "stranger@pg-link.test" };
+
+    const expectRefused = async (person: GooglePerson) => {
+      const browser = new Browser();
+      expect(await browser.signIn(unverified(person))).toContain(
+        "/error?error=GoogleEmailNotVerified",
+      );
+      expect(await browser.user()).toBeUndefined();
+      expect(await prisma.user.count()).toBe(0);
+      expect(await prisma.account.count()).toBe(0);
+      expect(await prisma.session.count()).toBe(0);
+    };
+
+    it("refuses an address with a grant, and the real person can still sign in", async () => {
+      await expectRefused({ ...INVITEE, sub: "g-impostor" });
+
+      expect(await new Browser().signIn(INVITEE)).toBe(HOME);
+      expect(await accountOwner(INVITEE)).toBe(INVITEE.email);
+    });
+
+    it("refuses an address with an open invite", async () => {
+      await prisma.invite.create({
+        data: {
+          email: STRANGER.email,
+          token: "open",
+          privilegeLevel: PrivilegeLevel.Admin,
+          expiresAt: new Date(Date.now() + 86_400_000),
+          createdBy: "admin",
+        },
+      });
+      await expectRefused(STRANGER);
+    });
+
+    it("refuses an address with no access the same way", () =>
+      expectRefused(STRANGER));
+
+    it("still signs in a Google account that is already connected", async () => {
+      expect(await new Browser().signIn(INVITEE)).toBe(HOME);
+
+      const browser = new Browser();
+      expect(await browser.signIn(unverified(INVITEE))).toBe(HOME);
+      expect(await browser.email()).toBe(INVITEE.email);
+    });
+
+    it("refuses a different Google account with a connected person's address, leaving their level alone", async () => {
+      expect(await new Browser().signIn(INVITEE)).toBe(HOME);
+      // Out of step with the grant, so a sign-in that got further would write a level.
+      await prisma.user.update({
+        where: { email: INVITEE.email },
+        data: { privilegeLevel: PrivilegeLevel.ReadAccess },
+      });
+
+      const impostor = { ...INVITEE, sub: "g-impostor" };
+      expect(await new Browser().signIn(unverified(impostor))).toContain(
+        "/error?error=GoogleEmailNotVerified",
+      );
+      expect(await accountOwner(impostor)).toBeNull();
+      const user = await prisma.user.findUniqueOrThrow({
+        where: { email: INVITEE.email },
+      });
+      expect(user.privilegeLevel).toBe(PrivilegeLevel.ReadAccess);
+    });
   });
 
   const userId = async (person: GooglePerson) =>

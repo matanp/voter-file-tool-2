@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { adminDateSchema, voterSearchDateSchema } from '../calendarDate';
 import { generateDesignatedPetitionDataSchema } from './designatedPetition';
+import { reportTimingsSchema } from './reportTimings';
 import {
   NUMBER_FIELDS,
   COMPUTED_BOOLEAN_FIELDS,
@@ -354,6 +355,8 @@ export const reportCompleteWebhookPayloadSchema = z.object({
   metadata: z
     .union([voterImportMetadataSchema, reportWarningsMetadataSchema])
     .optional(),
+  // Bad timings are dropped: the callback isn't retried, so refusing it would lose the report.
+  timings: reportTimingsSchema.optional().catch(undefined),
 });
 
 // API response schemas

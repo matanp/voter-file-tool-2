@@ -29,6 +29,8 @@
  * - choosing a connected empty area zooms to it (`emptyArea`) instead of to a
  *   town and LD.
  * - below `md` no map is drawn: the summary takes the list's place.
+ * - a Developer can have the map drawn over streets (`map/streets/`, a
+ *   prototype), at any width.
  *
  * First view: the grid and the first committee's detail come with the page
  * (`seed`, built by `loadWorkspaceSeed`), so it makes no API call.
@@ -51,7 +53,6 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { PrivilegeLevel } from "@prisma/client";
 import { hasLegDistrict } from "@voter-file-tool/shared-validators";
 
-import { singleCommitteeScope } from "../committeeScope";
 import type {
   CommitteeDetailResponse,
   EdRollup,
@@ -89,6 +90,7 @@ import { ltedCode } from "~/lib/boundaries/boundaryFile";
 import { MapSummary } from "./map/MapSummary";
 import { OpenCommitteeBar } from "./map/OpenCommitteeBar";
 import { TOWN_TABLE_HEADING_ID } from "./map/TownTable";
+import { StreetsSwitch, useStreetsSwitch } from "./map/streets/streetsSwitch";
 import { useBoundaryFile } from "./map/useBoundaryFile";
 import { useExpandedEds } from "./map/useExpandedEds";
 import { useLeaderCoverage } from "./map/useLeaderCoverage";
@@ -206,6 +208,8 @@ export function CommitteeWorkspace({
     onMap ? mapFile : null,
   );
   const expandedEds = useExpandedEds();
+  const streets = useStreetsSwitch();
+  const showStreets = streets?.on === true;
 
   // --- URL writes ----------------------------------------------------------
   // Writes build on the latest params we know of — including writes whose
@@ -248,8 +252,9 @@ export function CommitteeWorkspace({
   useEffect(() => {
     if (!scope || singleScopeChecked.current) return;
     singleScopeChecked.current = true;
-    const only = singleCommitteeScope(scope.legDistricts);
-    if (only && url.town === null && url.ld === null) {
+    // The pairs are distinct, so one pair is the whole scope.
+    const [only, ...others] = scope.legDistricts;
+    if (only && others.length === 0 && url.town === null && url.ld === null) {
       writeUrl(
         {
           town: only.cityTown,
@@ -719,19 +724,15 @@ export function CommitteeWorkspace({
         // A refresh that never answers mustn't hold the drawer on "Adding…":
         // after the wait it toasts and closes, and focus is still repaired
         // below once the refresh settles.
-        let settled = false;
-        const settle = (focusTarget: HTMLElement | null) => {
-          if (settled) return;
-          settled = true;
-          window.clearTimeout(timer);
-          resolve(focusTarget);
-        };
-        const timer = window.setTimeout(() => settle(null), COMPLETION_REFRESH_WAIT_MS);
+        const timer = window.setTimeout(() => resolve(null), COMPLETION_REFRESH_WAIT_MS);
         pendingCompletion.current = {
           committeeListId: selectedCommitteeId,
           trigger,
           seatedMemberId,
-          resolve: settle,
+          resolve: (focusTarget) => {
+            window.clearTimeout(timer);
+            resolve(focusTarget);
+          },
         };
       });
     },
@@ -909,16 +910,19 @@ export function CommitteeWorkspace({
             onRetry={grid.reload}
             viewSwitch={
               mapFile !== null && (
-                <ViewSwitch
-                  view={onMap ? "map" : "list"}
-                  mapLabel={mapLabel}
-                  onChange={setView}
-                />
+                <>
+                  <ViewSwitch
+                    view={onMap ? "map" : "list"}
+                    mapLabel={mapLabel}
+                    onChange={setView}
+                  />
+                  {onMap && streets && <StreetsSwitch {...streets} />}
+                </>
               )
             }
             {...(onMap
               ? {
-                  replaceRows: isDesktop ? (
+                  replaceRows: isDesktop || showStreets ? (
                     <CommitteeMap
                       boundaries={boundaries}
                       onRetryBoundaries={retryBoundaries}
@@ -932,6 +936,7 @@ export function CommitteeWorkspace({
                       onZoom={zoomTo}
                       markCoverage={markCoverage}
                       onMarkCoverageChange={setMarkCoverage}
+                      streetsFor={showStreets ? mapFile : null}
                     />
                   ) : (
                     mapSummary

@@ -487,4 +487,89 @@ describe("validateEligibility", () => {
       expect(result.validationError).toContain("overrideReason");
     });
   });
+
+  describe("query filters and override reasons", () => {
+    function setupAllPass() {
+      setupVoter({ party: "DEM", stateAssmblyDistrict: "1" });
+      setupCommitteeList();
+      setupCrosswalk("1");
+      getMembershipMock(prismaMock).count.mockResolvedValue(0);
+      getMembershipMock(prismaMock).findFirst.mockResolvedValue(null);
+    }
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("looks the voter up by VRCNUM and selects the fields the rules read", async () => {
+      setupAllPass();
+
+      await validateEligibility(voterId, committeeListId, termId, null);
+
+      expect(prismaMock.voterRecord.findUnique).toHaveBeenCalledWith({
+        where: { VRCNUM: voterId },
+        select: {
+          VRCNUM: true,
+          party: true,
+          stateAssmblyDistrict: true,
+          latestRecordEntryYear: true,
+          latestRecordEntryNumber: true,
+        },
+      });
+    });
+
+    it("RECENT_RESIGNATION only counts RESIGNED rows resigned on or after 90 days ago", async () => {
+      jest.useFakeTimers({ now: new Date("2026-06-15T12:00:00") });
+      setupAllPass();
+
+      await validateEligibility(voterId, committeeListId, termId, null);
+
+      // Call order: recent resignation, pending elsewhere, active elsewhere.
+      expect(prismaMock.committeeMembership.findFirst).toHaveBeenNthCalledWith(1, {
+        where: {
+          voterRecordId: voterId,
+          status: "RESIGNED",
+          resignedAt: { gte: new Date("2026-03-17T12:00:00") },
+        },
+        select: { id: true },
+      });
+    });
+
+    it("PENDING_IN_ANOTHER_COMMITTEE only counts SUBMITTED rows for this term in other committees", async () => {
+      setupAllPass();
+
+      await validateEligibility(voterId, committeeListId, termId, null);
+
+      expect(prismaMock.committeeMembership.findFirst).toHaveBeenNthCalledWith(2, {
+        where: {
+          voterRecordId: voterId,
+          termId,
+          status: "SUBMITTED",
+          NOT: { committeeListId },
+        },
+        select: { id: true },
+      });
+    });
+
+    it.each([
+      ["whitespace-only", "   "],
+      ["missing", undefined],
+    ])("forceAdd with a %s overrideReason does not bypass an overridable stop", async (_label, overrideReason) => {
+      setupVoter({ party: "REP" }); // PARTY_MISMATCH
+      setupCommitteeList();
+      setupCrosswalk("1");
+      getMembershipMock(prismaMock).count.mockResolvedValue(0);
+      getMembershipMock(prismaMock).findFirst.mockResolvedValue(null);
+      setupGovernanceConfig({ nonOverridableIneligibilityReasons: [] });
+
+      const result = await validateEligibility(voterId, committeeListId, termId, null, {
+        forceAdd: true,
+        overrideReason,
+      });
+
+      expect(result.eligible).toBe(false);
+      expect(result.validationError).toContain("overrideReason");
+      expect(result.bypassedReasons).toBeUndefined();
+    });
+  });
 });

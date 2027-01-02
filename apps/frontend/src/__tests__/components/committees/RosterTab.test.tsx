@@ -127,7 +127,7 @@ function renderRoster({
   rows = role === PrivilegeLevel.Admin || role === PrivilegeLevel.Developer
     ? ADMIN_ROWS
     : withoutContact(ADMIN_ROWS),
-  onAction,
+  onAction = jest.fn(),
 }: {
   role: PrivilegeLevel;
   rows?: SeatRosterRow[];
@@ -138,7 +138,6 @@ function renderRoster({
       value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}
     >
       <RosterTab
-        committeeId={KEY.committeeListId}
         detail={detailWith(rows)}
         onRefresh={jest.fn()}
         onAction={onAction}
@@ -413,9 +412,9 @@ describe("RosterTab row actions", () => {
     });
     render(
       <RosterTab
-        committeeId={7}
         detail={detailWith([reported, VACANT])}
         onRefresh={jest.fn()}
+        onAction={jest.fn()}
         tabLink={(tab) => ({ href: `/committees?committee=7&tab=${tab}` })}
       />,
     );
@@ -457,12 +456,12 @@ it("names the seat table of a committee without a district by its town and ED", 
   const detail = detailWith([VACANT]);
   render(
     <RosterTab
-      committeeId={KEY.committeeListId}
       detail={{
         ...detail,
         committee: { ...detail.committee, legDistrict: -1 },
       }}
       onRefresh={jest.fn()}
+      onAction={jest.fn()}
     />,
   );
   expect(

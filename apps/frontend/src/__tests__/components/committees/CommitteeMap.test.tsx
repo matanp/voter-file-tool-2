@@ -395,3 +395,12 @@ it("numbers a town without LDs by ED alone beside LDs", async () => {
   ].map((t) => t.textContent);
   expect(names.sort()).toEqual(["1-1", "3"]);
 });
+
+it("draws the whole SVG map, with the reason, when streets are asked for without WebGL", async () => {
+  await renderMap({ streetsFor: boundaryFile });
+  expect(screen.getByText(/Showing the simple map/)).toBeInTheDocument();
+  expect(mainMap().querySelectorAll("[data-map-committee]")).toHaveLength(ALL.length);
+  expect(screen.getByRole("img", { name: "Rochester, enlarged" })).toBeInTheDocument();
+  await user.click(ed(50001));
+  expect(onSelectCommittee).toHaveBeenCalledWith(50001);
+});

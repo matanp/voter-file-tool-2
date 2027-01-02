@@ -47,6 +47,7 @@ import { useApiMutation } from "~/hooks/useApiMutation";
 import { ZodError } from "zod";
 import { SearchQueryDisplay } from "~/components/search/SearchQueryDisplay";
 import { useGenerateReport } from "~/hooks/useGenerateReport";
+import { trackAutoDownload } from "~/lib/analytics";
 
 // Utility function to convert API records back to Prisma format for display
 const convertAPIToPrismaRecord = (apiRecord: VoterRecordAPI): VoterRecord => {
@@ -274,6 +275,7 @@ export const VoterListReportForm: React.FC<VoterListReportFormProps> = () => {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      if (reportId) trackAutoDownload(reportId, "voterList");
     }
 
     setReportId(null);

@@ -20,8 +20,8 @@ import {
   createWorkbook,
   calendarDateCell,
   addWorksheetToWorkbook,
-  generateAndUploadXLSX,
 } from './utils/xlsxUtils';
+import { startStage } from './jobTimings';
 import type { WorksheetData, WorksheetRow, WorksheetCell } from './types';
 import type {
   DesignationWeightSummary,
@@ -196,6 +196,7 @@ export async function generateUnifiedXLSXAndUpload(
   config: XLSXGenerationConfig = {},
   dataType: 'ldCommittees' | 'voterList'
 ): Promise<void> {
+  const endBuild = startStage('build');
   console.log(`generating ${dataType} xlsx with config:`, config);
 
   const {
@@ -279,6 +280,7 @@ export async function generateUnifiedXLSXAndUpload(
   }
 
   const xlsxBuffer = generateXLSXBuffer(workbook);
+  endBuild();
   await uploadXLSXBuffer(xlsxBuffer, fileName);
 }
 
@@ -296,6 +298,7 @@ export async function generateDesignationWeightSummaryXLSXAndUpload(
   scope: 'jurisdiction' | 'countywide',
   fileName: string,
 ): Promise<void> {
+  const endBuild = startStage('build');
   const workbook = createWorkbook();
   const groups = groupWeightSummaries(summaries);
   const grandTotal = totalWeights(groups.flatMap((g) => g.rows));
@@ -392,6 +395,7 @@ export async function generateDesignationWeightSummaryXLSXAndUpload(
   );
   addWorksheetToWorkbook(workbook, worksheet, 'Weight Summary');
   const buffer = generateXLSXBuffer(workbook);
+  endBuild();
   await uploadXLSXBuffer(buffer, fileName);
 }
 
@@ -402,6 +406,7 @@ export async function generateVacancyReportXLSXAndUpload(
   rows: VacancyReportRow[],
   fileName: string,
 ): Promise<void> {
+  const endBuild = startStage('build');
   const headers = [
     'ED',
     'Total Seats',
@@ -423,11 +428,13 @@ export async function generateVacancyReportXLSXAndUpload(
       r.nonPetitionedSeats,
     ]);
   }
-  const worksheet = XLSX.utils.aoa_to_sheet(data);
+  const worksheet = XLSX.utils.aoa_to_sheet(data, { dense: true });
   worksheet['!cols'] = headers.map(() => ({ wch: 18 }));
   const workbook = createWorkbook();
   addWorksheetToWorkbook(workbook, worksheet, 'Vacancy Report');
-  await generateAndUploadXLSX(workbook, fileName);
+  const buffer = generateXLSXBuffer(workbook);
+  endBuild();
+  await uploadXLSXBuffer(buffer, fileName);
 }
 
 /**
@@ -437,6 +444,7 @@ export async function generateChangesReportXLSXAndUpload(
   rows: ChangesReportRow[],
   fileName: string,
 ): Promise<void> {
+  const endBuild = startStage('build');
   const headers = ['Date', 'Member Name', 'City/Town', 'LD', 'ED', 'Change Type', 'Details'];
   const data: WorksheetData = [headers];
   for (const r of rows) {
@@ -450,11 +458,13 @@ export async function generateChangesReportXLSXAndUpload(
       r.details,
     ]);
   }
-  const worksheet = XLSX.utils.aoa_to_sheet(data);
+  const worksheet = XLSX.utils.aoa_to_sheet(data, { dense: true });
   worksheet['!cols'] = headers.map((_, i) => ({ wch: i === 1 || i === 6 ? 25 : 15 }));
   const workbook = createWorkbook();
   addWorksheetToWorkbook(workbook, worksheet, 'Changes');
-  await generateAndUploadXLSX(workbook, fileName);
+  const buffer = generateXLSXBuffer(workbook);
+  endBuild();
+  await uploadXLSXBuffer(buffer, fileName);
 }
 
 /**
@@ -464,6 +474,7 @@ export async function generatePetitionOutcomesReportXLSXAndUpload(
   rows: PetitionOutcomeRow[],
   fileName: string,
 ): Promise<void> {
+  const endBuild = startStage('build');
   const headers = ['City/Town', 'LD', 'ED', 'Seat #', 'Candidate Name', 'Vote Count', 'Outcome', 'Primary Date'];
   const data: WorksheetData = [headers];
   for (const r of rows) {
@@ -478,9 +489,11 @@ export async function generatePetitionOutcomesReportXLSXAndUpload(
       r.primaryDate ?? '',
     ]);
   }
-  const worksheet = XLSX.utils.aoa_to_sheet(data);
+  const worksheet = XLSX.utils.aoa_to_sheet(data, { dense: true });
   worksheet['!cols'] = headers.map((_, i) => ({ wch: i === 4 ? 25 : 15 }));
   const workbook = createWorkbook();
   addWorksheetToWorkbook(workbook, worksheet, 'Petition Outcomes');
-  await generateAndUploadXLSX(workbook, fileName);
+  const buffer = generateXLSXBuffer(workbook);
+  endBuild();
+  await uploadXLSXBuffer(buffer, fileName);
 }

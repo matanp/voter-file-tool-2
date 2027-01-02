@@ -1,7 +1,8 @@
 import { applyRosterImport } from "~/app/api/admin/bulkLoadCommittees/bulkLoadUtils";
 import type { RosterEntry } from "~/app/api/admin/bulkLoadCommittees/rosterFormats/types";
-import { prismaMock } from "../../utils/mocks";
-import type { CommitteeMembership, Prisma } from "@prisma/client";
+import { prismaMock, rawQueryMock } from "../../utils/mocks";
+import { Prisma } from "@prisma/client";
+import type { CommitteeList, CommitteeMembership } from "@prisma/client";
 import {
   createMockCommitteeListRow,
   createMockCommitteeTerm,
@@ -101,6 +102,246 @@ const rosterEntry = ({
 /** `select: { ...EXIT_REPORT_STATE_SELECT, voterRecordId: true }` */
 type ActiveMembershipExitState = ExitReportState &
   Pick<CommitteeMembership, "voterRecordId">;
+
+type Where = Record<string, unknown>;
+
+/** Whether a row satisfies the subset of Prisma `where` syntax the importer uses. */
+function rowMatches(row: Record<string, unknown>, where: Where): boolean {
+  return Object.entries(where).every(([key, condition]) => {
+    if (key === "NOT") return !rowMatches(row, condition as Where);
+    if (key === "voterRecordId_committeeListId_termId") {
+      return rowMatches(row, condition as Where);
+    }
+    const value = row[key];
+    if (condition instanceof Date) {
+      return value instanceof Date && value.getTime() === condition.getTime();
+    }
+    if (condition !== null && typeof condition === "object") {
+      if ("in" in condition) return (condition.in as unknown[]).includes(value);
+      if ("not" in condition) return value !== condition.not;
+    }
+    return value === condition;
+  });
+}
+
+/** Only the selected columns, as Prisma returns them. */
+function project(
+  row: CommitteeMembership,
+  select: Record<string, boolean> | undefined,
+): Partial<CommitteeMembership> {
+  if (!select) return { ...row };
+  return Object.fromEntries(
+    Object.entries(row).filter(([key]) => select[key] === true),
+  );
+}
+
+/** P2002 from the one-active-membership-per-term partial unique index. */
+const activeMembershipPerTermConflict = () =>
+  new Prisma.PrismaClientKnownRequestError("Unique constraint", {
+    code: "P2002",
+    clientVersion: "5.0.0",
+    meta: { target: ["voterRecordId", "termId"] },
+  });
+
+/**
+ * An in-memory CommitteeMembership table behind prismaMock, for tests that follow a voter
+ * across committees. Reads honour `select`, and a $transaction whose callback throws rolls
+ * the table back, as the database would. `refuseCreate` lets a test make the database
+ * refuse a particular insert. Committee locks are recorded per transaction.
+ */
+function useMembershipTable(
+  initialRows: Partial<CommitteeMembership>[],
+  {
+    refuseCreate,
+  }: {
+    refuseCreate?: (data: Partial<CommitteeMembership>) => Error | null;
+  } = {},
+) {
+  let rows = initialRows.map((row) =>
+    createMockMembership({ termId: DEFAULT_ACTIVE_TERM_ID, ...row }),
+  );
+  let created = 0;
+  const locksByTransaction: number[][] = [];
+
+  const runTransaction = async (
+    callback: (tx: typeof prismaMock) => Promise<unknown>,
+  ) => {
+    // A runaway retry loop would otherwise never yield to Jest's timeout.
+    if (locksByTransaction.length >= 10) {
+      throw new Error("Too many import transactions: a retry loop never ends");
+    }
+    locksByTransaction.push([]);
+    const snapshot = rows.map((row) => ({ ...row }));
+    try {
+      return await callback(prismaMock);
+    } catch (error) {
+      rows = snapshot;
+      throw error;
+    }
+  };
+  // $transaction's overloads can't type an implementation that takes only a callback.
+  prismaMock.$transaction.mockImplementation(runTransaction as never);
+  rawQueryMock("$queryRaw").mockImplementation((
+    _sql: TemplateStringsArray,
+    lockedId: unknown,
+  ) => {
+    if (typeof lockedId === "number") {
+      const current = locksByTransaction[locksByTransaction.length - 1];
+      if (current && !current.includes(lockedId)) current.push(lockedId);
+    }
+    return Promise.resolve([]);
+  });
+
+  const membership = getMembershipMock(prismaMock);
+  membership.findMany.mockImplementation(
+    (args: { where: Where; select?: Record<string, boolean> }) =>
+      resolvesTo(
+        rows
+          .filter((row) => rowMatches(row, args.where))
+          .map((row) => project(row, args.select)),
+      ),
+  );
+  membership.findFirst.mockImplementation(
+    (args: { where: Where; select?: Record<string, boolean> }) => {
+      const row = rows.find((candidate) => rowMatches(candidate, args.where));
+      return resolvesTo(row ? project(row, args.select) : null);
+    },
+  );
+  membership.findUnique.mockImplementation(
+    (args: { where: Where; select?: Record<string, boolean> }) => {
+      const row = rows.find((candidate) => rowMatches(candidate, args.where));
+      return resolvesTo(row ? project(row, args.select) : null);
+    },
+  );
+  membership.update.mockImplementation(
+    (args: { where: Where; data: Partial<CommitteeMembership> }) => {
+      const row = rows.find((candidate) => rowMatches(candidate, args.where));
+      if (!row) {
+        return Promise.reject(
+          new Prisma.PrismaClientKnownRequestError("Record not found", {
+            code: "P2025",
+            clientVersion: "5.0.0",
+          }),
+        );
+      }
+      Object.assign(
+        row,
+        Object.fromEntries(
+          Object.entries(args.data).filter(([, value]) => value !== undefined),
+        ),
+      );
+      return resolvesTo({ ...row });
+    },
+  );
+  membership.create.mockImplementation(
+    (args: { data: Partial<CommitteeMembership> }) => {
+      const refusal = refuseCreate?.(args.data);
+      if (refusal) return Promise.reject(refusal);
+      created += 1;
+      const row = createMockMembership({
+        id: `m-created-${created}`,
+        ...args.data,
+      });
+      rows.push(row);
+      return resolvesTo({ ...row });
+    },
+  );
+
+  return {
+    row: (id: string) => rows.find((candidate) => candidate.id === id),
+    /** `[voterRecordId, committeeListId]` for every ACTIVE row, sorted. */
+    activeSeats: () =>
+      rows
+        .filter((row) => row.status === "ACTIVE")
+        .map((row) => [row.voterRecordId, row.committeeListId] as const)
+        .sort(([left], [right]) => left.localeCompare(right)),
+    locksByTransaction,
+  };
+}
+
+/**
+ * An in-memory CommitteeList table: planning finds a committee only if it exists, and
+ * `upsert` resolves the row its unique key names, creating it from `create` if absent.
+ */
+function useCommitteeTable(existing: Partial<CommitteeList>[]) {
+  const committees = existing.map((row) => createMockCommitteeListRow(row));
+  let nextId = 900;
+  type CommitteeKey = Pick<
+    CommitteeList,
+    "cityTown" | "legDistrict" | "electionDistrict" | "termId"
+  >;
+  const find = (key: CommitteeKey) =>
+    committees.find(
+      (row) =>
+        row.cityTown === key.cityTown &&
+        row.legDistrict === key.legDistrict &&
+        row.electionDistrict === key.electionDistrict &&
+        row.termId === key.termId,
+    );
+
+  const byKey = (where: Prisma.CommitteeListWhereUniqueInput) => {
+    const key = where.cityTown_legDistrict_electionDistrict_termId;
+    if (!key) throw new Error("Expected a lookup by the committee's unique key");
+    return find(key);
+  };
+
+  prismaMock.committeeList.findUnique.mockImplementation(
+    (args: Prisma.CommitteeListFindUniqueArgs) =>
+      resolvesTo<CommitteeList | null>(byKey(args.where) ?? null),
+  );
+  prismaMock.committeeList.upsert.mockImplementation(
+    (args: Prisma.CommitteeListUpsertArgs) => {
+      const existingRow = byKey(args.where);
+      if (existingRow) return resolvesTo<CommitteeList>(existingRow);
+      const { cityTown, legDistrict, electionDistrict, termId } = args.create;
+      const createdRow = createMockCommitteeListRow({
+        id: nextId++,
+        cityTown,
+        legDistrict,
+        electionDistrict,
+        termId,
+      });
+      committees.push(createdRow);
+      return resolvesTo<CommitteeList>(createdRow);
+    },
+  );
+}
+
+/** Every planning lookup finds a voter matching the roster entry's defaults. */
+function useMatchingVoterRecords() {
+  prismaMock.voterRecord.findUnique.mockImplementation(
+    (args: Prisma.VoterRecordFindUniqueArgs) =>
+      resolvesTo(
+        createMockVoterRecord({
+          VRCNUM: args.where.VRCNUM,
+          firstName: "John",
+          middleInitial: null,
+          lastName: "Doe",
+          houseNum: 123,
+          street: "Main St",
+          apartment: null,
+          city: "Testville",
+          state: "NY",
+          zipCode: "14604",
+        }),
+      ),
+  );
+}
+
+const OLD_CITY_ID = 101;
+const NEW_CITY_ID = 202;
+const oldCityIdentity = {
+  cityTown: "OLD CITY",
+  legDistrict: 1,
+  electionDistrict: 1,
+  termId: DEFAULT_ACTIVE_TERM_ID,
+};
+const newCityIdentity = {
+  cityTown: "NEW CITY",
+  legDistrict: 1,
+  electionDistrict: 2,
+  termId: DEFAULT_ACTIVE_TERM_ID,
+};
 
 describe("bulkLoadCommittees import from canonical roster entries", () => {
   beforeEach(() => {
@@ -1692,6 +1933,8 @@ describe("bulkLoadCommittees import from canonical roster entries", () => {
       expectMembershipExitWrite("m-to-remove", {
         status: "REMOVED",
         removalReason: "OTHER",
+        // The removed member's seat is freed for whoever the file seats next.
+        seatNumber: null,
       }),
     );
     expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledWith(
@@ -1861,5 +2104,286 @@ describe("bulkLoadCommittees import from canonical roster entries", () => {
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
     expect(getMembershipMock(prismaMock).create).toHaveBeenCalledTimes(2);
     expect(getAuditLogMock(prismaMock).create).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborts the import when an activation fails for a reason other than active elsewhere", async () => {
+    useMatchingVoterRecords();
+    useCommitteeTable([{ id: OLD_CITY_ID, cityTown: "OLD CITY" }]);
+    useMembershipTable([], {
+      refuseCreate: () => new Error("Seat write failed"),
+    });
+
+    await expect(
+      applyRosterImport({
+        entries: [rosterEntry({ vrcnum: "VRC_NEW", cityTown: "OLD CITY" })],
+        rejected: [],
+      }),
+    ).rejects.toThrow("Seat write failed");
+  });
+
+  it("creates a brand-new committee whose only row is discrepant", async () => {
+    useMatchingVoterRecords();
+    useCommitteeTable([]);
+    useMembershipTable([]);
+
+    const { applied } = await applyRosterImport({
+      entries: [
+        rosterEntry({
+          vrcnum: "VRC_MISMATCH",
+          cityTown: "NEW CITY",
+          electionDistrict: 2,
+          name: "Someone Else",
+        }),
+      ],
+      rejected: [],
+    });
+
+    expect(applied.activations).toEqual([]);
+    expect(applied.discrepancies.has("VRC_MISMATCH")).toBe(true);
+    const newCityKey = {
+      cityTown: "NEW CITY",
+      legDistrict: 1,
+      electionDistrict: 2,
+      termId: DEFAULT_ACTIVE_TERM_ID,
+    };
+    expect(prismaMock.committeeList.upsert).toHaveBeenCalledWith({
+      where: { cityTown_legDistrict_electionDistrict_termId: newCityKey },
+      create: newCityKey,
+      update: newCityKey,
+    });
+  });
+
+  describe("a planned move between two committees in the file", () => {
+    // VRC_MOVER holds seat 2 in OLD CITY; the file lists them in NEW CITY instead.
+    const moverInOldCity = {
+      id: "m-mover-old",
+      voterRecordId: "VRC_MOVER",
+      committeeListId: OLD_CITY_ID,
+      status: "ACTIVE",
+      membershipType: "PETITIONED",
+      seatNumber: 2,
+    } satisfies Partial<CommitteeMembership>;
+    const staysInOldCity = {
+      id: "m-stays",
+      voterRecordId: "VRC_STAYS",
+      committeeListId: OLD_CITY_ID,
+      status: "ACTIVE",
+      membershipType: "PETITIONED",
+      seatNumber: 1,
+    } satisfies Partial<CommitteeMembership>;
+    // The destination is listed first, so its transaction runs before the source's.
+    const destinationFirstEntries = () => [
+      rosterEntry({
+        vrcnum: "VRC_MOVER",
+        cityTown: "NEW CITY",
+        electionDistrict: 2,
+      }),
+      rosterEntry({ vrcnum: "VRC_STAYS", cityTown: "OLD CITY" }),
+    ];
+
+    beforeEach(() => {
+      useMatchingVoterRecords();
+      useCommitteeTable([
+        { id: OLD_CITY_ID, cityTown: "OLD CITY", electionDistrict: 1 },
+        { id: NEW_CITY_ID, cityTown: "NEW CITY", electionDistrict: 2 },
+      ]);
+    });
+
+    it("moves the voter once when the destination is processed first", async () => {
+      const table = useMembershipTable([moverInOldCity, staysInOldCity]);
+
+      const { plan, applied } = await applyRosterImport({
+        entries: destinationFirstEntries(),
+        rejected: [],
+      });
+
+      expect(plan.committees.map(({ committee }) => committee.cityTown)).toEqual(
+        ["NEW CITY", "OLD CITY"],
+      );
+      // Moved, not double-seated and not left behind.
+      expect(table.activeSeats()).toEqual([
+        ["VRC_MOVER", NEW_CITY_ID],
+        ["VRC_STAYS", OLD_CITY_ID],
+      ]);
+      expect(table.row("m-mover-old")).toMatchObject({
+        status: "REMOVED",
+        seatNumber: null,
+        removalReason: "OTHER",
+      });
+      expect(applied.skippedActivations).toEqual([]);
+      expect(applied.discrepancies.size).toBe(0);
+      expect(applied.removals).toEqual([
+        {
+          membershipId: "m-mover-old",
+          voterRecordId: "VRC_MOVER",
+          committee: oldCityIdentity,
+        },
+      ]);
+      expect(applied.activations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            voterRecordId: "VRC_MOVER",
+            committee: newCityIdentity,
+          }),
+        ]),
+      );
+      // The destination's transaction locked both committees and did the move; the
+      // source's transaction then had nothing of the move left to touch.
+      expect(table.locksByTransaction).toEqual([
+        [OLD_CITY_ID, NEW_CITY_ID],
+        [OLD_CITY_ID],
+      ]);
+      const removedAudits = getAuditLogMock(prismaMock).create.mock.calls.filter(
+        ([args]) => (args as { data: { action: string } }).data.action ===
+          "MEMBER_REMOVED",
+      );
+      expect(removedAudits).toHaveLength(1);
+    });
+
+    it("leaves the voter in the source, and does not retry the move, when moving them hits a live conflict", async () => {
+      // Between planning and applying, something seated VRC_MOVER where the
+      // one-active-per-term index now refuses the destination seat.
+      const table = useMembershipTable([moverInOldCity, staysInOldCity], {
+        refuseCreate: (data) =>
+          data.voterRecordId === "VRC_MOVER"
+            ? activeMembershipPerTermConflict()
+            : null,
+      });
+
+      const { applied } = await applyRosterImport({
+        entries: destinationFirstEntries(),
+        rejected: [],
+      });
+
+      // The destination's rolled-back attempt restored the source seat, and the source's
+      // transaction left it alone rather than performing the move again.
+      expect(table.activeSeats()).toEqual([
+        ["VRC_MOVER", OLD_CITY_ID],
+        ["VRC_STAYS", OLD_CITY_ID],
+      ]);
+      expect(table.row("m-mover-old")).toMatchObject({
+        status: "ACTIVE",
+        seatNumber: 2,
+      });
+      expect(applied.removals).toEqual([]);
+      expect(applied.skippedActivations).toEqual([
+        {
+          voterRecordId: "VRC_MOVER",
+          committee: newCityIdentity,
+          membershipType: "PETITIONED",
+          reason: "active-elsewhere",
+        },
+      ]);
+      expect(
+        applied.discrepancies.get("VRC_MOVER")?.discrepancies
+          .alreadyActiveInAnotherCommittee,
+      ).toBeDefined();
+      // Destination (rolled back), destination retry, source: the move ran once.
+      expect(prismaMock.$transaction).toHaveBeenCalledTimes(3);
+      expect(getMembershipMock(prismaMock).create).toHaveBeenCalledTimes(1);
+    });
+
+    it("seats the mover in an existing destination, removing its stale member, when the source is processed first", async () => {
+      const table = useMembershipTable([
+        { ...moverInOldCity, seatNumber: 1 },
+        {
+          id: "m-keeps",
+          voterRecordId: "VRC_KEEPS",
+          committeeListId: NEW_CITY_ID,
+          status: "ACTIVE",
+          membershipType: "PETITIONED",
+          seatNumber: 1,
+        },
+        {
+          id: "m-stale",
+          voterRecordId: "VRC_STALE",
+          committeeListId: NEW_CITY_ID,
+          status: "ACTIVE",
+          membershipType: "PETITIONED",
+          seatNumber: 2,
+        },
+      ]);
+
+      const { applied } = await applyRosterImport({
+        entries: [
+          rosterEntry({ vrcnum: "VRC_STAYS", cityTown: "OLD CITY" }),
+          rosterEntry({
+            vrcnum: "VRC_KEEPS",
+            cityTown: "NEW CITY",
+            electionDistrict: 2,
+          }),
+          rosterEntry({
+            vrcnum: "VRC_MOVER",
+            cityTown: "NEW CITY",
+            electionDistrict: 2,
+          }),
+        ],
+        rejected: [],
+      });
+
+      expect(table.activeSeats()).toEqual([
+        ["VRC_KEEPS", NEW_CITY_ID],
+        ["VRC_MOVER", NEW_CITY_ID],
+        ["VRC_STAYS", OLD_CITY_ID],
+      ]);
+      expect(table.row("m-stale")).toMatchObject({
+        status: "REMOVED",
+        seatNumber: null,
+      });
+      expect(table.row("m-keeps")).toMatchObject({
+        status: "ACTIVE",
+        seatNumber: 1,
+      });
+      expect(
+        applied.removals.map(({ membershipId }) => membershipId).sort(),
+      ).toEqual(["m-mover-old", "m-stale"]);
+      expect(applied.skippedActivations).toEqual([]);
+
+      // The source's transaction opened the destination and its seats itself.
+      const newCityKey = {
+        cityTown: "NEW CITY",
+        legDistrict: 1,
+        electionDistrict: 2,
+        termId: DEFAULT_ACTIVE_TERM_ID,
+      };
+      expect(prismaMock.committeeList.upsert).toHaveBeenCalledWith({
+        where: { cityTown_legDistrict_electionDistrict_termId: newCityKey },
+        create: newCityKey,
+        update: {},
+      });
+      const seatOptions = { tx: prismaMock, maxSeats: 4 };
+      expect(ensureSeatsExistMock.mock.calls).toEqual([
+        [OLD_CITY_ID, DEFAULT_ACTIVE_TERM_ID, seatOptions],
+        [NEW_CITY_ID, DEFAULT_ACTIVE_TERM_ID, seatOptions],
+        [NEW_CITY_ID, DEFAULT_ACTIVE_TERM_ID, seatOptions],
+      ]);
+    });
+
+    it("locks a destination created by the source's transaction", async () => {
+      useCommitteeTable([
+        { id: OLD_CITY_ID, cityTown: "OLD CITY", electionDistrict: 1 },
+      ]);
+      const table = useMembershipTable([moverInOldCity, staysInOldCity]);
+
+      await applyRosterImport({
+        entries: [
+          rosterEntry({ vrcnum: "VRC_STAYS", cityTown: "OLD CITY" }),
+          rosterEntry({
+            vrcnum: "VRC_MOVER",
+            cityTown: "NEW CITY",
+            electionDistrict: 2,
+          }),
+        ],
+        rejected: [],
+      });
+
+      // NEW CITY did not exist at planning, so the source's transaction creates it (id
+      // 900) and must lock it before seating the mover there.
+      expect(table.activeSeats()).toEqual([
+        ["VRC_MOVER", 900],
+        ["VRC_STAYS", OLD_CITY_ID],
+      ]);
+      expect(table.locksByTransaction[0]).toEqual([OLD_CITY_ID, 900]);
+    });
   });
 });

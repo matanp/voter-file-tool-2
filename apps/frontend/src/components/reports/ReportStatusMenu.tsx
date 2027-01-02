@@ -533,6 +533,7 @@ function OpenFile({ report, name }: { report: RecentReport; name: string }) {
         {...(inline ? { target: "_blank", rel: "noopener" } : {})}
         onClick={() => {
           track("report_downloaded", {
+            report_id: report.id,
             report_type: report.reportType,
             format: (report.fileType ?? "unknown").toLowerCase(),
             via: inline ? "view" : "download",

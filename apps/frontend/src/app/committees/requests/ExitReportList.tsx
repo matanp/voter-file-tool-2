@@ -16,10 +16,6 @@ import { useRouter } from "next/navigation";
 
 import type { PendingExitReport } from "~/lib/validations/committee";
 import { PendingExitReportItem } from "~/app/committees/workspace/tabs/pending/PendingExitReportItem";
-import {
-  personName,
-  type PendingDecision,
-} from "~/app/committees/workspace/tabs/pending/PendingSubmissionItem";
 import { toast } from "~/components/ui/use-toast";
 import { REQUESTS_HEADING_ID } from "./requestsHeading";
 
@@ -46,12 +42,7 @@ export function ExitReportList({ reports }: { reports: PendingExitReport[] }) {
 
   // The item shows "Confirmed. / Rejected. Updating…" until the refresh lands.
   const onDecided = useCallback(
-    (report: PendingExitReport, decision: PendingDecision) => {
-      const kind = report.kind === "RESIGNATION" ? "resignation" : "removal";
-      const message =
-        decision === "accept"
-          ? `Confirmed the ${kind} of ${personName(report)}.`
-          : `Rejected the exit report for ${personName(report)}.`;
+    (message: string) => {
       // A decision still waiting for its focus move is announced now, not dropped.
       announce();
       pending.current = {

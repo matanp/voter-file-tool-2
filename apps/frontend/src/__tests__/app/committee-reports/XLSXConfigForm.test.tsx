@@ -1,6 +1,7 @@
 /** How the advanced committee report form says its report failed or finished. */
 import React from "react";
 import { act, render, renderHook, screen } from "@testing-library/react";
+import posthog from "posthog-js";
 import userEvent from "@testing-library/user-event";
 import { XLSXConfigForm } from "~/app/committee-reports/XLSXConfigForm";
 import {
@@ -41,6 +42,7 @@ const opened = () => [...renderHook(() => useOpenedReports()).result.current];
 
 beforeEach(() => {
   mockTracker = null;
+  jest.mocked(posthog.capture).mockReset();
   resetOpenedReports();
 });
 
@@ -86,5 +88,11 @@ it.each([
 
   expect(click).toHaveBeenCalledTimes(autoDownload ? 1 : 0);
   expect(opened()).toEqual(expected);
+  const downloads = jest
+    .mocked(posthog.capture)
+    .mock.calls.filter(([event]) => event === "report_downloaded");
+  expect(downloads.map(([, props]) => props?.report_id as string)).toEqual(
+    expected,
+  );
   click.mockRestore();
 });

@@ -224,7 +224,7 @@ function renderTab(role: PrivilegeLevel, body: CommitteeDetailResponse) {
       value={{ actingPrivilege: role, setActingPrivilege: () => undefined }}
     >
       <HistoryTab
-        committeeId={body.committee.committeeListId}
+        onAction={() => undefined}
         detail={body}
         onRefresh={() => undefined}
       />

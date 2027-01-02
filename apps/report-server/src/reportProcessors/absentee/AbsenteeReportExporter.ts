@@ -11,6 +11,7 @@ import {
   createWorkbook,
   addWorksheetToWorkbook,
 } from '../../utils/xlsxUtils';
+import { startStage } from '../../jobTimings';
 import type { WorksheetData } from '../../types';
 
 // Configuration interfaces for sheet creation
@@ -99,6 +100,7 @@ export class AbsenteeReportExporter {
       console.log('Converting statistics to XLSX format...');
 
       // Create workbook with multiple sheets
+      const endBuild = startStage('build');
       const workbook = createWorkbook();
 
       // Create diagnostics sheet
@@ -164,6 +166,7 @@ export class AbsenteeReportExporter {
 
       // Generate buffer and upload
       const buffer = generateXLSXBuffer(workbook);
+      endBuild();
       await uploadXLSXBuffer(buffer, fileName);
 
       console.log('XLSX export completed successfully');

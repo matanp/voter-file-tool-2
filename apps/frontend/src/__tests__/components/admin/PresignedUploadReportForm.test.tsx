@@ -1,9 +1,34 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   PresignedUploadReportForm,
   type PresignedUploadReportFormSpec,
 } from "~/components/admin/PresignedUploadReportForm";
+
+const mockSteps: string[] = [];
+jest.mock("~/hooks/useGenerateReport", () => ({
+  useGenerateReport: () => ({
+    loading: false,
+    markClicked: () => mockSteps.push("clicked"),
+    mutate: async () => mockSteps.push("requested"),
+  }),
+}));
+jest.mock("~/hooks/useFileUpload", () => ({
+  useFileUpload: () => {
+    const [file, setFile] = React.useState<File | null>(null);
+    return {
+      file,
+      setFile,
+      fileKey: null,
+      error: null,
+      reset: () => undefined,
+      upload: async () => {
+        mockSteps.push("uploaded");
+        return "key";
+      },
+    };
+  },
+}));
 
 const spec: PresignedUploadReportFormSpec = {
   title: "Upload",
@@ -65,5 +90,19 @@ describe("PresignedUploadReportForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Generate" }));
 
     expect(screen.getByText("File required")).toBeInTheDocument();
+  });
+
+  it("starts the time to ready before the upload", async () => {
+    render(<PresignedUploadReportForm spec={spec} />);
+    fireEvent.change(screen.getByLabelText("Report name"), {
+      target: { value: "My report" },
+    });
+    fireEvent.change(screen.getByLabelText("File"), {
+      target: { files: [new File(["x"], "a.csv")] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    await waitFor(() =>
+      expect(mockSteps).toEqual(["clicked", "uploaded", "requested"]),
+    );
   });
 });
