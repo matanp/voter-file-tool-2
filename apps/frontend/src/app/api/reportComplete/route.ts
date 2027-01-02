@@ -1,6 +1,7 @@
 import { JobStatus, Prisma } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
+import type { z } from "zod";
 import {
   reportCompleteWebhookPayloadSchema,
   type ReportCompleteWebhookPayload,
@@ -17,6 +18,22 @@ import { reportStatusChannel } from "~/lib/reportStatusChannel";
 import { withBackendCheck } from "~/app/api/lib/withPrivilege";
 import { HttpError, routeLabel } from "~/app/api/lib/routeErrors";
 import { reportCompleteVerifier } from "./reportCompleteVerifier";
+
+/**
+ * Each failing field as `path (code)`. The payload's schema has no free-form
+ * keys, so a path never holds a value from the payload.
+ */
+function failedFields(
+  issues: z.core.$ZodIssue[],
+  parent: PropertyKey[] = [],
+): string[] {
+  return issues.flatMap((issue) => {
+    const path = [...parent, ...issue.path];
+    return issue.code === "invalid_union" && issue.errors.length > 0
+      ? issue.errors.flatMap((branch) => failedFields(branch, path))
+      : [`${path.join(".") || "body"} (${issue.code})`];
+  });
+}
 
 async function reportCompleteHandler(
   req: NextRequest,
@@ -41,7 +58,12 @@ async function reportCompleteHandler(
   const parsed = reportCompleteWebhookPayloadSchema.safeParse(body);
   if (!parsed.success) {
     console.error("Report callback failed validation:", parsed.error);
-    Sentry.captureException(parsed.error, { tags: { route: routeLabel(req) } });
+    Sentry.captureException(parsed.error, {
+      tags: { route: routeLabel(req) },
+      // The error's own message is JSON over many lines, and an event keeps
+      // only the first line of a message.
+      extra: { failedFields: failedFields(parsed.error.issues) },
+    });
     throw new HttpError(422, "Invalid request data", {
       details: parsed.error.issues,
     });

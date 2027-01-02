@@ -141,6 +141,163 @@ describe("scrubSentryEvent", () => {
     },
   );
 
+  it("keeps real stack frames and drops lines of the message", () => {
+    const frame = (filename: string, fn?: string) => ({
+      filename,
+      function: fn,
+      lineno: 1,
+    });
+    const real = [
+      frame("/var/task/.next/server/app/page.js", "async Module.load"),
+      frame("app:///_next/static/chunks/1.js", "Object.a [as b]"),
+      frame("webpack-internal:///(rsc)/./src/x.ts", "new Thing"),
+      frame("node:internal/process/task_queues", "process.processTicksAndRejections"),
+      frame("<anonymous>", "Array.map"),
+      frame("index 0", "async Promise.all"),
+      frame("C:\\app\\x.js", "?"),
+      frame("https://site.example/_next/static/chunks/1.js?dpl=dpl_a1", "d"),
+      frame("/var/task/node_modules/x/y.mjs", "e"),
+      frame("node:internal/streams/end-of-stream", "Readable.onclose"),
+    ];
+    const scrubbed = scrubSentryEvent({
+      exception: {
+        values: [
+          {
+            type: "Jane Voterly",
+            value: "x",
+            stacktrace: {
+              frames: [
+                ...real,
+                { ...frame("/a.js", "f"), vars: { name: "Voterly" } },
+                frame("/b.js", "value is Jane Voterly"),
+                frame("/b.js", "VOTERLY,JANE,"),
+                frame('or near "Voterly"'),
+                { filename: "/o Jane Voterly" },
+                { filename: "/02/1950", function: "born" },
+                frame("/o Jane Voterly"),
+                frame("/02/1950 10:30"),
+                frame("/Jane"),
+                frame("/12 Elm Street, Jane Voterly"),
+                frame("/Elm Street"),
+                frame("https://site.example/recordsearch?lastName=Voterly"),
+                frame("https://r2.example/Voterly.pdf"),
+                frame("app:///recordsearch", "$RS"),
+                frame("Voterly", "line 1, value is Jane"),
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(scrubbed?.exception?.values).toEqual([
+      {
+        type: "Error",
+        value: "x",
+        stacktrace: { frames: [...real, frame("/a.js", "f"), frame("/b.js", "?"), frame("/b.js", "?")] },
+      },
+    ]);
+  });
+
+  it("cleans messages, console breadcrumbs and thrown values", () => {
+    const click = { category: "ui.click", message: "button.save" };
+    const scrubbed = scrubSentryEvent({
+      message: "Report job lost",
+      logentry: { message: 'bad row "Voterly"', params: ["Voterly"] },
+      exception: {
+        values: [
+          {
+            type: "UnhandledRejection",
+            value:
+              "Non-Error promise rejection captured with value: Jane\nVoterly",
+          },
+        ],
+      },
+      breadcrumbs: [
+        click,
+        {
+          category: "console",
+          level: "error",
+          message: 'Search failed: Error: no match for "Voterly"',
+          data: { logger: "console", arguments: [{ lastName: "Voterly" }] },
+        },
+        {
+          category: "console",
+          message: "getting presigned for  uploads/17-jane-voterly.csv",
+        },
+      ],
+      extra: {
+        reportId: "r1",
+        __serialized__: { lastName: "Voterly" },
+        arguments: ["Voterly"],
+      },
+    });
+    expect(scrubbed).toEqual({
+      message: "Report job lost",
+      logentry: { message: "bad row" },
+      exception: {
+        values: [
+          {
+            type: "UnhandledRejection",
+            value: "Non-Error promise rejection captured with value:",
+          },
+        ],
+      },
+      breadcrumbs: [
+        click,
+        {
+          category: "console",
+          level: "error",
+          message: "Search failed: Error: no match for",
+          data: { logger: "console" },
+        },
+        {
+          category: "console",
+          message: "getting presigned for  [file]",
+          data: {},
+        },
+      ],
+      extra: { reportId: "r1" },
+    });
+  });
+
+  it("cleans a captured message", () => {
+    expect(scrubSentryEvent({ message: 'no voter "Voterly"' })).toEqual({
+      message: "no voter",
+    });
+  });
+
+  it.each([
+    [
+      "Failed to fetch https://site.example.app/recordsearch?lastName=Voterly. Falling back",
+      "Failed to fetch [url] Falling back",
+    ],
+    ['bad row "P/O.Box Voterly"', "bad row"],
+    [`getting presigned for  uploads/${"voterly-".repeat(40)}.csv`, "getting presigned for  [file]"],
+    [
+      "Error getting file metadata for csv-uploads/1766900000000-jane-voterlycsv: NotFound",
+      "Error getting file metadata for [file]: NotFound",
+    ],
+    [
+      "Saved voter-file-uploads/1766900000000-jane-voterlytxt for import",
+      "Saved [file] for import",
+    ],
+    ['[POST /api/example] "Voterly"', "[POST /api/example]"],
+  ])("cleans the console output %j", (message, expected) => {
+    const event = { breadcrumbs: [{ category: "console", message }] };
+    expect(scrubSentryEvent(event)?.breadcrumbs?.[0]?.message).toBe(expected);
+  });
+
+  it.each([
+    [{ code: "P2002" }, "P2002"],
+    [{ errorCode: "P1001" }, "P1001"],
+    [new Error("x", { cause: { code: "ECONNREFUSED" } }), "ECONNREFUSED"],
+    [{ code: "Jane Voterly" }, undefined],
+    ["Voterly", undefined],
+  ])("tags the code of %p", (originalException, code) => {
+    const scrubbed = scrubSentryEvent({ tags: { a: "b" } }, { originalException });
+    expect(scrubbed?.tags).toEqual({ a: "b", ...(code && { error_code: code }) });
+  });
+
   it("drops the event when scrubbing fails", () => {
     const event = {
       get request(): never {

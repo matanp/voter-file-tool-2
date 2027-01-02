@@ -37,6 +37,10 @@
       "types": "./dist/appTimeZone.d.ts",
       "default": "./dist/appTimeZone.js"
     },
+    "./scrubMessage": {
+      "types": "./dist/scrubMessage.d.ts",
+      "default": "./dist/scrubMessage.js"
+    },
     "./testClock": {
       "types": "./dist/testClock.d.ts",
       "default": "./dist/testClock.js"
@@ -45,6 +49,7 @@
   "typesVersions": {
     "*": {
       "appTimeZone": ["./dist/appTimeZone.d.ts"],
+      "scrubMessage": ["./dist/scrubMessage.d.ts"],
       "testClock": ["./dist/testClock.d.ts"]
     }
   }
