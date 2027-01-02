@@ -53,14 +53,17 @@ shots stay in `.scratch/.../data/`, and voter names, addresses, user names and e
 
 ## 1. Capture
 
-1. **Stack:** serve the checkout under critique on :3003 against `vft_ust`, as in the simulated-user-testing
-   skill's §0 steps 3–4 and §1 step 1, without `--with-report-server` (critique doesn't generate reports). It
-   shares the port and DB with UST, so check no UST run is in progress first. Leave :3000 and :3002 alone. A
-   worktree has no `apps/frontend/.env` (next dev then fails on `AUTH_SECRET`): link the main checkout's, which
-   `serve.sh` overrides for the DB and auth URLs:
+1. **Stack:** :3003 against `vft_ust`, the port and DB that simulated user testing uses. If
+   `.scratch/user-story-testing/data/.ust-run.lock` exists, a UST run holds them: wait. Leave :3000 and :3002 alone.
+   From the repo root, in the background:
+   ```bash
+   apps/frontend/.claude/skills/run-frontend/reset-ust-db.sh   # add --rebuild-base if the checkout's migrations changed
+   apps/frontend/.claude/skills/run-frontend/serve.sh --prod --db vft_ust --port 3003 --host ust.localhost
+   ```
+   `--prod` serves a production build (rebuilt, ~1–4 min, only when the checkout changed), which is what users see:
+   no dev compile pauses in the timings. A worktree has no `apps/frontend/.env`, and the app won't start without
+   `AUTH_SECRET`: link the main checkout's, which `serve.sh` overrides for the DB and auth URLs:
    `ln -s "$(git worktree list --porcelain | sed -n '1s/^worktree //p')/apps/frontend/.env" apps/frontend/.env`.
-   `serve.sh` refuses to start when another `next dev` runs from the same `apps/frontend`: the two would
-   overwrite each other's `.next`.
 2. **Flow:** `flows/US-NN.mjs` walks the story's expert path and calls `snapScrolled` (`flows/lib.mjs`) at every
    screen where the user reads or decides something, so content below the fold, including inside the committees
    workspace's own scrolling panel, is captured as parts `-b`, `-c`, .... Write the flow from the expert path if it

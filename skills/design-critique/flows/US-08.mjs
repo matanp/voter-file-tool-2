@@ -1,8 +1,8 @@
 // Design-critique capture flow for US-08 (Leader, first login), for run-frontend's driver.mjs. Start path: /
-// Follows the expert path: home -> Committees -> ED 1 detail -> Pending -> Seats & Weight, then opens an ED with no
-// filled seats (in vft_ust, ED 2: no LTED weight either), where personas met "not set" next to "0.00".
-// Desktop opens ED 1's detail by itself; on a phone the list comes first, so the flow taps ED 1 (step 03 is
-// phone-only) and goes back to the list for step 06.
+// Follows the expert path (user-story-testing/prep/US-08/expert.md): home -> ED 1 from My committees (its detail,
+// Roster) -> Pending -> Seats & Weight, then the committee list and an ED with no filled seats (in vft_ust, ED 2: no
+// LTED weight either), where personas met "not set" next to "0.00". Desktop shows the list beside the detail from
+// step 02; on a phone "Back to committees" opens it (step 05 is phone-only).
 import { COLD_TIMEOUT, snapScrolled, timed } from './lib.mjs';
 
 export const firstShot = false; // 01-home is the flow's own first shot
@@ -11,9 +11,12 @@ export default async function (page, { width, snap }) {
   page.setDefaultTimeout(COLD_TIMEOUT);
   const phone = width < 768;
   const tabs = page.getByRole('tablist', { name: 'Committee sections' });
-  // Row text runs together, e.g. "Rochester ED 11/4 seats filled2 pending".
-  const edRow = page.locator('button', { hasText: 'seats filled' }).first();
-  const emptyEdRow = page.locator('button', { hasText: '0/4 seats filled' }).first();
+  // Rows are named like "Rochester ED 1 1/4 seats filled 2 waiting on an Admin" on home and in the list. Match the
+  // accessible name: the text content runs together ("ED 20/4").
+  const edRow = (ed, filled) => {
+    const name = new RegExp(`^Rochester ED ${ed} ${filled}/4 seats filled`);
+    return page.getByRole('link', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first();
+  };
   // Detail data loads client-side after the tab bar renders, and tab underlines animate.
   const settle = async () => {
     await page.waitForLoadState('networkidle');
@@ -29,37 +32,30 @@ export default async function (page, { width, snap }) {
 
   await snapScrolled(page, snap, '01-home', 'main');
 
-  // Desktop: the app bar link. Phone: the bar link is hidden, so this is the home page's button.
-  await timed('02 committees', async () => {
-    await page.getByRole('link', { name: /^Committees$/ }).filter({ visible: true }).first().click();
+  await timed('02 ED 1 from home', async () => {
+    await page.getByRole('link', { name: /^Rochester ED 1 / }).first().click();
     await page.waitForURL(/\/committees/);
-    await edRow.waitFor();
-    if (!phone) await tabs.waitFor();
+    await tabs.waitFor();
     await settle();
   });
-  await snapScrolled(page, snap, '02-committees', phone ? 'main' : '[role=tablist]');
-
-  if (phone) {
-    await timed('03 detail', async () => {
-      await edRow.click();
-      await tabs.waitFor();
-      await settle();
-    });
-    await snapScrolled(page, snap, '03-committee-detail', '[role=tablist]');
-  }
+  await snapScrolled(page, snap, '02-committee-detail', '[role=tabpanel]');
 
   await openTab(/Pending/);
-  await snapScrolled(page, snap, '04-pending', '[role=tabpanel]');
+  await snapScrolled(page, snap, '03-pending', '[role=tabpanel]');
 
   await openTab(/Seats/);
-  await snapScrolled(page, snap, '05-seats-weight', '[role=tabpanel]');
+  await snapScrolled(page, snap, '04-seats-weight', '[role=tabpanel]');
 
   if (phone) {
-    await page.getByRole('button', { name: 'Back to committees' }).click();
-    await emptyEdRow.waitFor();
+    await timed('05 list', async () => {
+      await page.getByRole('button', { name: 'Back to committees' }).click();
+      await edRow(2, 0).waitFor();
+      await settle();
+    });
+    await snapScrolled(page, snap, '05-committees', 'main');
   }
   await timed('06 empty ED', async () => {
-    await emptyEdRow.click();
+    await edRow(2, 0).click();
     await tabs.waitFor();
     await settle();
   });
