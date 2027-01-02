@@ -424,7 +424,6 @@ exports[`designatedPetition HTML 1`] = `
       sheet.style.minHeight = '14in';
       sheet.style.breakAfter = 'page';
       sheet.setAttribute('data-petition-overflow', '');
-      document.body.setAttribute('data-petition-overflow', '');
     }
   }
 })();</script>
@@ -685,21 +684,21 @@ exports[`petitionOutcomesReport HTML 1`] = `
     "<td class="border border-gray-400 px-2 py-1">CAND00002 TESTER</td>",
     "<td class="border border-gray-400 px-2 py-1 text-right">101</td>",
     "<td class="border border-gray-400 px-2 py-1">Unopposed</td>",
-    "<td class="border border-gray-400 px-2 py-1">2026-06-23</td>",
+    "<td class="border border-gray-400 px-2 py-1">Jun 23, 2026</td>",
     "</tr>",
     "<tr class="bg-amber-100">",
     "<td class="border border-gray-400 px-2 py-1 text-right">3</td>",
     "<td class="border border-gray-400 px-2 py-1">CAND00003 TESTER</td>",
     "<td class="border border-gray-400 px-2 py-1 text-right">102</td>",
     "<td class="border border-gray-400 px-2 py-1">Tie</td>",
-    "<td class="border border-gray-400 px-2 py-1">2026-06-23</td>",
+    "<td class="border border-gray-400 px-2 py-1">Jun 23, 2026</td>",
     "</tr>",
     "<tr class="">",
     "<td class="border border-gray-400 px-2 py-1 text-right">4</td>",
     "<td class="border border-gray-400 px-2 py-1">CAND00004 TESTER</td>",
     "<td class="border border-gray-400 px-2 py-1 text-right">103</td>",
     "<td class="border border-gray-400 px-2 py-1">Lost</td>",
-    "<td class="border border-gray-400 px-2 py-1">2026-06-23</td>",
+    "<td class="border border-gray-400 px-2 py-1">Jun 23, 2026</td>",
     "</tr>",
     "</tbody>",
     "</table>",
