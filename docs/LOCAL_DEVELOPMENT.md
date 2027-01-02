@@ -122,7 +122,7 @@ Use a **separate dev R2 instance** in the cloud (different bucket/credentials fr
   - `apps/report-server/.env`
 - Variables: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`.
 
-To work without a bucket, start the app with `apps/frontend/.claude/skills/run-frontend/serve.sh --with-report-server --local-storage`, which keeps the files in a folder on your machine (needs `rclone`; see `serve.sh --help`).
+To work without a bucket, start the app with `apps/frontend/.claude/skills/run-frontend/serve.sh --with-report-server --local-storage`, which keeps the files in a folder on your machine (needs `rclone` 1.76 or later; see `serve.sh --help`).
 
 ## Report-server
 

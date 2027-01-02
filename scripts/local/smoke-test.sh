@@ -157,12 +157,15 @@ run 0 backup --undo "One is missing"
 run 0 restore "$(newest undo)" --yes
 says "It lacks 1 of the code's migrations, and has 1 that the code doesn't"
 
-begin "start refuses an rclone that would refuse the browser's uploads"
+begin "start and serve.sh refuse an rclone that file storage doesn't work with"
 printf '#!/bin/bash\necho "rclone v$FAKE_RCLONE"\n' >"$WORK/bin/rclone"
 chmod +x "$WORK/bin/rclone"
 ln -sf "$REAL_DOCKER" "$WORK/bin/docker"
-FAKE_RCLONE=1.75.1 PATH=$WORK/bin:$PATH run 1 start
-says "too old"
+for command in start "../../apps/frontend/.claude/skills/run-frontend/serve.sh --local-storage --port 39471 --storage-port 39472"; do
+  # shellcheck disable=SC2086
+  FAKE_RCLONE=1.75.2 PATH=$WORK/bin:$PATH run 1 $command
+  says "rclone 1.75.2 is too old; it needs 1.76 or later"
+done
 
 begin "start and restore refuse while a development server runs from this checkout"
 (cd "$FRONTEND" && exec -a "next dev" perl -e 'sleep 300') &

@@ -16,7 +16,7 @@ http://localhost:3000. Other ports need their OAuth redirect URI registered.
 on the same database (`serve.sh --help`).
 
 For report, upload or letter flows, add `--local-storage`. It keeps their files in a folder on this machine, through
-`rclone serve s3` (`brew install rclone`), and points both servers at it:
+`rclone serve s3` (1.76 or later; `brew install rclone`), and points both servers at it:
 
 ```bash
 .claude/skills/run-frontend/serve.sh --with-report-server --local-storage
