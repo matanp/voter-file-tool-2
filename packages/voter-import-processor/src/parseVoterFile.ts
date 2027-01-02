@@ -5,12 +5,15 @@ import { pipeline } from "stream/promises";
 import { createReadStream } from "fs";
 import csv from "csv-parser";
 import type { PrismaClient, Prisma } from "@prisma/client";
-import type { ParseResult, VoterRecordArchiveStrings } from "./types";
 import {
-  exampleVoterRecord,
-  transformVoterRecord,
-  bulkSaveVoterRecords,
-} from "./voterRecordProcessor";
+  VOTER_FILE_LAYOUTS,
+  layoutCountyRefusal,
+  type VoterFileLayoutId,
+} from "@voter-file-tool/shared-validators";
+import { voterFileLayouts } from "./layouts";
+import type { ParseResult } from "./types";
+import { VoterFileRefusedError } from "./voterFileRefusedError";
+import { transformVoterRecord, bulkSaveVoterRecords } from "./voterRecordProcessor";
 import {
   processRecordForDropdownLists,
   bulkSaveDropdownLists,
@@ -46,30 +49,42 @@ export async function parseVoterFileFromPath(
   year: number,
   recordEntryNumber: number,
   prisma: PrismaClient,
+  layoutId: VoterFileLayoutId,
 ): Promise<ParseResult> {
   const stream = createReadStream(filePath);
-  return parseVoterFileFromStream(stream, year, recordEntryNumber, prisma);
+  return parseVoterFileFromStream(
+    stream,
+    year,
+    recordEntryNumber,
+    prisma,
+    layoutId,
+  );
 }
 
 /**
- * Parse voter file from a Readable stream
+ * Imports a voter file from a stream. Nothing is written until the county, the header or column
+ * count, and the first `BUFFER_SIZE` rows have been checked. A later row that doesn't fit stops
+ * the import, with only the full batches before it saved.
  */
 export async function parseVoterFileFromStream(
   stream: Readable,
   year: number,
   recordEntryNumber: number,
   prisma: PrismaClient,
+  layoutId: VoterFileLayoutId,
 ): Promise<ParseResult> {
-  // Started before the cleanup, because the download is already open and can
-  // break off meanwhile. An error nobody hears would leave the import pending,
-  // and every later import waits for it.
-  const parser = csv(Object.keys(exampleVoterRecord));
-  const download = pipeline(stream, parser);
-  download.catch(() => undefined); // Handled once parsing starts, below.
+  const countyRefusal = layoutCountyRefusal(layoutId);
+  if (countyRefusal) {
+    stream.destroy();
+    throw new VoterFileRefusedError(countyRefusal);
+  }
+  const layout = voterFileLayouts[layoutId];
 
-  // Clean up existing data
-  const archive = await cleanupDB(year, recordEntryNumber, prisma);
-  console.log("Deleted", archive, "archives");
+  // Without headers, each row's keys are its column numbers. Headers would merge columns that
+  // share a name.
+  const parser = csv({ headers: false });
+  // A download that breaks off makes the loop below throw, once the batch being saved is done.
+  pipeline(stream, parser).catch(() => undefined);
 
   // Clear dropdown lists for fresh start
   clearDropdownLists();
@@ -78,86 +93,94 @@ export async function parseVoterFileFromStream(
   let count = 0;
   let totalCreated = 0;
   let totalUpdated = 0;
+  const changedValues: Record<string, number> = {};
+  const noteChange = (what: string) => {
+    changedValues[what] = (changedValues[what] ?? 0) + 1;
+  };
 
   // Buffer for batch processing
   let recordBuffer: Prisma.VoterRecordArchiveCreateManyInput[] = [];
+  let writing = false;
+  let savedCount = 0;
 
-  return new Promise((resolve, reject) => {
-    let saving: Promise<unknown> = Promise.resolve();
-    download.catch(async (error) => {
-      // The next import may start as soon as this one fails, so let the batch
-      // being saved finish first.
-      await saving.catch(() => undefined);
-      reject(error);
-    });
+  const saveBuffer = async () => {
+    if (!writing) {
+      writing = true;
+      const archive = await cleanupDB(year, recordEntryNumber, prisma);
+      console.log("Deleted", archive, "archives");
+    }
+    const stats = await bulkSaveVoterRecords(recordBuffer, prisma);
+    totalCreated += stats.created;
+    totalUpdated += stats.updated;
+    savedCount += recordBuffer.length;
+    recordBuffer = [];
+  };
 
-    const processRow = async (row: VoterRecordArchiveStrings) => {
-      if (row) {
-        parser.pause();
-        try {
-          const voterRecord = transformVoterRecord(row, year, recordEntryNumber);
-          recordBuffer.push(voterRecord);
+  const refuse = (problem: string) =>
+    new VoterFileRefusedError(
+      `The file doesn't fit the layout "${VOTER_FILE_LAYOUTS[layoutId].name}". ${problem} ` +
+        (writing
+          ? `The import stopped there. The first ${savedCount.toLocaleString("en-US")} voters are already saved, and the rest aren't. To finish, correct only that row and import the file again under the same number. Give a new file from the county the next number.`
+          : "Nothing was imported."),
+    );
 
-          count++;
-          if (count % PRINT_COUNT === 0) {
-            console.log("Processed", count, "records");
-          }
+  let rowNumber = 0;
+  let columnCount: number | null = null;
+  for await (const row of parser as AsyncIterable<Record<string, string>>) {
+    const cells = Object.values(row);
+    rowNumber++;
 
-          // Process for dropdown lists
-          if (row.city) {
-            processRecordForDropdownLists(row);
-          }
+    // A blank line arrives as a row with no cells, and a spreadsheet saves an empty row as
+    // commas alone. Both still count toward the row numbers in refusals.
+    if (cells.every((cell) => cell.trim() === "")) continue;
+    if (columnCount === null) {
+      const problem = layout.firstLineRefusal(cells);
+      if (problem) throw refuse(problem);
+      columnCount = cells.length;
+      if (layout.hasHeader) continue;
+    }
+    if (cells.length !== columnCount) {
+      throw refuse(
+        `Row ${rowNumber} has ${cells.length} columns, and the first row has ${columnCount}.`,
+      );
+    }
 
-          // Save batch when buffer is full
-          if (recordBuffer.length >= BUFFER_SIZE) {
-            const save = bulkSaveVoterRecords(recordBuffer, prisma);
-            saving = save;
-            const stats = await save;
-            totalCreated += stats.created;
-            totalUpdated += stats.updated;
-            recordBuffer = [];
-          }
-
-          parser.resume();
-        } catch (error) {
-          reject(error);
-        }
+    try {
+      const record = layout.readRow(cells, noteChange);
+      recordBuffer.push(transformVoterRecord(record, year, recordEntryNumber));
+      if (record.city) {
+        processRecordForDropdownLists(record);
       }
-    };
+    } catch (error) {
+      throw error instanceof VoterFileRefusedError
+        ? refuse(`Row ${rowNumber}: ${error.message}`)
+        : error;
+    }
 
-    parser.on("data", (row: VoterRecordArchiveStrings) => {
-      processRow(row).catch((error) => {
-        console.error("Error processing row:", error);
-        reject(error);
-      });
-    });
+    count++;
+    if (count % PRINT_COUNT === 0) {
+      console.log("Processed", count, "records");
+    }
+    if (recordBuffer.length >= BUFFER_SIZE) {
+      await saveBuffer();
+    }
+  }
 
-    parser.on("end", async () => {
-      console.log("Parsing complete, saving remaining records...");
+  if (count === 0) throw refuse("It has no voters.");
+  console.log("Parsing complete, saving remaining records...");
+  if (recordBuffer.length > 0) await saveBuffer();
 
-      try {
-        // Save remaining records in buffer
-        if (recordBuffer.length > 0) {
-          const stats = await bulkSaveVoterRecords(recordBuffer, prisma);
-          totalCreated += stats.created;
-          totalUpdated += stats.updated;
-        }
+  // Save dropdown lists
+  await bulkSaveDropdownLists(prisma);
 
-        // Save dropdown lists
-        await bulkSaveDropdownLists(prisma);
+  const result: ParseResult = {
+    recordsProcessed: count,
+    recordsCreated: totalCreated,
+    recordsUpdated: totalUpdated,
+    dropdownsUpdated: true,
+    changedValues,
+  };
 
-        const result: ParseResult = {
-          recordsProcessed: count,
-          recordsCreated: totalCreated,
-          recordsUpdated: totalUpdated,
-          dropdownsUpdated: true,
-        };
-
-        console.log("Import complete:", result);
-        resolve(result);
-      } catch (error) {
-        reject(error);
-      }
-    });
-  });
+  console.log("Import complete:", result);
+  return result;
 }

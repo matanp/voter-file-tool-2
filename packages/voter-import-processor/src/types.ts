@@ -10,6 +10,8 @@ export interface ParseResult {
   recordsCreated: number;
   recordsUpdated: number;
   dropdownsUpdated: boolean;
+  /** How many values the layout dropped or changed, by what was done. */
+  changedValues: Record<string, number>;
 }
 
 /**

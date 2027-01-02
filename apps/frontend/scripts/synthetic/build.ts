@@ -166,7 +166,7 @@ async function importVoters(prisma: PrismaClient, data: Dataset) {
       fs.writeFileSync(file, toBoeCsv(rows));
       results.push(
         await quietly(() =>
-          parseVoterFileFromPath(file, IMPORT_YEAR, entry, prisma),
+          parseVoterFileFromPath(file, IMPORT_YEAR, entry, prisma, "monroe"),
         ),
       );
     }

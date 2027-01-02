@@ -7,10 +7,18 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import {
   PresignedUploadReportForm,
   type PresignedUploadReportFormSpec,
 } from "~/components/admin/PresignedUploadReportForm";
 import {
+  VOTER_FILE_LAYOUTS,
   checkImportVersion,
   formatImportVersion,
   importYearRange,
@@ -18,6 +26,7 @@ import {
   nextEntryNumber,
   type ImportVersion,
   type ReportTypeKey,
+  type VoterFileLayoutId,
 } from "@voter-file-tool/shared-validators";
 
 const VOTER_IMPORT_TYPE: ReportTypeKey = "voterImport";
@@ -32,8 +41,8 @@ export const voterImportSpec: PresignedUploadReportFormSpec = {
   },
   fileField: {
     id: "voterFile",
-    label: "Voter File (.txt)",
-    accept: ".txt",
+    label: "Voter File (.txt or .csv)",
+    accept: ".txt,.csv",
     chooseLabel: "Choose Voter File",
     requiredError: "Voter file is required",
     readyMessage: "ready for import",
@@ -58,6 +67,8 @@ export const voterImportSpec: PresignedUploadReportFormSpec = {
 };
 
 type VoterImportProps = {
+  /** The file layouts for this database's county. */
+  layouts: VoterFileLayoutId[];
   /** The newest version any voter was saved from, or null before the first import. */
   latestImport: ImportVersion | null;
   /** This year in the App Time Zone. */
@@ -65,10 +76,15 @@ type VoterImportProps = {
 };
 
 export const VoterImport = ({
+  layouts,
   latestImport,
   currentYear,
 }: VoterImportProps) => {
   const router = useRouter();
+  const [pickedLayout, setPickedLayout] = useState<VoterFileLayoutId | null>(
+    null,
+  );
+  const layout = pickedLayout ?? (layouts.length === 1 ? layouts[0] : undefined);
   // What the user typed, or null while a field still shows its suggestion.
   const [yearText, setYearText] = useState<string | null>(null);
   const [entryText, setEntryText] = useState<string | null>(null);
@@ -104,6 +120,30 @@ export const VoterImport = ({
       spec={voterImportSpec}
       renderExtraFields={() => (
         <div className="space-y-3">
+          <div className="space-y-2">
+            <Label htmlFor="layout">File Layout</Label>
+            <Select
+              value={layout ?? ""}
+              onValueChange={(value) =>
+                setPickedLayout(layouts.find((id) => id === value) ?? null)
+              }
+            >
+              <SelectTrigger id="layout" aria-describedby="layoutHelp">
+                <SelectValue placeholder="Choose the kind of file" />
+              </SelectTrigger>
+              <SelectContent>
+                {layouts.map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {VOTER_FILE_LAYOUTS[id].name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p id="layoutHelp" className="text-sm text-muted-foreground">
+              A file whose columns don&apos;t match this layout isn&apos;t
+              imported.
+            </p>
+          </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="year">Year</Label>
@@ -170,6 +210,9 @@ export const VoterImport = ({
         </div>
       )}
       validateExtra={() => {
+        if (!layout) {
+          return "Choose the file's layout";
+        }
         if (!yearValid) {
           return "Year must be last year, this year or next year";
         }
@@ -186,6 +229,7 @@ export const VoterImport = ({
       }}
       extendPayload={(base) => ({
         ...base,
+        layout,
         year,
         recordEntryNumber,
         confirmedWarnings: warningCodes,

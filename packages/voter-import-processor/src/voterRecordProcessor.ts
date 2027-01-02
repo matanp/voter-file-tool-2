@@ -3,6 +3,7 @@
 import type { Prisma, PrismaClient, VoterRecord } from '@prisma/client';
 import { calendarDateFromDb } from '@voter-file-tool/shared-validators';
 import type { VoterRecordArchiveStrings } from './types';
+import { VoterFileRefusedError } from './voterFileRefusedError';
 
 /**
  * Fields to update in batch update query, organized by type for proper SQL casting
@@ -61,7 +62,9 @@ function formatSqlValue(
   type: 'string' | 'integer' | 'date' | 'boolean',
 ): string {
   if (value === null || value === undefined) {
-    return 'NULL';
+    // Without the type, Postgres reads a column that is blank in the whole batch as text, and
+    // refuses to save it as a number or a date.
+    return type === 'integer' || type === 'date' ? `NULL::${type}` : 'NULL';
   }
 
   switch (type) {
@@ -146,28 +149,36 @@ async function batchUpdateVoterRecords(
   return result;
 }
 
+/** The time, which the counties write as 0:00:00, isn't kept. */
+const US_DATE =
+  /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?: +\d{1,2}:\d{2}(?::\d{2})?)?$/;
+
 /**
  * Convert date string from mm/dd/yyyy format to Date object
  */
 export function convertStringToDateTime(dateString: string): Date {
-  const parts: string[] = dateString.replace(/"/g, '').split('/');
-  if (parts.length !== 3) {
-    throw new Error('Invalid date format. Expected mm/dd/yyyy');
+  const match = US_DATE.exec(dateString.replace(/"/g, '').trim());
+  if (!match) {
+    throw new VoterFileRefusedError(
+      'Invalid date format. Expected mm/dd/yyyy.',
+    );
   }
-
-  const [mm, dd, yyyy] = parts.map((part) => parseInt(part, 10));
-
-  if (mm === undefined || dd === undefined || yyyy === undefined) {
-    throw new Error('Invalid date format. Expected mm/dd/yyyy');
-  }
-
-  if (isNaN(mm) || isNaN(dd) || isNaN(yyyy)) {
-    throw new Error('Invalid date format. Expected mm/dd/yyyy');
-  }
+  const [mm, dd, yyyy] = match.slice(1).map(Number);
 
   // UTC midnight, so the stored calendar day doesn't depend on the importing
   // machine's time zone. mm - 1 because JS months are 0-indexed.
-  return new Date(Date.UTC(yyyy, mm - 1, dd));
+  const date = new Date(Date.UTC(yyyy, mm - 1, dd));
+  // Date.UTC turns month 31 or February 30 into a later day, and the years 0 to 99 into 19xx.
+  const isRealDay =
+    date.getUTCFullYear() === yyyy &&
+    date.getUTCMonth() === mm - 1 &&
+    date.getUTCDate() === dd;
+  if (yyyy < 1000 || !isRealDay) {
+    throw new VoterFileRefusedError(
+      'Invalid date. Expected a real day as mm/dd/yyyy.',
+    );
+  }
+  return date;
 }
 
 /**
@@ -274,7 +285,8 @@ export function transformVoterRecord(
     ) {
       voterRecord = {
         ...voterRecord,
-        [key]: convertStringToDateTime(value ?? ''),
+        // Null, unlike blank, means the file's layout lets this date be missing.
+        [key]: value === null ? null : convertStringToDateTime(value ?? ''),
       };
     } else {
       voterRecord = {

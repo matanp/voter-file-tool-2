@@ -15,7 +15,8 @@ Check the content, not just the name. If nothing matches, don't load the file.
 
 | What you see | It is | Loads with |
 | --- | --- | --- |
-| `.txt`, comma-separated, no header row, 39 fields | [Voter file](#voter-file) | Admin > Voter Import |
+| `.txt`, comma-separated, no header row, 39 to 54 fields | [Voter file, Monroe](#monroe) | Admin > Voter Import |
+| `.csv`, 89 columns, header starts `Voter Id`, `First Name` | [Voter file, Onondaga](#onondaga) | Admin > Voter Import, in an Onondaga database |
 | `.xlsx` with a `NEW_LTED_Matrix` sheet, or `town`, `ward`, `district` and `stleg_dist` columns | [LTED crosswalk](#lted-crosswalk) | Admin > LTED Crosswalk |
 | `.xlsx` whose first sheet has `LTED` and `Weighted Vote` columns | [Weighted table](#weighted-table) | Admin > Weighted Table |
 | `.txt` (tabs) or `.csv` (commas), 52 fields, header starts `voter`, `id`, `name` | [BOE elected list](#boe-elected-list-boe-elected-list) | `bulkLoadCommittees`; no page |
@@ -46,9 +47,36 @@ first, on Admin > Committee Terms.
 
 ## Voter file
 
-- **What it is:** the county's registered voters, one row each. From the Monroe County BOE.
+- **What it is:** the county's registered voters, one row each, from the county BOE.
+- **Layouts:** each county's file has its own columns, described by a layout in
+  `packages/voter-import-processor/src/layouts/`. The person importing picks the layout, and the page offers only those
+  for this database's county.
+- **This database's county** is Monroe unless `DATABASE_COUNTY_CODE` holds another two-digit state code. The site and the
+  report server each read it, so set it on both.
 - **How often:** on request; expected monthly.
-- **Name:** no known pattern. The upload page takes only `.txt`, up to 500 MB.
+- **Name:** no known pattern. The upload page takes `.txt` and `.csv`, up to 500 MB.
+- **Loads with:** Admin > Voter Import. The import runs on the report server, and its progress is on the Reports page.
+
+### What the import refuses
+
+It checks these before it writes anything:
+
+- a layout for another county
+- a header or a number of columns that doesn't fit the layout
+- anything below that is wrong in the first 5,000 rows
+
+Any row stops the import if its number of columns differs from the first row's, its voter ID isn't in the county's format,
+a date isn't a real day written `mm/dd/yyyy` or is blank where the layout doesn't allow that, or its status is one the
+layout doesn't accept. Voters are saved 5,000 at a time, and the full batches before that row stay saved. Blank lines and
+rows whose cells are all empty are skipped.
+
+**Check the order of the date parts before loading:** in a `dd/mm/yyyy` file, a date such as `05/03/2012` gives no error and
+is saved wrong. The import stops at the first day above 12.
+
+Neither county's file says which county it is for, so a different county's file in exactly the same format isn't caught.
+
+### Monroe
+
 - **Format:** comma-separated, no header row. Fields are read by position, so their order must be exactly:
 
   1. `VRCNUM` (the county voter ID)
@@ -91,13 +119,25 @@ first, on Admin > Committee Terms.
   38. `originalRegDate`
   39. `statevid` (the state voter ID)
 
-  These are the app's names for the fields; they don't appear in the file. Fields 28, 37 and 38 must be `mm/dd/yyyy` in
-  every row. A blank date, or one that isn't three numbers separated by `/`, stops the import, and so does a header row.
-  **Check the order of the date parts before loading:** `yyyy/mm/dd` or `dd/mm/yyyy` gives no error and saves wrong dates.
-- **Loads with:** Admin > Voter Import. The import runs on the report server, and its progress is on the Reports page.
+  These are the app's names for the fields; they don't appear in the file. Up to 15 vote-history columns follow, which
+  the import doesn't read. The voter ID is 9 digits. Fields 28, 37 and 38 must be `mm/dd/yyyy` in every row.
+- **Files from before 2020** have no email column, and the import refuses them.
 
-The importer doesn't check the number of fields, so check the layout before loading. An import that fails partway keeps
-the voters it had already saved.
+### Onondaga
+
+- **Format:** comma-separated, 89 columns, with a header row that must match exactly. Town, Ward and District each appear
+  twice, first as a number, then as a name.
+- **Where the app's fields differ from the file's:**
+  - `L_T` is the ward, saved as three digits. `000` means the town has no wards.
+  - `CC_WD_Village` is `COUNCIL` and the council district's number in Syracuse, and the village's name elsewhere.
+  - `lastUpdate`, `email` and `resAddrLine3` have no column, so they stay empty.
+- **Town names are wrong in the app for now.** `townCode` is the file's town number, and the app knows only Monroe's town
+  codes: Camillus is `030`, which is Hamlin in Monroe. Don't set up committees in an Onondaga database until the app has
+  that county's town list.
+- **Status:** the import doesn't save it, and refuses a file with any code but `A`.
+- **Cleaned on the way in:** what Excel did to the file (`1/2` turned into `2-Jan`, leading zeros lost), house numbers with
+  a letter or fraction, and incomplete ZIP+4 endings. The import counts each kind of change. Hover over the record count
+  on the Reports page to see them.
 
 ### Year and entry number
 

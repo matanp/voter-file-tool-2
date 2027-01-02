@@ -15,6 +15,7 @@ import {
 } from '../uploadKeys';
 import { isImportYear } from '../voterImport';
 import { importVersionWarningCodeSchema } from '../voterImportVersion';
+import { voterFileLayoutIdSchema } from '../voterFileLayouts';
 
 // Discriminated union schemas for each field type
 const numberFieldSchema = z.object({
@@ -248,6 +249,8 @@ const voterImportReportSchema = z.object({
     .min(1, 'Record entry number must be at least 1'),
   // The version warnings the user confirmed (see checkImportVersion).
   confirmedWarnings: z.array(importVersionWarningCodeSchema).optional(),
+  // A page loaded before layouts existed sends none, and could only import Monroe's file.
+  layout: voterFileLayoutIdSchema.default('monroe'),
 });
 
 // Generate Report Schema - discriminated union for different report types
@@ -335,6 +338,8 @@ export const voterImportMetadataSchema = z.object({
   recordsCreated: z.number(),
   recordsUpdated: z.number(),
   dropdownsUpdated: z.boolean(),
+  // How many values the file's layout dropped or changed, by what was done.
+  changedValues: z.record(z.string(), z.number()).optional(),
 });
 
 // Warnings about a report that completed but needs the user's attention
