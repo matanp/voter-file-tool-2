@@ -17,6 +17,7 @@ Keep this repo's agent guidance in `AGENTS.md` files. Claude Code stops reading 
 - Adding or extending report types (API schema, scoped pages, grid cards, report-server handlers): [skills/adding-reports/SKILL.md](skills/adding-reports/SKILL.md)
 - Adding or materially changing tests: [skills/test-type-safety/SKILL.md](skills/test-type-safety/SKILL.md)
 - Running or adding simulated user tests (`user-stories/`, the `ux-persona` agent): [skills/simulated-user-testing/SKILL.md](skills/simulated-user-testing/SKILL.md)
+- Running a design critique of a flow or a planned UI ticket (the `ux-critic` agent): [skills/design-critique/SKILL.md](skills/design-critique/SKILL.md)
 - Changing who can see or change data, where voter data is sent, or how report jobs and imports run: [docs/agents/risk-tiers.md](docs/agents/risk-tiers.md), for the tests the PR needs
 - Before merging API, auth, role-gated UI, report, upload, invite, committee membership or audit-log changes: the illegible-bug checklist in [apps/frontend/src/app/api/AGENTS.md](apps/frontend/src/app/api/AGENTS.md)
 
