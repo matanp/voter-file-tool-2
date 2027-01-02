@@ -40,6 +40,7 @@ describePg("Postgres errors in Sentry events (PostgreSQL)", () => {
   });
   afterAll(async () => {
     jest.restoreAllMocks();
+    sentry.stop();
     if (prisma) await prisma.$disconnect();
   });
 
@@ -54,11 +55,12 @@ describePg("Postgres errors in Sentry events (PostgreSQL)", () => {
 
     const request = { method: "POST", url: "https://site.test/api/example" };
     routeErrorResponse(error, request);
+    const events = await sentry.takeEvents();
     // Its event carries the first one's console output. The SDK skips an error
     // it has already sent, so this is a new one.
     routeErrorResponse(new Error("Saving failed", { cause: error }), request);
 
-    const events = await sentry.takeEvents();
+    events.push(...(await sentry.takeEvents()));
     expect(events).toHaveLength(2);
     expect(events[1]?.breadcrumbs).toContainEqual(
       expect.objectContaining({ category: "console" }),

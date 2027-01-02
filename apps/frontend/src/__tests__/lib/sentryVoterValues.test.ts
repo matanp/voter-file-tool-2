@@ -40,6 +40,7 @@ let sentry: ReturnType<typeof startServerSentry>;
 beforeAll(() => {
   sentry = startServerSentry(Sentry);
 });
+afterAll(() => sentry.stop());
 
 /** Prisma refuses the invalid date before it connects, and quotes the query. */
 async function realPrismaError(): Promise<Error> {
